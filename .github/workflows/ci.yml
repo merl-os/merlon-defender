@@ -1,0 +1,122 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - 'v*'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-and-test:
+    name: Build & Rust Integration Tests
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install native system dependencies (GPUI / Wayland / X11 / XCB / Fontconfig)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            pkg-config \
+            clang \
+            libclang-dev \
+            libwayland-dev \
+            libx11-dev \
+            libxcb1-dev \
+            libxcb-render0-dev \
+            libxcb-shape0-dev \
+            libxcb-xfixes0-dev \
+            libxcb-xkb-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            libfontconfig1-dev \
+            libfreetype-dev
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Restore Cargo cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check all workspace targets
+        run: cargo check --workspace --all-targets --locked
+
+      - name: Run multi-distro from-scratch & regression test suite
+        run: cargo test --workspace --locked -- --nocapture
+
+      - name: Build optimized release binaries
+        run: cargo build --workspace --release --locked
+
+      - name: Smoke-test compiled binaries
+        run: |
+          test -x target/release/aegisctl
+          test -x target/release/aegis-ui
+          test -x target/release/aegis-watchd
+          ./target/release/aegisctl --version
+          ./target/release/aegisctl actions
+          ./target/release/aegisctl plan
+          ./target/release/aegisctl bootstrap --dry-run
+
+      - name: Upload release aegisctl artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: aegisctl-linux-x86_64
+          path: target/release/aegisctl
+          if-no-files-found: error
+
+  container-matrix:
+    name: Container Lifecycle (${{ matrix.distro }})
+    needs: build-and-test
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: kinoite
+            image: registry.fedoraproject.org/fedora:latest
+          - distro: fedora
+            image: registry.fedoraproject.org/fedora:latest
+          - distro: ubuntu
+            image: docker.io/library/ubuntu:24.04
+          - distro: cachyos
+            image: docker.io/library/archlinux:latest
+          - distro: bluefin
+            image: registry.fedoraproject.org/fedora:latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download compiled aegisctl binary
+        uses: actions/download-artifact@v4
+        with:
+          name: aegisctl-linux-x86_64
+          path: target/release
+
+      - name: Restore executable permission & verify binary
+        run: |
+          chmod +x target/release/aegisctl
+          ./target/release/aegisctl --version
+
+      - name: Run end-to-end container provisioning, validation, idempotency & rollback
+        run: |
+          bash tests/containers/run-distro-container-test.sh \
+            --engine docker \
+            --distro "${{ matrix.distro }}" \
+            --base-image "${{ matrix.image }}" \
+            --bin "$PWD/target/release/aegisctl"

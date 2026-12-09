@@ -34,12 +34,20 @@ install -m 0755 ~/Proyectos/aegis/target/release/aegis-watchd ~/.local/bin/aegis
 # Rust from-zero multi-distro simulation + regression suite (all 5 distros)
 toolbox run -c aegis-dev bash -c "cd ~/Proyectos/aegis && cargo test --workspace"
 
-# Ephemeral Podman container lifecycle tests (default uses cached fedora-toolbox:45)
+# Ephemeral container lifecycle tests (auto-detects podman/docker; supports --engine and --base-image)
 ~/Proyectos/aegis/tests/containers/run-distro-container-test.sh --distro kinoite
 ~/Proyectos/aegis/tests/containers/run-distro-container-test.sh --matrix
+# Select Docker / custom base image (as used in GitHub Actions `.github/workflows/ci.yml`)
+~/Proyectos/aegis/tests/containers/run-distro-container-test.sh --engine docker --distro ubuntu --base-image docker.io/library/ubuntu:24.04
 # Optional online native-image mode (Fedora, Ubuntu 24.04, Arch/CachyOS, Bluefin Dakota)
 ~/Proyectos/aegis/tests/containers/run-distro-container-test.sh --matrix --native-image
 ```
+
+## GitHub Actions CI
+
+`.github/workflows/ci.yml` runs on `push` (`main`, `master`, `v*`), `pull_request`, and `workflow_dispatch`:
+- `build-and-test`: compiles the full workspace (`--locked`), runs the 8 Rust integration/regression tests, smoke-tests `aegisctl`, and uploads `aegisctl` as an artifact.
+- `container-matrix`: runs `tests/containers/run-distro-container-test.sh --engine docker` against all 5 distro profiles (`kinoite`, `fedora`, `ubuntu`, `cachyos`, `bluefin`).
 
 ## Quick Usage
 

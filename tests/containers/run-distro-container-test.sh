@@ -8,21 +8,24 @@ DISTRO="kinoite"
 MATRIX=0
 NATIVE_IMAGE=0
 AEGISCTL_BIN=""
-BASE_TOOLBOX_IMAGE="registry.fedoraproject.org/fedora-toolbox:45"
+CONTAINER_ENGINE="${AEGIS_CONTAINER_ENGINE:-}"
+BASE_TOOLBOX_IMAGE="${AEGIS_BASE_IMAGE:-}"
 
 usage() {
     cat <<'EOF'
 Usage: run-distro-container-test.sh [OPTIONS]
 
 Run end-to-end Aegis provisioning, config validation, idempotency, and rollback
-inside ephemeral Podman containers simulating Linux distributions from zero.
+inside ephemeral Podman or Docker containers simulating Linux distributions from zero.
 
 Options:
-  --distro <name>   Target distro: kinoite|fedora|ubuntu|cachyos|bluefin (default: kinoite)
-  --matrix          Run all 5 supported distributions sequentially
-  --native-image    Pull/use official upstream OCI image for each distro (requires network)
-  --bin <path>      Path to compiled aegisctl binary (default: target/release/aegisctl)
-  -h, --help        Show this help message
+  --distro <name>     Target distro: kinoite|fedora|ubuntu|cachyos|bluefin (default: kinoite)
+  --matrix            Run all 5 supported distributions sequentially
+  --native-image      Pull/use official upstream OCI image for each distro (requires network)
+  --engine <name>     Container runtime: podman|docker (default: auto-detect podman then docker)
+  --base-image <img > Override default base container image
+  --bin <path>        Path to compiled aegisctl binary (default: target/release/aegisctl)
+  -h, --help          Show this help message
 EOF
 }
 
@@ -40,6 +43,14 @@ while [[ $# -gt 0 ]]; do
             NATIVE_IMAGE=1
             shift
             ;;
+        --engine)
+            CONTAINER_ENGINE="${2:?Missing value for --engine}"
+            shift 2
+            ;;
+        --base-image)
+            BASE_TOOLBOX_IMAGE="${2:?Missing value for --base-image}"
+            shift 2
+            ;;
         --bin)
             AEGISCTL_BIN="${2:?Missing path for --bin}"
             shift 2
@@ -55,6 +66,30 @@ while [[ $# -gt 0 ]]; do
             ;;
     esac
 done
+
+if [[ -z "$CONTAINER_ENGINE" ]]; then
+    if command -v podman >/dev/null 2>&1; then
+        CONTAINER_ENGINE="podman"
+    elif command -v docker >/dev/null 2>&1; then
+        CONTAINER_ENGINE="docker"
+    else
+        echo "ERROR: Neither podman nor docker is available in PATH." >&2
+        exit 1
+    fi
+fi
+
+if [[ "$CONTAINER_ENGINE" != "podman" && "$CONTAINER_ENGINE" != "docker" ]]; then
+    echo "ERROR: Unsupported --engine: $CONTAINER_ENGINE (expected podman or docker)" >&2
+    exit 1
+fi
+
+if [[ -z "$BASE_TOOLBOX_IMAGE" ]]; then
+    if [[ "$CONTAINER_ENGINE" == "podman" ]] && podman image exists registry.fedoraproject.org/fedora-toolbox:45 2>/dev/null; then
+        BASE_TOOLBOX_IMAGE="registry.fedoraproject.org/fedora-toolbox:45"
+    else
+        BASE_TOOLBOX_IMAGE="registry.fedoraproject.org/fedora:latest"
+    fi
+fi
 
 if [[ -z "$AEGISCTL_BIN" ]]; then
     if [[ -x "$REPO_ROOT/target/release/aegisctl" ]]; then
@@ -102,12 +137,17 @@ run_single_distro() {
 
     local image
     image="$(image_for_distro "$target")"
+    local extra_opts=()
+    if [[ "$CONTAINER_ENGINE" == "podman" || -d /sys/fs/selinux ]]; then
+        extra_opts+=(--security-opt label=disable)
+    fi
+
     echo "============================================================"
-    echo " Aegis Container Test: distro=$target image=$image"
+    echo " Aegis Container Test: distro=$target engine=$CONTAINER_ENGINE image=$image"
     echo "============================================================"
 
-    podman run -i --rm --user 0:0 \
-        --security-opt label=disable \
+    "$CONTAINER_ENGINE" run -i --rm --user 0:0 \
+        "${extra_opts[@]}" \
         -e "AEGIS_TEST_DISTRO=$target" \
         -v "$AEGISCTL_BIN:/usr/local/bin/aegisctl:ro" \
         "$image" \
@@ -118,7 +158,7 @@ DISTRO="${AEGIS_TEST_DISTRO}"
 TEST_USER="aegistest"
 
 echo "[1/5] Seeding $DISTRO rootfs environment..."
-rm -f /run/ostree-booted /run/bootc /etc/sdboot-manage.conf /etc/default/grub
+rm -f /etc/os-release /run/ostree-booted /run/bootc /etc/sdboot-manage.conf /etc/default/grub
 mkdir -p /etc/chrony /etc/NetworkManager/conf.d /etc/systemd/resolved.conf.d
 
 case "$DISTRO" in
@@ -214,6 +254,18 @@ expected = sys.argv[2]
 assert norm == expected, f"Expected distro_kind {expected}, got {kind}"
 print(f"Detected distro_kind={kind}, initial overall_score={data['overall_score']}")
 PYEOF
+else
+    norm_status="$(tr -d ' \n\r\t_-' < /tmp/status.json | tr '[:upper:]' '[:lower:]')"
+    case "$norm_status" in
+        *"\"distrokind\":\"${EXPECTED_KIND}\""*)
+            echo "Detected expected distro_kind (${EXPECTED_KIND}) via POSIX JSON check"
+            ;;
+        *)
+            echo "ERROR: Expected distro_kind ${EXPECTED_KIND} not found in /tmp/status.json" >&2
+            cat /tmp/status.json >&2
+            exit 1
+            ;;
+    esac
 fi
 
 echo "[3/5] Running aegisctl bootstrap --container-mode --user $TEST_USER..."
@@ -294,6 +346,12 @@ assert str(d.get("DefaultAction", "")).lower() == "deny", d
 fw = open(sys.argv[2]).read()
 assert "162.159.192.1" in fw and "2408" in fw, "Missing WARP UDP exclusion in system-fw.json"
 PYEOF
+else
+    grep -Eiq '"DefaultAction"[[:space:]]*:[[:space:]]*"deny"' /etc/opensnitchd/default-config.json
+    grep -q '162.159.192.1' /etc/opensnitchd/system-fw.json
+    grep -q '2408' /etc/opensnitchd/system-fw.json
+    grep -q 'WebRtcIPHandling' /etc/chromium/policies/managed/10-privacy-webrtc.json
+    grep -q 'media.peerconnection' /etc/firefox/policies/policies.json
 fi
 
 echo "[5/5] Verifying second-run idempotency and --rollback..."
@@ -309,6 +367,16 @@ for sid in ("blocky", "chrony-nts", "warp", "opensnitch", "isolation-vaults"):
     assert by_id[sid]["changed"] is False, f"Step {sid} was not idempotent on second run: {by_id[sid]}"
 print("Idempotency verified for all file-managed steps.")
 PYEOF
+else
+    compact_rep="$(tr -d ' \n\r\t' < /tmp/bootstrap2.json)"
+    for sid in blocky chrony-nts warp opensnitch isolation-vaults; do
+        step_obj="$(printf '%s' "$compact_rep" | grep -Eo "\{\"id\":\"${sid}\"[^}]*\}" || true)"
+        if [[ -z "$step_obj" ]] || [[ "$step_obj" != *'"changed":false'* ]]; then
+            echo "ERROR: Step $sid missing or not idempotent on second run: $step_obj" >&2
+            exit 1
+        fi
+    done
+    echo "Idempotency verified for all file-managed steps (POSIX fallback)."
 fi
 
 /usr/local/bin/aegisctl bootstrap --container-mode --user "$TEST_USER" --rollback >/dev/null
