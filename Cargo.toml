@@ -1,0 +1,26 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/aegis-core",
+    "crates/aegisctl",
+    "crates/aegis-ui",
+    "crates/aegis-watchd",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+chrono = { version = "0.4", features = ["serde"] }
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+gpui = "0.2.2"
+
+[patch.crates-io]
+# xattr 0.2.3 (pulled by gpui -> zed-async-tar) references libc::ENOATTR removed on Linux in libc >= 0.2.186
+xattr = { path = "patches/xattr" }

@@ -1,0 +1,204 @@
+use crate::config::AegisConfig;
+use crate::env::SystemEnv;
+use crate::model::{ActionOutcome, ActionSpec, CheckResult, PlatformInfo, ShieldReport};
+use crate::shields::Shield;
+use std::path::Path;
+use std::process::Command;
+
+pub struct IsolationShield;
+
+impl Shield for IsolationShield {
+    fn id(&self) -> &'static str {
+        "isolation"
+    }
+
+    fn name(&self) -> &'static str {
+        "App Isolation"
+    }
+
+    fn tagline(&self) -> &'static str {
+        "Hardened Flatpak browsers & apps, Wayland-only isolation, WebRTC leak guards, and game sandbox"
+    }
+
+    fn inspect_with_env(
+        &self,
+        cfg: &AegisConfig,
+        platform: &PlatformInfo,
+        env: &dyn SystemEnv,
+    ) -> ShieldReport {
+        let mut checks = Vec::new();
+
+        if !platform.has_flatpak {
+            checks.push(CheckResult::na(
+                "flatpak-browsers",
+                "Hardened Flatpak Browsers",
+                "Flatpak not installed on this platform",
+            ));
+        } else {
+            // 1. Hardened browser Flatpaks (!home, !host, !x11, dri)
+            let mut ok_browsers = Vec::new();
+            let mut weak_browsers = Vec::new();
+
+            for app_id in &cfg.hardened_browser_flatpaks {
+                match env.run_cmd("flatpak", &["override", "--user", "--show", app_id]) {
+                    Ok(out) if out.success => {
+                        let txt = out.stdout;
+                        let no_home = txt.contains("!home");
+                        let no_host = txt.contains("!host");
+                        let no_x11 = txt.contains("!x11");
+                        if no_home && no_host && no_x11 {
+                            ok_browsers.push(app_id.clone());
+                        } else {
+                            weak_browsers.push(format!("{app_id} (missing !home/!host/!x11)"));
+                        }
+                    }
+                    _ => weak_browsers.push(format!("{app_id} (no user override)")),
+                }
+            }
+
+            if weak_browsers.is_empty() && !ok_browsers.is_empty() {
+                checks.push(CheckResult::ok(
+                    "flatpak-browsers",
+                    "Hardened Flatpak Browsers",
+                    format!("Wayland-only & sandboxed from /home: {}", ok_browsers.join(", ")),
+                    35,
+                ));
+            } else {
+                checks.push(CheckResult::warn(
+                    "flatpak-browsers",
+                    "Hardened Flatpak Browsers",
+                    format!("Needs hardening: {}", weak_browsers.join("; ")),
+                    "Apply `--nosocket=x11 --nofilesystem=home --nofilesystem=host` via Flatseal or `flatpak override`",
+                    35,
+                ));
+            }
+
+            // 2. Hardened non-browser Flatpaks (e.g. qBittorrent)
+            let mut ok_apps = Vec::new();
+            let mut weak_apps = Vec::new();
+            for app_id in &cfg.hardened_app_flatpaks {
+                match env.run_cmd("flatpak", &["override", "--user", "--show", app_id]) {
+                    Ok(out) if out.success && out.stdout.contains("!host") => ok_apps.push(app_id.clone()),
+                    _ => weak_apps.push(app_id.clone()),
+                }
+            }
+
+            if weak_apps.is_empty() && !ok_apps.is_empty() {
+                checks.push(CheckResult::ok(
+                    "flatpak-apps",
+                    "Hardened Flatpak Apps",
+                    format!("Host filesystem revoked for: {}", ok_apps.join(", ")),
+                    25,
+                ));
+            } else if !weak_apps.is_empty() {
+                checks.push(CheckResult::warn(
+                    "flatpak-apps",
+                    "Hardened Flatpak Apps",
+                    format!("Broad host access on: {}", weak_apps.join(", ")),
+                    "Restrict filesystem permissions using Flatseal",
+                    25,
+                ));
+            }
+        }
+
+        // 3. WebRTC anti-leak configs
+        let home = env.home_dir();
+        let chromium_flags = home.join(".var/app/org.chromium.Chromium/config/chromium-flags.conf");
+        let chromium_policy = Path::new("/etc/chromium/policies/managed/10-privacy-webrtc.json");
+        let firefox_policy = Path::new("/etc/firefox/policies/policies.json");
+
+        let has_chromium_guard = env.path_exists(&chromium_flags) || env.path_exists(chromium_policy);
+        let has_firefox_guard = env.path_exists(firefox_policy);
+
+        if has_chromium_guard && has_firefox_guard {
+            checks.push(CheckResult::ok(
+                "webrtc-guards",
+                "Browser WebRTC Anti-Leak Policies",
+                "WebRTC IP handling & privacy policies configured for Chromium and Firefox",
+                20,
+            ));
+        } else {
+            checks.push(CheckResult::warn(
+                "webrtc-guards",
+                "Browser WebRTC Anti-Leak Policies",
+                format!("Chromium guard: {has_chromium_guard}, Firefox guard: {has_firefox_guard}"),
+                "Apply Step 6 browser privacy policies and Chromium Flatpak flags",
+                20,
+            ));
+        }
+
+        // 4. Game / binary Bubblewrap sandbox helper (`juego-aislado`)
+        let sandbox_bin = home.join(".local/bin/juego-aislado");
+        if env.path_exists(&sandbox_bin) {
+            checks.push(CheckResult::ok(
+                "game-sandbox",
+                "Game / Binary Bubblewrap Sandbox",
+                "Helper `~/.local/bin/juego-aislado` ready (isolated HOME + optional --offline)",
+                20,
+            ));
+        } else {
+            checks.push(CheckResult::warn(
+                "game-sandbox",
+                "Game / Binary Bubblewrap Sandbox",
+                "`~/.local/bin/juego-aislado` not found",
+                "Install bwrap game isolation wrapper for Proton/Wine and custom binaries",
+                20,
+            ));
+        }
+
+        ShieldReport::from_checks(
+            self.id(),
+            self.name(),
+            self.tagline(),
+            checks,
+            self.actions_with_env(cfg, platform, env),
+        )
+    }
+
+    fn actions_with_env(
+        &self,
+        _cfg: &AegisConfig,
+        platform: &PlatformInfo,
+        _env: &dyn SystemEnv,
+    ) -> Vec<ActionSpec> {
+        if !platform.has_flatpak {
+            return vec![];
+        }
+        vec![ActionSpec {
+            id: "open-flatseal".into(),
+            shield_id: self.id().into(),
+            label: "Open Flatseal".into(),
+            description: "Launch Flatseal to inspect or adjust Flatpak sandbox permissions".into(),
+            requires_root: false,
+        }]
+    }
+
+    fn execute_action_with_env(
+        &self,
+        action_id: &str,
+        _cfg: &AegisConfig,
+        _prefer_pkexec: bool,
+        _env: &dyn SystemEnv,
+    ) -> Option<ActionOutcome> {
+        match action_id {
+            "open-flatseal" => {
+                let res = Command::new("flatpak")
+                    .args(["run", "com.github.tchx84.Flatseal"])
+                    .spawn();
+                Some(match res {
+                    Ok(_) => ActionOutcome {
+                        action_id: action_id.into(),
+                        success: true,
+                        message: "Launched Flatseal.".into(),
+                    },
+                    Err(e) => ActionOutcome {
+                        action_id: action_id.into(),
+                        success: false,
+                        message: format!("Failed to launch Flatseal: {e}"),
+                    },
+                })
+            }
+            _ => None,
+        }
+    }
+}

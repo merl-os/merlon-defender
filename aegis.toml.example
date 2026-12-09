@@ -1,0 +1,34 @@
+# Aegis Security Center — Layered Distro / User Configuration
+# Place distro defaults in `/etc/aegis/aegis.toml`
+# Place user overrides in `~/.config/aegis/aegis.toml`
+
+distro_name = "Aegis Security Center"
+refresh_interval_secs = 5
+
+# Network & DNS
+blocky_api_addr = "127.0.0.1:4000"
+blocky_dns_server = "127.0.0.1:5354"
+warp_interface = "warp"
+warp_endpoint_ip = "162.159.192.1"
+warp_endpoint_port = 2408
+bypass_slice = "vpnbypass.slice"
+
+# Firewalls
+expected_firewall_zone = "drop"
+expected_trusted_sources = ["10.88.0.0/16"]
+expected_opensnitch_default = "deny"
+
+# App Isolation
+hardened_browser_flatpaks = [
+    "org.mozilla.firefox",
+    "org.chromium.Chromium",
+]
+hardened_app_flatpaks = [
+    "org.qbittorrent.qBittorrent",
+]
+
+# Kernel Hardening
+expected_kargs = [
+    "init_on_alloc=1",
+    "slab_nomerge",
+]
