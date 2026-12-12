@@ -42,13 +42,27 @@ pub(crate) fn print_status(snap: &SystemSnapshot) {
     );
 
     let c = &snap.coverage;
-    println!("Coverage: {}/{} checks ({} unknown, {} errors, {} N/A)",
-        c.evaluated, c.applicable(), c.unknown, c.errors, c.not_applicable);
+    println!(
+        "Coverage: {}/{} checks ({} unknown, {} errors, {} N/A)",
+        c.evaluated,
+        c.applicable(),
+        c.unknown,
+        c.errors,
+        c.not_applicable
+    );
     for s in &snap.shields {
         let sc = color_for(s.status);
         let ok_cnt = s.checks.iter().filter(|c| c.status == Severity::Ok).count();
-        let warn_cnt = s.checks.iter().filter(|c| c.status == Severity::Warn).count();
-        let crit_cnt = s.checks.iter().filter(|c| c.status == Severity::Critical).count();
+        let warn_cnt = s
+            .checks
+            .iter()
+            .filter(|c| c.status == Severity::Warn)
+            .count();
+        let crit_cnt = s
+            .checks
+            .iter()
+            .filter(|c| c.status == Severity::Critical)
+            .count();
         println!(
             "  {sc}[{:^8}]{RESET} {BOLD}{:<20}{RESET} {:>7}  {DIM}({} ok, {} warn, {} crit){RESET}",
             s.status.label(),
@@ -75,7 +89,12 @@ pub(crate) fn print_audit(snap: &SystemSnapshot) {
         );
         for c in &s.checks {
             let cc = color_for(c.status);
-            println!("  {cc}[{:^8}]{RESET} {BOLD}{}{RESET}: {}", c.status.label(), c.title, c.detail);
+            println!(
+                "  {cc}[{:^8}]{RESET} {BOLD}{}{RESET}: {}",
+                c.status.label(),
+                c.title,
+                c.detail
+            );
             if let Some(ref rem) = c.remediation {
                 println!("             {DIM}-> Fix: {rem}{RESET}");
             }

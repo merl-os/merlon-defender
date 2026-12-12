@@ -25,7 +25,10 @@ pub(super) fn desktop_menus(action: DesktopMenusCommands) -> ExitCode {
                 println!("{}", serde_json::to_string_pretty(&st).unwrap());
                 return ExitCode::SUCCESS;
             }
-            println!("{BOLD}Menús contextuales de KDE Dolphin ({}){RESET}", st.directory);
+            println!(
+                "{BOLD}Menús contextuales de KDE Dolphin ({}){RESET}",
+                st.directory
+            );
             for e in &st.entries {
                 let tag = if e.installed {
                     "\x1b[32m[INSTALADO]\x1b[0m"

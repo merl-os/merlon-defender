@@ -82,7 +82,10 @@ pub(super) fn vault(engine: &AegisEngine, action: VaultCommands) -> ExitCode {
                     } else {
                         format!("\x1b[36mLOCKED\x1b[0m ({})", v.backend)
                     };
-                    println!("  {BOLD}{:<28}{RESET} [{tag}] {DIM}{}{RESET}", v.name, v.mount_point);
+                    println!(
+                        "  {BOLD}{:<28}{RESET} [{tag}] {DIM}{}{RESET}",
+                        v.name, v.mount_point
+                    );
                 }
             }
             let fp_apps = engine.flatpak_vault_apps();
@@ -99,7 +102,9 @@ pub(super) fn vault(engine: &AegisEngine, action: VaultCommands) -> ExitCode {
                     direct_cnt,
                     unprot_cnt
                 );
-                println!("  {DIM}Run `aegisctl vault apps` to inspect or `aegisctl vault encrypt <app_id>` to encrypt any Flatpak.{RESET}");
+                println!(
+                    "  {DIM}Run `aegisctl vault apps` to inspect or `aegisctl vault encrypt <app_id>` to encrypt any Flatpak.{RESET}"
+                );
             }
             ExitCode::SUCCESS
         }
@@ -114,7 +119,10 @@ pub(super) fn vault(engine: &AegisEngine, action: VaultCommands) -> ExitCode {
                 return ExitCode::SUCCESS;
             }
             use aegis_core::vault_manager::{FlatpakVaultMode, format_bytes};
-            println!("{BOLD}Universal Flatpak Vaulting ({} installed apps):{RESET}\n", apps.len());
+            println!(
+                "{BOLD}Universal Flatpak Vaulting ({} installed apps):{RESET}\n",
+                apps.len()
+            );
             for app in apps {
                 let status_badge = match &app.mode {
                     FlatpakVaultMode::DirectVault => {
@@ -126,7 +134,11 @@ pub(super) fn vault(engine: &AegisEngine, action: VaultCommands) -> ExitCode {
                     }
                     FlatpakVaultMode::Unprotected => "\x1b[90mUNPROTECTED       \x1b[0m",
                 };
-                let run_tag = if app.running { " \x1b[33m[RUNNING]\x1b[0m" } else { "" };
+                let run_tag = if app.running {
+                    " \x1b[33m[RUNNING]\x1b[0m"
+                } else {
+                    ""
+                };
                 let rec_tag = if matches!(app.mode, FlatpakVaultMode::Unprotected)
                     && app.recommended_to_encrypt
                     && !app.suggestion_dismissed
@@ -135,7 +147,11 @@ pub(super) fn vault(engine: &AegisEngine, action: VaultCommands) -> ExitCode {
                 } else {
                     ""
                 };
-                let wrap_tag = if app.launcher_wrapped { " · launcher wrapped" } else { "" };
+                let wrap_tag = if app.launcher_wrapped {
+                    " · launcher wrapped"
+                } else {
+                    ""
+                };
                 println!(
                     "  [{status_badge}] {BOLD}{:<24}{RESET} {DIM}{:<34}{RESET} {:>8}{rec_tag}{run_tag}",
                     app.name,
@@ -161,7 +177,9 @@ pub(super) fn vault(engine: &AegisEngine, action: VaultCommands) -> ExitCode {
                 return ExitCode::SUCCESS;
             }
             if suggestions.is_empty() {
-                println!("\x1b[32m[OK]\x1b[0m No pending sensitive Flatpak encryption suggestions.");
+                println!(
+                    "\x1b[32m[OK]\x1b[0m No pending sensitive Flatpak encryption suggestions."
+                );
                 return ExitCode::SUCCESS;
             }
             use aegis_core::vault_manager::format_bytes;
@@ -170,7 +188,11 @@ pub(super) fn vault(engine: &AegisEngine, action: VaultCommands) -> ExitCode {
                 suggestions.len()
             );
             for app in suggestions {
-                let run_tag = if app.running { " \x1b[33m[RUNNING]\x1b[0m" } else { "" };
+                let run_tag = if app.running {
+                    " \x1b[33m[RUNNING]\x1b[0m"
+                } else {
+                    ""
+                };
                 println!(
                     "  \x1b[33m[RECOMMENDED]\x1b[0m {BOLD}{:<24}{RESET} {DIM}{:<34}{RESET} {:>8}{run_tag}",
                     app.name,
@@ -192,13 +214,17 @@ pub(super) fn vault(engine: &AegisEngine, action: VaultCommands) -> ExitCode {
                 aegis_core::vault_manager::reset_flatpak_suggestion(None)
             } else if reset {
                 let Some(id) = app_id.as_deref() else {
-                    eprintln!("\x1b[31m[ERR]\x1b[0m Provide an <app_id> with `--reset` (or use `--reset-all`).");
+                    eprintln!(
+                        "\x1b[31m[ERR]\x1b[0m Provide an <app_id> with `--reset` (or use `--reset-all`)."
+                    );
                     return ExitCode::from(1);
                 };
                 aegis_core::vault_manager::reset_flatpak_suggestion(Some(id))
             } else {
                 let Some(id) = app_id.as_deref() else {
-                    eprintln!("\x1b[31m[ERR]\x1b[0m Provide a Flatpak <app_id> to dismiss (e.g. `aegisctl vault dismiss org.telegram.desktop`).");
+                    eprintln!(
+                        "\x1b[31m[ERR]\x1b[0m Provide a Flatpak <app_id> to dismiss (e.g. `aegisctl vault dismiss org.telegram.desktop`)."
+                    );
                     return ExitCode::from(1);
                 };
                 aegis_core::vault_manager::dismiss_flatpak_suggestion(id)

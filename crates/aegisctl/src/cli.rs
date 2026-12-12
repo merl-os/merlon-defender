@@ -186,8 +186,12 @@ mod tests {
     #[test]
     fn accepts_nested_commands_and_rejects_missing_subcommands() {
         assert!(matches!(
-            Cli::try_parse_from(["aegisctl", "vault", "list"]).unwrap().command,
-            Some(Commands::Vault { action: crate::commands::vault::VaultCommands::List })
+            Cli::try_parse_from(["aegisctl", "vault", "list"])
+                .unwrap()
+                .command,
+            Some(Commands::Vault {
+                action: crate::commands::vault::VaultCommands::List
+            })
         ));
         assert!(Cli::try_parse_from(["aegisctl", "vault"]).is_err());
     }

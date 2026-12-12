@@ -216,9 +216,7 @@ pub(super) fn uninstall(args: UninstallArgs) -> ExitCode {
         quiet,
         json,
     } = args;
-    use aegis_core::installer::{
-        InstallEvent, UninstallOptions, uninstall_aegis_with_progress,
-    };
+    use aegis_core::installer::{InstallEvent, UninstallOptions, uninstall_aegis_with_progress};
     use std::io::Write;
 
     let opts = UninstallOptions {
@@ -308,9 +306,18 @@ mod tests {
     #[test]
     fn install_keeps_profile_and_target_options() {
         let cli = Cli::try_parse_from([
-            "aegisctl", "install", "--profile", "user", "--root", "/tmp/test-root", "--dry-run",
-        ]).unwrap();
-        let Some(Commands::Install(args)) = cli.command else { panic!("expected install") };
+            "aegisctl",
+            "install",
+            "--profile",
+            "user",
+            "--root",
+            "/tmp/test-root",
+            "--dry-run",
+        ])
+        .unwrap();
+        let Some(Commands::Install(args)) = cli.command else {
+            panic!("expected install")
+        };
         assert_eq!(args.profile, "user");
         assert_eq!(args.root, Some(PathBuf::from("/tmp/test-root")));
         assert!(args.dry_run);

@@ -21,7 +21,12 @@ pub(super) fn plan(engine: &AegisEngine, json: bool) -> ExitCode {
             ProvisionStatus::Pending => "\x1b[33m",
             ProvisionStatus::Manual => "\x1b[36m",
         };
-        println!("  {col}[{:^7}]{RESET} {BOLD}{}{RESET} {DIM}({}){RESET}", st.status.label(), st.title, st.module);
+        println!(
+            "  {col}[{:^7}]{RESET} {BOLD}{}{RESET} {DIM}({}){RESET}",
+            st.status.label(),
+            st.title,
+            st.module
+        );
         println!("            {}", st.summary);
         if let Some(ref note) = st.lesson_note {
             println!("            {DIM}Note: {note}{RESET}");

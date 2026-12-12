@@ -8,11 +8,7 @@ use std::process::ExitCode;
 use std::thread;
 use std::time::Duration;
 
-pub(super) fn status(
-    json: bool,
-    root: Option<PathBuf>,
-    container_mode: bool,
-) -> ExitCode {
+pub(super) fn status(json: bool, root: Option<PathBuf>, container_mode: bool) -> ExitCode {
     let snap = if root.is_some() || container_mode {
         let root_dir = root.unwrap_or_else(|| PathBuf::from("/"));
         let env = ChrootFsEnv::new(root_dir, container_mode, None);
@@ -78,17 +74,30 @@ pub(super) fn bios(engine: &AegisEngine, json: bool) -> ExitCode {
         return ExitCode::SUCCESS;
     }
     println!("{BOLD}Hardware & UEFI / BIOS Security{RESET}");
-    println!("  Board:       {} {}", report.board_vendor, report.board_name);
-    println!("  BIOS:        {} {} ({})", report.bios_vendor, report.bios_version, report.bios_date);
+    println!(
+        "  Board:       {} {}",
+        report.board_vendor, report.board_name
+    );
+    println!(
+        "  BIOS:        {} {} ({})",
+        report.bios_vendor, report.bios_version, report.bios_date
+    );
     println!(
         "  Secure Boot: {} (Setup Mode: {})",
-        if report.secure_boot_enabled { "\x1b[32mENABLED\x1b[0m" } else { "\x1b[31mDISABLED\x1b[0m" },
+        if report.secure_boot_enabled {
+            "\x1b[32mENABLED\x1b[0m"
+        } else {
+            "\x1b[31mDISABLED\x1b[0m"
+        },
         report.setup_mode
     );
     println!(
         "  OS-to-BIOS:  {}",
         if report.firmware_attributes_supported {
-            format!("\x1b[32mSupported\x1b[0m ({} attributes)", report.firmware_attributes.len())
+            format!(
+                "\x1b[32mSupported\x1b[0m ({} attributes)",
+                report.firmware_attributes.len()
+            )
         } else {
             "\x1b[90mNot exposed by this motherboard (read-only HSI mode)\x1b[0m".into()
         }
@@ -100,13 +109,24 @@ pub(super) fn bios(engine: &AegisEngine, json: bool) -> ExitCode {
         println!("\n{BOLD}fwupd Host Security Attributes:{RESET}");
         for item in &report.hsi_items {
             let c = color_for(item.status);
-            println!("  {c}[{:^8}]{RESET} {:<40} {DIM}{}{RESET}", item.status.label(), item.title, item.detail);
+            println!(
+                "  {c}[{:^8}]{RESET} {:<40} {DIM}{}{RESET}",
+                item.status.label(),
+                item.title,
+                item.detail
+            );
         }
     }
     if !report.firmware_attributes.is_empty() {
         println!("\n{BOLD}Firmware Attributes (/sys/class/firmware-attributes):{RESET}");
         for a in &report.firmware_attributes {
-            println!("  {}/{}: {} {DIM}({}){RESET}", a.driver, a.name, a.current_value, a.possible_values.as_deref().unwrap_or("-"));
+            println!(
+                "  {}/{}: {} {DIM}({}){RESET}",
+                a.driver,
+                a.name,
+                a.current_value,
+                a.possible_values.as_deref().unwrap_or("-")
+            );
         }
     }
     ExitCode::SUCCESS
@@ -118,7 +138,10 @@ pub(super) fn activity(engine: &AegisEngine, limit: usize, json: bool) -> ExitCo
         println!("{}", serde_json::to_string_pretty(&events).unwrap());
         return ExitCode::SUCCESS;
     }
-    println!("{BOLD}Live Security Activity ({} events):{RESET}\n", events.len());
+    println!(
+        "{BOLD}Live Security Activity ({} events):{RESET}\n",
+        events.len()
+    );
     for ev in events {
         let c = color_for(ev.severity);
         println!(
@@ -152,8 +175,13 @@ mod tests {
         let path = std::env::temp_dir().join(format!("aegis-audit-{}.md", std::process::id()));
         let mut file = std::fs::File::create_new(&path).unwrap();
         std::io::Write::write_all(&mut file, b"previous").unwrap();
-        let code = audit(&engine, Some("missing".into()), false, true,
-            Some(path.to_string_lossy().into_owned()));
+        let code = audit(
+            &engine,
+            Some("missing".into()),
+            false,
+            true,
+            Some(path.to_string_lossy().into_owned()),
+        );
         assert_eq!(code, ExitCode::from(64));
         assert_eq!(std::fs::read(&path).unwrap(), b"previous");
         std::fs::remove_file(path).unwrap();

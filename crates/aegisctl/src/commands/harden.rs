@@ -46,7 +46,11 @@ pub(super) fn harden(action: HardenCommands) -> ExitCode {
             println!(
                 "  Archivo gestionado : {} ({})",
                 st.sysctl_config_path,
-                if st.sysctl_config_present { "presente" } else { "no instalado" }
+                if st.sysctl_config_present {
+                    "presente"
+                } else {
+                    "no instalado"
+                }
             );
             for item in &st.sysctls {
                 let tag = if item.compliant {
@@ -68,7 +72,10 @@ pub(super) fn harden(action: HardenCommands) -> ExitCode {
             } else {
                 "\x1b[32m[OK]\x1b[0m"
             };
-            println!("{BOLD}Comprobación anti-fugas IPv6:{RESET} {v6_tag} {}", st.ipv6.summary);
+            println!(
+                "{BOLD}Comprobación anti-fugas IPv6:{RESET} {v6_tag} {}",
+                st.ipv6.summary
+            );
             let mac_tag = if st.mac_randomization.enabled {
                 "\x1b[32m[ACTIVO]\x1b[0m"
             } else {
@@ -90,34 +97,40 @@ pub(super) fn harden(action: HardenCommands) -> ExitCode {
             print!("{}", hardening::render_hardening_sysctl_conf());
             ExitCode::SUCCESS
         }
-        HardenCommands::Apply { pkexec } => {
-            match hardening::apply_sysctl_hardening(pkexec) {
-                Ok(out) if out.success => {
-                    println!("\x1b[32m[OK]\x1b[0m {}", out.message);
-                    ExitCode::SUCCESS
-                }
-                Ok(out) => {
-                    eprintln!("\x1b[31m[ERR]\x1b[0m {}", out.message);
-                    ExitCode::from(1)
-                }
-                Err(e) => {
-                    eprintln!("\x1b[31m[ERR]\x1b[0m {e}");
-                    ExitCode::from(1)
-                }
+        HardenCommands::Apply { pkexec } => match hardening::apply_sysctl_hardening(pkexec) {
+            Ok(out) if out.success => {
+                println!("\x1b[32m[OK]\x1b[0m {}", out.message);
+                ExitCode::SUCCESS
             }
-        }
+            Ok(out) => {
+                eprintln!("\x1b[31m[ERR]\x1b[0m {}", out.message);
+                ExitCode::from(1)
+            }
+            Err(e) => {
+                eprintln!("\x1b[31m[ERR]\x1b[0m {e}");
+                ExitCode::from(1)
+            }
+        },
         HardenCommands::Ipv6Check { json } => {
             let v6 = hardening::inspect_ipv6_leak();
             if json {
                 println!("{}", serde_json::to_string_pretty(&v6).unwrap());
             } else {
-                let tag = if v6.leaking { "\x1b[31m[LEAK]\x1b[0m" } else { "\x1b[32m[OK]\x1b[0m" };
+                let tag = if v6.leaking {
+                    "\x1b[31m[LEAK]\x1b[0m"
+                } else {
+                    "\x1b[32m[OK]\x1b[0m"
+                };
                 println!("{tag} {}", v6.summary);
                 for r in &v6.non_vpn_v6_routes {
                     println!("  \x1b[33m-> {}\x1b[0m", r);
                 }
             }
-            if v6.leaking { ExitCode::from(2) } else { ExitCode::SUCCESS }
+            if v6.leaking {
+                ExitCode::from(2)
+            } else {
+                ExitCode::SUCCESS
+            }
         }
         HardenCommands::MacRandomization { state, pkexec } => {
             let enabled = match state.to_lowercase().as_str() {

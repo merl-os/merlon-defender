@@ -15,8 +15,12 @@ pub(super) fn show(limit: usize, json: bool) -> ExitCode {
     } else {
         for entry in entries {
             let status = if entry.success { "OK" } else { "ERROR" };
-            println!("{}  {:?}  {status}  {}", entry.timestamp.to_rfc3339(),
-                entry.origin, entry.operation.label());
+            println!(
+                "{}  {:?}  {status}  {}",
+                entry.timestamp.to_rfc3339(),
+                entry.origin,
+                entry.operation.label()
+            );
         }
     }
     ExitCode::SUCCESS

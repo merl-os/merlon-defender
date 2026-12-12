@@ -111,14 +111,20 @@ pub(super) fn wallet(engine: &AegisEngine, action: WalletCommands) -> ExitCode {
                 ) {
                     Ok(o) if o.success => o.stdout.trim_end_matches(&['\r', '\n'][..]).to_string(),
                     _ => {
-                        eprintln!("\x1b[31m[ERR]\x1b[0m Cancelled or kdialog unavailable (use --password-stdin).");
+                        eprintln!(
+                            "\x1b[31m[ERR]\x1b[0m Cancelled or kdialog unavailable (use --password-stdin)."
+                        );
                         return ExitCode::from(1);
                     }
                 }
             };
-            match aegis_core::wallet::list_wallet_vault_ids_with_env(&pw, &aegis_core::env::RealEnv) {
+            match aegis_core::wallet::list_wallet_vault_ids_with_env(&pw, &aegis_core::env::RealEnv)
+            {
                 Ok(ids) => {
-                    println!("{BOLD}Vault keys stored in Aegis oo7 Master Wallet ({}):{RESET}", ids.len());
+                    println!(
+                        "{BOLD}Vault keys stored in Aegis oo7 Master Wallet ({}):{RESET}",
+                        ids.len()
+                    );
                     for id in ids {
                         println!("  • {id}");
                     }

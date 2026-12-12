@@ -6,8 +6,8 @@ pub(crate) mod desktop_menus;
 pub(crate) mod dns;
 pub(crate) mod edr;
 pub(crate) mod harden;
-pub(crate) mod install;
 mod history;
+pub(crate) mod install;
 pub(crate) mod opensnitch;
 pub(crate) mod privacy;
 pub(crate) mod services;
@@ -26,12 +26,17 @@ pub(crate) fn run(cli: Cli) -> ExitCode {
         root: None,
         container_mode: false,
     }) {
-        Commands::Status { json, root, container_mode } => {
-            audit::status(json, root, container_mode)
-        }
-        Commands::Audit { shield, json, markdown, output } => {
-            audit::audit(&engine, shield, json, markdown, output)
-        }
+        Commands::Status {
+            json,
+            root,
+            container_mode,
+        } => audit::status(json, root, container_mode),
+        Commands::Audit {
+            shield,
+            json,
+            markdown,
+            output,
+        } => audit::audit(&engine, shield, json, markdown, output),
         Commands::Config { action } => config::run(action),
         Commands::History { limit, json } => history::show(limit, json),
         Commands::Actions => actions::actions(&engine),
@@ -44,9 +49,12 @@ pub(crate) fn run(cli: Cli) -> ExitCode {
         Commands::Vault { action } => vault::vault(&engine, action),
         Commands::Wallet { action } => wallet::wallet(&engine, action),
         Commands::Dns { action } => dns::dns(&engine, action),
-        Commands::Services { scope, only, search, json } => {
-            services::services(&engine, scope, only, search, json)
-        }
+        Commands::Services {
+            scope,
+            only,
+            search,
+            json,
+        } => services::services(&engine, scope, only, search, json),
         Commands::Service { action, unit, user } => services::service(action, unit, user),
         Commands::Vpn { action } => vpn::vpn(&engine, action),
         Commands::Opensnitch { action } => opensnitch::opensnitch(&engine, action),

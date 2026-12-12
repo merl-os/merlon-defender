@@ -80,13 +80,20 @@ pub(super) fn vpn(engine: &AegisEngine, action: VpnCommands) -> ExitCode {
                 "\x1b[90mdisabled (Manual)\x1b[0m"
             };
             println!("{BOLD}Aegis Global VPN & Split-Tunnel Status:{RESET}");
-            println!("  Tunnel:        {conn_badge} ({} · iface `{}`)", st.service_unit, st.interface);
+            println!(
+                "  Tunnel:        {conn_badge} ({} · iface `{}`)",
+                st.service_unit, st.interface
+            );
             println!("  Policy:        {BOLD}{}{RESET}", st.mode.label());
             println!("  Auto-start:    {boot_str}");
             println!(
                 "  Bypass slice:  {} ({}) · {} running unit(s)",
                 st.bypass_slice,
-                if st.bypass_slice_active { "active" } else { "inactive" },
+                if st.bypass_slice_active {
+                    "active"
+                } else {
+                    "inactive"
+                },
                 st.running_bypass_units.len()
             );
             println!(
@@ -143,7 +150,11 @@ pub(super) fn vpn(engine: &AegisEngine, action: VpnCommands) -> ExitCode {
                 return ExitCode::SUCCESS;
             }
             println!("{BOLD}VPN Split-Tunnel Exceptions:{RESET}\n");
-            println!("{BOLD}  Flatpak Apps ({} bypassed / {} installed):{RESET}", st.bypassed_flatpak_count(), st.flatpak_apps.len());
+            println!(
+                "{BOLD}  Flatpak Apps ({} bypassed / {} installed):{RESET}",
+                st.bypassed_flatpak_count(),
+                st.flatpak_apps.len()
+            );
             for app in &st.flatpak_apps {
                 let badge = if app.bypassed {
                     if app.running_in_bypass {
@@ -154,9 +165,16 @@ pub(super) fn vpn(engine: &AegisEngine, action: VpnCommands) -> ExitCode {
                 } else {
                     "\x1b[32m[VIA VPN]      \x1b[0m"
                 };
-                println!("    {badge} {BOLD}{:<24}{RESET} {DIM}{}{RESET}", app.name, app.app_id);
+                println!(
+                    "    {badge} {BOLD}{:<24}{RESET} {DIM}{}{RESET}",
+                    app.name, app.app_id
+                );
             }
-            println!("\n{BOLD}  Native Desktop Launchers ({} bypassed / {} found):{RESET}", st.bypassed_desktop_count(), st.desktop_apps.len());
+            println!(
+                "\n{BOLD}  Native Desktop Launchers ({} bypassed / {} found):{RESET}",
+                st.bypassed_desktop_count(),
+                st.desktop_apps.len()
+            );
             if st.desktop_apps.is_empty() {
                 println!("    {DIM}(none in ~/.local/share/applications){RESET}");
             } else {
@@ -166,15 +184,26 @@ pub(super) fn vpn(engine: &AegisEngine, action: VpnCommands) -> ExitCode {
                     } else {
                         "\x1b[32m[VIA VPN]\x1b[0m"
                     };
-                    println!("    {badge} {BOLD}{:<24}{RESET} {DIM}{}{RESET}", d.name, d.desktop_file);
+                    println!(
+                        "    {badge} {BOLD}{:<24}{RESET} {DIM}{}{RESET}",
+                        d.name, d.desktop_file
+                    );
                 }
             }
-            println!("\n{BOLD}  Destination IPv4 / CIDR Rules ({}):{RESET}", st.cidr_exceptions.len());
+            println!(
+                "\n{BOLD}  Destination IPv4 / CIDR Rules ({}):{RESET}",
+                st.cidr_exceptions.len()
+            );
             if st.cidr_exceptions.is_empty() {
-                println!("    {DIM}(none — add with `aegisctl vpn bypass-ip <ip-or-cidr> --label <name>`){RESET}");
+                println!(
+                    "    {DIM}(none — add with `aegisctl vpn bypass-ip <ip-or-cidr> --label <name>`){RESET}"
+                );
             } else {
                 for c in &st.cidr_exceptions {
-                    println!("    \x1b[33m[DIRECT]\x1b[0m {BOLD}{:<20}{RESET} {DIM}{}{RESET}", c.cidr, c.label);
+                    println!(
+                        "    \x1b[33m[DIRECT]\x1b[0m {BOLD}{:<20}{RESET} {DIM}{}{RESET}",
+                        c.cidr, c.label
+                    );
                 }
             }
             if !st.running_bypass_units.is_empty() {

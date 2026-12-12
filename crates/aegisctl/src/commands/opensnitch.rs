@@ -109,8 +109,14 @@ pub(super) fn opensnitch(engine: &AegisEngine, action: OpenSnitchCommands) -> Ex
             println!("  Daemon:            {daemon_badge} ({})", st.service_unit);
             println!("  Auto-start:        {boot_badge}");
             println!("  Desktop UI:        {ui_badge}");
-            println!("  Default action:    {BOLD}{}{RESET}", st.settings.default_action.label());
-            println!("  Default duration:  {}", st.settings.default_duration.label());
+            println!(
+                "  Default action:    {BOLD}{}{RESET}",
+                st.settings.default_action.label()
+            );
+            println!(
+                "  Default duration:  {}",
+                st.settings.default_duration.label()
+            );
             println!(
                 "  Monitor / Backend: {} · {}",
                 st.settings.proc_monitor_method.label(),
@@ -206,7 +212,9 @@ pub(super) fn opensnitch(engine: &AegisEngine, action: OpenSnitchCommands) -> Ex
                 match OpenSnitchAction::parse(a) {
                     Some(v) => settings.default_action = v,
                     None => {
-                        eprintln!("\x1b[31m[ERR]\x1b[0m Unknown --default-action '{a}' (valid: deny, allow, reject).");
+                        eprintln!(
+                            "\x1b[31m[ERR]\x1b[0m Unknown --default-action '{a}' (valid: deny, allow, reject)."
+                        );
                         return ExitCode::from(1);
                     }
                 }
@@ -215,7 +223,9 @@ pub(super) fn opensnitch(engine: &AegisEngine, action: OpenSnitchCommands) -> Ex
                 match OpenSnitchDuration::parse(d) {
                     Some(v) => settings.default_duration = v,
                     None => {
-                        eprintln!("\x1b[31m[ERR]\x1b[0m Unknown --duration '{d}' (valid: once, until-restart, always).");
+                        eprintln!(
+                            "\x1b[31m[ERR]\x1b[0m Unknown --duration '{d}' (valid: once, until-restart, always)."
+                        );
                         return ExitCode::from(1);
                     }
                 }
@@ -224,7 +234,9 @@ pub(super) fn opensnitch(engine: &AegisEngine, action: OpenSnitchCommands) -> Ex
                 match ProcMonitorMethod::parse(m) {
                     Some(v) => settings.proc_monitor_method = v,
                     None => {
-                        eprintln!("\x1b[31m[ERR]\x1b[0m Unknown --monitor '{m}' (valid: ebpf, proc, audit).");
+                        eprintln!(
+                            "\x1b[31m[ERR]\x1b[0m Unknown --monitor '{m}' (valid: ebpf, proc, audit)."
+                        );
                         return ExitCode::from(1);
                     }
                 }
@@ -233,7 +245,9 @@ pub(super) fn opensnitch(engine: &AegisEngine, action: OpenSnitchCommands) -> Ex
                 match OpenSnitchFirewallBackend::parse(b) {
                     Some(v) => settings.firewall_backend = v,
                     None => {
-                        eprintln!("\x1b[31m[ERR]\x1b[0m Unknown --backend '{b}' (valid: nftables, iptables).");
+                        eprintln!(
+                            "\x1b[31m[ERR]\x1b[0m Unknown --backend '{b}' (valid: nftables, iptables)."
+                        );
                         return ExitCode::from(1);
                     }
                 }
@@ -254,7 +268,9 @@ pub(super) fn opensnitch(engine: &AegisEngine, action: OpenSnitchCommands) -> Ex
                 match OpenSnitchLogLevel::parse(l) {
                     Some(v) => settings.log_level = v,
                     None => {
-                        eprintln!("\x1b[31m[ERR]\x1b[0m Unknown --log-level '{l}' (valid: debug, info, important, warning, error).");
+                        eprintln!(
+                            "\x1b[31m[ERR]\x1b[0m Unknown --log-level '{l}' (valid: debug, info, important, warning, error)."
+                        );
                         return ExitCode::from(1);
                     }
                 }
@@ -301,7 +317,10 @@ pub(super) fn opensnitch(engine: &AegisEngine, action: OpenSnitchCommands) -> Ex
                     RuleKind::Allow => "\x1b[32m[ALLOW] \x1b[0m",
                     RuleKind::Deny => "\x1b[31m[DENY]  \x1b[0m",
                 };
-                println!("  {badge} {BOLD}{:<42}{RESET} {DIM}{}{RESET}", r.display_name, r.filename);
+                println!(
+                    "  {badge} {BOLD}{:<42}{RESET} {DIM}{}{RESET}",
+                    r.display_name, r.filename
+                );
             }
             ExitCode::SUCCESS
         }

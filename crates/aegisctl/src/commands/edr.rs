@@ -48,10 +48,9 @@ pub(crate) enum EdrCommands {
 
 pub(super) fn edr(engine: &AegisEngine, action: EdrCommands) -> ExitCode {
     use aegis_core::edr::{
-        add_ignored_process, collect_edr_alerts, install_auditd_rules,
-        remove_ignored_process, render_auditd_rules, render_tetragon_policy,
-        render_tetragon_quadlet, run_edr_purple_self_test, stage_tetragon_policy,
-        uninstall_auditd_rules,
+        add_ignored_process, collect_edr_alerts, install_auditd_rules, remove_ignored_process,
+        render_auditd_rules, render_tetragon_policy, render_tetragon_quadlet,
+        run_edr_purple_self_test, stage_tetragon_policy, uninstall_auditd_rules,
     };
     use aegis_core::env::{RealEnv, SystemEnv};
     match action {
@@ -62,10 +61,16 @@ pub(super) fn edr(engine: &AegisEngine, action: EdrCommands) -> ExitCode {
                 return ExitCode::SUCCESS;
             }
             println!("{BOLD}Aegis Layered EDR Posture:{RESET}");
-            println!("  Layer 0 (Live heuristics): \x1b[32m[ACTIVE]\x1b[0m (cross-vault FD, oo7 wallet, fileless/memfd)");
+            println!(
+                "  Layer 0 (Live heuristics): \x1b[32m[ACTIVE]\x1b[0m (cross-vault FD, oo7 wallet, fileless/memfd)"
+            );
             println!(
                 "  Layer 1 (Linux auditd):    {} (rules file: {})",
-                if st.auditd_active { "\x1b[32m[ACTIVE]\x1b[0m" } else { "\x1b[33m[INACTIVE]\x1b[0m" },
+                if st.auditd_active {
+                    "\x1b[32m[ACTIVE]\x1b[0m"
+                } else {
+                    "\x1b[33m[INACTIVE]\x1b[0m"
+                },
                 match (st.auditd_rules_verifiable, st.auditd_rules_installed) {
                     (false, _) => "unverified",
                     (true, true) => "present",
@@ -74,20 +79,33 @@ pub(super) fn edr(engine: &AegisEngine, action: EdrCommands) -> ExitCode {
             );
             println!(
                 "  Layer 2 (Tetragon eBPF):   {} (policy: {}, sigkill: {})",
-                if st.tetragon_active { "\x1b[32m[ACTIVE]\x1b[0m" } else { "\x1b[90m[NOT DEPLOYED]\x1b[0m" },
+                if st.tetragon_active {
+                    "\x1b[32m[ACTIVE]\x1b[0m"
+                } else {
+                    "\x1b[90m[NOT DEPLOYED]\x1b[0m"
+                },
                 st.tetragon_policy_installed,
                 st.tetragon_enforce_sigkill
             );
             println!(
                 "  Kernel LSMs:               SELinux={} · yama/ptrace_scope={} · bpf_lsm={} · landlock={}",
-                if st.selinux_enforcing { "Enforcing" } else { "Permissive/Off" },
-                st.yama_ptrace_scope.map(|v| v.to_string()).unwrap_or_else(|| "?".into()),
+                if st.selinux_enforcing {
+                    "Enforcing"
+                } else {
+                    "Permissive/Off"
+                },
+                st.yama_ptrace_scope
+                    .map(|v| v.to_string())
+                    .unwrap_or_else(|| "?".into()),
                 st.bpf_lsm_available,
                 st.landlock_available
             );
             println!("  Active alerts right now:   {}", st.recent_alerts.len());
             for a in &st.recent_alerts {
-                println!("    \x1b[31m[{}]\x1b[0m {} ({})", a.rule_id, a.summary, a.detail);
+                println!(
+                    "    \x1b[31m[{}]\x1b[0m {} ({})",
+                    a.rule_id, a.summary, a.detail
+                );
             }
             ExitCode::SUCCESS
         }
@@ -112,7 +130,10 @@ pub(super) fn edr(engine: &AegisEngine, action: EdrCommands) -> ExitCode {
             ExitCode::from(2)
         }
         EdrCommands::RenderAuditd => {
-            print!("{}", render_auditd_rules(&RealEnv.home_dir(), RealEnv.uid()));
+            print!(
+                "{}",
+                render_auditd_rules(&RealEnv.home_dir(), RealEnv.uid())
+            );
             ExitCode::SUCCESS
         }
         EdrCommands::RenderTetragon { enforce } => {

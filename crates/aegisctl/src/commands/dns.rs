@@ -59,12 +59,25 @@ pub(super) fn dns(engine: &AegisEngine, action: DnsCommands) -> ExitCode {
             println!("{BOLD}Aegis DNS & Blocky Configuration:{RESET}");
             println!("  {DIM}Mode:{RESET}         {}", st.settings.mode.label());
             println!("  {DIM}Blocky:{RESET}       [{blk_badge}]");
-            println!("  {DIM}Protocol:{RESET}     {}", st.settings.protocol.label());
-            println!("  {DIM}Provider:{RESET}     {}", st.settings.provider.label());
-            println!("  {DIM}Filtering:{RESET}    {}", st.settings.filter_level.label());
+            println!(
+                "  {DIM}Protocol:{RESET}     {}",
+                st.settings.protocol.label()
+            );
+            println!(
+                "  {DIM}Provider:{RESET}     {}",
+                st.settings.provider.label()
+            );
+            println!(
+                "  {DIM}Filtering:{RESET}    {}",
+                st.settings.filter_level.label()
+            );
             println!(
                 "  {DIM}Log privacy:{RESET}  {}",
-                if st.settings.log_privacy { "hidden (privacy: true)" } else { "visible (privacy: false)" }
+                if st.settings.log_privacy {
+                    "hidden (privacy: true)"
+                } else {
+                    "visible (privacy: false)"
+                }
             );
             println!("  {DIM}Resolved DNS:{RESET} {}", st.active_resolved_dns);
             ExitCode::SUCCESS
@@ -95,7 +108,8 @@ pub(super) fn dns(engine: &AegisEngine, action: DnsCommands) -> ExitCode {
             "on" | "enable" => {
                 let mut settings = engine.dns_state().settings;
                 settings.mode = aegis_core::dns_config::DnsMode::Blocky;
-                let res = aegis_core::dns_config::apply_dns_settings(&settings, &engine.config, false);
+                let res =
+                    aegis_core::dns_config::apply_dns_settings(&settings, &engine.config, false);
                 aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &res);
                 if res.success {
                     println!("\x1b[32m[OK]\x1b[0m {}", res.message);
@@ -108,7 +122,8 @@ pub(super) fn dns(engine: &AegisEngine, action: DnsCommands) -> ExitCode {
             "off" | "disable" => {
                 let mut settings = engine.dns_state().settings;
                 settings.mode = aegis_core::dns_config::DnsMode::DirectDot;
-                let res = aegis_core::dns_config::apply_dns_settings(&settings, &engine.config, false);
+                let res =
+                    aegis_core::dns_config::apply_dns_settings(&settings, &engine.config, false);
                 aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &res);
                 if res.success {
                     println!("\x1b[32m[OK]\x1b[0m {}", res.message);
@@ -119,7 +134,9 @@ pub(super) fn dns(engine: &AegisEngine, action: DnsCommands) -> ExitCode {
                 }
             }
             other => {
-                eprintln!("\x1b[31m[ERR]\x1b[0m Unknown blocky action '{other}' (valid: on, off, pause, resume).");
+                eprintln!(
+                    "\x1b[31m[ERR]\x1b[0m Unknown blocky action '{other}' (valid: on, off, pause, resume)."
+                );
                 ExitCode::from(1)
             }
         },
@@ -138,28 +155,36 @@ pub(super) fn dns(engine: &AegisEngine, action: DnsCommands) -> ExitCode {
             let mut settings = engine.dns_state().settings;
             if let Some(m) = mode {
                 let Some(parsed) = DnsMode::parse(&m) else {
-                    eprintln!("\x1b[31m[ERR]\x1b[0m Invalid --mode '{m}' (valid: blocky, direct-dot, dhcp).");
+                    eprintln!(
+                        "\x1b[31m[ERR]\x1b[0m Invalid --mode '{m}' (valid: blocky, direct-dot, dhcp)."
+                    );
                     return ExitCode::from(1);
                 };
                 settings.mode = parsed;
             }
             if let Some(p) = protocol {
                 let Some(parsed) = DnsProtocol::parse(&p) else {
-                    eprintln!("\x1b[31m[ERR]\x1b[0m Invalid --protocol '{p}' (valid: doh-dot, doh, dot).");
+                    eprintln!(
+                        "\x1b[31m[ERR]\x1b[0m Invalid --protocol '{p}' (valid: doh-dot, doh, dot)."
+                    );
                     return ExitCode::from(1);
                 };
                 settings.protocol = parsed;
             }
             if let Some(pr) = provider {
                 let Some(parsed) = DnsProvider::parse(&pr) else {
-                    eprintln!("\x1b[31m[ERR]\x1b[0m Invalid --provider '{pr}' (valid: quad9-dns4eu, quad9, dns4eu, cloudflare-security, cloudflare, digitale-gesellschaft, adguard).");
+                    eprintln!(
+                        "\x1b[31m[ERR]\x1b[0m Invalid --provider '{pr}' (valid: quad9-dns4eu, quad9, dns4eu, cloudflare-security, cloudflare, digitale-gesellschaft, adguard)."
+                    );
                     return ExitCode::from(1);
                 };
                 settings.provider = parsed;
             }
             if let Some(f) = filter {
                 let Some(parsed) = FilterLevel::parse(&f) else {
-                    eprintln!("\x1b[31m[ERR]\x1b[0m Invalid --filter '{f}' (valid: off, security, light, normal, pro, pro-plus, ultimate).");
+                    eprintln!(
+                        "\x1b[31m[ERR]\x1b[0m Invalid --filter '{f}' (valid: off, security, light, normal, pro, pro-plus, ultimate)."
+                    );
                     return ExitCode::from(1);
                 };
                 settings.filter_level = parsed;
@@ -171,7 +196,9 @@ pub(super) fn dns(engine: &AegisEngine, action: DnsCommands) -> ExitCode {
             if dry_run {
                 println!("{BOLD}--- Preview /etc/blocky/config.yml ---{RESET}");
                 println!("{}", render_blocky_config(&settings, &engine.config));
-                println!("{BOLD}--- Preview /etc/systemd/resolved.conf.d/10-blocky.conf ---{RESET}");
+                println!(
+                    "{BOLD}--- Preview /etc/systemd/resolved.conf.d/10-blocky.conf ---{RESET}"
+                );
                 match render_resolved_dropin(&settings, &engine.config) {
                     Some(txt) => println!("{txt}"),
                     None => println!("{DIM}(removed — system DHCP DNS restored){RESET}"),
