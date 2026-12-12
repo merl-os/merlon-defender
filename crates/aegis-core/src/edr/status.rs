@@ -43,7 +43,12 @@ pub fn inspect_edr_status() -> EdrStatus {
 
 pub fn inspect_edr_status_with_env(env: &dyn SystemEnv) -> EdrStatus {
     let auditd_active = env.service_is_active("auditd.service", false);
-    let auditd_rules_installed = env.path_exists(Path::new(AUDITD_RULES_PATH));
+    let presence = env
+        .resolve_path(Path::new(AUDITD_RULES_PATH))
+        .try_exists()
+        .ok();
+    let auditd_rules_installed = presence == Some(true);
+    let auditd_rules_verifiable = presence.is_some();
     let tetragon_active = env.service_is_active("aegis-tetragon.service", false)
         || env.service_is_active("tetragon.service", false);
     let tetragon_policy_raw = env
@@ -76,6 +81,7 @@ pub fn inspect_edr_status_with_env(env: &dyn SystemEnv) -> EdrStatus {
         watchd_active,
         auditd_active,
         auditd_rules_installed,
+        auditd_rules_verifiable,
         tetragon_active,
         tetragon_policy_installed,
         tetragon_enforce_sigkill,

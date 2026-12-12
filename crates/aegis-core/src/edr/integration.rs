@@ -41,14 +41,14 @@ pub fn install_auditd_rules_with_env(
     script.push_str(&rules);
     script.push_str("AEGIS_AUDIT_EOF\n");
     script.push_str(&format!("chmod 0640 {AUDITD_RULES_PATH}\n"));
-    script.push_str("augenrules --load || true\n");
-    script.push_str("systemctl enable --now auditd.service 2>/dev/null || true\n");
+    script.push_str("augenrules --load\n");
+    script.push_str("systemctl enable --now auditd.service\n");
 
     match env.run_privileged("bash", &["-c", &script], prefer_pkexec) {
         Ok(o) if o.success => ActionOutcome {
             action_id,
             success: true,
-            message: "Installed and loaded Aegis EDR auditd kernel rules.".into(),
+            message: "Installed the Aegis auditd file and requested a rule reload.".into(),
         },
         Ok(o) => ActionOutcome {
             action_id,
@@ -88,12 +88,12 @@ pub fn uninstall_auditd_rules_with_env(
             message: format!("Removed {AUDITD_RULES_PATH}."),
         };
     }
-    let script = format!("set -euo pipefail\nrm -f '{AUDITD_RULES_PATH}'\naugenrules --load || true\n");
+    let script = format!("set -euo pipefail\nrm -f '{AUDITD_RULES_PATH}'\naugenrules --load\n");
     match env.run_privileged("bash", &["-c", &script], prefer_pkexec) {
         Ok(o) if o.success => ActionOutcome {
             action_id,
             success: true,
-            message: "Removed Aegis EDR auditd kernel rules.".into(),
+            message: "Removed the Aegis auditd file and requested a rule reload.".into(),
         },
         Ok(o) => ActionOutcome {
             action_id,

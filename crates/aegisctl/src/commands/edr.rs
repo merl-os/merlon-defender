@@ -64,9 +64,13 @@ pub(super) fn edr(engine: &AegisEngine, action: EdrCommands) -> ExitCode {
             println!("{BOLD}Aegis Layered EDR Posture:{RESET}");
             println!("  Layer 0 (Live heuristics): \x1b[32m[ACTIVE]\x1b[0m (cross-vault FD, oo7 wallet, fileless/memfd)");
             println!(
-                "  Layer 1 (Linux auditd):    {} (rules installed: {})",
+                "  Layer 1 (Linux auditd):    {} (rules file: {})",
                 if st.auditd_active { "\x1b[32m[ACTIVE]\x1b[0m" } else { "\x1b[33m[INACTIVE]\x1b[0m" },
-                st.auditd_rules_installed
+                match (st.auditd_rules_verifiable, st.auditd_rules_installed) {
+                    (false, _) => "unverified",
+                    (true, true) => "present",
+                    (true, false) => "absent",
+                }
             );
             println!(
                 "  Layer 2 (Tetragon eBPF):   {} (policy: {}, sigkill: {})",

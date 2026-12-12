@@ -116,7 +116,7 @@ impl EdrPage {
 
         let auditd_row = adw::ActionRow::new();
         auditd_row.set_title("Capa 1 · Reglas de kernel auditd");
-        auditd_row.set_subtitle("Vigila wallet oo7, bóvedas, ~/.ssh, ~/.aws, dotfiles, OpenSnitch, Blocky y ptrace");
+        auditd_row.set_subtitle("El archivo puede requerir permisos de administrador. Comprueba las reglas activas con auditctl.");
         let auditd_badge_box = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         auditd_badge_box.set_valign(gtk::Align::Center);
         let btn_auditd = gtk::Button::with_label("Instalar reglas (Polkit)");
@@ -200,8 +200,16 @@ impl EdrPage {
                     "{}/7 reglas activas · {} procesos permitidos · auditd={} · Tetragon={}",
                     st.config.enabled_rule_count(),
                     st.config.ignored_processes.len(),
-                    if st.auditd_rules_installed { "reglas cargadas" } else { "sin reglas" },
-                    if st.tetragon_active { "activo" } else { "inactivo" }
+                    if st.auditd_active {
+                        "activo"
+                    } else {
+                        "inactivo"
+                    },
+                    if st.tetragon_active {
+                        "activo"
+                    } else {
+                        "inactivo"
+                    }
                 ));
 
                 while let Some(ch) = lsm_badges.first_child() {
@@ -356,8 +364,12 @@ impl EdrPage {
                 while let Some(ch) = auditd_badge_box.first_child() {
                     auditd_badge_box.remove(&ch);
                 }
-                if st.auditd_rules_installed {
-                    auditd_badge_box.append(&status_pill("INSTALADAS", "aegis-pill-ok"));
+                if !st.auditd_rules_verifiable {
+                    auditd_badge_box.append(&status_pill("Sin verificar", "aegis-pill-muted"));
+                    btn_auditd.set_label("Instalar o actualizar");
+                    btn_auditd_rm.set_visible(false);
+                } else if st.auditd_rules_installed {
+                    auditd_badge_box.append(&status_pill("Archivo presente", "aegis-pill-ok"));
                     btn_auditd.set_label("Actualizar reglas");
                     btn_auditd_rm.set_visible(true);
                 } else {

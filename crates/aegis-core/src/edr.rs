@@ -158,7 +158,11 @@ pub struct EdrStatus {
     pub live_heuristics_active: bool,
     pub watchd_active: bool,
     pub auditd_active: bool,
+    /// Only meaningful when auditd_rules_verifiable is true. This checks the
+    /// on-disk configuration, independently of the daemon or kernel state.
     pub auditd_rules_installed: bool,
+    #[serde(default)]
+    pub auditd_rules_verifiable: bool,
     pub tetragon_active: bool,
     pub tetragon_policy_installed: bool,
     pub tetragon_enforce_sigkill: bool,
