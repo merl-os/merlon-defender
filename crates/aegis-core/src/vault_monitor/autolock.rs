@@ -1,0 +1,96 @@
+use crate::env::{RealEnv, SystemEnv};
+use crate::model::ActionOutcome;
+use anyhow::Result;
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VaultAutolockConfig {
+    #[serde(default = "default_true")]
+    pub autolock_enabled: bool,
+    #[serde(default = "default_idle_secs")]
+    pub idle_seconds: u64,
+    #[serde(default = "default_grace_secs")]
+    pub grace_seconds: u64,
+    #[serde(default = "default_poll_secs")]
+    pub poll_seconds: u64,
+    #[serde(default = "default_true")]
+    pub notify: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+fn default_idle_secs() -> u64 {
+    10
+}
+fn default_grace_secs() -> u64 {
+    25
+}
+fn default_poll_secs() -> u64 {
+    3
+}
+
+impl Default for VaultAutolockConfig {
+    fn default() -> Self {
+        Self {
+            autolock_enabled: true,
+            idle_seconds: 10,
+            grace_seconds: 25,
+            poll_seconds: 3,
+            notify: true,
+        }
+    }
+}
+
+pub fn autolock_config_path_with_env(env: &dyn SystemEnv) -> PathBuf {
+    env.home_dir().join(".config/vault-autolock.json")
+}
+
+pub fn load_autolock_config() -> VaultAutolockConfig {
+    load_autolock_config_with_env(&RealEnv)
+}
+
+pub fn load_autolock_config_with_env(env: &dyn SystemEnv) -> VaultAutolockConfig {
+    let p = autolock_config_path_with_env(env);
+    env.read_file(&p)
+        .ok()
+        .and_then(|s| serde_json::from_str::<VaultAutolockConfig>(&s).ok())
+        .unwrap_or_default()
+}
+
+pub fn save_autolock_config(cfg: &VaultAutolockConfig) -> Result<()> {
+    save_autolock_config_with_env(cfg, &RealEnv)
+}
+
+pub fn save_autolock_config_with_env(cfg: &VaultAutolockConfig, env: &dyn SystemEnv) -> Result<()> {
+    let p = autolock_config_path_with_env(env);
+    let content = format!("{}\n", serde_json::to_string_pretty(cfg)?);
+    env.write_file(&p, &content, 0o600)?;
+    Ok(())
+}
+
+pub fn toggle_autolock() -> ActionOutcome {
+    toggle_autolock_with_env(&RealEnv)
+}
+
+pub fn toggle_autolock_with_env(env: &dyn SystemEnv) -> ActionOutcome {
+    let mut cfg = load_autolock_config_with_env(env);
+    cfg.autolock_enabled = !cfg.autolock_enabled;
+    match save_autolock_config_with_env(&cfg, env) {
+        Ok(()) => ActionOutcome {
+            action_id: "vault-toggle-autolock".into(),
+            success: true,
+            message: if cfg.autolock_enabled {
+                "Autocierre de bóvedas ACTIVADO.".into()
+            } else {
+                "Autocierre de bóvedas PAUSADO.".into()
+            },
+        },
+        Err(e) => ActionOutcome {
+            action_id: "vault-toggle-autolock".into(),
+            success: false,
+            message: format!("Error guardando configuración de autocierre: {e}"),
+        },
+    }
+}
