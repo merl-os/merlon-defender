@@ -101,16 +101,43 @@ pub(super) fn render_apps(
                     if app.vault_open {
                         ("CIFRADA · ABIERTA", "aegis-pill-warn", true)
                     } else {
-                        ("CIFRADA · CERRADA", "aegis-pill-ok", true)
+                        ("SIN MONTAR EN ESCRITORIO", "aegis-pill-ok", true)
                     }
                 }
                 FlatpakVaultMode::Unprotected => ("SIN CIFRAR", "aegis-pill-muted", false),
             };
             row.set_subtitle(&format!("{} · {size_txt}", app.app_id));
-            row.add_suffix(&status_pill(badge_txt, badge_css));
+            if is_enc && app.managed_by_wallet {
+                row.set_subtitle(&format!("{} · {size_txt}\n{badge_txt}", app.app_id));
+                let launch = gtk::Button::with_label("Abrir en privado");
+                launch.set_valign(gtk::Align::Center);
+                launch.set_sensitive(!app.running && !app.vault_open);
+                launch.set_tooltip_text(Some("Experimental. Cierra la aplicación y la bóveda del escritorio antes de iniciar un montaje privado."));
+                let id = app.app_id.clone();
+                let context = ctx.clone();
+                launch.connect_clicked(move|button|{
+                    button.set_sensitive(false);
+                    let weak=button.downgrade();
+                    let id=id.clone();
+                    let done=context.clone();
+                    context.spawn_bg(move||{
+                        let ctl=std::env::current_exe()?.with_file_name("aegisctl");
+                        std::process::Command::new(ctl).args(["vault","run-private",&id]).status()
+                    },move|status|{
+                        if let Some(button)=weak.upgrade(){button.set_sensitive(true);}
+                        if !status.is_ok_and(|s|s.success()){done.toast("La ejecución privada falló o se canceló. No se ha intentado un montaje en el escritorio.");}
+                    });
+                });
+                row.add_suffix(&launch);
+            } else {
+                row.add_suffix(&status_pill(badge_txt, badge_css));
+            }
 
             let btn = if is_enc {
-                gtk::Button::with_label("Descifrar")
+                gtk::Button::builder()
+                    .icon_name("changes-allow-symbolic")
+                    .tooltip_text("Quitar el cifrado permanentemente")
+                    .build()
             } else {
                 let b = gtk::Button::with_label("Cifrar");
                 b.add_css_class("suggested-action");

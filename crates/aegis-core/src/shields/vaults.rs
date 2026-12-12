@@ -193,6 +193,33 @@ impl Shield for VaultsShield {
             ));
         }
 
+        let base = env.home_dir().join(".var/app");
+        let registered = state.as_ref().is_some_and(|st| {
+            st.vaults
+                .iter()
+                .any(|v| Path::new(&v.mount_point).starts_with(&base))
+        }) || env
+            .read_file(&env.home_dir().join(".config/plasmavaultrc"))
+            .is_ok_and(|text| {
+                crate::vault_manager::parse_plasmavaultrc(&text)
+                    .iter()
+                    .any(|v| Path::new(&v.mount_point).starts_with(&base))
+            });
+        let table = env
+            .read_file(Path::new("/proc/self/mounts"))
+            .or_else(|_| env.read_file(Path::new("/proc/mounts")));
+        let visible = table
+            .as_ref()
+            .map(|text| visible_flatpak_mounts(text, &base))
+            .unwrap_or_default();
+        if registered || visible > 0 {
+            checks.push(CheckResult::warn("vault-private-mounts","Flatpak vault isolation",
+                if visible>0 {format!("{visible} decrypted Flatpak mount(s) visible in the desktop namespace")}
+                else if table.is_err() {"Cannot verify desktop mounts".into()}
+                else {"Private launch is optional. Ordinary launches can still expose decrypted data to the desktop.".into()},
+                "Close the app and desktop vault, then use aegisctl vault run-private APP_ID",40));
+        }
+
         // 3. Coredump protection (prevents RAM secrets leaking outside encrypted vault)
         let coredump_cfg = env
             .read_file_trimmed(Path::new("/etc/systemd/coredump.conf.d/10-disable.conf"))
@@ -272,4 +299,27 @@ impl Shield for VaultsShield {
             _ => None,
         }
     }
+}
+
+fn visible_flatpak_mounts(table: &str, base: &Path) -> usize {
+    table
+        .lines()
+        .filter(|line| {
+            let mut fields = line.split_whitespace();
+            let Some(path) = fields.nth(1) else {
+                return false;
+            };
+            fields.next() == Some("fuse.gocryptfs")
+                && Path::new(&path.replace("\\040", " ")).parent() == Some(base)
+        })
+        .count()
+}
+
+#[test]
+fn count_only_direct_app_vault_mounts() {
+    let table = "dev /home/a\\040b/.var/app/org.test.App fuse.gocryptfs rw\ndev /home/a\\040b/.var/app/org.test.Other tmpfs rw\ndev /home/a\\040b/Vaults/docs fuse.gocryptfs rw";
+    assert_eq!(
+        visible_flatpak_mounts(table, Path::new("/home/a b/.var/app")),
+        1
+    );
 }

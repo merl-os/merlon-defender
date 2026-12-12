@@ -28,7 +28,7 @@
 | :--- | :--- | :--- |
 | **Cifrado de `$HOME` + borrado de clave al suspender** | **`homectl` (`systemd-homed`)** + **`systemd-cryptenroll`** | Integración limpia con SELinux en la distro `bootc`, gestión visual de TPM2 + PIN, FIDO2 y claves de recuperación. |
 | **Protección de la Master Key (`oo7`) con TPM2 + PIN** | **`systemd-creds`** (`--with-key=tpm2`) + **`oo7`** | `aegis-vaultd` custodia el keyring en `/var/lib/aegis/` (`root:root 0600`), desbloquea con **TPM2 + PIN** (y biometría opcional si hay hardware) y caché temporal en memoria `mlock`. |
-| **Bóvedas invisibles al host (Punto 1)** | **Kernel Mount Namespaces** + **`gocryptfs`** | `aegis-vaultd` monta cada bóveda solo en el namespace privado de su app: `~/.var/app/<app>` aparece vacío al host incluso abierta, y el kernel la desmonta al instante al cerrarse. |
+| **Apertura privada de Flatpak** | **Mount namespaces** y **gocryptfs** | [Abrir en privado](PRIVATE_VAULTS.md) mantiene el montaje fuera del escritorio durante ese arranque. La opción es experimental y los lanzadores ordinarios siguen usando el montaje compartido. |
 | **Aislamiento de apps de escritorio** | **Flatpak** + **Bubblewrap (`bwrap`)** + **XDG Portals** | Endurecimiento automático, sugerencias en 1 clic y bóvedas directas sin symlinks. |
 | **Aislamiento de CLIs / descargas** | **Linux Landlock LSM** + **`systemd-run`** (`ProtectHome=`, `PrivateNetwork=`) | **`aegis-run`** con perfiles listos (`strict`, `dev`, `media`), diagnóstico `--audit` y **menús contextuales en KDE Dolphin**. |
 | **Entorno de desarrollo aislado** | **Podman** / **Devcontainer** (`--cap-drop=ALL`, sin `$HOME`) | Plantillas listas (`.devcontainer/` + `scripts/dev-container.sh`) con modo `--offline` (`--network=none`) y `ssh-agent` con confirmación. |
@@ -39,7 +39,7 @@
 
 ### Nota arquitectónica sobre `homectl` (`systemd-homed`) y el Punto 1
 * **`homectl`** protege todo tu `$HOME` cuando el equipo está **apagado, bloqueado o suspendido** (borra automáticamente la clave LUKS de RAM al entrar en `suspend` y soporta TPM2/FIDO2).
-* **Aegis** protege cada aplicación **mientras la sesión está abierta** (donde `homectl` ya ha descifrado `$HOME` para el UID activo): mediante bóvedas cerradas por app, *Private Mount Namespaces* (`aegis-vaultd`), `aegis-run` (Landlock) y Aegis EDR.
+* **Aegis** ofrece [montajes privados opcionales](PRIVATE_VAULTS.md) para aplicaciones Flatpak, aislamiento con Landlock y monitorización mediante Aegis EDR. El servicio privilegiado de custodia de claves sigue pendiente.
 * Ambas capas son **complementarias**; en Fedora Atomic `systemd-homed` requiere `authselect enable-feature with-systemd-homed` y contexto SELinux explícito (`defcontext=system_u:object_r:user_home_dir_t:s0`), que dejaremos preconfigurado en la imagen `bootc`.
 
 ---
@@ -73,7 +73,8 @@
 
 ### Fase 2 — Separación de privilegios, TPM2 + PIN y Periféricos
 - [ ] **Demonio `aegis-vaultd` + `systemd-creds` (TPM2 + PIN / biometría opcional):** mover el keyring `oo7` a `/var/lib/aegis/keyrings/<uid>/` (`root:root 0600`) con caché segura en memoria `mlock` y comunicación D-Bus/Polkit.
-- [ ] **Private Mount Namespaces por aplicación:** montar bóvedas `gocryptfs` en un mount namespace privado por app (invisibles para procesos del host incluso abiertas; desmontaje garantizado por el kernel al morir el proceso).
+- [x] **Montaje privado bajo demanda** para Flatpak desde GTK y CLI.
+- [ ] **Integración general de los montajes privados** con lanzadores, enlaces, activación D-Bus y gestión de instancias.
 - [ ] **Integración de `USBGuard` en Aegis:** notificaciones interactivas contra BadUSB y vista de dispositivos confiables en GPUI y GTK4.
 - [ ] **Compilar y evaluar `aegis-gtk` (GTK4 + Libadwaita)** frente a `aegis-ui` (GPUI) para elegir la base definitiva del Panel de Control de la distro.
 
