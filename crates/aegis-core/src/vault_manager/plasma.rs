@@ -303,6 +303,21 @@ pub fn open_vault_by_name_or_app_with_env(
         };
     }
 
+    let _guard = if env.is_live_desktop() && enc_dir.is_dir() {
+        match super::session::lock_device(&enc_dir) {
+            Ok(guard) => Some(guard),
+            Err(message) => {
+                return ActionOutcome {
+                    action_id: format!("vault-open-{vault_id}"),
+                    success: false,
+                    message,
+                };
+            }
+        }
+    } else {
+        None
+    };
+
     // 1) If managed by Aegis `oo7` Master Wallet -> unlock with ONE Master Password!
     if wallet::is_vault_in_wallet_with_env(&vault_id, env) {
         let automatic = (master_password_override.is_none()

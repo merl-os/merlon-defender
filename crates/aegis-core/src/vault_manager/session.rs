@@ -39,7 +39,7 @@ fn registered_paths(
     matching.next().is_none().then_some(entry)
 }
 
-fn ready(home: &Path, device: &Path, mount: &Path) -> bool {
+pub(super) fn ready(home: &Path, device: &Path, mount: &Path) -> bool {
     let Ok(real_home) = home.canonicalize() else {
         return false;
     };
@@ -114,6 +114,10 @@ fn open_ids(ids: std::collections::BTreeSet<String>) -> (usize, usize) {
             skipped += 1;
             continue;
         };
+        let Ok(_guard) = lock_device(&device) else {
+            skipped += 1;
+            continue;
+        };
         if is_path_mounted_with_env(&mount, &RealEnv) {
             continue;
         }
@@ -159,6 +163,43 @@ fn mount_empty(device: &Path, mount: &Path, key: &str) -> bool {
 
 /// Host-side preflight. Never resolve a display name or fall back to another vault.
 pub fn prepare_flatpak(id: &str) -> Result<(), String> {
+    let (home, device, mount) = direct_paths(id)?;
+    let mounted = || {
+        let Ok(device) = device.canonicalize() else {
+            return false;
+        };
+        let Ok(mount) = mount.canonicalize() else {
+            return false;
+        };
+        fs::read_to_string("/proc/self/mounts").is_ok_and(|s| matching_mount(&s, &device, &mount))
+    };
+    if mounted() {
+        return Ok(());
+    }
+    let _guard = lock_device(&device)?;
+    if is_path_mounted_with_env(&mount, &RealEnv) || !ready(&home, &device, &mount) {
+        return Err(format!("Unsafe or occupied mount point for {id}"));
+    }
+    let key = direct_key(id)?;
+    if ready(&home, &device, &mount) && mount_empty(&device, &mount, &key) {
+        registration::notify_kde_vault_daemon(&RealEnv);
+    }
+    if mounted() {
+        Ok(())
+    } else {
+        Err(format!("Could not verify encrypted mount for {id}"))
+    }
+}
+
+pub(super) fn lock_device(path: &Path) -> Result<fs::File, String> {
+    let file = fs::File::open(path).map_err(|e| e.to_string())?;
+    file.try_lock().map_err(|_| {
+        "Vault busy. Close the private app before opening it elsewhere.".to_string()
+    })?;
+    Ok(file)
+}
+
+pub(super) fn direct_paths(id: &str) -> Result<(PathBuf, PathBuf, PathBuf), String> {
     super::validation::validate_flatpak_id(id)?;
     let home = RealEnv.home_dir();
     let device = home
@@ -173,21 +214,10 @@ pub fn prepare_flatpak(id: &str) -> Result<(), String> {
     {
         return Err(format!("Unregistered Aegis vault for {id}"));
     }
-    let mounted = || {
-        let Ok(device) = device.canonicalize() else {
-            return false;
-        };
-        let Ok(mount) = mount.canonicalize() else {
-            return false;
-        };
-        fs::read_to_string("/proc/self/mounts").is_ok_and(|s| matching_mount(&s, &device, &mount))
-    };
-    if mounted() {
-        return Ok(());
-    }
-    if is_path_mounted_with_env(&mount, &RealEnv) || !ready(&home, &device, &mount) {
-        return Err(format!("Unsafe or occupied mount point for {id}"));
-    }
+    Ok((home, device, mount))
+}
+
+pub(super) fn direct_key(id: &str) -> Result<String, String> {
     let mode = vault_monitor::load_autolock_config().mode(id);
     let auto = (mode != vault_monitor::OpenMode::Manual)
         .then(|| wallet::desktop::vault_key(id, &RealEnv))
@@ -206,14 +236,7 @@ pub fn prepare_flatpak(id: &str) -> Result<(), String> {
                 .ok_or("Missing vault key")?
         }
     };
-    if ready(&home, &device, &mount) && mount_empty(&device, &mount, &key) {
-        registration::notify_kde_vault_daemon(&RealEnv);
-    }
-    if mounted() {
-        Ok(())
-    } else {
-        Err(format!("Could not verify encrypted mount for {id}"))
-    }
+    Ok(key)
 }
 
 fn matching_mount(table: &str, device: &Path, mount: &Path) -> bool {

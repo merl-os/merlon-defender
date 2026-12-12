@@ -5,6 +5,7 @@ mod filesystem;
 mod inventory;
 mod launchers;
 mod plasma;
+pub mod private;
 mod registration;
 pub mod session;
 mod suggestions;

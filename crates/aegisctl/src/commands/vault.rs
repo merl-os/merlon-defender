@@ -51,6 +51,8 @@ pub(crate) enum VaultCommands {
         /// Vault name (e.g. Documents, Work)
         name: String,
     },
+    /// Launch a closed Flatpak vault inside a private mount namespace (experimental)
+    RunPrivate { id: String },
     /// Verify a direct encrypted data mount before Flatpak launches an app
     PrepareFlatpak { id: String },
     /// Open a vault (by vault name or Flatpak App ID) via oo7 Master Wallet or KDE Plasma Vault D-Bus
@@ -299,6 +301,13 @@ pub(super) fn vault(engine: &AegisEngine, action: VaultCommands) -> ExitCode {
                 ExitCode::from(1)
             }
         }
+        VaultCommands::RunPrivate { id } => match aegis_core::vault_manager::private::launch(&id) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("Aegis: {e}");
+                ExitCode::FAILURE
+            }
+        },
         VaultCommands::PrepareFlatpak { id } => {
             match aegis_core::vault_manager::session::prepare_flatpak(&id) {
                 Ok(()) => ExitCode::SUCCESS,

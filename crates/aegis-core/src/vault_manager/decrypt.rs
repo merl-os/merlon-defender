@@ -67,6 +67,21 @@ pub fn decrypt_flatpak_app_with_env(
         };
     }
 
+    let _guard = if env.is_live_desktop() && enc_dir.is_dir() {
+        match super::session::lock_device(&enc_dir) {
+            Ok(guard) => Some(guard),
+            Err(message) => {
+                return ActionOutcome {
+                    action_id,
+                    success: false,
+                    message,
+                };
+            }
+        }
+    } else {
+        None
+    };
+
     // 1. Ensure vault is mounted so we can copy decrypted files out
     let in_wallet = wallet::is_vault_in_wallet_with_env(app_id, env);
     let mut master_pw_for_cleanup: Option<String> = None;
