@@ -1,6 +1,7 @@
 mod audit_cache;
 mod navigation;
 mod pages;
+mod sidebar;
 mod ui_helpers;
 
 use adw::prelude::*;
@@ -17,7 +18,6 @@ use pages::services::ServicesPage;
 use pages::vaults::VaultsPage;
 use pages::vpn::VpnPage;
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 use ui_helpers::{AEGIS_GTK_CSS, AppCtx};
@@ -60,6 +60,7 @@ fn build_main_window(app: &adw::Application, initial_page: &str) -> WindowHandle
 
     // Content stack
     let stack = gtk::Stack::new();
+    stack.set_hhomogeneous(false);
     stack.set_transition_type(gtk::StackTransitionType::Crossfade);
     stack.set_transition_duration(140);
 
@@ -135,82 +136,18 @@ fn build_main_window(app: &adw::Application, initial_page: &str) -> WindowHandle
     sidebar_header.set_title_widget(Some(&adw::WindowTitle::new("Aegis", "Centro de seguridad")));
 
     let sidebar_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    let mut row_map: HashMap<&'static str, gtk::ListBoxRow> = HashMap::new();
-    let mut listboxes: Vec<gtk::ListBox> = Vec::new();
-
-    type SidebarSection = (
-        &'static str,
-        &'static [(&'static str, &'static str, &'static str)],
-    );
-    let sections: &[SidebarSection] = &[
-        (
-            "Vista general",
-            &[
-                ("overview", "Resumen", "view-grid-symbolic"),
-                ("activity", "Actividad", "view-list-symbolic"),
-            ],
-        ),
-        (
-            "Protección",
-            &[
-                ("edr", "Amenazas", "security-high-symbolic"),
-                ("vaults", "Bóvedas", "changes-prevent-symbolic"),
-            ],
-        ),
-        (
-            "Red",
-            &[
-                ("dns", "DNS y filtrado", "network-server-symbolic"),
-                ("vpn", "VPN", "network-vpn-symbolic"),
-                ("opensnitch", "Cortafuegos", "security-medium-symbolic"),
-            ],
-        ),
-        (
-            "Sistema",
-            &[
-                ("services", "Servicios", "system-run-symbolic"),
-                ("firmware", "Firmware y BIOS", "computer-symbolic"),
-                ("plan", "Plan de protección", "view-list-bullet-symbolic"),
-            ],
-        ),
-    ];
-    let title_map: HashMap<_, _> = sections
-        .iter()
-        .flat_map(|(_, rows)| rows.iter().map(|&(id, label, _)| (id, label)))
-        .collect();
-
-    for (section_name, items) in sections {
-        let heading = gtk::Label::new(Some(section_name));
-        heading.set_margin_start(16);
-        heading.set_halign(gtk::Align::Start);
-        heading.add_css_class("sidebar-section-label");
-        sidebar_box.append(&heading);
-
-        let lb = gtk::ListBox::new();
-        lb.add_css_class("navigation-sidebar");
-        lb.set_selection_mode(gtk::SelectionMode::Single);
-
-        for (id, label, icon_name) in *items {
-            let row = gtk::ListBoxRow::new();
-            row.set_widget_name(id);
-            let hbox = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-            hbox.set_margin_top(7);
-            hbox.set_margin_bottom(7);
-            hbox.set_margin_start(6);
-            hbox.set_margin_end(6);
-            let icon = gtk::Image::from_icon_name(icon_name);
-            let lbl = gtk::Label::new(Some(label));
-            lbl.set_halign(gtk::Align::Start);
-            hbox.append(&icon);
-            hbox.append(&lbl);
-            row.set_child(Some(&hbox));
-            lb.append(&row);
-            row_map.insert(id, row);
-        }
-
-        sidebar_box.append(&lb);
-        listboxes.push(lb);
-    }
+    let search = gtk::SearchEntry::new();
+    search.set_placeholder_text(Some("Buscar sección"));
+    search.set_margin_start(12);
+    search.set_margin_end(12);
+    search.set_margin_top(6);
+    search.set_margin_bottom(4);
+    search.set_search_delay(0);
+    let sidebar::Sidebar {
+        rows: row_map,
+        titles: title_map,
+        lists: listboxes,
+    } = sidebar::build(&sidebar_box, &search);
 
     let sidebar_scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
@@ -220,6 +157,7 @@ fn build_main_window(app: &adw::Application, initial_page: &str) -> WindowHandle
 
     let sidebar_toolbar = adw::ToolbarView::new();
     sidebar_toolbar.add_top_bar(&sidebar_header);
+    sidebar_toolbar.add_top_bar(&search);
     sidebar_toolbar.set_content(Some(&sidebar_scroll));
 
     let sidebar_nav_page = adw::NavigationPage::builder()
@@ -230,7 +168,7 @@ fn build_main_window(app: &adw::Application, initial_page: &str) -> WindowHandle
     let split_view = adw::NavigationSplitView::new();
     split_view.set_sidebar(Some(&sidebar_nav_page));
     split_view.set_content(Some(&content_nav_page));
-    split_view.set_min_sidebar_width(208.0);
+    split_view.set_min_sidebar_width(232.0);
     split_view.set_max_sidebar_width(244.0);
     window.set_size_request(420, 480);
     let compact = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
@@ -271,7 +209,6 @@ fn build_main_window(app: &adw::Application, initial_page: &str) -> WindowHandle
     };
 
     // Unified navigation closure (clears selection in sibling section listboxes + switches stack)
-    let selecting = Rc::new(std::cell::Cell::new(false));
     let listboxes_rc = Rc::new(listboxes);
     let row_map_rc = Rc::new(row_map);
 
@@ -282,12 +219,10 @@ fn build_main_window(app: &adw::Application, initial_page: &str) -> WindowHandle
         let split_view = split_view.clone();
         let listboxes_rc = Rc::clone(&listboxes_rc);
         let row_map_rc = Rc::clone(&row_map_rc);
-        let selecting = Rc::clone(&selecting);
         let refresh_page = Rc::clone(&refresh_page);
 
         Rc::new(move |raw_id: &str| {
             let id = normalize_page_id(raw_id);
-            selecting.set(true);
             for lb in listboxes_rc.iter() {
                 lb.unselect_all();
             }
@@ -297,7 +232,6 @@ fn build_main_window(app: &adw::Application, initial_page: &str) -> WindowHandle
             {
                 parent_lb.select_row(Some(row));
             }
-            selecting.set(false);
 
             stack.set_visible_child_name(id);
             let title = title_map.get(id).copied().unwrap_or("Aegis");
@@ -308,18 +242,31 @@ fn build_main_window(app: &adw::Application, initial_page: &str) -> WindowHandle
         })
     };
 
+    {
+        let nav = Rc::clone(&navigate);
+        let lists = Rc::clone(&listboxes_rc);
+        search.connect_activate(move |entry| {
+            for list in lists.iter() {
+                let mut index = 0;
+                while let Some(row) = list.row_at_index(index) {
+                    if row.is_visible() {
+                        nav(row.widget_name().as_str());
+                        entry.set_text("");
+                        return;
+                    }
+                    index += 1;
+                }
+            }
+        });
+    }
+
     // Wire sidebar clicks
     for lb in listboxes_rc.iter() {
         let nav = Rc::clone(&navigate);
-        let sel = Rc::clone(&selecting);
-        lb.connect_row_selected(move |_, opt_row| {
-            if sel.get() {
-                return;
-            }
-            if let Some(row) = opt_row {
-                let id = row.widget_name();
-                nav(id.as_str());
-            }
+        let field = search.clone();
+        lb.connect_row_activated(move |_, row| {
+            field.set_text("");
+            nav(row.widget_name().as_str());
         });
     }
 
