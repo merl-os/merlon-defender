@@ -10,6 +10,7 @@
 
 use aegis_core::model::Severity;
 use aegis_core::privacy;
+use aegis_core::vault_monitor;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -28,6 +29,8 @@ pub struct TraySnapshot {
     pub status: Severity,
     pub edr_alert_count: usize,
     pub last_alert_summary: Option<String>,
+    pub open_vault_names: Vec<String>,
+    pub vault_autolock_enabled: bool,
     pub bluetooth_available: bool,
     pub bluetooth_powered: bool,
     pub clipboard_autoclear_secs: u64,
@@ -40,6 +43,8 @@ impl Default for TraySnapshot {
             status: Severity::Ok,
             edr_alert_count: 0,
             last_alert_summary: None,
+            open_vault_names: Vec::new(),
+            vault_autolock_enabled: true,
             bluetooth_available: false,
             bluetooth_powered: false,
             clipboard_autoclear_secs: 0,
@@ -79,24 +84,33 @@ impl TraySnapshot {
     }
 
     pub fn tooltip_subtitle(&self) -> String {
+        let vault_note = if self.open_vault_names.is_empty() {
+            "Bóvedas cerradas".to_string()
+        } else {
+            format!(
+                "{} bóveda(s) abierta(s): {}",
+                self.open_vault_names.len(),
+                self.open_vault_names.join(", ")
+            )
+        };
         if self.edr_alert_count > 0 {
             if let Some(ref last) = self.last_alert_summary {
                 format!(
-                    "⚠ {} alerta(s) EDR activa(s): {} — Clic para revisar",
+                    "⚠ {} alerta(s) EDR activa(s): {} · {vault_note}",
                     self.edr_alert_count, last
                 )
             } else {
                 format!(
-                    "⚠ {} alerta(s) EDR activa(s) — Clic para revisar",
+                    "⚠ {} alerta(s) EDR activa(s) · {vault_note}",
                     self.edr_alert_count
                 )
             }
         } else {
             match self.status {
-                Severity::Critical => "Atención crítica requerida — Clic para abrir Aegis".into(),
-                Severity::Warn => "Avisos de seguridad pendientes — Clic para revisar".into(),
+                Severity::Critical => format!("Atención crítica requerida · {vault_note}"),
+                Severity::Warn => format!("Avisos pendientes · {vault_note}"),
                 Severity::Ok | Severity::NotApplicable => {
-                    "Sistema protegido · Sin alertas EDR — Clic para abrir".into()
+                    format!("Sistema protegido · {vault_note}")
                 }
             }
         }
@@ -198,6 +212,22 @@ impl TrayHandle {
             *guard = next;
         }
         self.revision.fetch_add(1, Ordering::SeqCst);
+    }
+
+    pub fn update_vaults(&self, open_vault_names: Vec<String>, autolock_enabled: bool) {
+        let mut changed = false;
+        if let Ok(mut guard) = self.state.lock() {
+            if guard.open_vault_names != open_vault_names
+                || guard.vault_autolock_enabled != autolock_enabled
+            {
+                guard.open_vault_names = open_vault_names;
+                guard.vault_autolock_enabled = autolock_enabled;
+                changed = true;
+            }
+        }
+        if changed {
+            self.revision.fetch_add(1, Ordering::SeqCst);
+        }
     }
 }
 
@@ -386,6 +416,20 @@ impl AegisDBusMenu {
             "Limpiar portapapeles ahora".into()
         };
 
+        let vaults_label = if snap.open_vault_names.is_empty() {
+            "Bóvedas Cifradas (todas cerradas)".to_string()
+        } else {
+            format!(
+                "Bóvedas Cifradas ({} abierta(s))",
+                snap.open_vault_names.len()
+            )
+        };
+        let autolock_label = if snap.vault_autolock_enabled {
+            "Autocierre de bóvedas: Activado (pausar)"
+        } else {
+            "Autocierre de bóvedas: Pausado (activar)"
+        };
+
         let mut children = vec![
             menu_item(1, &snap.header_label(), Some(snap.icon_name()), false),
             menu_separator(2),
@@ -401,7 +445,7 @@ impl AegisDBusMenu {
                 Some("preferences-system-firewall"),
                 true,
             ),
-            menu_item(16, "Bóvedas Cifradas", Some("folder-locked"), true),
+            menu_item(16, &vaults_label, Some("folder-locked"), true),
             menu_item(
                 17,
                 "Servicios y Daemons",
@@ -410,8 +454,19 @@ impl AegisDBusMenu {
             ),
             menu_item(18, "Firmware y BIOS", Some("computer"), true),
             menu_separator(20),
-            menu_item(21, &clip_label, Some("edit-clear"), true),
+            menu_item(24, autolock_label, Some("object-locked"), true),
         ];
+
+        if !snap.open_vault_names.is_empty() {
+            children.push(menu_item(
+                25,
+                "Cerrar todas las bóvedas ahora",
+                Some("system-lock-screen"),
+                true,
+            ));
+        }
+
+        children.push(menu_item(21, &clip_label, Some("edit-clear"), true));
 
         if snap.bluetooth_available {
             let bt_label = if snap.bluetooth_powered {
@@ -471,6 +526,31 @@ impl AegisDBusMenu {
                 });
             }
             23 => open_aegis_gtk_page("overview"),
+            24 => {
+                let st = Arc::clone(&self.state);
+                let rev = Arc::clone(&self.revision);
+                thread::spawn(move || {
+                    let out = vault_monitor::toggle_autolock();
+                    if out.success {
+                        let cfg = vault_monitor::load_autolock_config();
+                        if let Ok(mut g) = st.lock() {
+                            g.vault_autolock_enabled = cfg.autolock_enabled;
+                        }
+                        rev.fetch_add(1, Ordering::SeqCst);
+                    }
+                });
+            }
+            25 => {
+                let st = Arc::clone(&self.state);
+                let rev = Arc::clone(&self.revision);
+                thread::spawn(move || {
+                    let _ = vault_monitor::close_all_open_vaults();
+                    if let Ok(mut g) = st.lock() {
+                        g.open_vault_names.clear();
+                    }
+                    rev.fetch_add(1, Ordering::SeqCst);
+                });
+            }
             _ => {}
         }
     }
@@ -689,6 +769,8 @@ mod tests {
             status: Severity::Ok,
             edr_alert_count: 0,
             last_alert_summary: None,
+            open_vault_names: vec!["Chromium".into()],
+            vault_autolock_enabled: true,
             bluetooth_available: true,
             bluetooth_powered: true,
             clipboard_autoclear_secs: 30,

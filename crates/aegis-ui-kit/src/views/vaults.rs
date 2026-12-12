@@ -29,6 +29,7 @@ pub struct VaultsView {
     status_banner: Option<(bool, String)>,
     last_refresh_label: String,
     _refresh_task: Task<()>,
+    _monitor_task: Task<()>,
 }
 
 impl VaultsView {
@@ -74,6 +75,28 @@ impl VaultsView {
             }
         });
 
+        // Lightweight 3s live monitor poll reading only tmpfs vault-monitor.json (0 subprocesses!)
+        let mon_cfg = engine.config.clone();
+        let monitor_task = cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_secs(3))
+                    .await;
+                let cfg = mon_cfg.clone();
+                let vst = cx
+                    .background_executor()
+                    .spawn(async move { load_vault_state(&cfg) })
+                    .await;
+                let updated = this.update(cx, |view, cx| {
+                    view.vault_state = vst;
+                    cx.notify();
+                });
+                if updated.is_err() {
+                    break;
+                }
+            }
+        });
+
         Self {
             engine,
             vault_state,
@@ -84,6 +107,7 @@ impl VaultsView {
             status_banner: None,
             last_refresh_label,
             _refresh_task: refresh_task,
+            _monitor_task: monitor_task,
         }
     }
 
@@ -198,6 +222,8 @@ impl Render for VaultsView {
             .unwrap_or_default();
 
         let eng_for_autolock = Arc::clone(&self.engine);
+        let eng_for_lock_all = Arc::clone(&self.engine);
+        let open_count = self.open_vault_count();
 
         div()
             .flex()
@@ -386,6 +412,32 @@ impl Render for VaultsView {
                                         "Enable Auto-Lock"
                                     }),
                             )
+                            .when(open_count > 0, |el| {
+                                el.child(
+                                    div()
+                                        .id("btn-vm-lock-all")
+                                        .px_3()
+                                        .py(px(6.0))
+                                        .rounded(px(6.0))
+                                        .bg(rgb(COL_WARN_BG))
+                                        .border_1()
+                                        .border_color(rgb(COL_WARN))
+                                        .cursor_pointer()
+                                        .hover(|s| s.bg(rgb(BG_HOVER)))
+                                        .text_xs()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(rgb(COL_WARN))
+                                        .on_click(cx.listener(move |this, _, _window, cx| {
+                                            let eng = Arc::clone(&eng_for_lock_all);
+                                            this.run_vault_op(
+                                                "Closing all open vaults".into(),
+                                                move || eng.execute_action("vault-close-all", false),
+                                                cx,
+                                            );
+                                        }))
+                                        .child(format!("Lock All ({open_count})")),
+                                )
+                            })
                             .child(
                                 div()
                                     .id("btn-vm-new-custom")

@@ -11,11 +11,15 @@
 mod tray;
 
 use aegis_core::AegisEngine;
+use aegis_core::config::AegisConfig;
 use aegis_core::edr;
+use aegis_core::env::RealEnv;
 use aegis_core::model::Severity;
 use aegis_core::privacy;
+use aegis_core::shields::vaults::load_vault_state;
 use aegis_core::sys::{read_file_trimmed, run_cmd};
 use aegis_core::vault_manager;
+use aegis_core::vault_monitor::VaultMonitorEngine;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -694,6 +698,39 @@ fn spawn_clipboard_autoclear_loop() {
     });
 }
 
+/// 11. Integrated native Vault Monitor & Auto-Lock background loop (replaces legacy external
+/// `vault-autolockd` Python script and standalone KDE widget).
+fn spawn_vault_monitor_loop(config: AegisConfig, tray: TrayHandle) {
+    thread::spawn(move || {
+        let mut monitor = VaultMonitorEngine::new();
+        loop {
+            let (st, auto_closed) = monitor.tick(&config, &RealEnv);
+            let open_names: Vec<String> = st
+                .vaults
+                .iter()
+                .filter(|v| v.open)
+                .map(|v| v.name.clone())
+                .collect();
+            tray.update_vaults(open_names, st.autolock_enabled);
+
+            for vault_name in auto_closed {
+                notify_page(
+                    "low",
+                    "plasmavault",
+                    &format!("Bóveda '{vault_name}' cerrada automáticamente"),
+                    "Se cerraron todas las aplicaciones que accedían a la bóveda.",
+                    "vaults",
+                    "Abrir Bóvedas",
+                    true,
+                );
+            }
+
+            let sleep_secs = if st.open_count > 0 { 3 } else { 5 };
+            thread::sleep(Duration::from_secs(sleep_secs));
+        }
+    });
+}
+
 fn run_once(
     engine: &AegisEngine,
     state: &mut WatchState,
@@ -714,11 +751,25 @@ fn run_once(
     if let Some(tray_handle) = tray {
         let priv_cfg = privacy::load_privacy_config();
         let bt = privacy::inspect_bluetooth();
+        let vst = load_vault_state(&engine.config);
+        let open_vault_names = vst
+            .as_ref()
+            .map(|v| {
+                v.vaults
+                    .iter()
+                    .filter(|e| e.open)
+                    .map(|e| e.name.clone())
+                    .collect()
+            })
+            .unwrap_or_default();
+        let vault_autolock_enabled = vst.as_ref().map(|v| v.autolock_enabled).unwrap_or(true);
         tray_handle.update(TraySnapshot {
             score,
             status,
             edr_alert_count,
             last_alert_summary,
+            open_vault_names,
+            vault_autolock_enabled,
             bluetooth_available: bt.available,
             bluetooth_powered: bt.powered,
             clipboard_autoclear_secs: priv_cfg.clipboard_autoclear_secs,
@@ -744,6 +795,9 @@ fn main() {
 
     // Spawn native KDE Plasma System Tray icon (StatusNotifierItem + DBusMenu) immediately
     let tray = tray::spawn_tray();
+
+    // Start integrated Vault Monitor & Auto-Lock loop immediately so vault state is live from second 0
+    spawn_vault_monitor_loop(engine.config.clone(), tray.clone());
 
     // Small startup delay on login so KDE notification daemon is ready
     thread::sleep(Duration::from_secs(5));

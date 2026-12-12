@@ -617,6 +617,36 @@ fn install_watchd_service_step(
         note.push_str(" (modo contenedor/offline).");
     }
 
+    // Retire legacy standalone KDE Vault Monitor widget and Python vault-autolockd daemon
+    // (now natively integrated inside aegis-watchd + aegis-ui / aegis-gtk).
+    let legacy_unit = env
+        .home_dir()
+        .join(".config/systemd/user/vault-autolockd.service");
+    let legacy_plasmoid = env
+        .home_dir()
+        .join(".local/share/plasma/plasmoids/org.alberto.vaultmonitor");
+    if env.path_exists(&legacy_unit) {
+        if !env.is_container_mode() && env.command_exists("systemctl") {
+            let _ = env.run_cmd(
+                "systemctl",
+                &["--user", "disable", "--now", "vault-autolockd.service"],
+            );
+        }
+        let _ = env.remove_path(&legacy_unit);
+        on_event(InstallEvent::Verbose(
+            "Retirado servicio legacy vault-autolockd.service (integrado ahora en aegis-watchd)."
+                .into(),
+        ));
+    }
+    if env.path_exists(&legacy_plasmoid) {
+        let _ = env.remove_path(&legacy_plasmoid);
+        on_event(InstallEvent::Verbose(
+            "Retirado widget KDE externo org.alberto.vaultmonitor (integrado ahora en aegis-ui y el icono de bandeja)."
+                .into(),
+        ));
+        note.push_str(" Widget legacy de bóvedas retirado.");
+    }
+
     Ok(InstallStepResult {
         id: "watchd-service".into(),
         title: "Configurar servicio de usuario aegis-watchd".into(),

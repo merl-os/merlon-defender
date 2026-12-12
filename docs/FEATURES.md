@@ -62,10 +62,10 @@
 
 ## 3. Bóvedas Cifradas por Aplicación y Cartera Maestra (`oo7`)
 
-* **Universal Flatpak Vaulting (`vault_manager.rs` · `aegisctl vault` · `aegis-vaults`):**
-  * Monta una bóveda `gocryptfs` dedicada **directamente** sobre `~/.var/app/<app_id>` (`flatpak-<app_id>.enc`), sin symlinks frágiles.
+* **Universal Flatpak Vaulting (`vault_manager.rs` · `vault_monitor.rs` · `aegisctl vault` · `aegis-vaults`):**
+  * Monta una bóveda `gocryptfs` dedicada **directamente** sobre `~/.var/app/<app_id>` (`flatpak-<app_id>.enc`), sin symlinks frágiles (con `-nonempty` resistente a archivos de `plasma-browser-integration`).
   * Cifrado y descifrado con rollback seguro; soporte especial para Steam manteniendo `SteamLibrary` de juegos en NVMe fuera de FUSE para máximo rendimiento.
-  * Envoltorio automático de lanzadores `.desktop` vía `lanzar-con-boveda` y autocierre reactivo al cerrar todos los procesos (`vault-autolockd.service`).
+  * **Monitor de Bóvedas y autocierre integrados nativamente en Rust** dentro de `aegis-watchd`, `aegis-ui`, `aegis-gtk` y el icono de bandeja de Aegis (sin widgets externos ni daemons Python separados): detecta apps accediendo en vivo vía `/proc` + cgroups Flatpak, muestra cuenta atrás de autocierre, permite pausar autocierre o cerrar todas en 1 clic y retira automáticamente el antiguo widget externo al instalar.
 * **Aegis Master Wallet (`wallet.rs` · `aegisctl wallet`):**
   * Basada en `oo7` (AES-256-CBC + PBKDF2-SHA256 + HMAC) en `~/.local/share/aegis/keyrings/v1/aegis-vaults.keyring`.
   * Genera una **clave CSPRNG única de 256 bits por cada bóveda** mientras el usuario solo necesita recordar una única **Contraseña Maestra** (con soporte de rotación sin recifrar bóvedas).

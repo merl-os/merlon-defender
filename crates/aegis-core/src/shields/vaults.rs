@@ -2,12 +2,13 @@ use crate::config::AegisConfig;
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::{ActionOutcome, ActionSpec, CheckResult, PlatformInfo, ShieldReport};
 use crate::shields::Shield;
-use serde::Deserialize;
+use crate::vault_monitor;
+use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 pub struct VaultsShield;
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VaultMonitorState {
     pub autolock_enabled: bool,
     pub open_count: usize,
@@ -15,7 +16,7 @@ pub struct VaultMonitorState {
     pub vaults: Vec<VaultEntry>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VaultEntry {
     pub name: String,
     pub device: String,
@@ -26,7 +27,7 @@ pub struct VaultEntry {
     pub closing_in: Option<i64>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VaultAppEntry {
     pub name: String,
     pub processes: usize,
@@ -88,18 +89,25 @@ impl Shield for VaultsShield {
     ) -> ShieldReport {
         let mut checks = Vec::new();
 
-        // 1. Vault auto-lock daemon
-        let daemon_active = env.service_is_active("vault-autolockd.service", true);
+        // 1. Vault auto-lock monitor (integrated natively in aegis-watchd, with legacy vault-autolockd fallback)
+        let watchd_active = env.service_is_active("aegis-watchd.service", true);
+        let legacy_active = env.service_is_active("vault-autolockd.service", true);
+        let daemon_active = watchd_active || legacy_active;
         let state = load_vault_state_with_env(cfg, env);
 
         if daemon_active {
+            let source = if watchd_active {
+                "aegis-watchd"
+            } else {
+                "vault-autolockd"
+            };
             if let Some(ref st) = state {
                 if st.autolock_enabled {
                     checks.push(CheckResult::ok(
                         "vault-autolock",
-                        "Vault Auto-Lock Daemon",
+                        "Vault Auto-Lock Monitor",
                         format!(
-                            "Active (auto-lock ON; {} open vault(s), {} active app(s))",
+                            "Active via {source} (auto-lock ON; {} open vault(s), {} active app(s))",
                             st.open_count, st.total_apps
                         ),
                         30,
@@ -107,8 +115,8 @@ impl Shield for VaultsShield {
                 } else {
                     checks.push(CheckResult::warn(
                         "vault-autolock",
-                        "Vault Auto-Lock Daemon",
-                        "Daemon running, but auto-lock is currently PAUSED",
+                        "Vault Auto-Lock Monitor",
+                        format!("Monitor active via {source}, but auto-lock is currently PAUSED"),
                         "Toggle auto-lock back ON via `aegisctl action vault-toggle-autolock`",
                         30,
                     ));
@@ -116,17 +124,17 @@ impl Shield for VaultsShield {
             } else {
                 checks.push(CheckResult::ok(
                     "vault-autolock",
-                    "Vault Auto-Lock Daemon",
-                    "vault-autolockd.service is active",
+                    "Vault Auto-Lock Monitor",
+                    format!("{source}.service is active"),
                     30,
                 ));
             }
         } else {
             checks.push(CheckResult::warn(
                 "vault-autolock",
-                "Vault Auto-Lock Daemon",
-                "vault-autolockd.service is not active",
-                "Enable with `systemctl --user enable --now vault-autolockd.service`",
+                "Vault Auto-Lock Monitor",
+                "aegis-watchd.service is not active",
+                "Enable with `systemctl --user enable --now aegis-watchd.service`",
                 30,
             ));
         }
@@ -254,63 +262,8 @@ impl Shield for VaultsShield {
         env: &dyn SystemEnv,
     ) -> Option<ActionOutcome> {
         match action_id {
-            "vault-toggle-autolock" => {
-                let bin = env.home_dir().join(".local/bin/vault-autolockd");
-                let bin_str = bin.to_string_lossy().to_string();
-                let program = if env.path_exists(&bin) {
-                    bin_str
-                } else {
-                    "vault-autolockd".into()
-                };
-                let res = env.run_cmd(&program, &["--toggle-autolock"]);
-                Some(match res {
-                    Ok(out) if out.success => ActionOutcome {
-                        action_id: action_id.into(),
-                        success: true,
-                        message: format!("Vault auto-lock switched to: {}", out.stdout.trim()),
-                    },
-                    Ok(out) => ActionOutcome {
-                        action_id: action_id.into(),
-                        success: false,
-                        message: format!("Toggle failed: {}", out.stderr.trim()),
-                    },
-                    Err(e) => ActionOutcome {
-                        action_id: action_id.into(),
-                        success: false,
-                        message: format!("Failed to run vault-autolockd: {e}"),
-                    },
-                })
-            }
-            "vault-close-all" => {
-                let res = env.run_cmd(
-                    "busctl",
-                    &[
-                        "--user",
-                        "call",
-                        "org.kde.kded6",
-                        "/modules/plasmavault",
-                        "org.kde.plasmavault",
-                        "closeAllVaults",
-                    ],
-                );
-                Some(match res {
-                    Ok(out) if out.success => ActionOutcome {
-                        action_id: action_id.into(),
-                        success: true,
-                        message: "Requested KDE Plasma Vault to close all open vaults.".into(),
-                    },
-                    Ok(out) => ActionOutcome {
-                        action_id: action_id.into(),
-                        success: false,
-                        message: format!("closeAllVaults failed: {}", out.stderr.trim()),
-                    },
-                    Err(e) => ActionOutcome {
-                        action_id: action_id.into(),
-                        success: false,
-                        message: format!("D-Bus error: {e}"),
-                    },
-                })
-            }
+            "vault-toggle-autolock" => Some(vault_monitor::toggle_autolock_with_env(env)),
+            "vault-close-all" => Some(vault_monitor::close_all_open_vaults_with_env(env)),
             _ => None,
         }
     }

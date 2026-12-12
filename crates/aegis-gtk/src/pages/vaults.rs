@@ -5,6 +5,7 @@ use aegis_core::shields::vaults::{VaultMonitorState, load_vault_state};
 use aegis_core::vault_manager::{
     self, FlatpakAppVaultInfo, FlatpakVaultMode, format_bytes,
 };
+use aegis_core::vault_monitor;
 use aegis_core::wallet::{self, WalletStatus};
 use adw::prelude::*;
 use gtk4 as gtk;
@@ -49,12 +50,21 @@ impl VaultsPage {
         wallet_group.add(&wallet_row);
         page.add(&wallet_group);
 
-        // 2. Open / Monitored Vaults
+        // 2. Open / Monitored Vaults (integrated native monitor from aegis-watchd)
         let open_group = adw::PreferencesGroup::new();
-        open_group.set_title("Bóvedas del sistema (gocryptfs)");
+        open_group.set_title("Monitor integrado de bóvedas (gocryptfs)");
         open_group.set_description(Some(
-            "Estado en vivo reportado por vault-autolockd y procesos accediendo actualmente",
+            "Estado en vivo y autocierre automático integrado en Aegis (sin widgets externos)",
         ));
+        let mon_header_box = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        mon_header_box.set_valign(gtk::Align::Center);
+        let btn_toggle_autolock = gtk::Button::with_label("Pausar autocierre");
+        btn_toggle_autolock.add_css_class("flat");
+        let btn_close_all = gtk::Button::with_label("Cerrar todas");
+        btn_close_all.set_visible(false);
+        mon_header_box.append(&btn_toggle_autolock);
+        mon_header_box.append(&btn_close_all);
+        open_group.set_header_suffix(Some(&mon_header_box));
         let open_list = gtk::ListBox::new();
         open_list.add_css_class("boxed-list");
         open_list.set_selection_mode(gtk::SelectionMode::None);
@@ -95,6 +105,8 @@ impl VaultsPage {
             let wallet_badge_box = wallet_badge_box.clone();
             let btn_wallet_action = btn_wallet_action.clone();
             let open_list = open_list.clone();
+            let btn_toggle_autolock = btn_toggle_autolock.clone();
+            let btn_close_all = btn_close_all.clone();
             let sug_group = sug_group.clone();
             let sug_list = sug_list.clone();
             let fp_list = fp_list.clone();
@@ -127,6 +139,15 @@ impl VaultsPage {
                     // Vault monitor entries
                     clear_listbox(&open_list);
                     if let Some(ref st) = vst {
+                        btn_toggle_autolock.set_label(if st.autolock_enabled {
+                            "Autocierre: ON (pausar)"
+                        } else {
+                            "Autocierre: PAUSADO (activar)"
+                        });
+                        btn_close_all.set_visible(st.open_count > 0);
+                        if st.open_count > 0 {
+                            btn_close_all.set_label(&format!("Cerrar todas ({})", st.open_count));
+                        }
                         if st.vaults.is_empty() {
                             let r = adw::ActionRow::new();
                             r.set_title("Sin bóvedas registradas en Plasma Vaults");
@@ -137,7 +158,11 @@ impl VaultsPage {
                                 row.set_title(&v.name);
                                 if v.open {
                                     let procs = if v.apps.is_empty() {
-                                        "sin procesos activos".to_string()
+                                        if let Some(secs) = v.closing_in {
+                                            format!("sin apps · cerrando en {secs} s")
+                                        } else {
+                                            "sin procesos activos".to_string()
+                                        }
                                     } else {
                                         let names: Vec<String> = v
                                             .apps
@@ -202,10 +227,11 @@ impl VaultsPage {
                             }
                         }
                     } else {
+                        btn_close_all.set_visible(false);
                         let r = adw::ActionRow::new();
-                        r.set_title("Monitor de bóvedas inactivo");
+                        r.set_title("Monitor de bóvedas esperando a aegis-watchd");
                         r.set_subtitle(
-                            "Activa `vault-autolockd.service` para ver bóvedas abiertas y procesos en vivo",
+                            "El monitor integrado se activa automáticamente con `aegis-watchd.service`",
                         );
                         open_list.append(&r);
                     }
@@ -453,6 +479,39 @@ impl VaultsPage {
                                 rf3();
                             },
                         );
+                    },
+                );
+            });
+        }
+
+        // Toggle integrated auto-lock & Close All Vaults buttons
+        {
+            let ctx = ctx.clone();
+            let rf = Rc::clone(&refresh_fn);
+            btn_toggle_autolock.connect_clicked(move |_| {
+                let c2 = ctx.clone();
+                let rf2 = Rc::clone(&rf);
+                ctx.spawn_bg(
+                    move || vault_monitor::toggle_autolock(),
+                    move |out| {
+                        c2.toast(&out.message);
+                        rf2();
+                    },
+                );
+            });
+        }
+        {
+            let ctx = ctx.clone();
+            let rf = Rc::clone(&refresh_fn);
+            btn_close_all.connect_clicked(move |_| {
+                let c2 = ctx.clone();
+                let rf2 = Rc::clone(&rf);
+                ctx.toast("Cerrando todas las bóvedas abiertas...");
+                ctx.spawn_bg(
+                    move || vault_monitor::close_all_open_vaults(),
+                    move |out| {
+                        c2.toast(&out.message);
+                        rf2();
                     },
                 );
             });

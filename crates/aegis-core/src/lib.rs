@@ -20,6 +20,7 @@ pub mod services;
 pub mod shields;
 pub mod sys;
 pub mod vault_manager;
+pub mod vault_monitor;
 pub mod vpn_config;
 pub mod wallet;
 
