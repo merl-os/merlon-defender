@@ -1,10 +1,10 @@
+mod flatpak;
+mod monitor;
 use crate::ui_helpers::Field;
-use crate::ui_helpers::{
-    AppCtx, clear_listbox, prompt_single_input, prompt_two_inputs, status_pill,
-};
+use crate::ui_helpers::{AppCtx, prompt_two_inputs, status_pill};
 use adw::prelude::*;
 use aegis_core::shields::vaults::{VaultMonitorState, load_vault_state};
-use aegis_core::vault_manager::{self, FlatpakAppVaultInfo, FlatpakVaultMode, format_bytes};
+use aegis_core::vault_manager::{self, FlatpakAppVaultInfo};
 use aegis_core::vault_monitor;
 use aegis_core::wallet::{self, WalletStatus};
 use gtk4 as gtk;
@@ -134,236 +134,23 @@ impl VaultsPage {
                     }
                     *wallet_state.borrow_mut() = Some(ws.clone());
 
-                    // Vault monitor entries
-                    clear_listbox(&open_list);
-                    if let Some(ref st) = vst {
-                        btn_toggle_autolock.set_label(if st.autolock_enabled {
-                            "Autocierre: ON (pausar)"
-                        } else {
-                            "Autocierre: PAUSADO (activar)"
-                        });
-                        btn_close_all.set_visible(st.open_count > 0);
-                        if st.open_count > 0 {
-                            btn_close_all.set_label(&format!("Cerrar todas ({})", st.open_count));
-                        }
-                        if st.vaults.is_empty() {
-                            let r = adw::ActionRow::builder().use_markup(false).build();
-                            r.set_title("Sin bóvedas registradas en Plasma Vaults");
-                            open_list.append(&r);
-                        } else {
-                            for v in &st.vaults {
-                                let row = adw::ActionRow::builder().use_markup(false).build();
-                                row.set_title(&v.name);
-                                if v.open {
-                                    let procs = if v.apps.is_empty() {
-                                        if let Some(secs) = v.closing_in {
-                                            format!("sin apps · cerrando en {secs} s")
-                                        } else {
-                                            "sin procesos activos".to_string()
-                                        }
-                                    } else {
-                                        let names: Vec<String> = v
-                                            .apps
-                                            .iter()
-                                            .map(|a| format!("{} ({} proc)", a.name, a.processes))
-                                            .collect();
-                                        format!("en uso por: {}", names.join(", "))
-                                    };
-                                    row.set_subtitle(&format!("{} · {procs}", v.mount_point));
-                                    row.add_suffix(&status_pill("ABIERTA", "aegis-pill-warn"));
-
-                                    let close_btn = gtk::Button::with_label("Cerrar");
-                                    close_btn.set_valign(gtk::Align::Center);
-                                    let dev = v.device.clone();
-                                    let c2 = ctx.clone();
-                                    let rh2 = Rc::clone(&rh);
-                                    close_btn.connect_clicked(move |b| {
-                                        b.set_sensitive(false);
-                                        let d = dev.clone();
-                                        let c3 = c2.clone();
-                                        let rh3 = Rc::clone(&rh2);
-                                        c2.toast("Cerrando bóveda...");
-                                        c2.spawn_action(
-                                            move || vault_manager::close_vault_by_device(&d),
-                                            move |out| {
-                                                c3.toast(&out.message);
-                                                if let Some(ref f) = *rh3.borrow() {
-                                                    f();
-                                                }
-                                            },
-                                        );
-                                    });
-                                    row.add_suffix(&close_btn);
-                                } else {
-                                    row.set_subtitle(&format!(
-                                        "{} · Cifrada y cerrada",
-                                        v.mount_point
-                                    ));
-                                    row.add_suffix(&status_pill("CERRADA", "aegis-pill-ok"));
-
-                                    let open_btn = gtk::Button::with_label("Abrir");
-                                    open_btn.set_valign(gtk::Align::Center);
-                                    let dev = v.device.clone();
-                                    let c2 = ctx.clone();
-                                    let rh2 = Rc::clone(&rh);
-                                    open_btn.connect_clicked(move |b| {
-                                        b.set_sensitive(false);
-                                        let d = dev.clone();
-                                        let c3 = c2.clone();
-                                        let rh3 = Rc::clone(&rh2);
-                                        c2.toast("Abriendo bóveda...");
-                                        c2.spawn_action(
-                                            move || vault_manager::open_vault_by_device(&d),
-                                            move |out| {
-                                                c3.toast(&out.message);
-                                                if let Some(ref f) = *rh3.borrow() {
-                                                    f();
-                                                }
-                                            },
-                                        );
-                                    });
-                                    row.add_suffix(&open_btn);
-                                }
-                                open_list.append(&row);
-                            }
-                        }
-                    } else {
-                        btn_close_all.set_visible(false);
-                        let r = adw::ActionRow::builder().use_markup(false).build();
-                        r.set_title("Monitor de bóvedas esperando a aegis-watchd");
-                        r.set_subtitle(
-                            "El monitor integrado se activa automáticamente con `aegis-watchd.service`",
-                        );
-                        open_list.append(&r);
-                    }
-
-                    // Pending suggestions
-                    clear_listbox(&sug_list);
-                    let pending: Vec<&FlatpakAppVaultInfo> = apps
-                        .iter()
-                        .filter(|a| {
-                            a.recommended_to_encrypt
-                                && !a.suggestion_dismissed
-                                && matches!(a.mode, FlatpakVaultMode::Unprotected)
-                        })
-                        .collect();
-                    sug_group.set_visible(!pending.is_empty());
-                    for app in pending {
-                        let row = adw::ActionRow::builder().use_markup(false).build();
-                        row.set_title(&app.name);
-                        row.set_subtitle(&format!(
-                            "{} · {} sin cifrar",
-                            app.app_id,
-                            format_bytes(app.data_size_bytes)
-                        ));
-                        row.add_suffix(&status_pill("RECOMENDADA", "aegis-pill-warn"));
-
-                        let enc_btn = gtk::Button::with_label("Cifrar");
-                        enc_btn.add_css_class("suggested-action");
-                        enc_btn.set_valign(gtk::Align::Center);
-                        let id1 = app.app_id.clone();
-                        let name1 = app.name.clone();
-                        let wallet_ready = ws.initialized;
-                        let c2 = ctx.clone();
-                        let rh2 = Rc::clone(&rh);
-                        enc_btn.connect_clicked(move |_| {
-                            prompt_encrypt_app(
-                                c2.clone(),
-                                id1.clone(),
-                                name1.clone(),
-                                wallet_ready,
-                                Rc::clone(&rh2),
-                            );
-                        });
-
-                        let dis_btn = gtk::Button::with_label("No recordar");
-                        dis_btn.add_css_class("flat");
-                        dis_btn.set_valign(gtk::Align::Center);
-                        let id2 = app.app_id.clone();
-                        let c3 = ctx.clone();
-                        let rh3 = Rc::clone(&rh);
-                        dis_btn.connect_clicked(move |_| {
-                            let id = id2.clone();
-                            let c4 = c3.clone();
-                            let rh4 = Rc::clone(&rh3);
-                            c3.spawn_action(
-                                move || vault_manager::dismiss_flatpak_suggestion(&id),
-                                move |out| {
-                                    c4.toast(&out.message);
-                                    if let Some(ref f) = *rh4.borrow() {
-                                        f();
-                                    }
-                                },
-                            );
-                        });
-
-                        row.add_suffix(&dis_btn);
-                        row.add_suffix(&enc_btn);
-                        sug_list.append(&row);
-                    }
-
-                    // Full Flatpak apps list
-                    clear_listbox(&fp_list);
-                    if apps.is_empty() {
-                        let r = adw::ActionRow::builder().use_markup(false).build();
-                        r.set_title("No se han encontrado aplicaciones Flatpak instaladas");
-                        fp_list.append(&r);
-                    } else {
-                        for app in apps {
-                            let row = adw::ActionRow::builder().use_markup(false).build();
-                            row.set_title(&app.name);
-                            let size_txt = format_bytes(app.data_size_bytes);
-                            let (badge_txt, badge_css, is_enc) = match app.mode {
-                                FlatpakVaultMode::DirectVault => {
-                                    if app.vault_open {
-                                        ("CIFRADA · ABIERTA", "aegis-pill-warn", true)
-                                    } else {
-                                        ("CIFRADA · CERRADA", "aegis-pill-ok", true)
-                                    }
-                                }
-                                FlatpakVaultMode::Unprotected => {
-                                    ("SIN CIFRAR", "aegis-pill-muted", false)
-                                }
-                            };
-                            row.set_subtitle(&format!("{} · {size_txt}", app.app_id));
-                            row.add_suffix(&status_pill(badge_txt, badge_css));
-
-                            let btn = if is_enc {
-                                gtk::Button::with_label("Descifrar")
-                            } else {
-                                let b = gtk::Button::with_label("Cifrar");
-                                b.add_css_class("suggested-action");
-                                b
-                            };
-                            btn.set_valign(gtk::Align::Center);
-                            let id = app.app_id.clone();
-                            let dname = app.name.clone();
-                            let wallet_ready = ws.initialized;
-                            let c2 = ctx.clone();
-                            let rh2 = Rc::clone(&rh);
-                            btn.connect_clicked(move |_| {
-                                if is_enc {
-                                    prompt_decrypt_app(
-                                        c2.clone(),
-                                        id.clone(),
-                                        dname.clone(),
-                                        wallet_ready,
-                                        Rc::clone(&rh2),
-                                    );
-                                } else {
-                                    prompt_encrypt_app(
-                                        c2.clone(),
-                                        id.clone(),
-                                        dname.clone(),
-                                        wallet_ready,
-                                        Rc::clone(&rh2),
-                                    );
-                                }
-                            });
-                            row.add_suffix(&btn);
-                            fp_list.append(&row);
-                        }
-                    }
+                    monitor::render(
+                        &ctx,
+                        &rh,
+                        &open_list,
+                        &btn_toggle_autolock,
+                        &btn_close_all,
+                        vst,
+                    );
+                    flatpak::render_suggestions(
+                        &ctx,
+                        &rh,
+                        &sug_group,
+                        &sug_list,
+                        &apps,
+                        ws.initialized,
+                    );
+                    flatpak::render_apps(&ctx, &rh, &fp_list, apps, ws.initialized);
                 },
             )
         };
@@ -542,95 +329,4 @@ impl VaultsPage {
     pub fn refresh(&self) {
         (self.refresh_fn)();
     }
-}
-
-fn prompt_encrypt_app(
-    ctx: AppCtx,
-    app_id: String,
-    display_name: String,
-    wallet_ready: bool,
-    refresh_holder: crate::ui_helpers::RefreshSlot,
-) {
-    let body = if wallet_ready {
-        format!(
-            "Introduce tu Contraseña Maestra de la cartera oo7 para cifrar los datos de {display_name} ({app_id}) con una clave aleatoria única de 256 bits. Asegúrate de cerrar la app antes."
-        )
-    } else {
-        format!(
-            "Introduce una contraseña para cifrar los datos de {display_name} ({app_id}). Asegúrate de cerrar la app antes."
-        )
-    };
-    let c2 = ctx.clone();
-    prompt_single_input(
-        &ctx.window,
-        &format!("Cifrar {display_name}"),
-        &body,
-        if wallet_ready {
-            "Contraseña Maestra (oo7)"
-        } else {
-            "Contraseña de la bóveda"
-        },
-        "Cifrar aplicación",
-        true,
-        move |pw| {
-            let id = app_id.clone();
-            let c3 = c2.clone();
-            let rh = Rc::clone(&refresh_holder);
-            c2.toast(&format!("Cifrando {display_name}..."));
-            c2.spawn_action(
-                move || vault_manager::encrypt_flatpak_app(&id, Some(pw)),
-                move |out| {
-                    c3.toast(&out.message);
-                    if let Some(ref f) = *rh.borrow() {
-                        f();
-                    }
-                },
-            );
-        },
-    );
-}
-
-fn prompt_decrypt_app(
-    ctx: AppCtx,
-    app_id: String,
-    display_name: String,
-    wallet_ready: bool,
-    refresh_holder: crate::ui_helpers::RefreshSlot,
-) {
-    let body = format!(
-        "Introduce tu {} para descifrar y restaurar los datos de {display_name} ({app_id}) a texto plano. Asegúrate de cerrar la app antes.",
-        if wallet_ready {
-            "Contraseña Maestra (oo7)"
-        } else {
-            "contraseña de la bóveda"
-        }
-    );
-    let c2 = ctx.clone();
-    prompt_single_input(
-        &ctx.window,
-        &format!("Descifrar {display_name}"),
-        &body,
-        if wallet_ready {
-            "Contraseña Maestra (oo7)"
-        } else {
-            "Contraseña de la bóveda"
-        },
-        "Descifrar aplicación",
-        true,
-        move |pw| {
-            let id = app_id.clone();
-            let c3 = c2.clone();
-            let rh = Rc::clone(&refresh_holder);
-            c2.toast(&format!("Descifrando {display_name}..."));
-            c2.spawn_action(
-                move || vault_manager::decrypt_flatpak_app(&id, Some(pw)),
-                move |out| {
-                    c3.toast(&out.message);
-                    if let Some(ref f) = *rh.borrow() {
-                        f();
-                    }
-                },
-            );
-        },
-    );
 }
