@@ -17,8 +17,8 @@ pub(super) struct LsmControls {
 impl LsmControls {
     pub(super) fn new(group: &adw::PreferencesGroup) -> Self {
         let lsm_row = adw::ActionRow::builder().use_markup(false).build();
-        lsm_row.set_title("Módulos de seguridad del kernel (LSM)");
-        lsm_row.set_subtitle("SELinux, Yama, BPF LSM y Landlock");
+        lsm_row.set_title("Controles de acceso");
+
         let lsm_badges = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         lsm_badges.set_valign(gtk::Align::Center);
         lsm_row.add_suffix(&lsm_badges);
@@ -29,7 +29,7 @@ impl LsmControls {
         lsm_boot_row.set_subtitle("Comprobando configuración de arranque...");
         let lsm_boot_badges = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         lsm_boot_badges.set_valign(gtk::Align::Center);
-        let btn_lsm_enable = gtk::Button::with_label("Activar (requiere reiniciar)");
+        let btn_lsm_enable = gtk::Button::with_label("Activar");
         btn_lsm_enable.add_css_class("suggested-action");
         btn_lsm_enable.set_valign(gtk::Align::Center);
         btn_lsm_enable.set_visible(false);
@@ -66,7 +66,7 @@ impl LsmControls {
             if st.selinux_enforcing {
                 "SELinux Enforcing"
             } else {
-                "SELinux Off"
+                "SELinux sin aplicar"
             },
             if st.selinux_enforcing {
                 "aegis-pill-ok"
@@ -87,22 +87,6 @@ impl LsmControls {
                 "aegis-pill-warn"
             },
         ));
-        for (name, on, next) in [
-            ("BPF LSM", st.bpf_lsm_available, st.lsm_boot.bpf_next_boot),
-            (
-                "Landlock",
-                st.landlock_available,
-                st.lsm_boot.landlock_next_boot,
-            ),
-        ] {
-            let (text, class) = match (on, next) {
-                (true, _) => (name.to_string(), "aegis-pill-accent"),
-                (false, true) => (format!("{name} tras reiniciar"), "aegis-pill-warn"),
-                (false, false) => (format!("{name} off"), "aegis-pill-muted"),
-            };
-            lsm_badges.append(&status_pill(&text, class));
-        }
-
         let lb = &st.lsm_boot;
         while let Some(ch) = lsm_boot_badges.first_child() {
             lsm_boot_badges.remove(&ch);
@@ -115,13 +99,13 @@ impl LsmControls {
         let method = lb.method.map(|m| m.label()).unwrap_or("gestor de arranque");
         match lb.state {
             LsmBootState::Active => {
-                lsm_boot_badges.append(&status_pill("ACTIVOS", "aegis-pill-ok"));
+                lsm_boot_badges.append(&status_pill("Activos", "aegis-pill-ok"));
                 lsm_boot_row.set_subtitle("Ambos módulos están cargados en el kernel en ejecución");
                 btn_lsm_enable.set_visible(false);
                 btn_reboot.set_visible(false);
             }
             LsmBootState::PendingReboot => {
-                lsm_boot_badges.append(&status_pill("REINICIO PENDIENTE", "aegis-pill-warn"));
+                lsm_boot_badges.append(&status_pill("Pendiente", "aegis-pill-warn"));
                 lsm_boot_row.set_subtitle(&format!(
                     "Configurado lsm={} para el próximo arranque. {} se activará(n) al reiniciar.",
                     lb.next_boot_lsm_arg
@@ -133,7 +117,7 @@ impl LsmControls {
                 btn_reboot.set_visible(true);
             }
             LsmBootState::NotConfigured => {
-                lsm_boot_badges.append(&status_pill("INACTIVO", "aegis-pill-warn"));
+                lsm_boot_badges.append(&status_pill("Inactivo", "aegis-pill-warn"));
                 lsm_boot_row.set_subtitle(&format!(
                             "Falta {} en el kernel. Aegis añadirá lsm= con {method} (conserva SELinux/AppArmor) y hará falta reiniciar.",
                             missing.join(" y ")
@@ -142,7 +126,7 @@ impl LsmControls {
                 btn_reboot.set_visible(false);
             }
             LsmBootState::Unknown => {
-                lsm_boot_badges.append(&status_pill("SIN VERIFICAR", "aegis-pill-muted"));
+                lsm_boot_badges.append(&status_pill("Sin verificar", "aegis-pill-muted"));
                 lsm_boot_row.set_subtitle(
                     "No se pudo leer /sys/kernel/security/lsm (¿securityfs no montado?)",
                 );

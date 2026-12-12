@@ -90,18 +90,26 @@ impl OverviewPage {
         badge_box.set_valign(gtk::Align::Center);
         score_row.add_suffix(&badge_box);
 
-        let export_md_btn = gtk::Button::with_label("Markdown");
-        export_md_btn.set_valign(gtk::Align::Center);
-        let export_json_btn = gtk::Button::with_label("JSON");
-        export_json_btn.set_valign(gtk::Align::Center);
-        let hdr_actions = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        hdr_actions.add_css_class("linked");
-        hdr_actions.set_spacing(0);
-        export_md_btn.set_tooltip_text(Some("Exportar informe en Markdown"));
-        export_json_btn.set_tooltip_text(Some("Exportar informe en JSON"));
-        hdr_actions.append(&export_md_btn);
-        hdr_actions.append(&export_json_btn);
-        score_group.set_header_suffix(Some(&hdr_actions));
+        let export = gtk::MenuButton::builder().label("Exportar").build();
+        export.set_tooltip_text(Some("Exportar el informe de seguridad"));
+        let menu = gtk::Popover::new();
+        let formats = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        for (label, json) in [("Informe Markdown", false), ("Datos JSON", true)] {
+            let item = gtk::Button::with_label(label);
+            item.add_css_class("flat");
+            let popover = menu.downgrade();
+            let context = ctx.clone();
+            item.connect_clicked(move |_| {
+                if let Some(menu) = popover.upgrade() {
+                    menu.popdown();
+                }
+                export_report_async(context.clone(), json);
+            });
+            formats.append(&item);
+        }
+        menu.set_child(Some(&formats));
+        export.set_popover(Some(&menu));
+        score_group.set_header_suffix(Some(&export));
 
         score_group.add(&score_row);
         page.add(&score_group);
@@ -113,27 +121,31 @@ impl OverviewPage {
         let critical = metric(&metrics, "Críticos", "error");
         score_group.add(&metrics);
 
+        let shortcuts = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        shortcuts.set_homogeneous(true);
+        shortcuts.set_margin_top(12);
+        for (label, target) in [("Revisar amenazas", "edr"), ("Ver plan", "plan")] {
+            let button = gtk::Button::with_label(label);
+            if target == "edr" {
+                button.add_css_class("suggested-action");
+            }
+            let context = ctx.clone();
+            button.connect_clicked(move |_| context.navigate_to(target));
+            shortcuts.append(&button);
+        }
+        score_group.add(&shortcuts);
+
         // 2. Modular Shields group (dynamic ListBox inside PreferencesGroup)
         let shields_group = adw::PreferencesGroup::new();
         shields_group.set_title("Protección por área");
         shields_group.set_description(Some(
-            "Primero se muestran las áreas que requieren atención. Despliega una para ver los detalles.",
+            "Despliega un área para consultar los resultados y las acciones disponibles.",
         ));
         let shields_list = gtk::ListBox::new();
         shields_list.add_css_class("boxed-list");
         shields_list.set_selection_mode(gtk::SelectionMode::None);
         shields_group.add(&shields_list);
         page.add(&shields_group);
-
-        // Export handlers
-        {
-            let c = ctx.clone();
-            export_md_btn.connect_clicked(move |_| export_report_async(c.clone(), false));
-        }
-        {
-            let c = ctx.clone();
-            export_json_btn.connect_clicked(move |_| export_report_async(c.clone(), true));
-        }
 
         let refresh_holder: crate::ui_helpers::RefreshSlot = Rc::new(RefCell::new(None));
         let refresh_holder_inner = Rc::clone(&refresh_holder);
