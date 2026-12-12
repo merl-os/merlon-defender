@@ -1,80 +1,91 @@
 use aegis_core::AegisEngine;
 use aegis_core::model::{
-    ActionOutcome, ActionSpec, ActivityEvent, ActivitySource, BiosReport, ProvisionStatus,
-    ProvisionStep, Severity, ShieldReport, SystemSnapshot,
+    ActionSpec, ActivityEvent, ActivitySource, ProvisionStatus, ProvisionStep, Severity,
+    ShieldReport, SystemSnapshot,
 };
 use aegis_core::report;
-use aegis_core::shields::vaults::{VaultMonitorState, load_vault_state};
-use aegis_core::vault_manager::{self, VaultPresetStatus};
+use aegis_ui_kit::theme::*;
+use aegis_ui_kit::{
+    DnsView, EdrView, FirmwareView, OpenSnitchView, ServicesView, ToolView, VaultsView, VpnView,
+};
 use gpui::prelude::FluentBuilder;
 use gpui::*;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-// Zed-inspired dark palette
-const BG_APP: u32 = 0x161920;
-const BG_SIDEBAR: u32 = 0x1b1f27;
-const BG_CARD: u32 = 0x212630;
-const BG_ELEVATED: u32 = 0x29303d;
-const BORDER_SUBTLE: u32 = 0x2e3545;
-const TEXT_PRIMARY: u32 = 0xe6edf3;
-const TEXT_MUTED: u32 = 0x8b949e;
-const ACCENT_BLUE: u32 = 0x58a6ff;
-
-const COL_OK: u32 = 0x3fb950;
-const COL_OK_BG: u32 = 0x182e21;
-const COL_WARN: u32 = 0xd29922;
-const COL_WARN_BG: u32 = 0x2f2716;
-const COL_CRIT: u32 = 0xf85149;
-const COL_CRIT_BG: u32 = 0x331b1c;
-const COL_NA: u32 = 0x768390;
-const COL_NA_BG: u32 = 0x252b36;
-
 #[derive(Clone, PartialEq, Eq)]
 enum NavTab {
     Overview,
     Shield(String),
-    VaultManager,
     Activity,
-    Bios,
+    Dns,
+    Vpn,
+    OpenSnitch,
+    Edr,
+    Vaults,
+    Services,
+    Firmware,
     Provision,
+}
+
+impl NavTab {
+    fn from_page_arg(s: &str) -> Self {
+        match s.trim().to_lowercase().as_str() {
+            "activity" | "live" => NavTab::Activity,
+            "dns" | "blocky" => NavTab::Dns,
+            "vpn" | "warp" => NavTab::Vpn,
+            "opensnitch" | "firewall" => NavTab::OpenSnitch,
+            "edr" | "threats" | "monitor" => NavTab::Edr,
+            "vaults" | "vault" | "bovedas" => NavTab::Vaults,
+            "services" | "daemons" => NavTab::Services,
+            "firmware" | "bios" => NavTab::Firmware,
+            "plan" | "provision" => NavTab::Provision,
+            _ => NavTab::Overview,
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ActivityFilter {
     All,
+    Edr,
     Blocky,
     OpenSnitch,
     Vault,
 }
 
-struct AegisApp {
+/// Unified Aegis Security & Control Center (GPUI):
+/// Embeds Overview, 6 Shields, Live Activity, DNS & Blocky, VPN & Exceptions,
+/// OpenSnitch Firewall, Vaults & Flatpaks, Services & Daemons, BIOS & Firmware,
+/// and Provisioning Plan inside a single window.
+struct AegisSecurityApp {
     engine: Arc<AegisEngine>,
     active_tab: NavTab,
     activity_filter: ActivityFilter,
     snapshot: SystemSnapshot,
     activity: Vec<ActivityEvent>,
-    bios: BiosReport,
     provision_steps: Vec<ProvisionStep>,
-    vault_state: Option<VaultMonitorState>,
-    vault_presets: Vec<VaultPresetStatus>,
+    dns_view: Option<Entity<DnsView>>,
+    vpn_view: Option<Entity<VpnView>>,
+    opensnitch_view: Option<Entity<OpenSnitchView>>,
+    edr_view: Option<Entity<EdrView>>,
+    vaults_view: Option<Entity<VaultsView>>,
+    services_view: Option<Entity<ServicesView>>,
+    firmware_view: Option<Entity<FirmwareView>>,
     refreshing: bool,
     status_banner: Option<(bool, String)>,
     last_refresh_label: String,
     _refresh_task: Task<()>,
 }
 
-impl AegisApp {
-    fn new(cx: &mut Context<Self>) -> Self {
+impl AegisSecurityApp {
+    fn new(initial_tab: NavTab, cx: &mut Context<Self>) -> Self {
         let engine = Arc::new(AegisEngine::default());
         let snapshot = engine.inspect();
         let activity = engine.collect_activity(50);
-        let bios = engine.inspect_bios();
         let provision_steps = engine.provision_plan(&snapshot);
-        let vault_state = load_vault_state(&engine.config);
-        let vault_presets = engine.vault_presets();
-        let refresh_secs = engine.config.refresh_interval_secs.max(3);
+        let refresh_secs = engine.config.refresh_interval_secs.max(30);
         let last_refresh_label = chrono::Local::now().format("%H:%M:%S").to_string();
 
         let bg_engine = Arc::clone(&engine);
@@ -83,16 +94,32 @@ impl AegisApp {
                 cx.background_executor()
                     .timer(Duration::from_secs(refresh_secs))
                     .await;
+
+                // Skip heavy overview polling while the user is on an embedded view tab
+                let should_poll = match this.read_with(cx, |app, _| {
+                    matches!(
+                        app.active_tab,
+                        NavTab::Overview
+                            | NavTab::Shield(_)
+                            | NavTab::Activity
+                            | NavTab::Provision
+                    )
+                }) {
+                    Ok(v) => v,
+                    Err(_) => break,
+                };
+                if !should_poll {
+                    continue;
+                }
+
                 let eng = Arc::clone(&bg_engine);
-                let (snap, act, plan, vst, vpre) = cx
+                let (snap, act, plan) = cx
                     .background_executor()
                     .spawn(async move {
                         let s = eng.inspect();
                         let a = eng.collect_activity(50);
                         let p = eng.provision_plan(&s);
-                        let vs = load_vault_state(&eng.config);
-                        let vp = eng.vault_presets();
-                        (s, a, p, vs, vp)
+                        (s, a, p)
                     })
                     .await;
 
@@ -100,8 +127,6 @@ impl AegisApp {
                     app.snapshot = snap;
                     app.activity = act;
                     app.provision_steps = plan;
-                    app.vault_state = vst;
-                    app.vault_presets = vpre;
                     app.last_refresh_label = chrono::Local::now().format("%H:%M:%S").to_string();
                     app.refreshing = false;
                     cx.notify();
@@ -112,24 +137,96 @@ impl AegisApp {
             }
         });
 
-        Self {
+        let mut app = Self {
             engine,
-            active_tab: NavTab::Overview,
+            active_tab: initial_tab.clone(),
             activity_filter: ActivityFilter::All,
             snapshot,
             activity,
-            bios,
             provision_steps,
-            vault_state,
-            vault_presets,
+            dns_view: None,
+            vpn_view: None,
+            opensnitch_view: None,
+            edr_view: None,
+            vaults_view: None,
+            services_view: None,
+            firmware_view: None,
             refreshing: false,
             status_banner: None,
             last_refresh_label,
             _refresh_task: refresh_task,
+        };
+        app.ensure_embedded_view(&initial_tab, cx);
+        app
+    }
+
+    fn ensure_embedded_view(&mut self, tab: &NavTab, cx: &mut Context<Self>) {
+        let eng = Arc::clone(&self.engine);
+        match tab {
+            NavTab::Dns if self.dns_view.is_none() => {
+                self.dns_view = Some(cx.new(|_| DnsView::with_engine(eng)));
+            }
+            NavTab::Vpn if self.vpn_view.is_none() => {
+                self.vpn_view = Some(cx.new(|cx| VpnView::with_engine(eng, cx)));
+            }
+            NavTab::OpenSnitch if self.opensnitch_view.is_none() => {
+                self.opensnitch_view = Some(cx.new(|cx| OpenSnitchView::with_engine(eng, cx)));
+            }
+            NavTab::Edr if self.edr_view.is_none() => {
+                self.edr_view = Some(cx.new(|cx| EdrView::with_engine(eng, cx)));
+            }
+            NavTab::Vaults if self.vaults_view.is_none() => {
+                self.vaults_view = Some(cx.new(|cx| VaultsView::with_engine(eng, cx)));
+            }
+            NavTab::Services if self.services_view.is_none() => {
+                self.services_view = Some(cx.new(|cx| ServicesView::with_engine(eng, cx)));
+            }
+            NavTab::Firmware if self.firmware_view.is_none() => {
+                self.firmware_view = Some(cx.new(|_| FirmwareView::with_engine(eng)));
+            }
+            _ => {}
         }
     }
 
     fn trigger_refresh(&mut self, cx: &mut Context<Self>) {
+        match &self.active_tab {
+            NavTab::Dns => {
+                if let Some(ref v) = self.dns_view {
+                    v.update(cx, |view, cx| view.trigger_refresh(cx));
+                }
+            }
+            NavTab::Vpn => {
+                if let Some(ref v) = self.vpn_view {
+                    v.update(cx, |view, cx| view.trigger_refresh(cx));
+                }
+            }
+            NavTab::OpenSnitch => {
+                if let Some(ref v) = self.opensnitch_view {
+                    v.update(cx, |view, cx| view.trigger_refresh(cx));
+                }
+            }
+            NavTab::Edr => {
+                if let Some(ref v) = self.edr_view {
+                    v.update(cx, |view, cx| view.trigger_refresh(cx));
+                }
+            }
+            NavTab::Vaults => {
+                if let Some(ref v) = self.vaults_view {
+                    v.update(cx, |view, cx| view.trigger_refresh(cx));
+                }
+            }
+            NavTab::Services => {
+                if let Some(ref v) = self.services_view {
+                    v.update(cx, |view, cx| view.trigger_refresh(cx));
+                }
+            }
+            NavTab::Firmware => {
+                if let Some(ref v) = self.firmware_view {
+                    v.update(cx, |view, cx| view.trigger_refresh(cx));
+                }
+            }
+            _ => {}
+        }
         if self.refreshing {
             return;
         }
@@ -138,64 +235,22 @@ impl AegisApp {
 
         let eng = Arc::clone(&self.engine);
         cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
-            let (snap, act, bios, plan, vst, vpre) = cx
+            let (snap, act, plan) = cx
                 .background_executor()
                 .spawn(async move {
                     let s = eng.inspect();
                     let a = eng.collect_activity(50);
-                    let b = eng.inspect_bios();
                     let p = eng.provision_plan(&s);
-                    let vs = load_vault_state(&eng.config);
-                    let vp = eng.vault_presets();
-                    (s, a, b, p, vs, vp)
+                    (s, a, p)
                 })
                 .await;
 
             let _ = this.update(cx, |app, cx| {
                 app.snapshot = snap;
                 app.activity = act;
-                app.bios = bios;
                 app.provision_steps = plan;
-                app.vault_state = vst;
-                app.vault_presets = vpre;
                 app.last_refresh_label = chrono::Local::now().format("%H:%M:%S").to_string();
                 app.refreshing = false;
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
-    fn run_vault_op(
-        &mut self,
-        label: String,
-        op: impl FnOnce() -> ActionOutcome + Send + 'static,
-        cx: &mut Context<Self>,
-    ) {
-        self.status_banner = Some((true, format!("{label}...")));
-        cx.notify();
-
-        let eng = Arc::clone(&self.engine);
-        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
-            let (outcome, snap, act, vst, vpre) = cx
-                .background_executor()
-                .spawn(async move {
-                    let out = op();
-                    let s = eng.inspect();
-                    let a = eng.collect_activity(50);
-                    let vs = load_vault_state(&eng.config);
-                    let vp = eng.vault_presets();
-                    (out, s, a, vs, vp)
-                })
-                .await;
-
-            let _ = this.update(cx, |app, cx| {
-                app.status_banner = Some((outcome.success, outcome.message));
-                app.snapshot = snap;
-                app.activity = act;
-                app.vault_state = vst;
-                app.vault_presets = vpre;
-                app.last_refresh_label = chrono::Local::now().format("%H:%M:%S").to_string();
                 cx.notify();
             });
         })
@@ -251,51 +306,26 @@ impl AegisApp {
         let content = if as_json {
             serde_json::to_string_pretty(&self.snapshot).unwrap_or_default()
         } else {
-            report::to_markdown(&self.snapshot, Some(&self.bios))
+            let bios = self.engine.inspect_bios();
+            report::to_markdown(&self.snapshot, Some(&bios))
         };
 
         match std::fs::write(&path, content) {
-            Ok(_) => {
+            Ok(()) => {
                 self.status_banner = Some((true, format!("Report exported to {}", path.display())));
             }
             Err(e) => {
-                self.status_banner = Some((false, format!("Export failed: {e}")));
+                self.status_banner = Some((false, format!("Failed exporting report: {e}")));
             }
         }
         cx.notify();
     }
 
-    fn severity_colors(sev: Severity) -> (u32, u32) {
-        match sev {
-            Severity::Ok => (COL_OK, COL_OK_BG),
-            Severity::Warn => (COL_WARN, COL_WARN_BG),
-            Severity::Critical => (COL_CRIT, COL_CRIT_BG),
-            Severity::NotApplicable => (COL_NA, COL_NA_BG),
-        }
-    }
-
-    fn render_badge(label: &str, fg: u32, bg: u32) -> impl IntoElement {
-        div()
-            .px_2()
-            .py(px(2.0))
-            .rounded(px(4.0))
-            .bg(rgb(bg))
-            .border_1()
-            .border_color(rgb(fg))
-            .text_xs()
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(rgb(fg))
-            .child(label.to_string())
-    }
-
     fn render_sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let overview_active = self.active_tab == NavTab::Overview;
-        let vaults_mgr_active = self.active_tab == NavTab::VaultManager;
         let activity_active = self.active_tab == NavTab::Activity;
-        let bios_active = self.active_tab == NavTab::Bios;
         let provision_active = self.active_tab == NavTab::Provision;
-        let (overall_fg, _) = Self::severity_colors(self.snapshot.overall_status);
-        let open_vaults = self.vault_state.as_ref().map(|v| v.open_count).unwrap_or(0);
+        let (overall_fg, _) = severity_colors(self.snapshot.overall_status);
 
         div()
             .w(px(250.0))
@@ -328,9 +358,9 @@ impl AegisApp {
                                     .text_base()
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(rgb(TEXT_PRIMARY))
-                                    .child("AEGIS"),
+                                    .child("AEGIS SECURITY"),
                             )
-                            .child(Self::render_badge(
+                            .child(render_badge(
                                 &format!("{}/100", self.snapshot.overall_score),
                                 overall_fg,
                                 BG_CARD,
@@ -347,49 +377,23 @@ impl AegisApp {
                             )),
                     ),
             )
-            // Overview tab
-            .child(self.sidebar_button("nav-overview", "Overview", None, overview_active, NavTab::Overview, cx))
-            // Section label: Shields
+            // GENERAL
             .child(
                 div()
                     .text_xs()
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(TEXT_MUTED))
                     .px_2()
-                    .mt_3()
+                    .mt_1()
                     .mb_1()
-                    .child("SECURITY SHIELDS"),
-            )
-            .children(self.snapshot.shields.iter().map(|shield| {
-                let id = shield.id.clone();
-                let is_active = self.active_tab == NavTab::Shield(id.clone());
-                let (dot_col, _) = Self::severity_colors(shield.status);
-                self.sidebar_button(
-                    SharedString::from(format!("nav-shield-{id}")),
-                    &shield.name,
-                    Some(dot_col),
-                    is_active,
-                    NavTab::Shield(id),
-                    cx,
-                )
-            }))
-            // Section label: System
-            .child(
-                div()
-                    .text_xs()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(TEXT_MUTED))
-                    .px_2()
-                    .mt_3()
-                    .mb_1()
-                    .child("MONITORING & DISTRO"),
+                    .child("GENERAL"),
             )
             .child(self.sidebar_button(
-                "nav-vault-mgr",
-                &format!("Vault Manager ({open_vaults} open)"),
-                Some(if open_vaults > 0 { COL_OK } else { TEXT_MUTED }),
-                vaults_mgr_active,
-                NavTab::VaultManager,
+                "nav-overview",
+                "Overview",
+                Some(overall_fg),
+                overview_active || matches!(self.active_tab, NavTab::Shield(_)),
+                NavTab::Overview,
                 cx,
             ))
             .child(self.sidebar_button(
@@ -400,12 +404,82 @@ impl AegisApp {
                 NavTab::Activity,
                 cx,
             ))
+            // NETWORK & PRIVACY
+            .child(
+                div()
+                    .text_xs()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(TEXT_MUTED))
+                    .px_2()
+                    .mt_3()
+                    .mb_1()
+                    .child("NETWORK & PRIVACY"),
+            )
             .child(self.sidebar_button(
-                "nav-bios",
-                "BIOS & Firmware (HSI)",
-                Some(if self.bios.secure_boot_enabled { COL_OK } else { COL_CRIT }),
-                bios_active,
-                NavTab::Bios,
+                "nav-dns",
+                "DNS & Blocky",
+                Some(COL_OK),
+                self.active_tab == NavTab::Dns,
+                NavTab::Dns,
+                cx,
+            ))
+            .child(self.sidebar_button(
+                "nav-vpn",
+                "VPN & Exceptions",
+                Some(ACCENT_BLUE),
+                self.active_tab == NavTab::Vpn,
+                NavTab::Vpn,
+                cx,
+            ))
+            .child(self.sidebar_button(
+                "nav-opensnitch",
+                "OpenSnitch Firewall",
+                Some(COL_WARN),
+                self.active_tab == NavTab::OpenSnitch,
+                NavTab::OpenSnitch,
+                cx,
+            ))
+            // PROTECTION & SYSTEM
+            .child(
+                div()
+                    .text_xs()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(TEXT_MUTED))
+                    .px_2()
+                    .mt_3()
+                    .mb_1()
+                    .child("PROTECTION & SYSTEM"),
+            )
+            .child(self.sidebar_button(
+                "nav-edr",
+                "EDR & Threats",
+                Some(COL_CRIT),
+                self.active_tab == NavTab::Edr,
+                NavTab::Edr,
+                cx,
+            ))
+            .child(self.sidebar_button(
+                "nav-vaults",
+                "Vaults & Flatpaks",
+                Some(COL_OK),
+                self.active_tab == NavTab::Vaults,
+                NavTab::Vaults,
+                cx,
+            ))
+            .child(self.sidebar_button(
+                "nav-services",
+                "Services & Daemons",
+                Some(ACCENT_BLUE),
+                self.active_tab == NavTab::Services,
+                NavTab::Services,
+                cx,
+            ))
+            .child(self.sidebar_button(
+                "nav-firmware",
+                "BIOS & Firmware",
+                Some(TEXT_MUTED),
+                self.active_tab == NavTab::Firmware,
+                NavTab::Firmware,
                 cx,
             ))
             .child(self.sidebar_button(
@@ -416,7 +490,6 @@ impl AegisApp {
                 NavTab::Provision,
                 cx,
             ))
-            // Spacer + footer status
             .child(div().flex_1())
             .child(
                 div()
@@ -444,15 +517,14 @@ impl AegisApp {
             .flex()
             .items_center()
             .gap_2()
-            .px_2()
-            .py(px(7.0))
-            .rounded(px(6.0))
+            .px_3()
+            .py(px(8.0))
+            .rounded(px(8.0))
             .cursor_pointer()
             .bg(if active { rgb(BG_ELEVATED) } else { rgb(BG_SIDEBAR) })
-            .border_1()
-            .border_color(if active { rgb(ACCENT_BLUE) } else { rgb(BG_SIDEBAR) })
-            .hover(|s| s.bg(rgb(BG_CARD)))
+            .hover(|s| s.bg(rgb(if active { BG_ELEVATED } else { BG_CARD })))
             .on_click(cx.listener(move |this, _, _window, cx| {
+                this.ensure_embedded_view(&target, cx);
                 this.active_tab = target.clone();
                 cx.notify();
             }))
@@ -462,7 +534,11 @@ impl AegisApp {
             .child(
                 div()
                     .text_sm()
-                    .font_weight(if active { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
+                    .font_weight(if active {
+                        FontWeight::SEMIBOLD
+                    } else {
+                        FontWeight::NORMAL
+                    })
                     .text_color(rgb(if active { TEXT_PRIMARY } else { TEXT_MUTED }))
                     .child(label.to_string()),
             )
@@ -478,13 +554,13 @@ impl AegisApp {
         div()
             .id(SharedString::from(format!("act-{}", action.id)))
             .px_3()
-            .py(px(6.0))
-            .rounded(px(6.0))
+            .py(px(7.0))
+            .rounded(px(8.0))
             .bg(rgb(BG_ELEVATED))
             .border_1()
             .border_color(rgb(BORDER_SUBTLE))
             .cursor_pointer()
-            .hover(|s| s.border_color(rgb(ACCENT_BLUE)).bg(rgb(0x313a4a)))
+            .hover(|s| s.bg(rgb(BG_HOVER)))
             .text_xs()
             .font_weight(FontWeight::MEDIUM)
             .text_color(rgb(TEXT_PRIMARY))
@@ -504,9 +580,14 @@ impl AegisApp {
                 .find(|s| s.id == *id)
                 .map(|s| s.name.clone())
                 .unwrap_or_else(|| "Shield".into()),
-            NavTab::VaultManager => "Encrypted Vault Manager".to_string(),
             NavTab::Activity => "Live Security Activity".to_string(),
-            NavTab::Bios => "BIOS & Hardware Security (HSI)".to_string(),
+            NavTab::Dns => "DNS & Blocky".to_string(),
+            NavTab::Vpn => "Global VPN & Exceptions".to_string(),
+            NavTab::OpenSnitch => "OpenSnitch Outbound Firewall".to_string(),
+            NavTab::Edr => "EDR & Threat Monitor".to_string(),
+            NavTab::Vaults => "Encrypted Vaults & Flatpaks".to_string(),
+            NavTab::Services => "Services & Boot Daemons".to_string(),
+            NavTab::Firmware => "BIOS & Hardware Firmware".to_string(),
             NavTab::Provision => "Distro Provisioning Plan (v2)".to_string(),
         };
 
@@ -581,25 +662,29 @@ impl AegisApp {
                     .child(
                         div()
                             .id("btn-refresh")
-                            .px_3()
-                            .py(px(6.0))
-                            .rounded(px(6.0))
+                            .px_4()
+                            .py(px(7.0))
+                            .rounded_full()
                             .bg(rgb(ACCENT_BLUE))
                             .cursor_pointer()
-                            .hover(|s| s.bg(rgb(0x79b8ff)))
+                            .hover(|s| s.bg(rgb(ACCENT_HOVER)))
                             .text_xs()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(0x0d1117))
+                            .text_color(rgb(TEXT_ON_ACCENT))
                             .on_click(cx.listener(|this, _, _window, cx| {
                                 this.trigger_refresh(cx);
                             }))
-                            .child(if self.refreshing { "Refreshing..." } else { "Refresh" }),
+                            .child(if self.refreshing {
+                                "Refreshing..."
+                            } else {
+                                "Refresh"
+                            }),
                     ),
             )
     }
 
     fn render_overview(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let (fg, bg) = Self::severity_colors(self.snapshot.overall_status);
+        let (fg, bg) = severity_colors(self.snapshot.overall_status);
         let bar_pct = self.snapshot.overall_score as f32 / 100.0;
 
         let quick_actions: Vec<ActionSpec> = self
@@ -623,11 +708,10 @@ impl AegisApp {
             .flex()
             .flex_col()
             .gap_4()
-            // Hero score banner
             .child(
                 div()
                     .p_5()
-                    .rounded(px(10.0))
+                    .rounded(px(12.0))
                     .bg(rgb(BG_CARD))
                     .border_1()
                     .border_color(rgb(BORDER_SUBTLE))
@@ -660,9 +744,12 @@ impl AegisApp {
                                                     .text_3xl()
                                                     .font_weight(FontWeight::BOLD)
                                                     .text_color(rgb(fg))
-                                                    .child(format!("{}/100", self.snapshot.overall_score)),
+                                                    .child(format!(
+                                                        "{}/100",
+                                                        self.snapshot.overall_score
+                                                    )),
                                             )
-                                            .child(Self::render_badge(
+                                            .child(render_badge(
                                                 self.snapshot.overall_status.label(),
                                                 fg,
                                                 bg,
@@ -677,19 +764,18 @@ impl AegisApp {
                                     .gap_1()
                                     .text_xs()
                                     .text_color(rgb(TEXT_MUTED))
-                                    .child(format!("Immutable ostree: {}", self.snapshot.platform.is_ostree))
+                                    .child(format!(
+                                        "Distro: {} ({})",
+                                        self.snapshot.platform.distro_kind.label(),
+                                        self.snapshot.platform.mac_system.label()
+                                    ))
                                     .child(format!("GPU: {}", self.snapshot.platform.gpu_vendor))
                                     .child(format!(
-                                        "BIOS attributes API: {}",
-                                        if self.snapshot.platform.has_firmware_attributes {
-                                            "Supported"
-                                        } else {
-                                            "Read-only HSI"
-                                        }
+                                        "Firewall: {}",
+                                        self.snapshot.platform.inbound_firewall.label()
                                     )),
                             ),
                     )
-                    // Progress bar
                     .child(
                         div()
                             .w_full()
@@ -704,7 +790,6 @@ impl AegisApp {
                                     .bg(rgb(fg)),
                             ),
                     )
-                    // Quick actions row
                     .child(
                         div()
                             .flex()
@@ -714,7 +799,6 @@ impl AegisApp {
                             .children(quick_actions.iter().map(|a| self.render_action_button(a, cx))),
                     ),
             )
-            // 2-column shield cards grid (paired rows)
             .children(self.snapshot.shields.chunks(2).enumerate().map(|(row_idx, pair)| {
                 div()
                     .id(SharedString::from(format!("shield-row-{row_idx}")))
@@ -725,7 +809,7 @@ impl AegisApp {
     }
 
     fn render_shield_card(&self, shield: &ShieldReport, cx: &mut Context<Self>) -> Stateful<Div> {
-        let (fg, bg) = Self::severity_colors(shield.status);
+        let (fg, bg) = severity_colors(shield.status);
         let id = shield.id.clone();
         let ok_cnt = shield.checks.iter().filter(|c| c.status == Severity::Ok).count();
         let warn_cnt = shield.checks.iter().filter(|c| c.status == Severity::Warn).count();
@@ -734,6 +818,7 @@ impl AegisApp {
         div()
             .id(SharedString::from(format!("card-{}", shield.id)))
             .flex_1()
+            .min_w_0()
             .p_4()
             .rounded(px(10.0))
             .bg(rgb(BG_CARD))
@@ -760,7 +845,7 @@ impl AegisApp {
                             .text_color(rgb(TEXT_PRIMARY))
                             .child(shield.name.clone()),
                     )
-                    .child(Self::render_badge(
+                    .child(render_badge(
                         &format!("{} · {}/100", shield.status.label(), shield.score),
                         fg,
                         bg,
@@ -786,22 +871,19 @@ impl AegisApp {
 
     fn render_shield_detail(&self, shield_id: &str, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(shield) = self.snapshot.shields.iter().find(|s| s.id == shield_id) else {
-            return div()
-                .text_color(rgb(TEXT_MUTED))
-                .child("Shield not found.");
+            return div().text_color(rgb(TEXT_MUTED)).child("Shield not found.");
         };
 
-        let (fg, bg) = Self::severity_colors(shield.status);
+        let (fg, bg) = severity_colors(shield.status);
 
         div()
             .flex()
             .flex_col()
             .gap_4()
-            // Header card
             .child(
                 div()
                     .p_4()
-                    .rounded(px(10.0))
+                    .rounded(px(12.0))
                     .bg(rgb(BG_CARD))
                     .border_1()
                     .border_color(rgb(BORDER_SUBTLE))
@@ -819,7 +901,7 @@ impl AegisApp {
                                     .text_color(rgb(TEXT_MUTED))
                                     .child(shield.tagline.clone()),
                             )
-                            .child(Self::render_badge(
+                            .child(render_badge(
                                 &format!("{} · {}/100", shield.status.label(), shield.score),
                                 fg,
                                 bg,
@@ -831,16 +913,17 @@ impl AegisApp {
                                 .flex()
                                 .flex_wrap()
                                 .gap_2()
-                                .children(shield.actions.iter().map(|a| self.render_action_button(a, cx))),
+                                .children(
+                                    shield.actions.iter().map(|a| self.render_action_button(a, cx)),
+                                ),
                         )
                     }),
             )
-            // Checks list
             .children(shield.checks.iter().map(|c| {
-                let (cfg, cbg) = Self::severity_colors(c.status);
+                let (cfg, cbg) = severity_colors(c.status);
                 div()
                     .p_4()
-                    .rounded(px(8.0))
+                    .rounded(px(12.0))
                     .bg(rgb(BG_CARD))
                     .border_1()
                     .border_color(rgb(BORDER_SUBTLE))
@@ -859,7 +942,7 @@ impl AegisApp {
                                     .text_color(rgb(TEXT_PRIMARY))
                                     .child(c.title.clone()),
                             )
-                            .child(Self::render_badge(c.status.label(), cfg, cbg)),
+                            .child(render_badge(c.status.label(), cfg, cbg)),
                     )
                     .child(
                         div()
@@ -876,8 +959,8 @@ impl AegisApp {
                                 .rounded(px(4.0))
                                 .bg(rgb(BG_ELEVATED))
                                 .text_xs()
-                                .text_color(rgb(ACCENT_BLUE))
-                                .child(format!("Remediation: {rem}")),
+                                .text_color(rgb(COL_WARN))
+                                .child(format!("Fix: {rem}")),
                         )
                     })
             }))
@@ -886,9 +969,10 @@ impl AegisApp {
     fn render_activity(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let filters = [
             (ActivityFilter::All, "All"),
-            (ActivityFilter::Vault, "Vaults"),
+            (ActivityFilter::Edr, "EDR Alerts"),
             (ActivityFilter::Blocky, "Blocky DNS"),
             (ActivityFilter::OpenSnitch, "OpenSnitch"),
+            (ActivityFilter::Vault, "Vaults"),
         ];
 
         let filtered: Vec<&ActivityEvent> = self
@@ -896,6 +980,7 @@ impl AegisApp {
             .iter()
             .filter(|ev| match self.activity_filter {
                 ActivityFilter::All => true,
+                ActivityFilter::Edr => ev.source == ActivitySource::Edr,
                 ActivityFilter::Blocky => ev.source == ActivitySource::Blocky,
                 ActivityFilter::OpenSnitch => ev.source == ActivitySource::OpenSnitch,
                 ActivityFilter::Vault => ev.source == ActivitySource::Vault,
@@ -906,7 +991,6 @@ impl AegisApp {
             .flex()
             .flex_col()
             .gap_3()
-            // Filter bar
             .child(
                 div()
                     .flex()
@@ -918,14 +1002,14 @@ impl AegisApp {
                             .id(SharedString::from(format!("flt-{label}")))
                             .px_3()
                             .py(px(5.0))
-                            .rounded(px(6.0))
+                            .rounded_full()
                             .cursor_pointer()
                             .bg(rgb(if active { ACCENT_BLUE } else { BG_CARD }))
                             .border_1()
                             .border_color(rgb(if active { ACCENT_BLUE } else { BORDER_SUBTLE }))
                             .text_xs()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(if active { 0x0d1117 } else { TEXT_PRIMARY }))
+                            .text_color(rgb(if active { TEXT_ON_ACCENT } else { TEXT_PRIMARY }))
                             .on_click(cx.listener(move |this, _, _window, cx| {
                                 this.activity_filter = filter_val;
                                 cx.notify();
@@ -933,7 +1017,6 @@ impl AegisApp {
                             .child(*label)
                     })),
             )
-            // Events list
             .when(filtered.is_empty(), |el| {
                 el.child(
                     div()
@@ -946,11 +1029,11 @@ impl AegisApp {
                 )
             })
             .children(filtered.into_iter().map(|ev| {
-                let (fg, bg) = Self::severity_colors(ev.severity);
+                let (fg, bg) = severity_colors(ev.severity);
                 div()
                     .px_4()
                     .py_3()
-                    .rounded(px(8.0))
+                    .rounded(px(12.0))
                     .bg(rgb(BG_CARD))
                     .border_1()
                     .border_color(rgb(BORDER_SUBTLE))
@@ -964,7 +1047,7 @@ impl AegisApp {
                             .text_color(rgb(TEXT_MUTED))
                             .child(ev.timestamp.clone()),
                     )
-                    .child(Self::render_badge(ev.source.label(), fg, bg))
+                    .child(render_badge(ev.source.label(), fg, bg))
                     .child(
                         div()
                             .flex_1()
@@ -986,475 +1069,6 @@ impl AegisApp {
             }))
     }
 
-    fn render_bios(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let reboot_action = ActionSpec {
-            id: "reboot-firmware".into(),
-            shield_id: "hardware-firmware".into(),
-            label: "Reboot to UEFI/BIOS".into(),
-            description: "Restart into UEFI setup".into(),
-            requires_root: true,
-        };
-
-        div()
-            .flex()
-            .flex_col()
-            .gap_4()
-            // Board & BIOS card
-            .child(
-                div()
-                    .p_4()
-                    .rounded(px(10.0))
-                    .bg(rgb(BG_CARD))
-                    .border_1()
-                    .border_color(rgb(BORDER_SUBTLE))
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap_1()
-                            .child(
-                                div()
-                                    .text_base()
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(rgb(TEXT_PRIMARY))
-                                    .child(format!("{} {}", self.bios.board_vendor, self.bios.board_name)),
-                            )
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(rgb(TEXT_MUTED))
-                                    .child(format!(
-                                        "BIOS: {} {} ({}) · Secure Boot: {} · Setup Mode: {}",
-                                        self.bios.bios_vendor,
-                                        self.bios.bios_version,
-                                        self.bios.bios_date,
-                                        if self.bios.secure_boot_enabled { "ENABLED" } else { "DISABLED" },
-                                        self.bios.setup_mode
-                                    )),
-                            )
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(rgb(if self.bios.firmware_attributes_supported {
-                                        COL_OK
-                                    } else {
-                                        TEXT_MUTED
-                                    }))
-                                    .child(if self.bios.firmware_attributes_supported {
-                                        format!(
-                                            "OS-to-BIOS /sys/class/firmware-attributes supported ({} settings)",
-                                            self.bios.firmware_attributes.len()
-                                        )
-                                    } else {
-                                        "OS-to-BIOS /sys/class/firmware-attributes not exposed by this consumer board (enterprise HP/Dell/ThinkPad auto-detected when present).".into()
-                                    }),
-                            ),
-                    )
-                    .child(self.render_action_button(&reboot_action, cx)),
-            )
-            // Firmware attributes (if supported)
-            .when(!self.bios.firmware_attributes.is_empty(), |el| {
-                el.child(
-                    div()
-                        .text_sm()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(TEXT_PRIMARY))
-                        .child("Exposed BIOS Firmware Attributes"),
-                )
-                .children(self.bios.firmware_attributes.iter().take(40).map(|a| {
-                    div()
-                        .px_4()
-                        .py_2()
-                        .rounded(px(6.0))
-                        .bg(rgb(BG_CARD))
-                        .border_1()
-                        .border_color(rgb(BORDER_SUBTLE))
-                        .flex()
-                        .justify_between()
-                        .text_xs()
-                        .child(
-                            div()
-                                .text_color(rgb(TEXT_PRIMARY))
-                                .child(format!("{}/{}", a.driver, a.name)),
-                        )
-                        .child(div().text_color(rgb(ACCENT_BLUE)).child(a.current_value.clone()))
-                }))
-            })
-            // fwupd HSI hardware checks
-            .child(
-                div()
-                    .text_sm()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(TEXT_PRIMARY))
-                    .child(
-                        self.bios
-                            .hsi_summary
-                            .clone()
-                            .unwrap_or_else(|| "fwupd Host Security ID (HSI) Checks".into()),
-                    ),
-            )
-            .children(self.bios.hsi_items.iter().map(|item| {
-                let (fg, bg) = Self::severity_colors(item.status);
-                div()
-                    .px_4()
-                    .py_2()
-                    .rounded(px(6.0))
-                    .bg(rgb(BG_CARD))
-                    .border_1()
-                    .border_color(rgb(BORDER_SUBTLE))
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(rgb(TEXT_PRIMARY))
-                            .child(item.title.clone()),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child(item.detail.clone()))
-                            .child(Self::render_badge(item.status.label(), fg, bg)),
-                    )
-            }))
-    }
-
-    fn render_vault_manager(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let autolock_on = self
-            .vault_state
-            .as_ref()
-            .map(|v| v.autolock_enabled)
-            .unwrap_or(true);
-        let vaults = self
-            .vault_state
-            .as_ref()
-            .map(|v| v.vaults.clone())
-            .unwrap_or_default();
-
-        div()
-            .flex()
-            .flex_col()
-            .gap_4()
-            // Top controls card
-            .child(
-                div()
-                    .p_4()
-                    .rounded(px(10.0))
-                    .bg(rgb(BG_CARD))
-                    .border_1()
-                    .border_color(rgb(BORDER_SUBTLE))
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap_1()
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(TEXT_PRIMARY))
-                                    .child("Plasma Vaults (gocryptfs) + Live Auto-Lock"),
-                            )
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(rgb(TEXT_MUTED))
-                                    .child(format!(
-                                        "Auto-lock when idle: {} · Create isolated vaults for Telegram, WhatsApp, Steam, or custom profiles",
-                                        if autolock_on { "ENABLED" } else { "PAUSED" }
-                                    )),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .gap_2()
-                            .child(
-                                div()
-                                    .id("btn-vm-toggle-autolock")
-                                    .px_3()
-                                    .py(px(6.0))
-                                    .rounded(px(6.0))
-                                    .bg(rgb(BG_ELEVATED))
-                                    .border_1()
-                                    .border_color(rgb(BORDER_SUBTLE))
-                                    .cursor_pointer()
-                                    .hover(|s| s.border_color(rgb(ACCENT_BLUE)))
-                                    .text_xs()
-                                    .text_color(rgb(TEXT_PRIMARY))
-                                    .on_click(cx.listener(|this, _, _window, cx| {
-                                        this.trigger_action("vault-toggle-autolock".into(), cx);
-                                    }))
-                                    .child(if autolock_on { "Pause Auto-Lock" } else { "Enable Auto-Lock" }),
-                            )
-                            .child(
-                                div()
-                                    .id("btn-vm-new-custom")
-                                    .px_3()
-                                    .py(px(6.0))
-                                    .rounded(px(6.0))
-                                    .bg(rgb(ACCENT_BLUE))
-                                    .cursor_pointer()
-                                    .hover(|s| s.bg(rgb(0x79b8ff)))
-                                    .text_xs()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(0x0d1117))
-                                    .on_click(cx.listener(|this, _, _window, cx| {
-                                        this.run_vault_op(
-                                            "Creating custom vault".into(),
-                                            vault_manager::create_custom_vault_interactive,
-                                            cx,
-                                        );
-                                    }))
-                                    .child("+ New Custom Vault"),
-                            ),
-                    ),
-            )
-            // Configured Vaults (live status + active apps)
-            .child(
-                div()
-                    .text_sm()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(TEXT_PRIMARY))
-                    .child("Configured Encrypted Vaults"),
-            )
-            .children(vaults.into_iter().map(|v| {
-                let dev_for_btn = v.device.clone();
-                let is_open = v.open;
-                let vname = v.name.clone();
-                let (fg, bg) = if is_open { (COL_OK, COL_OK_BG) } else { (COL_NA, COL_NA_BG) };
-                let badge = if is_open {
-                    match v.closing_in {
-                        Some(s) => format!("OPEN · closing in {s}s"),
-                        None => format!("OPEN · {} app(s)", v.apps.len()),
-                    }
-                } else {
-                    format!("LOCKED · {}", v.backend)
-                };
-
-                div()
-                    .p_4()
-                    .rounded(px(8.0))
-                    .bg(rgb(BG_CARD))
-                    .border_1()
-                    .border_color(rgb(if is_open { COL_OK } else { BORDER_SUBTLE }))
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap_3()
-                                    .child(
-                                        div()
-                                            .text_base()
-                                            .font_weight(FontWeight::BOLD)
-                                            .text_color(rgb(TEXT_PRIMARY))
-                                            .child(v.name.clone()),
-                                    )
-                                    .child(Self::render_badge(&badge, fg, bg)),
-                            )
-                            .child(
-                                div()
-                                    .id(SharedString::from(format!("btn-vault-toggle-{}", v.name)))
-                                    .px_3()
-                                    .py(px(5.0))
-                                    .rounded(px(6.0))
-                                    .bg(rgb(BG_ELEVATED))
-                                    .border_1()
-                                    .border_color(rgb(BORDER_SUBTLE))
-                                    .cursor_pointer()
-                                    .hover(|s| s.border_color(rgb(ACCENT_BLUE)))
-                                    .text_xs()
-                                    .text_color(rgb(TEXT_PRIMARY))
-                                    .on_click(cx.listener(move |this, _, _window, cx| {
-                                        let dev = dev_for_btn.clone();
-                                        let label = if is_open {
-                                            format!("Locking vault '{vname}'")
-                                        } else {
-                                            format!("Unlocking vault '{vname}'")
-                                        };
-                                        this.run_vault_op(
-                                            label,
-                                            move || {
-                                                if is_open {
-                                                    vault_manager::close_vault_by_device(&dev)
-                                                } else {
-                                                    vault_manager::open_vault_by_device(&dev)
-                                                }
-                                            },
-                                            cx,
-                                        );
-                                    }))
-                                    .child(if is_open { "Lock Vault" } else { "Unlock Vault" }),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(rgb(TEXT_MUTED))
-                            .child(format!("Mount: {}", v.mount_point)),
-                    )
-                    .when(is_open && !v.apps.is_empty(), |el| {
-                        el.children(v.apps.into_iter().map(|app| {
-                            div()
-                                .px_3()
-                                .py(px(5.0))
-                                .rounded(px(5.0))
-                                .bg(rgb(BG_ELEVATED))
-                                .flex()
-                                .justify_between()
-                                .text_xs()
-                                .child(div().text_color(rgb(TEXT_PRIMARY)).child(app.name))
-                                .child(
-                                    div()
-                                        .text_color(rgb(TEXT_MUTED))
-                                        .child(format!("{} proc · {} open handles", app.processes, app.handles)),
-                                )
-                        }))
-                    })
-            }))
-            // App Vault Presets (Telegram, WhatsApp, Steam)
-            .child(
-                div()
-                    .mt_2()
-                    .text_sm()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(TEXT_PRIMARY))
-                    .child("One-Click App Vault Presets (Telegram, WhatsApp, Steam)"),
-            )
-            .children(self.vault_presets.iter().map(|ps| {
-                let pid = ps.preset.id.clone();
-                let vname = ps.preset.vault_name.clone();
-                let app_name = ps.preset.app_name.clone();
-                let (fg, bg, badge_txt) = if ps.profile_bound {
-                    (COL_OK, COL_OK_BG, "BOUND & PROTECTED")
-                } else if ps.vault_exists {
-                    (COL_WARN, COL_WARN_BG, "VAULT CREATED · UNBOUND")
-                } else {
-                    (COL_NA, COL_NA_BG, "NOT CREATED")
-                };
-
-                div()
-                    .p_4()
-                    .rounded(px(8.0))
-                    .bg(rgb(BG_CARD))
-                    .border_1()
-                    .border_color(rgb(BORDER_SUBTLE))
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap_4()
-                    .child(
-                        div()
-                            .flex_1()
-                            .flex()
-                            .flex_col()
-                            .gap_1()
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap_2()
-                                    .child(
-                                        div()
-                                            .text_sm()
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(rgb(TEXT_PRIMARY))
-                                            .child(format!("{} → Vault '{}'", ps.preset.app_name, ps.preset.vault_name)),
-                                    )
-                                    .child(Self::render_badge(badge_txt, fg, bg)),
-                            )
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(rgb(TEXT_MUTED))
-                                    .child(ps.preset.description.clone()),
-                            )
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(rgb(TEXT_MUTED))
-                                    .child(format!(
-                                        "Flatpak installed: {} · Vault mounted: {}",
-                                        if ps.app_installed { "yes" } else { "not yet" },
-                                        if ps.vault_open { "open" } else { "locked" }
-                                    )),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .gap_2()
-                            .when(!ps.vault_exists, |el| {
-                                let vn = vname.clone();
-                                el.child(
-                                    div()
-                                        .id(SharedString::from(format!("btn-create-{pid}")))
-                                        .px_3()
-                                        .py(px(6.0))
-                                        .rounded(px(6.0))
-                                        .bg(rgb(ACCENT_BLUE))
-                                        .cursor_pointer()
-                                        .hover(|s| s.bg(rgb(0x79b8ff)))
-                                        .text_xs()
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(rgb(0x0d1117))
-                                        .on_click(cx.listener(move |this, _, _window, cx| {
-                                            let vn2 = vn.clone();
-                                            this.run_vault_op(
-                                                format!("Creating vault '{vn2}'"),
-                                                move || vault_manager::create_vault(&vn2, None),
-                                                cx,
-                                            );
-                                        }))
-                                        .child(format!("Create '{}' Vault", ps.preset.vault_name)),
-                                )
-                            })
-                            .child({
-                                let pid2 = pid.clone();
-                                let an = app_name.clone();
-                                div()
-                                    .id(SharedString::from(format!("btn-bind-{pid}")))
-                                    .px_3()
-                                    .py(px(6.0))
-                                    .rounded(px(6.0))
-                                    .bg(rgb(BG_ELEVATED))
-                                    .border_1()
-                                    .border_color(rgb(BORDER_SUBTLE))
-                                    .cursor_pointer()
-                                    .hover(|s| s.border_color(rgb(ACCENT_BLUE)))
-                                    .text_xs()
-                                    .text_color(rgb(TEXT_PRIMARY))
-                                    .on_click(cx.listener(move |this, _, _window, cx| {
-                                        let p = pid2.clone();
-                                        this.run_vault_op(
-                                            format!("Binding {an} to vault"),
-                                            move || vault_manager::bind_preset(&p),
-                                            cx,
-                                        );
-                                    }))
-                                    .child(if ps.profile_bound { "Re-bind Launcher" } else { "Bind App & Launcher" })
-                            }),
-                    )
-            }))
-    }
-
     fn render_provision(&self) -> impl IntoElement {
         div()
             .flex()
@@ -1463,7 +1077,7 @@ impl AegisApp {
             .child(
                 div()
                     .p_4()
-                    .rounded(px(10.0))
+                    .rounded(px(12.0))
                     .bg(rgb(BG_CARD))
                     .border_1()
                     .border_color(rgb(BORDER_SUBTLE))
@@ -1479,7 +1093,7 @@ impl AegisApp {
                 };
                 div()
                     .p_4()
-                    .rounded(px(8.0))
+                    .rounded(px(12.0))
                     .bg(rgb(BG_CARD))
                     .border_1()
                     .border_color(rgb(BORDER_SUBTLE))
@@ -1498,7 +1112,7 @@ impl AegisApp {
                                     .text_color(rgb(TEXT_PRIMARY))
                                     .child(st.title.clone()),
                             )
-                            .child(Self::render_badge(st.status.label(), fg, bg)),
+                            .child(render_badge(st.status.label(), fg, bg)),
                     )
                     .child(
                         div()
@@ -1523,14 +1137,47 @@ impl AegisApp {
     }
 }
 
-impl Render for AegisApp {
+impl Render for AegisSecurityApp {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let content: AnyElement = match &self.active_tab {
             NavTab::Overview => self.render_overview(cx).into_any_element(),
             NavTab::Shield(id) => self.render_shield_detail(id, cx).into_any_element(),
-            NavTab::VaultManager => self.render_vault_manager(cx).into_any_element(),
             NavTab::Activity => self.render_activity(cx).into_any_element(),
-            NavTab::Bios => self.render_bios(cx).into_any_element(),
+            NavTab::Dns => self
+                .dns_view
+                .clone()
+                .map(|v| v.into_any_element())
+                .unwrap_or_else(|| div().into_any_element()),
+            NavTab::Vpn => self
+                .vpn_view
+                .clone()
+                .map(|v| v.into_any_element())
+                .unwrap_or_else(|| div().into_any_element()),
+            NavTab::OpenSnitch => self
+                .opensnitch_view
+                .clone()
+                .map(|v| v.into_any_element())
+                .unwrap_or_else(|| div().into_any_element()),
+            NavTab::Edr => self
+                .edr_view
+                .clone()
+                .map(|v| v.into_any_element())
+                .unwrap_or_else(|| div().into_any_element()),
+            NavTab::Vaults => self
+                .vaults_view
+                .clone()
+                .map(|v| v.into_any_element())
+                .unwrap_or_else(|| div().into_any_element()),
+            NavTab::Services => self
+                .services_view
+                .clone()
+                .map(|v| v.into_any_element())
+                .unwrap_or_else(|| div().into_any_element()),
+            NavTab::Firmware => self
+                .firmware_view
+                .clone()
+                .map(|v| v.into_any_element())
+                .unwrap_or_else(|| div().into_any_element()),
             NavTab::Provision => self.render_provision().into_any_element(),
         };
 
@@ -1543,40 +1190,22 @@ impl Render for AegisApp {
             .child(
                 div()
                     .flex_1()
+                    .min_w_0()
                     .h_full()
                     .flex()
                     .flex_col()
                     .overflow_hidden()
                     .child(self.render_topbar(cx))
                     .when_some(self.status_banner.clone(), |el, (ok, msg)| {
-                        let (fg, bg) = if ok { (COL_OK, COL_OK_BG) } else { (COL_CRIT, COL_CRIT_BG) };
-                        el.child(
-                            div()
-                                .mx_6()
-                                .mt_3()
-                                .px_3()
-                                .py_2()
-                                .rounded(px(6.0))
-                                .bg(rgb(bg))
-                                .border_1()
-                                .border_color(rgb(fg))
-                                .flex()
-                                .items_center()
-                                .justify_between()
-                                .child(div().text_xs().text_color(rgb(fg)).child(msg))
-                                .child(
-                                    div()
-                                        .id("dismiss-banner")
-                                        .cursor_pointer()
-                                        .text_xs()
-                                        .text_color(rgb(TEXT_MUTED))
-                                        .on_click(cx.listener(|this, _, _window, cx| {
-                                            this.status_banner = None;
-                                            cx.notify();
-                                        }))
-                                        .child("Dismiss"),
-                                ),
-                        )
+                        el.child(div().mx_6().mt_3().child(render_inline_banner(
+                            ok,
+                            msg,
+                            "dismiss-banner",
+                            cx.listener(|this, _, _window, cx| {
+                                this.status_banner = None;
+                                cx.notify();
+                            }),
+                        )))
                     })
                     .child(
                         div()
@@ -1590,20 +1219,36 @@ impl Render for AegisApp {
     }
 }
 
+fn parse_initial_tab() -> NavTab {
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        if arg == "--page" {
+            if let Some(p) = args.next() {
+                return NavTab::from_page_arg(&p);
+            }
+        } else if let Some(p) = arg.strip_prefix("--page=") {
+            return NavTab::from_page_arg(p);
+        }
+    }
+    NavTab::Overview
+}
+
 fn main() {
-    Application::new().run(|cx: &mut App| {
-        let bounds = Bounds::centered(None, size(px(1160.0), px(760.0)), cx);
+    let initial_tab = parse_initial_tab();
+    Application::new().run(move |cx: &mut App| {
+        let bounds = Bounds::centered(None, size(px(1180.0), px(780.0)), cx);
+        let tab = initial_tab.clone();
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 titlebar: Some(TitlebarOptions {
-                    title: Some("Aegis Security Center".into()),
+                    title: Some("Aegis Control Center".into()),
                     ..Default::default()
                 }),
                 ..Default::default()
             },
-            |_window, cx| cx.new(AegisApp::new),
+            move |_window, cx| cx.new(|cx| AegisSecurityApp::new(tab, cx)),
         )
-        .expect("failed to open Aegis Security Center window");
+        .expect("failed to open Aegis Control Center window");
     });
 }

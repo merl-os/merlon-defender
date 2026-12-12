@@ -1,0 +1,8 @@
+[package]
+name = "aegis-edr"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+aegis-ui-kit = { path = "../aegis-ui-kit" }

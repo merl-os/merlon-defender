@@ -1065,13 +1065,20 @@ fn step_isolation_vaults(
         0o644,
         opts.dry_run,
     )?;
-    changed |= write_managed(
-        env,
-        &home.join(".var/app/org.chromium.Chromium/config/chromium-flags.conf"),
-        "--ozone-platform=wayland\n--force-webrtc-ip-handling-policy=disable_non_proxied_udp\n",
-        0o644,
-        opts.dry_run,
-    )?;
+    // Only write Chromium Wayland flags when Chromium's Flatpak dir is NOT a locked encrypted vault
+    let chromium_vault_enc = home.join(".local/share/plasma-vault/flatpak-org.chromium.Chromium.enc");
+    let chromium_app_dir = home.join(".var/app/org.chromium.Chromium");
+    let chromium_vault_locked = env.path_exists(&chromium_vault_enc)
+        && !crate::vault_manager::is_path_mounted_with_env(&chromium_app_dir, env);
+    if !chromium_vault_locked {
+        changed |= write_managed(
+            env,
+            &chromium_app_dir.join("config/chromium-flags.conf"),
+            "--ozone-platform=wayland\n--force-webrtc-ip-handling-policy=disable_non_proxied_udp\n",
+            0o644,
+            opts.dry_run,
+        )?;
+    }
 
     // Hardened Flatpak overrides
     if !opts.dry_run {
@@ -1777,26 +1784,133 @@ done
 exec bwrap "${BWRAP_ARGS[@]}" "$@"
 "#;
 
-const LANZAR_CON_BOVEDA_SCRIPT: &str = r#"#!/usr/bin/env bash
+const LANZAR_CON_BOVEDA_SCRIPT: &str = r##"#!/usr/bin/env bash
+# Wrapper de Aegis para lanzadores de escritorio y Universal Flatpak Vaulting:
+# Si la bóveda (clásica ~/Vaults/<Name> o directa ~/.var/app/<app_id>) no está montada,
+# dispara el desbloqueo (KDE Plasma Vault D-Bus o gocryptfs + kdialog/zenity) y solo
+# lanza la app cuando el punto de montaje FUSE está activo.
 set -euo pipefail
+
 VAULT_NAME="${VAULT_NAME:-Privado}"
-VAULT_DIR="${HOME}/Vaults/${VAULT_NAME}"
+VAULT_DEVICE="${VAULT_DEVICE:-}"
+VAULT_MOUNT="${VAULT_MOUNT:-}"
+VAULT_RC="${HOME}/.config/plasmavaultrc"
+AEGIS_WALLET_INDEX="${HOME}/.local/share/aegis/wallet-index.json"
+AEGIS_WALLET_FILE="${HOME}/.local/share/aegis/keyrings/v1/aegis-vaults.keyring"
+
 if [[ $# -lt 1 ]]; then
+  echo "Uso: $(basename "$0") <comando> [argumentos...]" >&2
   exit 1
 fi
+
+resolve_from_rc() {
+  if [[ -f "${VAULT_RC}" ]] && command -v python3 >/dev/null 2>&1; then
+    python3 - "${VAULT_RC}" "${VAULT_NAME}" "${VAULT_DEVICE}" "${VAULT_MOUNT}" <<'PY'
+import sys, os
+rc_path, vname, vdev, vmount = sys.argv[1:5]
+section = None
+entries = {}
+with open(rc_path, "r", encoding="utf-8", errors="ignore") as f:
+    for raw in f:
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1]
+            entries.setdefault(section, {})
+        elif "=" in line and section is not None:
+            k, v = line.split("=", 1)
+            entries[section][k.strip()] = v.strip()
+
+for sec, kv in entries.items():
+    if sec == "EncryptedDevices":
+        continue
+    mp = os.path.expanduser(kv.get("mountPoint", ""))
+    name = kv.get("name", "")
+    if (vdev and sec == vdev) or (vmount and mp == vmount) or (
+        vname and (name == vname or mp.endswith(f"/Vaults/{vname}") or mp.endswith(f"/.var/app/{vname}"))
+    ):
+        print(f"{sec}\t{mp}")
+        sys.exit(0)
+PY
+  fi
+}
+
+if [[ -z "${VAULT_DEVICE}" || -z "${VAULT_MOUNT}" ]]; then
+  RESOLVED="$(resolve_from_rc || true)"
+  if [[ -n "${RESOLVED}" ]]; then
+    IFS=$'\t' read -r RES_DEV RES_MP <<< "${RESOLVED}"
+    [[ -z "${VAULT_DEVICE}" ]] && VAULT_DEVICE="${RES_DEV}"
+    [[ -z "${VAULT_MOUNT}" ]] && VAULT_MOUNT="${RES_MP}"
+  fi
+fi
+
+VAULT_DIR="${VAULT_MOUNT:-${HOME}/Vaults/${VAULT_NAME}}"
+if [[ -z "${VAULT_DEVICE}" ]]; then
+  if [[ -d "${HOME}/.local/share/plasma-vault/flatpak-${VAULT_NAME}.enc" ]]; then
+    VAULT_DEVICE="${HOME}/.local/share/plasma-vault/flatpak-${VAULT_NAME}.enc"
+  elif [[ -d "${HOME}/.local/share/plasma-vault/${VAULT_NAME}.enc" ]]; then
+    VAULT_DEVICE="${HOME}/.local/share/plasma-vault/${VAULT_NAME}.enc"
+  fi
+fi
+
+mkdir -p "${VAULT_DIR}"
+
 if mountpoint -q "${VAULT_DIR}"; then
   exec "$@"
 fi
-VAULT_DEVICE="${HOME}/.local/share/plasma-vault/${VAULT_NAME}.enc"
-busctl --user call org.kde.kded6 /modules/plasmavault org.kde.plasmavault openVault s "${VAULT_DEVICE}" >/dev/null 2>&1 || true
-for _ in $(seq 1 300); do
+
+AEGISCTL=""
+if [[ -x "${HOME}/.local/bin/aegisctl" ]]; then
+  AEGISCTL="${HOME}/.local/bin/aegisctl"
+elif command -v aegisctl >/dev/null 2>&1; then
+  AEGISCTL="$(command -v aegisctl)"
+fi
+if [[ -n "${AEGISCTL}" && -f "${AEGIS_WALLET_FILE}" && -f "${AEGIS_WALLET_INDEX}" ]]; then
+  if grep -Fq "\"${VAULT_NAME}\"" "${AEGIS_WALLET_INDEX}"; then
+    if "${AEGISCTL}" vault open "${VAULT_NAME}" >/dev/null 2>&1 && mountpoint -q "${VAULT_DIR}"; then
+      exec "$@"
+    fi
+    exit 1
+  fi
+fi
+
+if [[ -z "${VAULT_DEVICE}" ]]; then
+  if command -v kdialog >/dev/null 2>&1; then
+    kdialog --title "Bóveda no encontrada" \
+      --sorry "No se encontró la bóveda '${VAULT_NAME}' en Plasma Vaults."
+  fi
+  exit 1
+fi
+
+# 1) Intenta desbloqueo nativo vía KDE Plasma Vault D-Bus si kded6 está activo
+if busctl --user call org.kde.kded6 /modules/plasmavault org.kde.plasmavault openVault s "${VAULT_DEVICE}" >/dev/null 2>&1; then
+  for _ in $(seq 1 300); do
+    if mountpoint -q "${VAULT_DIR}"; then
+      exec "$@"
+    fi
+    sleep 0.3
+  done
+  exit 1
+fi
+
+# 2) Fallback universal (GNOME / Hyprland / non-KDE): diálogo + gocryptfs directo
+PASS=""
+if command -v kdialog >/dev/null 2>&1; then
+  PASS="$(kdialog --title "Desbloquear bóveda: ${VAULT_NAME}" --password "Introduce la contraseña para '${VAULT_NAME}':" || true)"
+elif command -v zenity >/dev/null 2>&1; then
+  PASS="$(zenity --password --title="Desbloquear bóveda: ${VAULT_NAME}" || true)"
+fi
+
+if [[ -n "${PASS}" ]] && command -v gocryptfs >/dev/null 2>&1; then
+  printf '%s\n' "${PASS}" | gocryptfs -q -nonempty "${VAULT_DEVICE}" "${VAULT_DIR}"
   if mountpoint -q "${VAULT_DIR}"; then
     exec "$@"
   fi
-  sleep 0.3
-done
+fi
+
 exit 1
-"#;
+"##;
 
 const VAULT_AUTOLOCKD_SCRIPT: &str = r#"#!/usr/bin/env python3
 import json, os, sys

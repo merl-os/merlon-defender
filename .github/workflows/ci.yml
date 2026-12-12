@@ -66,12 +66,15 @@ jobs:
       - name: Smoke-test compiled binaries
         run: |
           test -x target/release/aegisctl
+          test -x target/release/aegis-run
           test -x target/release/aegis-ui
           test -x target/release/aegis-watchd
           ./target/release/aegisctl --version
+          ./target/release/aegis-run --info
           ./target/release/aegisctl actions
           ./target/release/aegisctl plan
           ./target/release/aegisctl bootstrap --dry-run
+          ./install.sh --profile recommended --dry-run --yes
 
       - name: Upload release aegisctl artifact
         uses: actions/upload-artifact@v4

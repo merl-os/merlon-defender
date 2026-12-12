@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 aegis-core = { path = "../aegis-core" }
+aegis-ui-kit = { path = "../aegis-ui-kit" }
 gpui.workspace = true
 serde_json.workspace = true
 chrono.workspace = true

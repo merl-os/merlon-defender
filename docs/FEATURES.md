@@ -1,0 +1,107 @@
+# Aegis Security Center — Catálogo de Características Implementadas
+
+> Inventario actualizado de toda la funcionalidad **real y verificada** disponible hoy en Aegis (`aegis-core`, `aegisctl`, `aegis-watchd`, suite modular GPUI Libadwaita Dark y `aegis-gtk`).
+
+---
+
+## 1. Motor Central y Auditoría Multi-Distro (`aegis-core`)
+
+* **6 Escudos Modulares (`Shield` trait) con puntuación 0–100:**
+  1. `network-dns`: Blocky DNS, `systemd-resolved`, DoH/DoT, prevención de fugas ISP (`dns=none` en NetworkManager), túnel WARP y sincronización horaria autenticada Chrony NTS.
+  2. `firewalls`: Firewall entrante adaptado a la distro (`firewalld` `drop`, `ufw` `deny`, `nftables` `policy drop`) + cortafuegos de aplicaciones salientes **OpenSnitch** (`deny`) + verificación de exclusión segura del túnel WARP.
+  3. `hardware-firmware`: UEFI Secure Boot, bloqueo del kernel (*lockdown*), firmas de módulos (NVIDIA/akmods), `fwupd` HSI e inspección de `/sys/class/firmware-attributes/`.
+  4. `vaults`: Estado de bóvedas cifradas (`gocryptfs`), monitor `vault-autolockd`, cartera maestra `oo7` y protección contra volcados de memoria.
+  5. `isolation`: Endurecimiento de navegadores y apps Flatpak (`!x11`, `!home`, `!host`), aislamiento Wayland, sandbox de juegos (`bwrap` / Steam Flatpak).
+  6. `system-updates`: SELinux Enforcing / AppArmor, endurecimiento `sysctl` y parámetros de kernel (`init_on_alloc=1`, `slab_nomerge`), actualizaciones desatendidas.
+* **Soporte Multi-Distro (5 perfiles + tests de integración en contenedor desde cero):**
+  * **Fedora Kinoite** (`rpm-ostree` + `firewalld` + SELinux)
+  * **Fedora Workstation** (`dnf`/`dnf5` + `firewalld` + SELinux)
+  * **Ubuntu** (`apt` + `ufw` + AppArmor)
+  * **CachyOS** (`pacman` + `ufw` + `sdboot-manage`/Limine/GRUB)
+  * **Bluefin Dakota** (`bootc`/`composefs` + `nftables` + `/etc/aegis/bootc/`)
+* **Motor de Aprovisionamiento y Rollback (`aegisctl bootstrap`):** 9 pasos declarativos (`packages`, `blocky`, `chrony-nts`, `warp`, `inbound-firewall`, `opensnitch`, `kernel-hardening`, `auto-updates`, `isolation-vaults`), modos `--dry-run`, `--container-mode`, `--root <sysroot>` y `--rollback`.
+* **Configuración por capas:** defaults internos → `/etc/aegis/aegis.toml` (perfil de distribución) → `~/.config/aegis/aegis.toml` (preferencias de usuario).
+* **Exportación de informes:** salida en Markdown (`--markdown`) y JSON (`--json`) desde CLI y GUI.
+
+---
+
+## 2. Red, DNS Cifrado, VPN y Cortafuegos
+
+### DNS y Blocky (`dns_config.rs` · `aegisctl dns` · `aegis-dns`)
+* **3 modos de operación con transición segura (sin cortar internet):**
+  * `Blocky Local Proxy` (`127.0.0.1:5354`, caché + filtrado HaGeZi + DoH/DoT).
+  * `Direct DoT` (`systemd-resolved` directo con TLS sin Blocky).
+  * `System DHCP` (útil para portales cautivos).
+* **Protocolo cifrado configurable:** `DoH + DoT (parallel_best)`, `Solo DoH (HTTPS 443)` y `Solo DoT (TLS 853)`.
+* **7 proveedores DNS curados:** Quad9 + DNS4EU, Quad9 Protective, DNS4EU Protective, Cloudflare Security, Cloudflare, Digitale Gesellschaft y AdGuard.
+* **7 niveles de filtrado HaGeZi** (`Off` → `Ultimate + TIF`), privacidad de logs (`log.privacy`), pausa rápida de 5 minutos, reanudación y recarga de listas.
+
+### VPN Global y Split-Tunneling (`vpn_config.rs` · `aegisctl vpn` · `aegis-vpn`)
+* **Control del túnel global (`wg-quick@warp.service`):** conectar/desconectar al instante y 3 políticas de arranque (`Global Always On`, `On-Demand Manual`, `VPN Disabled`).
+* **Excepciones de apps Flatpak en 1 clic (sin contraseña de root):** gestiona `~/.config/systemd/user/app-flatpak-<id>-.scope.d/10-slice.conf` con `Slice=vpnbypass.slice` y muestra en vivo qué procesos están saliendo fuera de la VPN ahora mismo.
+* **Excepciones de apps nativas (`.desktop`):** envuelve o revierte lanzadores con `sin-warp` (sin root).
+* **Excepciones por destino IPv4 / CIDR persistentes:** tabla `nftables` `inet aegis_vpn_cidrs` (`fwmark 0xca6c`) + unidad `aegis-vpn-cidrs.service`.
+
+### OpenSnitch Outbound App Firewall (`opensnitch_config.rs` · `aegisctl opensnitch` · `aegis-opensnitch`)
+* **Control del demonio y UI:** iniciar/detener/reiniciar `opensnitch.service` (o `opensnitchd.service`), activar/desactivar arranque al inicio y lanzar `opensnitch-ui`.
+* **Edición JSON no destructiva de `/etc/opensnitchd/default-config.json`:** `DefaultAction` (`deny`/`allow`/`reject`), `DefaultDuration` (`once`/`until restart`/`always`), `ProcMonitorMethod` (`ebpf`/`proc`/`audit`), `Firewall` (`nftables`/`iptables`), `InterceptUnknown`, `QueueBypass`, `EnableChecksums`, `FlushConnsOnStart` y `LogLevel`.
+* **Comprobación de seguridad WARP:** verifica que `/etc/opensnitchd/system-fw.json` excluye el endpoint WireGuard de Cloudflare WARP antes de aplicar `Deny`/`Reject`.
+* **Gestor de reglas guardadas:** listado filtrado (`All`, `Allow`, `Deny`, `System`) y eliminación segura con protección de reglas de sistema.
+
+### Compartición local endurecida (LAN)
+* **Samba solo lectura en `~/Público`:** SMB3 obligatorio, cifrado obligatorio (`server smb encrypt = required`), contexto SELinux `samba_share_t` restringido a `/var/home/<user>/Público(/.*)?` y reglas `firewalld` limitadas a la LAN local.
+* **RQuickShare (Samsung Quick Share) en Bubblewrap + OSTree:** aislado con `scripts/r-quick-share-bwrap` (prioriza binario inmutable `/usr/bin/r-quick-share` provisto por OSTree para evitar updaters mutables en espacio de usuario), puerto estático y reglas OpenSnitch LAN/mDNS.
+
+### Sandbox nativo Landlock, Menús KDE Dolphin, Kernel Hardening y Privacidad (Fase 1)
+* **Sandbox nativo Linux Landlock (`landlock_sandbox.rs` · `aegis-run`):** motor propio sin dependencias externas (syscalls directas ABI v1..v5 con `PR_SET_NO_NEW_PRIVS`), perfiles `strict` (sin `$HOME`, sin TCP), `dev` (CWD + cachés de compilación + solo HTTPS 443) y `media` (solo ficheros explícitos, sin `$HOME` ni TCP), modos `--audit`, `--dry-run` y `--info`.
+* **Menús contextuales de KDE Dolphin (`desktop_menus.rs` · `aegisctl desktop-menus` · `aegisctl open-isolated`):** instala KIO6 ServiceMenus en `~/.local/share/kio/servicemenus/` para ejecutar binarios/scripts aislados, abrir PDFs/imágenes/vídeos directamente en visor Landlock sin red y gestionar bóvedas o exclusiones VPN en 1 clic.
+* **Hardening de kernel y red (`hardening.rs` · `aegisctl harden`):** perfil `sysctl` gestionado en `/etc/sysctl.d/99-aegis-hardening.conf` (`yama.ptrace_scope=2`, `kptr_restrict=2`, `dmesg_restrict=1`, `unprivileged_bpf_disabled=1`, `bpf_jit_harden=2`, `io_uring_disabled=2`), detector anti-fugas IPv6 (`aegisctl harden ipv6-check`) y MAC randomization Wi-Fi con preservación de MAC Ethernet (`aegisctl harden mac-randomization on|off`).
+* **Privacidad e higiene de hardware (`privacy.rs` · `aegisctl privacy` · `aegis-watchd`):** auto-limpieza configurable del portapapeles e historial de KDE Klipper (p. ej. 30 s, sin guardar texto plano en disco) y control de Bluetooth bajo demanda con auto-apagado tras N minutos sin dispositivos conectados.
+
+---
+
+## 3. Bóvedas Cifradas por Aplicación y Cartera Maestra (`oo7`)
+
+* **Universal Flatpak Vaulting (`vault_manager.rs` · `aegisctl vault` · `aegis-vaults`):**
+  * Monta una bóveda `gocryptfs` dedicada **directamente** sobre `~/.var/app/<app_id>` (`flatpak-<app_id>.enc`), sin symlinks frágiles.
+  * Cifrado y descifrado con rollback seguro; soporte especial para Steam manteniendo `SteamLibrary` de juegos en NVMe fuera de FUSE para máximo rendimiento.
+  * Envoltorio automático de lanzadores `.desktop` vía `lanzar-con-boveda` y autocierre reactivo al cerrar todos los procesos (`vault-autolockd.service`).
+* **Aegis Master Wallet (`wallet.rs` · `aegisctl wallet`):**
+  * Basada en `oo7` (AES-256-CBC + PBKDF2-SHA256 + HMAC) en `~/.local/share/aegis/keyrings/v1/aegis-vaults.keyring`.
+  * Genera una **clave CSPRNG única de 256 bits por cada bóveda** mientras el usuario solo necesita recordar una única **Contraseña Maestra** (con soporte de rotación sin recifrar bóvedas).
+* **Sugerencias proactivas de cifrado:** `aegis-watchd` detecta apps Flatpak sensibles sin cifrar (navegadores, mensajería, gestores de contraseñas, Steam) y envía notificaciones interactivas (*Cifrar* / *No volver a recordar*, persistido en `~/.config/aegis/vault-suggestions.json`).
+
+---
+
+## 4. EDR por Capas y Monitor de Amenazas (`edr.rs` · `aegisctl edr` · `aegis-edr`)
+
+* **Capa 0 — Heurística en vivo y FIM en `aegis-watchd` (activa sin root):**
+  * `AEGIS-EDR-001`: acceso cruzado de un proceso ajeno a `~/.var/app/<otra-app>/`.
+  * `AEGIS-EDR-002`: acceso no autorizado a la cartera maestra `oo7`.
+  * `AEGIS-EDR-003`: ejecución *fileless* (`memfd:`, `/dev/shm/`) o binarios temporales `(deleted)`.
+  * `AEGIS-EDR-004`: secuestro de shell / `sudo` hijack (`alias sudo=`, `LD_PRELOAD`, `curl|sh`, `/dev/tcp/`) en `~/.bashrc`, `~/.zshrc` y `~/.profile`.
+  * `AEGIS-EDR-005`: persistencia sospechosa en `~/.config/autostart` y `~/.config/systemd/user` + **FIM ligero** de cambios en dotfiles, autostart, servicios de usuario y `~/.local/bin`.
+  * `AEGIS-EDR-006`: robo de credenciales de desarrollo/nube (`~/.ssh`, `~/.aws`, `~/.kube`, `~/.git-credentials`, `~/.cargo/credentials*`, `~/.pypirc`, `~/.npmrc`) con listas blancas específicas por credencial.
+  * `AEGIS-EDR-007`: detección de posible exfiltración / tunneling DNS de alta entropía en logs de Blocky.
+  * Configuración persistente por regla y lista blanca de procesos en `~/.config/aegis/edr.toml`, contención 1-clic (`kill -9`) y autoprueba Purple Team de 7 tests (`aegisctl edr self-test`).
+* **Capa 1 — Reglas de kernel `auditd`:** generador e instalador 1-clic de `/etc/audit/rules.d/99-aegis-edr.rules` (`aegisctl edr install-auditd`).
+* **Capa 2 — Cilium Tetragon eBPF:** generador y despliegue de `TracingPolicy` (`Detect-Only` o `Enforce SIGKILL`) + Quadlet Podman (`aegis-tetragon.container`) + lector JSON integrado en `Live Activity`.
+* **Suite Red Team / Purple Team reproducible (`tests/redteam/`):**
+  * `run-isolation-audit.sh`: auditoría 6×6 offline con Flatpaks efímeros (`io.aegis.VaultCanary` + `io.aegis.RedTeamProbe`).
+  * `run-edr-purple-test.sh`: validación en vivo de 7 escenarios de ataque + comprobación de 0 falsos positivos.
+
+---
+
+## 5. Servicios, Firmware, Watchdog e Interfaces Gráficas
+
+* **Visor de Servicios y Daemons (`services.rs` · `aegisctl services` · `aegis-services`):** vista estilo Windows `services.msc` para unidades `systemd` de Sistema y Usuario con filtros (`Activos`, `Boot`, `Seguridad`, `Fallidos`, búsqueda) y control completo (`start`/`stop`/`restart`/`enable`/`disable`) vía Polkit.
+* **Inspector BIOS / UEFI / Hardware (`bios.rs` · `aegisctl bios` · `aegis-firmware`):** DMI de placa y BIOS, Secure Boot, `fwupd` HSI y atributos `/sys/class/firmware-attributes/`.
+* **Watchdog de escritorio e icono de bandeja KDE (`aegis-watchd`):**
+  * **Icono nativo en la barra de tareas / bandeja de KDE Plasma (`StatusNotifierItem` + `DBusMenu` sobre `zbus`):** escudo dinámico según estado (`security-high` / `security-medium` / `security-low`), tooltip con puntuación y alertas EDR activas, clic izquierdo para abrir `aegis-ui` (directo a EDR si hay alertas) y menú contextual con accesos rápidos a cada módulo, limpieza de portapapeles y toggle de Bluetooth.
+  * **Notificaciones clicables:** al pulsar en cualquier aviso (o en su botón de acción), abre automáticamente `aegis-ui --page <sección>` en el panel correspondiente (`edr`, `dns`, `opensnitch`, `vaults`, `firmware`, `overview`).
+  * Monitoriza actualizaciones `rpm-ostree`/`bootc`, Flatpak, desincronizaciones NVIDIA host↔Flatpak (con auto-sync), Blocky, degradación de escudos, sugerencias de bóvedas, alertas críticas EDR/FIM, auto-limpieza de portapapeles y auto-apagado de Bluetooth.
+* **Interfaces gráficas modulares:**
+  * **`aegis-ui` (GPUI · Libadwaita Dark):** ventana única integrada con sidebar agrupado (`General`, `Network & Privacy`, `Protection & System`), soporte `--page <sección>` y protección `close_range(CLOSE_RANGE_CLOEXEC)` contra fugas de FDs gráficos.
+  * **Herramientas independientes:** `aegis-dns`, `aegis-vpn`, `aegis-opensnitch`, `aegis-edr`, `aegis-vaults`, `aegis-services`, `aegis-firmware` (compartiendo `aegis-ui-kit`).
+  * **`aegis-gtk` (GTK4 + Libadwaita nativo):** Centro de Control single-instance en español que sigue automáticamente el tema claro/oscuro de KDE Plasma vía XDG Portal, con diálogos nativos `AdwAlertDialog` y `--page <sección>`.
+* **Devcontainer aislado (`.devcontainer/` + `scripts/dev-container.sh`):** entorno de desarrollo Podman que monta **solo el repositorio** (`/workspace`), sin `$HOME`, sin bóvedas, sin D-Bus, con `--cap-drop=ALL`, `no-new-privileges` y modo `--offline` (`--network=none`).

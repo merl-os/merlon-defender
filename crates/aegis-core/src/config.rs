@@ -22,6 +22,7 @@ pub struct AegisConfig {
     pub expected_opensnitch_default: String,
     pub hardened_browser_flatpaks: Vec<String>,
     pub hardened_app_flatpaks: Vec<String>,
+    pub recommended_vault_flatpaks: Vec<String>,
     pub expected_kargs: Vec<String>,
     pub vault_monitor_json: Option<String>,
 }
@@ -30,7 +31,7 @@ impl Default for AegisConfig {
     fn default() -> Self {
         Self {
             distro_name: "Aegis Security Center".into(),
-            refresh_interval_secs: 5,
+            refresh_interval_secs: 30,
             blocky_api_addr: "127.0.0.1:4000".into(),
             blocky_dns_server: "127.0.0.1:5354".into(),
             warp_interface: "warp".into(),
@@ -45,6 +46,26 @@ impl Default for AegisConfig {
                 "org.chromium.Chromium".into(),
             ],
             hardened_app_flatpaks: vec!["org.qbittorrent.qBittorrent".into()],
+            recommended_vault_flatpaks: vec![
+                // Browsers (cookies, sessions, saved logins)
+                "org.mozilla.firefox".into(),
+                "org.chromium.Chromium".into(),
+                "com.brave.Browser".into(),
+                "io.gitlab.librewolf-community".into(),
+                "com.google.Chrome".into(),
+                // Messaging & email
+                "org.telegram.desktop".into(),
+                "com.rtosta.zapzap".into(),
+                "org.signal.Signal".into(),
+                "com.discordapp.Discord".into(),
+                "im.riot.Riot".into(),
+                "org.mozilla.Thunderbird".into(),
+                // Password managers, personal notes & accounts
+                "org.keepassxc.KeePassXC".into(),
+                "com.bitwarden.desktop".into(),
+                "md.obsidian.Obsidian".into(),
+                "com.valvesoftware.Steam".into(),
+            ],
             expected_kargs: vec!["init_on_alloc=1".into(), "slab_nomerge".into()],
             vault_monitor_json: None,
         }

@@ -133,6 +133,14 @@ pub trait SystemEnv: Send + Sync {
 
     fn command_exists(&self, program: &str) -> bool;
     fn run_cmd(&self, program: &str, args: &[&str]) -> Result<CmdOutput>;
+    fn run_cmd_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        _stdin_data: &str,
+    ) -> Result<CmdOutput> {
+        self.run_cmd(program, args)
+    }
     fn run_privileged(&self, program: &str, args: &[&str], prefer_pkexec: bool) -> Result<CmdOutput>;
     fn service_is_active(&self, unit: &str, user: bool) -> bool;
     fn http_request(&self, addr: &str, method: &str, path: &str) -> Result<(u16, String)>;
@@ -165,6 +173,15 @@ impl SystemEnv for RealEnv {
 
     fn run_cmd(&self, program: &str, args: &[&str]) -> Result<CmdOutput> {
         sys::run_cmd(program, args)
+    }
+
+    fn run_cmd_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        stdin_data: &str,
+    ) -> Result<CmdOutput> {
+        sys::run_cmd_with_stdin(program, args, stdin_data)
     }
 
     fn run_privileged(&self, program: &str, args: &[&str], prefer_pkexec: bool) -> Result<CmdOutput> {
@@ -221,7 +238,17 @@ impl ChrootFsEnv {
         let uid = if user == "root" {
             0
         } else if root == Path::new("/") {
-            sys::current_uid()
+            std::env::var("SUDO_UID")
+                .ok()
+                .and_then(|s| s.parse::<u32>().ok())
+                .filter(|&u| u != 0)
+                .or_else(|| {
+                    sys::run_cmd("id", &["-u", &user])
+                        .ok()
+                        .filter(|o| o.success)
+                        .and_then(|o| o.stdout.trim().parse::<u32>().ok())
+                })
+                .unwrap_or_else(sys::current_uid)
         } else {
             1000
         };

@@ -1,16 +1,27 @@
 pub mod activity;
 pub mod bios;
 pub mod config;
+pub mod desktop_menus;
 pub mod distro;
+pub mod dns_config;
+pub mod edr;
 pub mod env;
+pub mod hardening;
+pub mod installer;
+pub mod landlock_sandbox;
 pub mod model;
+pub mod opensnitch_config;
 pub mod platform;
+pub mod privacy;
 pub mod provision;
 pub mod provisioner;
 pub mod report;
+pub mod services;
 pub mod shields;
 pub mod sys;
 pub mod vault_manager;
+pub mod vpn_config;
+pub mod wallet;
 
 use chrono::Utc;
 use config::AegisConfig;
@@ -130,7 +141,35 @@ impl AegisEngine {
         provision::build_provision_plan(snapshot)
     }
 
-    pub fn vault_presets(&self) -> Vec<vault_manager::VaultPresetStatus> {
-        vault_manager::preset_statuses()
+    pub fn flatpak_vault_apps(&self) -> Vec<vault_manager::FlatpakAppVaultInfo> {
+        vault_manager::list_flatpak_apps_for_config(&self.config)
+    }
+
+    pub fn pending_vault_suggestions(&self) -> Vec<vault_manager::FlatpakAppVaultInfo> {
+        vault_manager::pending_vault_suggestions(&self.config)
+    }
+
+    pub fn list_services(&self) -> services::ServicesReport {
+        services::collect_services()
+    }
+
+    pub fn wallet_status(&self) -> wallet::WalletStatus {
+        wallet::wallet_status()
+    }
+
+    pub fn dns_state(&self) -> dns_config::DnsLiveState {
+        dns_config::inspect_dns_state(&self.config)
+    }
+
+    pub fn vpn_state(&self) -> vpn_config::VpnLiveState {
+        vpn_config::inspect_vpn_state(&self.config)
+    }
+
+    pub fn opensnitch_state(&self) -> opensnitch_config::OpenSnitchLiveState {
+        opensnitch_config::inspect_opensnitch_state(&self.config)
+    }
+
+    pub fn edr_status(&self) -> edr::EdrStatus {
+        edr::inspect_edr_status()
     }
 }

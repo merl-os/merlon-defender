@@ -1,0 +1,199 @@
+//! KDE Plasma / Dolphin KIO6 ServiceMenus for zero-friction Aegis security actions.
+//!
+//! Installs declarative `.desktop` menus under `~/.local/share/kio/servicemenus/`:
+//! - Executables / scripts / AppImages: run isolated via `aegis-run` (strict offline or HTTPS 443).
+//! - Documents / images / videos: open in an isolated viewer without network or `$HOME` access.
+//! - Directories: manage / protect inside an encrypted Aegis Vault.
+//! - `.desktop` launchers: quick access to VPN split-tunnel and vaulting.
+
+use crate::env::{RealEnv, SystemEnv};
+use anyhow::Result;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+pub const MENU_FILES: &[&str] = &[
+    "aegis-run-sandbox.desktop",
+    "aegis-open-isolated.desktop",
+    "aegis-vault-folder.desktop",
+    "aegis-desktop-app.desktop",
+];
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DolphinMenuEntry {
+    pub filename: String,
+    pub path: String,
+    pub installed: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DolphinMenusStatus {
+    pub directory: String,
+    pub all_installed: bool,
+    pub entries: Vec<DolphinMenuEntry>,
+}
+
+pub fn servicemenus_dir(home: &Path) -> PathBuf {
+    home.join(".local/share/kio/servicemenus")
+}
+
+fn resolve_aegis_bin(bin: &str, env: &dyn SystemEnv) -> String {
+    let sys_path = PathBuf::from(format!("/usr/bin/{bin}"));
+    if env.path_exists(&sys_path) {
+        return sys_path.to_string_lossy().to_string();
+    }
+    let local_path = env.home_dir().join(".local/bin").join(bin);
+    if env.path_exists(&local_path) {
+        return local_path.to_string_lossy().to_string();
+    }
+    bin.to_string()
+}
+
+pub fn render_dolphin_menus(env: &dyn SystemEnv) -> Vec<(&'static str, String)> {
+    let aegis_run = resolve_aegis_bin("aegis-run", env);
+    let aegisctl = resolve_aegis_bin("aegisctl", env);
+    let aegis_ui = resolve_aegis_bin("aegis-ui", env);
+    let aegis_vaults = resolve_aegis_bin("aegis-vaults", env);
+
+    let run_sandbox = format!(
+        r#"[Desktop Entry]
+Type=Service
+MimeType=application/x-executable;application/x-sharedlib;application/x-shellscript;application/vnd.appimage;application/x-pie-executable;
+Actions=RunStrictTerminal;RunStrictGui;RunHttpsTerminal;
+X-KDE-Submenu=Aegis Seguridad
+Icon=security-high
+
+[Desktop Action RunStrictTerminal]
+Name=Ejecutar aislado en terminal (sin red ni $HOME)
+Icon=security-high
+Exec=konsole --hold -e {aegis_run} --profile strict --audit -- %f
+
+[Desktop Action RunStrictGui]
+Name=Ejecutar app aislada sin red (Landlock)
+Icon=security-high
+Exec={aegis_run} --profile media --ro %f -- %f
+
+[Desktop Action RunHttpsTerminal]
+Name=Ejecutar aislado en terminal (solo HTTPS 443)
+Icon=network-wired
+Exec=konsole --hold -e {aegis_run} --profile strict --allow-tcp 443 --audit -- %f
+"#
+    );
+
+    let open_isolated = format!(
+        r#"[Desktop Entry]
+Type=Service
+MimeType=application/pdf;image/png;image/jpeg;image/webp;image/gif;image/svg+xml;video/mp4;video/x-matroska;video/webm;text/plain;
+Actions=OpenIsolated;
+X-KDE-Submenu=Aegis Seguridad
+Icon=security-high
+
+[Desktop Action OpenIsolated]
+Name=Abrir en visor aislado sin red (Aegis Landlock)
+Icon=view-preview
+Exec={aegisctl} open-isolated %f
+"#
+    );
+
+    let vault_folder = format!(
+        r#"[Desktop Entry]
+Type=Service
+MimeType=inode/directory;
+Actions=OpenVaults;
+X-KDE-Submenu=Aegis Seguridad
+Icon=folder-locked
+
+[Desktop Action OpenVaults]
+Name=Proteger / gestionar en bóvedas cifradas Aegis
+Icon=folder-locked
+Exec={aegis_vaults}
+"#
+    );
+
+    let desktop_app = format!(
+        r#"[Desktop Entry]
+Type=Service
+MimeType=application/x-desktop;
+Actions=OpenVpnSplit;OpenVaults;
+X-KDE-Submenu=Aegis Seguridad
+Icon=security-high
+
+[Desktop Action OpenVpnSplit]
+Name=Configurar exclusión VPN (vpnbypass) en Aegis
+Icon=network-vpn
+Exec={aegis_ui} --page vpn
+
+[Desktop Action OpenVaults]
+Name=Cifrar datos de aplicaciones en Aegis
+Icon=folder-locked
+Exec={aegis_ui} --page vaults
+"#
+    );
+
+    vec![
+        ("aegis-run-sandbox.desktop", run_sandbox),
+        ("aegis-open-isolated.desktop", open_isolated),
+        ("aegis-vault-folder.desktop", vault_folder),
+        ("aegis-desktop-app.desktop", desktop_app),
+    ]
+}
+
+pub fn dolphin_menus_status() -> DolphinMenusStatus {
+    dolphin_menus_status_with_env(&RealEnv)
+}
+
+pub fn dolphin_menus_status_with_env(env: &dyn SystemEnv) -> DolphinMenusStatus {
+    let dir = servicemenus_dir(&env.home_dir());
+    let mut entries = Vec::with_capacity(MENU_FILES.len());
+    for &name in MENU_FILES {
+        let p = dir.join(name);
+        let installed = env.path_exists(&p);
+        entries.push(DolphinMenuEntry {
+            filename: name.to_string(),
+            path: p.to_string_lossy().to_string(),
+            installed,
+        });
+    }
+    let all_installed = entries.iter().all(|e| e.installed);
+    DolphinMenusStatus {
+        directory: dir.to_string_lossy().to_string(),
+        all_installed,
+        entries,
+    }
+}
+
+pub fn install_dolphin_menus() -> Result<DolphinMenusStatus> {
+    install_dolphin_menus_with_env(&RealEnv)
+}
+
+pub fn install_dolphin_menus_with_env(env: &dyn SystemEnv) -> Result<DolphinMenusStatus> {
+    let dir = servicemenus_dir(&env.home_dir());
+    for (filename, content) in render_dolphin_menus(env) {
+        let target = dir.join(filename);
+        env.write_file(&target, &content, 0o755)?;
+    }
+    // Refresh KDE sycoca cache if available (best-effort)
+    if !env.is_container_mode() && env.command_exists("kbuildsycoca6") {
+        let _ = env.run_cmd("kbuildsycoca6", &["--noincremental"]);
+    }
+    Ok(dolphin_menus_status_with_env(env))
+}
+
+pub fn uninstall_dolphin_menus() -> Result<usize> {
+    uninstall_dolphin_menus_with_env(&RealEnv)
+}
+
+pub fn uninstall_dolphin_menus_with_env(env: &dyn SystemEnv) -> Result<usize> {
+    let dir = servicemenus_dir(&env.home_dir());
+    let mut removed = 0usize;
+    for &name in MENU_FILES {
+        let p = dir.join(name);
+        if env.path_exists(&p) {
+            env.remove_path(&p)?;
+            removed += 1;
+        }
+    }
+    if !env.is_container_mode() && env.command_exists("kbuildsycoca6") {
+        let _ = env.run_cmd("kbuildsycoca6", &["--noincremental"]);
+    }
+    Ok(removed)
+}

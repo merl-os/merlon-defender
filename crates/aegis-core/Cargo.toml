@@ -10,3 +10,5 @@ serde_json.workspace = true
 toml.workspace = true
 chrono.workspace = true
 anyhow.workspace = true
+oo7.workspace = true
+futures-lite.workspace = true

@@ -27,6 +27,21 @@ hardened_app_flatpaks = [
     "org.qbittorrent.qBittorrent",
 ]
 
+# Universal Flatpak Vaulting: sensitive apps recommended for per-app encryption
+recommended_vault_flatpaks = [
+    "org.mozilla.firefox",
+    "org.chromium.Chromium",
+    "org.telegram.desktop",
+    "com.rtosta.zapzap",
+    "org.signal.Signal",
+    "com.discordapp.Discord",
+    "org.mozilla.Thunderbird",
+    "org.keepassxc.KeePassXC",
+    "com.bitwarden.desktop",
+    "md.obsidian.Obsidian",
+    "com.valvesoftware.Steam",
+]
+
 # Kernel Hardening
 expected_kargs = [
     "init_on_alloc=1",

@@ -1,0 +1,22 @@
+# Isolated Aegis Development Container (Fedora 45 — matches Kinoite host runtime)
+# Mounts ONLY ~/Proyectos/aegis at /workspace (NEVER mounts $HOME, vaults, oo7 wallet, or D-Bus).
+FROM registry.fedoraproject.org/fedora:45
+
+RUN dnf install -y \
+    rust cargo rustfmt clippy \
+    gcc gcc-c++ make pkgconf-pkg-config git \
+    gtk4-devel libadwaita-devel \
+    openssl-devel libxkbcommon-devel libxkbcommon-x11-devel \
+    wayland-devel libxcb-devel vulkan-loader-devel \
+    gocryptfs fuse3 \
+    && dnf clean all
+
+# Dedicated cargo cache inside container volume (separate from host ~/.cargo)
+ENV CARGO_HOME=/var/cache/cargo \
+    RUST_BACKTRACE=1
+
+RUN mkdir -p /workspace /var/cache/cargo \
+    && chmod 0777 /var/cache/cargo
+
+WORKDIR /workspace
+CMD ["/bin/bash"]

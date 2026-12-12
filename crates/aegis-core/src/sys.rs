@@ -2,7 +2,7 @@ use anyhow::{Context, Result, bail};
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::time::Duration;
 
 #[derive(Debug, Clone)]
@@ -13,11 +13,55 @@ pub struct CmdOutput {
     pub stderr: String,
 }
 
+#[cfg(target_os = "linux")]
+unsafe extern "C" {
+    fn close_range(first: u32, last: u32, flags: u32) -> i32;
+}
+
+/// Ensures any non-stdio descriptors (e.g. `/dev/udmabuf` or GPU/Vulkan FDs opened without
+/// `O_CLOEXEC` by graphics libraries) are closed automatically across `execve`, preventing
+/// SELinux AVC denials and GPU/DMA descriptor inheritance in short-lived child commands.
+#[inline]
+fn mark_inherited_fds_cloexec() {
+    #[cfg(target_os = "linux")]
+    unsafe {
+        const CLOSE_RANGE_CLOEXEC: u32 = 1 << 2;
+        let _ = close_range(3, u32::MAX, CLOSE_RANGE_CLOEXEC);
+    }
+}
+
 pub fn run_cmd(program: &str, args: &[&str]) -> Result<CmdOutput> {
+    mark_inherited_fds_cloexec();
     let output = Command::new(program)
         .args(args)
         .output()
         .with_context(|| format!("failed to execute `{program}`"))?;
+
+    Ok(CmdOutput {
+        success: output.status.success(),
+        code: output.status.code().unwrap_or(-1),
+        stdout: String::from_utf8_lossy(&output.stdout).to_string(),
+        stderr: String::from_utf8_lossy(&output.stderr).to_string(),
+    })
+}
+
+pub fn run_cmd_with_stdin(program: &str, args: &[&str], stdin_data: &str) -> Result<CmdOutput> {
+    mark_inherited_fds_cloexec();
+    let mut child = Command::new(program)
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .with_context(|| format!("failed to spawn `{program}`"))?;
+
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(stdin_data.as_bytes());
+    }
+
+    let output = child
+        .wait_with_output()
+        .with_context(|| format!("failed waiting for `{program}`"))?;
 
     Ok(CmdOutput {
         success: output.status.success(),

@@ -6,16 +6,23 @@
 //!   3. NVIDIA host driver <-> Flatpak `GL.nvidia-*` runtime mismatches (plus auto-sync trigger!)
 //!   4. Podman container image updates (e.g. Blocky updated in background)
 //!   5. Real-time Aegis Security Shield degradations & recoveries (Warn / Critical transitions)
+//!   6. Sensitive unprotected Flatpak encryption suggestions (with "Encrypt" / "Don't remind me" actions)
+
+mod tray;
 
 use aegis_core::AegisEngine;
+use aegis_core::edr;
 use aegis_core::model::Severity;
+use aegis_core::privacy;
 use aegis_core::sys::{read_file_trimmed, run_cmd};
+use aegis_core::vault_manager;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::PathBuf;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
+use tray::{TrayHandle, TraySnapshot};
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct WatchState {
@@ -25,6 +32,12 @@ struct WatchState {
     last_nvidia_mismatch: Option<String>,
     last_blocky_image_id: Option<String>,
     last_shield_statuses: BTreeMap<String, Severity>,
+    #[serde(default)]
+    notified_vault_suggestions: BTreeSet<String>,
+    #[serde(default)]
+    notified_edr_alerts: BTreeSet<String>,
+    #[serde(default)]
+    persistence_fingerprints: BTreeMap<String, String>,
 }
 
 fn state_path() -> PathBuf {
@@ -53,24 +66,84 @@ fn save_state(state: &WatchState) {
     }
 }
 
+fn shield_to_page(shield_id: &str) -> &'static str {
+    match shield_id {
+        "network-dns" => "dns",
+        "firewalls" => "opensnitch",
+        "hardware-firmware" => "firmware",
+        "vaults" => "vaults",
+        _ => "overview",
+    }
+}
+
+/// Sends a clickable KDE desktop notification: clicking the notification body (`default`)
+/// or the action button (`open`) opens `aegis-ui --page <page>` directly on the relevant view.
+fn notify_page(
+    urgency: &str,
+    icon: &str,
+    title: &str,
+    body: &str,
+    page: &'static str,
+    action_label: &'static str,
+    interactive: bool,
+) {
+    if !interactive {
+        let _ = run_cmd(
+            "notify-send",
+            &[
+                "-a",
+                "Aegis Watchdog",
+                "-u",
+                urgency,
+                "-i",
+                icon,
+                title,
+                body,
+            ],
+        );
+        return;
+    }
+
+    let urgency = urgency.to_string();
+    let icon = icon.to_string();
+    let title = title.to_string();
+    let body = body.to_string();
+    let open_arg = format!("open={action_label}");
+
+    thread::spawn(move || {
+        let Ok(out) = run_cmd(
+            "notify-send",
+            &[
+                "-a",
+                "Aegis Watchdog",
+                "-u",
+                &urgency,
+                "-i",
+                &icon,
+                "-A",
+                "default=Abrir en Aegis",
+                "-A",
+                &open_arg,
+                &title,
+                &body,
+            ],
+        ) else {
+            return;
+        };
+
+        let clicked = out.stdout.trim();
+        if clicked == "default" || clicked == "open" {
+            tray::open_aegis_page(page);
+        }
+    });
+}
+
 fn notify(urgency: &str, icon: &str, title: &str, body: &str) {
-    let _ = run_cmd(
-        "notify-send",
-        &[
-            "-a",
-            "Aegis Watchdog",
-            "-u",
-            urgency,
-            "-i",
-            icon,
-            title,
-            body,
-        ],
-    );
+    notify_page(urgency, icon, title, body, "overview", "Abrir Aegis", true);
 }
 
 /// 1. Check for staged `rpm-ostree` deployments ready for reboot.
-fn check_ostree_staged(state: &mut WatchState) {
+fn check_ostree_staged(state: &mut WatchState, interactive: bool) {
     let Ok(out) = run_cmd("rpm-ostree", &["status", "--json"]) else {
         return;
     };
@@ -100,13 +173,16 @@ fn check_ostree_staged(state: &mut WatchState) {
 
             if state.last_staged_ostree_commit.as_deref() != Some(checksum.as_str()) {
                 state.last_staged_ostree_commit = Some(checksum);
-                notify(
+                notify_page(
                     "normal",
                     "system-software-update",
-                    "System update ready to apply",
+                    "Actualización del sistema lista para aplicar",
                     &format!(
-                        "Fedora Atomic staged version {version} in the background. Reboot when convenient to apply."
+                        "Fedora Atomic dejó preparada la versión {version}. Reinicia cuando quieras para aplicarla."
                     ),
+                    "overview",
+                    "Abrir Aegis",
+                    interactive,
                 );
             }
             return;
@@ -249,11 +325,14 @@ fn check_blocky_container_update(state: &mut WatchState) {
     {
         let key = updated_line.chars().take(64).collect::<String>();
         if state.initialized && state.last_blocky_image_id.as_deref() != Some(key.as_str()) {
-            notify(
+            notify_page(
                 "normal",
                 "security-high",
                 "Blocky DNS container updated",
                 "podman-auto-update updated Blocky to the latest image in the background.",
+                "dns",
+                "Abrir DNS",
+                true,
             );
         }
         state.last_blocky_image_id = Some(key);
@@ -261,7 +340,11 @@ fn check_blocky_container_update(state: &mut WatchState) {
 }
 
 /// 5. Watch Aegis security shields for live degradations or recoveries.
-fn check_shield_transitions(engine: &AegisEngine, state: &mut WatchState) {
+fn check_shield_transitions(
+    engine: &AegisEngine,
+    state: &mut WatchState,
+    interactive: bool,
+) -> (u8, Severity) {
     let snap = engine.inspect();
     let mut next_map = BTreeMap::new();
 
@@ -282,6 +365,7 @@ fn check_shield_transitions(engine: &AegisEngine, state: &mut WatchState) {
             .unwrap_or(Severity::Ok);
 
         if shield.status != prev {
+            let target_page = shield_to_page(&shield.id);
             match shield.status {
                 Severity::Critical => {
                     let failing: Vec<String> = shield
@@ -290,11 +374,14 @@ fn check_shield_transitions(engine: &AegisEngine, state: &mut WatchState) {
                         .filter(|c| c.status == Severity::Critical)
                         .map(|c| format!("• {}: {}", c.title, c.detail))
                         .collect();
-                    notify(
+                    notify_page(
                         "critical",
                         "security-low",
-                        &format!("Aegis CRITICAL: {}", shield.name),
+                        &format!("Aegis CRÍTICO: {}", shield.name),
                         &failing.join("\n"),
+                        target_page,
+                        "Revisar en Aegis",
+                        interactive,
                     );
                 }
                 Severity::Warn if prev == Severity::Ok => {
@@ -304,19 +391,25 @@ fn check_shield_transitions(engine: &AegisEngine, state: &mut WatchState) {
                         .filter(|c| c.status == Severity::Warn)
                         .map(|c| format!("• {}: {}", c.title, c.detail))
                         .collect();
-                    notify(
+                    notify_page(
                         "normal",
                         "security-medium",
-                        &format!("Aegis Warning: {}", shield.name),
+                        &format!("Aegis Aviso: {}", shield.name),
                         &warns.join("\n"),
+                        target_page,
+                        "Ver detalles",
+                        interactive,
                     );
                 }
                 Severity::Ok if prev == Severity::Critical || prev == Severity::Warn => {
-                    notify(
+                    notify_page(
                         "low",
                         "security-high",
-                        &format!("Aegis Recovered: {}", shield.name),
-                        &format!("{} returned to healthy ({}/100).", shield.name, shield.score),
+                        &format!("Aegis Recuperado: {}", shield.name),
+                        &format!("{} volvió a estado saludable ({}/100).", shield.name, shield.score),
+                        target_page,
+                        "Abrir Aegis",
+                        interactive,
                     );
                 }
                 _ => {}
@@ -325,14 +418,313 @@ fn check_shield_transitions(engine: &AegisEngine, state: &mut WatchState) {
     }
 
     state.last_shield_statuses = next_map;
+    (snap.overall_score, snap.overall_status)
 }
 
-fn run_once(engine: &AegisEngine, state: &mut WatchState) {
-    check_ostree_staged(state);
+/// 6. Suggest encrypting newly detected sensitive Flatpak apps (respecting permanent dismissals).
+fn check_flatpak_vault_suggestions(engine: &AegisEngine, state: &mut WatchState, interactive: bool) {
+    let suggestions = engine.pending_vault_suggestions();
+    let pending_ids: BTreeSet<String> = suggestions.iter().map(|s| s.app_id.clone()).collect();
+
+    // Prune apps that are now encrypted, uninstalled, or dismissed
+    state
+        .notified_vault_suggestions
+        .retain(|id| pending_ids.contains(id));
+
+    for app in suggestions {
+        if !state.notified_vault_suggestions.insert(app.app_id.clone()) {
+            continue;
+        }
+
+        let app_id = app.app_id.clone();
+        let app_name = app.name.clone();
+        let title = format!("Encrypt {app_name} with Aegis Vault?");
+        let body = format!(
+            "{app_name} ({app_id}) stores sensitive sessions/data unencrypted in ~/.var/app/{app_id}."
+        );
+
+        if !interactive {
+            notify(
+                "normal",
+                "plasmavault",
+                &title,
+                &format!("{body}\nRun `aegisctl vault encrypt {app_id}` or `aegisctl vault dismiss {app_id}`."),
+            );
+            continue;
+        }
+
+        // Detached thread so interactive `notify-send -A ...` never blocks the 60s watchdog loop
+        thread::spawn(move || {
+            let Ok(out) = run_cmd(
+                "notify-send",
+                &[
+                    "-a",
+                    "Aegis Vault",
+                    "-u",
+                    "normal",
+                    "-i",
+                    "plasmavault",
+                    "-A",
+                    "default=Abrir Bóvedas",
+                    "-A",
+                    "encrypt=Cifrar app",
+                    "-A",
+                    "dismiss=No volver a recordar",
+                    &title,
+                    &body,
+                ],
+            ) else {
+                return;
+            };
+
+            match out.stdout.trim() {
+                "default" => {
+                    tray::open_aegis_page("vaults");
+                }
+                "encrypt" => {
+                    let res = vault_manager::encrypt_flatpak_app(&app_id, None);
+                    notify(
+                        if res.success { "normal" } else { "critical" },
+                        if res.success {
+                            "security-high"
+                        } else {
+                            "dialog-warning"
+                        },
+                        if res.success {
+                            "Flatpak Vault Created"
+                        } else {
+                            "Flatpak Encryption Notice"
+                        },
+                        &res.message,
+                    );
+                }
+                "dismiss" => {
+                    let res = vault_manager::dismiss_flatpak_suggestion(&app_id);
+                    if res.success {
+                        notify(
+                            "low",
+                            "plasmavault",
+                            "Vault reminder muted",
+                            &format!("Aegis will no longer remind you to encrypt {app_name}."),
+                        );
+                    }
+                }
+                _ => {}
+            }
+        });
+    }
+}
+
+/// 7. Real-time EDR suspicious activity alerts (cross-vault snooping, unauthorized oo7 wallet access,
+/// fileless execution, and Tetragon eBPF alerts).
+fn check_edr_alerts(state: &mut WatchState, interactive: bool) -> (usize, Option<String>) {
+    let alerts = edr::collect_edr_alerts(10);
+    let count = alerts.len();
+    let first_summary = alerts.first().map(|a| format!("[{}] {}", a.rule_id, a.summary));
+    let current_ids: BTreeSet<String> = alerts.iter().map(|a| a.id.clone()).collect();
+    // Clear resolved alerts so future re-occurrences notify again
+    state.notified_edr_alerts.retain(|id| current_ids.contains(id));
+
+    for alert in alerts {
+        if state.notified_edr_alerts.insert(alert.id.clone()) {
+            notify_page(
+                "critical",
+                "security-low",
+                &format!("Aegis EDR Alerta [{}]", alert.rule_id),
+                &format!("{}\n{}", alert.summary, alert.recommended_action),
+                "edr",
+                "Revisar en Aegis EDR",
+                interactive,
+            );
+        }
+    }
+    (count, first_summary)
+}
+
+/// 8. Lightweight File Integrity Monitoring (FIM) for user persistence locations:
+/// shell dotfiles, `~/.config/autostart/`, `~/.config/systemd/user/`, and `~/.local/bin/`.
+fn file_fingerprint(path: &std::path::Path) -> Option<String> {
+    let meta = fs::metadata(path).ok()?;
+    if !meta.is_file() {
+        return None;
+    }
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    Some(format!("{}:{mtime}", meta.len()))
+}
+
+fn check_persistence_fim(state: &mut WatchState, interactive: bool) {
+    let home = PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/tmp".into()));
+    let mut current: BTreeMap<String, String> = BTreeMap::new();
+
+    for dotfile in [".bashrc", ".bash_profile", ".zshrc", ".profile"] {
+        let p = home.join(dotfile);
+        if let Some(fp) = file_fingerprint(&p) {
+            current.insert(p.to_string_lossy().to_string(), fp);
+        }
+    }
+
+    for dir_rel in [".config/autostart", ".config/systemd/user", ".local/bin"] {
+        let dir = home.join(dir_rel);
+        if let Ok(entries) = fs::read_dir(&dir) {
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if let Some(fp) = file_fingerprint(&p) {
+                    current.insert(p.to_string_lossy().to_string(), fp);
+                }
+            }
+        }
+    }
+
+    if state.persistence_fingerprints.is_empty() {
+        // First run: silently capture clean baseline
+        state.persistence_fingerprints = current;
+        return;
+    }
+
+    let mut added = Vec::new();
+    let mut modified = Vec::new();
+    for (path, fp) in &current {
+        match state.persistence_fingerprints.get(path) {
+            None => added.push(path.clone()),
+            Some(prev) if prev != fp => modified.push(path.clone()),
+            _ => {}
+        }
+    }
+
+    if !added.is_empty() || !modified.is_empty() {
+        let mut details = Vec::new();
+        if !added.is_empty() {
+            let names: Vec<&str> = added
+                .iter()
+                .filter_map(|p| std::path::Path::new(p).file_name().and_then(|s| s.to_str()))
+                .take(4)
+                .collect();
+            details.push(format!("New: {}", names.join(", ")));
+        }
+        if !modified.is_empty() {
+            let names: Vec<&str> = modified
+                .iter()
+                .filter_map(|p| std::path::Path::new(p).file_name().and_then(|s| s.to_str()))
+                .take(4)
+                .collect();
+            details.push(format!("Modified: {}", names.join(", ")));
+        }
+        notify_page(
+            "normal",
+            "dialog-warning",
+            "Aegis EDR [AEGIS-EDR-005]: Persistencia de usuario modificada",
+            &format!(
+                "{}\nVerifica que este cambio sea intencionado (dotfiles / autostart / systemd-user / ~/.local/bin).",
+                details.join(" · ")
+            ),
+            "edr",
+            "Revisar en Aegis EDR",
+            interactive,
+        );
+    }
+
+    state.persistence_fingerprints = current;
+}
+
+/// 9. Bluetooth on-demand auto-off when powered on with 0 connected devices.
+fn check_bluetooth_auto_off(bt_idle_since: &mut Option<Instant>) {
+    let cfg = privacy::load_privacy_config();
+    if cfg.bluetooth_auto_off_mins == 0 {
+        *bt_idle_since = None;
+        return;
+    }
+
+    let status = privacy::inspect_bluetooth();
+    if !status.available || !status.powered || !status.connected_devices.is_empty() {
+        *bt_idle_since = None;
+        return;
+    }
+
+    let now = Instant::now();
+    let started = bt_idle_since.get_or_insert(now);
+    let threshold = Duration::from_secs(cfg.bluetooth_auto_off_mins.saturating_mul(60));
+    if now.duration_since(*started) >= threshold {
+        let res = privacy::set_bluetooth_power(false);
+        *bt_idle_since = None;
+        if res.success {
+            notify(
+                "low",
+                "network-bluetooth-inactive",
+                "Bluetooth apagado automáticamente",
+                &format!(
+                    "Sin dispositivos conectados durante {} min. Enciéndelo bajo demanda cuando lo necesites.",
+                    cfg.bluetooth_auto_off_mins
+                ),
+            );
+        }
+    }
+}
+
+/// 10. Lightweight clipboard auto-clear background loop (spawns 0 subprocesses when disabled).
+fn spawn_clipboard_autoclear_loop() {
+    thread::spawn(|| {
+        let mut last_hash: u64 = 0;
+        let mut last_change = Instant::now();
+        loop {
+            let cfg = privacy::load_privacy_config();
+            if cfg.clipboard_autoclear_secs == 0 {
+                last_hash = 0;
+                thread::sleep(Duration::from_secs(15));
+                continue;
+            }
+
+            let h = privacy::current_clipboard_hash();
+            if h == 0 {
+                last_hash = 0;
+            } else if h != last_hash {
+                last_hash = h;
+                last_change = Instant::now();
+            } else if last_change.elapsed() >= Duration::from_secs(cfg.clipboard_autoclear_secs) {
+                let _ = privacy::clear_clipboard_now();
+                last_hash = 0;
+            }
+
+            thread::sleep(Duration::from_secs(5));
+        }
+    });
+}
+
+fn run_once(
+    engine: &AegisEngine,
+    state: &mut WatchState,
+    bt_idle_since: &mut Option<Instant>,
+    tray: Option<&TrayHandle>,
+    interactive: bool,
+) {
+    let (edr_alert_count, last_alert_summary) = check_edr_alerts(state, interactive);
+    check_persistence_fim(state, interactive);
+    check_ostree_staged(state, interactive);
     check_nvidia_flatpak_sync(state);
     check_flatpak_updates(state);
     check_blocky_container_update(state);
-    check_shield_transitions(engine, state);
+    let (score, status) = check_shield_transitions(engine, state, interactive);
+    check_flatpak_vault_suggestions(engine, state, interactive);
+    check_bluetooth_auto_off(bt_idle_since);
+
+    if let Some(tray_handle) = tray {
+        let priv_cfg = privacy::load_privacy_config();
+        let bt = privacy::inspect_bluetooth();
+        tray_handle.update(TraySnapshot {
+            score,
+            status,
+            edr_alert_count,
+            last_alert_summary,
+            bluetooth_available: bt.available,
+            bluetooth_powered: bt.powered,
+            clipboard_autoclear_secs: priv_cfg.clipboard_autoclear_secs,
+        });
+    }
+
     state.initialized = true;
     save_state(state);
 }
@@ -343,17 +735,22 @@ fn main() {
 
     let engine = AegisEngine::default();
     let mut state = load_state();
+    let mut bt_idle_since: Option<Instant> = None;
 
     if once {
-        run_once(&engine, &mut state);
+        run_once(&engine, &mut state, &mut bt_idle_since, None, false);
         return;
     }
 
+    // Spawn native KDE Plasma System Tray icon (StatusNotifierItem + DBusMenu) immediately
+    let tray = tray::spawn_tray();
+
     // Small startup delay on login so KDE notification daemon is ready
     thread::sleep(Duration::from_secs(5));
+    spawn_clipboard_autoclear_loop();
 
     loop {
-        run_once(&engine, &mut state);
+        run_once(&engine, &mut state, &mut bt_idle_since, Some(&tray), true);
         thread::sleep(Duration::from_secs(60));
     }
 }

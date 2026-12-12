@@ -4,9 +4,12 @@ use crate::shields::vaults::load_vault_state;
 use crate::sys::run_cmd;
 use std::fs;
 
-/// Collects live activity events across Blocky, OpenSnitch, and Plasma Vaults.
+/// Collects live activity events across EDR, Plasma Vaults, Blocky, and OpenSnitch.
 pub fn collect_activity(cfg: &AegisConfig, limit: usize) -> Vec<ActivityEvent> {
     let mut events = Vec::new();
+
+    // 0. Live EDR suspicious-activity alerts (highest priority, always at top)
+    events.extend(crate::edr::edr_alerts_as_activity(limit.min(20)));
 
     // 1. Live Vault access snapshot (always at top for immediate visibility)
     if let Some(vstate) = load_vault_state(cfg) {

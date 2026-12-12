@@ -281,6 +281,7 @@ pub enum ActivitySource {
     Blocky,
     OpenSnitch,
     Vault,
+    Edr,
 }
 
 impl ActivitySource {
@@ -289,6 +290,7 @@ impl ActivitySource {
             ActivitySource::Blocky => "BLOCKY",
             ActivitySource::OpenSnitch => "OPENSNITCH",
             ActivitySource::Vault => "VAULT",
+            ActivitySource::Edr => "EDR",
         }
     }
 }

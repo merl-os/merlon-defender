@@ -15,17 +15,40 @@ Designed to be distro-agnostic and embeddable as the security control center for
   - BIOS/UEFI inspector (`DMI`, `Secure Boot`, `/sys/class/firmware-attributes/` for HP/Dell/Lenovo, and `fwupd` HSI)
   - Markdown & JSON report exporter
   - v2 declarative provisioning blueprint (`provision.rs`)
-- `crates/aegisctl`: Command-line tool (`status`, `audit`, `actions`, `action`, `bootstrap`, `vault`, `bios`, `activity`, `plan`, `watch`) with exit codes `0` (OK), `1` (Warn), `2` (Critical). Supports `--root <sysroot>` and `--container-mode` for offline sysroot inspection and ephemeral container provisioning.
+- `crates/aegisctl`: Command-line tool (`status`, `audit`, `actions`, `action`, `bootstrap`, `dns`, `vpn`, `opensnitch`, `services`, `vault`, `wallet`, `bios`, `activity`, `plan`, `watch`) with exit codes `0` (OK), `1` (Warn), `2` (Critical). Supports `--root <sysroot>` and `--container-mode` for offline sysroot inspection and ephemeral container provisioning.
 - `crates/aegis-watchd`: Lightweight background user watchdog (`aegis-watchd.service`) that sends deduplicated desktop notifications for staged OS updates (`rpm-ostree`), Flatpak background updates, NVIDIA host↔Flatpak GL runtime mismatches (with proactive auto-sync), Blocky container updates, and live shield degradations/recoveries.
-- `crates/aegis-ui`: Native Wayland GPU-accelerated GUI in **GPUI** (Zed dark theme) with sidebar navigation, 0–100 score dashboard, shield drill-downs, Vault Manager (Telegram/WhatsApp/Steam/custom), live activity feed with filters, BIOS/HSI view, v2 provisioning plan, report export, and Polkit (`pkexec`) quick actions.
+- `crates/aegis-ui-kit`: Shared GNOME Libadwaita Dark GPUI theme, standalone shell (`StandaloneToolShell<V>`), and reusable embeddable views (`DnsView`, `VpnView`, `OpenSnitchView`, `ServicesView`, `VaultsView`, `FirmwareView`) ready to embed inside a custom distro Control Panel.
+- `crates/aegis-ui`: Unified Aegis Control Center (GPUI, Libadwaita Dark theme) embedding Overview, 6 Shields, Live Activity, DNS & Blocky, VPN & Exceptions, OpenSnitch Firewall, Vaults & Flatpaks, Services & Daemons, BIOS & Firmware, and Provision Plan inside one window (supports `--page <section>`).
+- `crates/aegis-gtk`: Native GTK4 + Libadwaita (`gtk4-rs` / `libadwaita`) single-instance Control Center following the desktop Light/Dark scheme via XDG Portal, with Spanish UI, native `AdwAlertDialog` prompts, and `--page <section>` routing.
+- `crates/aegis-dns`: Standalone DNS & Blocky manager (enable/disable Blocky cleanly, DoH/DoT/Direct DoT/DHCP modes, curated encrypted DNS providers, HaGeZi filtering levels, and log privacy).
+- `crates/aegis-vpn`: Standalone Global VPN & Split-Tunnel Exceptions manager (connect/disconnect WARP/WireGuard, boot policy, 1-click Flatpak `vpnbypass.slice` exceptions, native `.desktop` `sin-warp` wrappers, and persistent nftables IPv4/CIDR bypasses).
+- `crates/aegis-opensnitch`: Standalone OpenSnitch outbound application firewall manager (enable/disable daemon & boot startup, launch UI, default action/duration, eBPF/nftables & security toggles, WARP exclusion safety check, and saved rules review/deletion).
+- `crates/aegis-services`: Standalone Windows `services.msc`-style systemd Services & Boot Daemons manager.
+- `crates/aegis-vaults`: Standalone Encrypted Vaults & Universal Flatpak Vaulting manager (with `oo7` Master Wallet & dismissible sensitive-app recommendations).
+- `crates/aegis-firmware`: Standalone BIOS / UEFI / Secure Boot / `fwupd` HSI hardware security inspector.
 
-## Building (Fedora Atomic / Toolbox)
+## Instalación rápida (1 comando)
+
+Para instalar Aegis sobre tu distribución Linux actual (Fedora Kinoite/Silverblue, Fedora Workstation, Ubuntu, CachyOS o Bluefin Dakota):
 
 ```bash
-toolbox run -c aegis-dev bash -c "cd ~/Proyectos/aegis && cargo build --workspace --release"
-install -m 0755 ~/Proyectos/aegis/target/release/aegisctl ~/.local/bin/aegisctl
-install -m 0755 ~/Proyectos/aegis/target/release/aegis-ui ~/.local/bin/aegis-ui
-install -m 0755 ~/Proyectos/aegis/target/release/aegis-watchd ~/.local/bin/aegis-watchd
+# Asistente interactivo (compila en Devcontainer aislado si faltan binarios)
+./install.sh
+
+# O directamente sin interacción:
+./install.sh --profile recommended --yes   # Apps + aegis-run + watchd + Dolphin + privacidad + sysctl + MAC random
+./install.sh --profile full --yes          # Todo lo anterior + aprovisionamiento completo (Blocky, WARP, OpenSnitch, firewall)
+./install.sh --profile user --yes          # Solo espacio de usuario (sin root)
+./install.sh --dry-run                     # Vista previa sin modificar nada
+./install.sh --uninstall                   # Desinstalación limpia (conserva bóvedas y cartera oo7)
+```
+
+## Building (Isolated Devcontainer)
+
+```bash
+./scripts/dev-container.sh test --offline
+./scripts/dev-container.sh release --offline
+./install.sh --profile recommended --yes
 ```
 
 ## Integration Tests & Container Matrix

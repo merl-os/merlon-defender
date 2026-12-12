@@ -1,0 +1,287 @@
+use aegis_core::config::AegisConfig;
+use aegis_core::env::SystemEnv;
+use aegis_core::opensnitch_config::{
+    OPENSNITCH_CONFIG_PATH, OPENSNITCH_RULES_DIR, OPENSNITCH_SYSTEM_FW_PATH, OpenSnitchAction,
+    OpenSnitchDuration, OpenSnitchFirewallBackend, OpenSnitchLogLevel, OpenSnitchSettings,
+    ProcMonitorMethod, RuleKind, apply_opensnitch_settings_with_env,
+    control_opensnitch_service_with_env, delete_opensnitch_rule_with_env,
+    inspect_opensnitch_state_with_env, merge_opensnitch_config, parse_opensnitch_settings,
+    validate_rule_filename,
+};
+use aegis_core::sys::CmdOutput;
+use anyhow::Result;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
+static COUNTER: AtomicU64 = AtomicU64::new(1);
+
+struct MockOpenSnitchEnv {
+    root: PathBuf,
+    daemon_active: AtomicBool,
+    enabled_at_boot: AtomicBool,
+    ui_running: AtomicBool,
+    recorded_priv_cmds: Mutex<Vec<String>>,
+}
+
+impl MockOpenSnitchEnv {
+    fn new(name: &str) -> Self {
+        let id = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let root = std::env::temp_dir().join(format!(
+            "aegis-os-test-{name}-{}-{id}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).expect("create test sysroot");
+        Self {
+            root,
+            daemon_active: AtomicBool::new(true),
+            enabled_at_boot: AtomicBool::new(true),
+            ui_running: AtomicBool::new(true),
+            recorded_priv_cmds: Mutex::new(Vec::new()),
+        }
+    }
+
+    fn priv_cmds(&self) -> Vec<String> {
+        self.recorded_priv_cmds.lock().unwrap().clone()
+    }
+}
+
+impl Drop for MockOpenSnitchEnv {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.root);
+    }
+}
+
+impl SystemEnv for MockOpenSnitchEnv {
+    fn root(&self) -> &Path {
+        &self.root
+    }
+
+    fn home_dir(&self) -> PathBuf {
+        PathBuf::from("/home/tester")
+    }
+
+    fn uid(&self) -> u32 {
+        1000
+    }
+
+    fn env_var(&self, _key: &str) -> Option<String> {
+        None
+    }
+
+    fn command_exists(&self, _program: &str) -> bool {
+        true
+    }
+
+    fn run_cmd(&self, program: &str, args: &[&str]) -> Result<CmdOutput> {
+        if program == "systemctl" && args.first() == Some(&"is-enabled") {
+            let en = self.enabled_at_boot.load(Ordering::Relaxed);
+            return Ok(CmdOutput {
+                success: en,
+                code: if en { 0 } else { 1 },
+                stdout: if en {
+                    "enabled\n".into()
+                } else {
+                    "disabled\n".into()
+                },
+                stderr: String::new(),
+            });
+        }
+        if program == "pgrep" {
+            let ui = self.ui_running.load(Ordering::Relaxed);
+            return Ok(CmdOutput {
+                success: ui,
+                code: if ui { 0 } else { 1 },
+                stdout: if ui { "12345\n".into() } else { String::new() },
+                stderr: String::new(),
+            });
+        }
+        Ok(CmdOutput {
+            success: true,
+            code: 0,
+            stdout: String::new(),
+            stderr: String::new(),
+        })
+    }
+
+    fn run_privileged(
+        &self,
+        program: &str,
+        args: &[&str],
+        _prefer_pkexec: bool,
+    ) -> Result<CmdOutput> {
+        self.recorded_priv_cmds
+            .lock()
+            .unwrap()
+            .push(format!("{program} {}", args.join(" ")));
+        Ok(CmdOutput {
+            success: true,
+            code: 0,
+            stdout: String::new(),
+            stderr: String::new(),
+        })
+    }
+
+    fn service_is_active(&self, unit: &str, user: bool) -> bool {
+        !user && unit == "opensnitch.service" && self.daemon_active.load(Ordering::Relaxed)
+    }
+
+    fn http_request(&self, _addr: &str, _method: &str, _path: &str) -> Result<(u16, String)> {
+        anyhow::bail!("unused")
+    }
+}
+
+#[test]
+fn merge_preserves_unknown_fields_and_updates_settings_cleanly() {
+    let existing = r#"{
+  "Server": {
+    "Address": "unix:///tmp/osui.sock",
+    "LogFile": "/var/log/opensnitchd.log"
+  },
+  "DefaultAction": "allow",
+  "DefaultDuration": "once",
+  "InterceptUnknown": false,
+  "ProcMonitorMethod": "proc",
+  "LogLevel": 2,
+  "Firewall": "iptables",
+  "FwOptions": {
+    "ConfigPath": "/etc/opensnitchd/system-fw.json",
+    "MonitorInterval": "15s",
+    "QueueBypass": false
+  },
+  "Rules": {
+    "Path": "/etc/opensnitchd/rules/",
+    "EnableChecksums": false
+  },
+  "Ebpf": {
+    "EventsWorkers": 8
+  },
+  "Stats": {
+    "MaxEvents": 250
+  },
+  "Internal": {
+    "GCPercent": 100,
+    "FlushConnsOnStart": false
+  }
+}"#;
+
+    let target = OpenSnitchSettings {
+        default_action: OpenSnitchAction::Deny,
+        default_duration: OpenSnitchDuration::UntilRestart,
+        intercept_unknown: true,
+        proc_monitor_method: ProcMonitorMethod::Ebpf,
+        firewall_backend: OpenSnitchFirewallBackend::Nftables,
+        queue_bypass: true,
+        enable_checksums: true,
+        flush_conns_on_start: true,
+        log_level: OpenSnitchLogLevel::Warning,
+    };
+
+    let merged = merge_opensnitch_config(Some(existing), &target).expect("merge ok");
+    let parsed = parse_opensnitch_settings(&merged);
+    assert_eq!(parsed, target);
+
+    // Ensure untouched fields were preserved!
+    assert!(merged.contains("unix:///tmp/osui.sock"));
+    assert!(merged.contains("\"EventsWorkers\": 8"));
+    assert!(merged.contains("\"MaxEvents\": 250"));
+    assert!(merged.contains("\"GCPercent\": 100"));
+    assert!(merged.contains("/etc/opensnitchd/system-fw.json"));
+}
+
+#[test]
+fn rule_validator_and_service_controls_work() {
+    assert!(validate_rule_filename("allow-always-simple-app.json").is_ok());
+    assert!(validate_rule_filename("../etc/passwd").is_err());
+    assert!(validate_rule_filename("bad/path.json").is_err());
+    assert!(validate_rule_filename("notjson.txt").is_err());
+    assert!(validate_rule_filename("bad;rm.json").is_err());
+
+    let env = MockOpenSnitchEnv::new("svc");
+    assert!(control_opensnitch_service_with_env("stop", false, &env).success);
+    assert!(control_opensnitch_service_with_env("start", false, &env).success);
+    assert!(control_opensnitch_service_with_env("enable", false, &env).success);
+    assert!(control_opensnitch_service_with_env("disable", false, &env).success);
+    assert!(control_opensnitch_service_with_env("restart", false, &env).success);
+
+    assert_eq!(
+        env.priv_cmds(),
+        vec![
+            "systemctl stop opensnitch.service",
+            "systemctl start opensnitch.service",
+            "systemctl enable --now opensnitch.service",
+            "systemctl disable opensnitch.service",
+            "systemctl restart opensnitch.service",
+        ]
+    );
+}
+
+#[test]
+fn apply_inspect_and_delete_rule_full_roundtrip() {
+    let cfg = AegisConfig::default();
+    let env = MockOpenSnitchEnv::new("roundtrip");
+
+    // Seed system-fw.json with WARP exclusion + 3 sample rules
+    env.write_file(
+        Path::new(OPENSNITCH_SYSTEM_FW_PATH),
+        r#"{"Enabled":true,"daddr":"162.159.192.1","dport":"2408"}"#,
+        0o644,
+    )
+    .unwrap();
+    env.write_file(
+        Path::new(&format!("{OPENSNITCH_RULES_DIR}/000-allow-localhost.json")),
+        "{}",
+        0o600,
+    )
+    .unwrap();
+    env.write_file(
+        Path::new(&format!("{OPENSNITCH_RULES_DIR}/allow-always-simple-firefox.json")),
+        "{}",
+        0o600,
+    )
+    .unwrap();
+    env.write_file(
+        Path::new(&format!("{OPENSNITCH_RULES_DIR}/deny-always-simple-telemetry.json")),
+        "{}",
+        0o600,
+    )
+    .unwrap();
+
+    let target = OpenSnitchSettings {
+        default_action: OpenSnitchAction::Reject,
+        default_duration: OpenSnitchDuration::Always,
+        intercept_unknown: true,
+        proc_monitor_method: ProcMonitorMethod::Ebpf,
+        firewall_backend: OpenSnitchFirewallBackend::Nftables,
+        queue_bypass: true,
+        enable_checksums: false,
+        flush_conns_on_start: true,
+        log_level: OpenSnitchLogLevel::Info,
+    };
+
+    let out = apply_opensnitch_settings_with_env(&target, false, &env);
+    assert!(out.success, "{}", out.message);
+    assert!(env.path_exists(Path::new(OPENSNITCH_CONFIG_PATH)));
+
+    let st = inspect_opensnitch_state_with_env(&cfg, &env);
+    assert!(st.daemon_active);
+    assert!(st.enabled_at_boot);
+    assert!(st.ui_running);
+    assert!(st.config_present);
+    assert!(st.warp_exclusion_ok);
+    assert_eq!(st.settings, target);
+    assert_eq!(st.rules.len(), 3);
+    assert_eq!(st.deny_rule_count(), 1);
+    assert!(st.rules.iter().any(|r| r.kind == RuleKind::System));
+    assert!(st.rules.iter().any(|r| r.kind == RuleKind::Allow));
+    assert!(st.rules.iter().any(|r| r.kind == RuleKind::Deny));
+
+    // Delete deny rule and re-inspect
+    let del = delete_opensnitch_rule_with_env("deny-always-simple-telemetry.json", false, &env);
+    assert!(del.success, "{}", del.message);
+    let st2 = inspect_opensnitch_state_with_env(&cfg, &env);
+    assert_eq!(st2.rules.len(), 2);
+    assert_eq!(st2.deny_rule_count(), 0);
+}
