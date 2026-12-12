@@ -14,6 +14,7 @@ mod privacy_tasks;
 mod shields;
 mod state;
 mod tray;
+mod unlock;
 mod updates;
 mod vaults;
 use crate::alerts::check_edr_alerts;
@@ -156,6 +157,7 @@ fn main() {
 
     // Start integrated Vault Monitor & Auto-Lock loop immediately so vault state is live from second 0
     spawn_vault_monitor_loop(engine.config.clone(), tray.clone());
+    unlock::spawn();
 
     // Small startup delay on login so KDE notification daemon is ready
     thread::sleep(Duration::from_secs(5));

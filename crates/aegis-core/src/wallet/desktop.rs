@@ -21,7 +21,7 @@ fn unlocked_local_session(properties: &str) -> bool {
         && (has("Type=wayland") || has("Type=x11"))
 }
 
-fn available() -> bool {
+pub(crate) fn available() -> bool {
     if std::env::var_os("SSH_CONNECTION").is_some() || RealEnv.uid() == 0 {
         return false;
     }
@@ -99,6 +99,12 @@ pub fn link(password: &str) -> Result<()> {
 }
 
 pub fn unlink() -> Result<()> {
+    // Relinking must never re-enable a previous automatic opening selection.
+    let mut cfg = crate::vault_monitor::load_autolock_config();
+    if !cfg.open_on_unlock.is_empty() {
+        cfg.open_on_unlock.clear();
+        crate::vault_monitor::save_autolock_config(&cfg)?;
+    }
     block_on(async {
         for item in collection().await?.search_items(&ATTRS).await? {
             item.delete(None).await?;

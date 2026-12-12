@@ -16,6 +16,9 @@ pub struct VaultAutolockConfig {
     pub poll_seconds: u64,
     #[serde(default = "default_true")]
     pub notify: bool,
+    /// Explicitly selected wallet IDs. Never infer consent from existing mounts.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub open_on_unlock: std::collections::BTreeSet<String>,
 }
 
 fn default_true() -> bool {
@@ -39,6 +42,7 @@ impl Default for VaultAutolockConfig {
             grace_seconds: 25,
             poll_seconds: 3,
             notify: true,
+            open_on_unlock: Default::default(),
         }
     }
 }

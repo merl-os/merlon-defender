@@ -6,6 +6,7 @@ mod inventory;
 mod launchers;
 mod plasma;
 mod registration;
+pub mod session;
 mod suggestions;
 mod validation;
 
