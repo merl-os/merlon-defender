@@ -534,7 +534,6 @@ impl VaultsPage {
             });
         }
 
-        refresh_fn();
 
         Self {
             widget: page,

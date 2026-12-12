@@ -122,7 +122,6 @@ impl FirmwarePage {
             );
         });
 
-        refresh_fn();
 
         Self {
             widget: page,
@@ -187,7 +186,6 @@ impl PlanPage {
             );
         });
 
-        refresh_fn();
 
         Self {
             widget: page,

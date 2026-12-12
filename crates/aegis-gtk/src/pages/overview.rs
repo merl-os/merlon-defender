@@ -214,7 +214,6 @@ impl OverviewPage {
         });
 
         *refresh_holder.borrow_mut() = Some(Rc::clone(&refresh_fn));
-        refresh_fn();
 
         Self {
             widget: page,
@@ -329,7 +328,6 @@ impl ActivityPage {
         wire_filter(&b_os, Some(ActivitySource::OpenSnitch));
         wire_filter(&b_vault, Some(ActivitySource::Vault));
 
-        refresh_fn();
 
         Self {
             widget: page,
