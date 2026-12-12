@@ -7,7 +7,24 @@ use std::{
     process::{Command, Stdio},
 };
 
+/// The desktop Flatpak portal launches Steam helpers outside the private mount.
+pub fn incompatible_reason(id: &str) -> Option<&'static str> {
+    (id == "com.valvesoftware.Steam").then_some(
+        "El portal de Steam no comparte el montaje privado. Usa el lanzador habitual de Steam con la bóveda cifrada."
+    )
+}
+
+#[test]
+fn steam_rejected_before_wallet_or_mount_access() {
+    let id = "com.valvesoftware.Steam";
+    assert_eq!(launch(id).unwrap_err(), incompatible_reason(id).unwrap());
+    assert!(incompatible_reason("org.example.Test").is_none());
+}
+
 pub fn launch(id: &str) -> Result<(), String> {
+    if let Some(reason) = incompatible_reason(id) {
+        return Err(reason.into());
+    }
     if id.starts_with('-') {
         return Err("Invalid application ID".into());
     }

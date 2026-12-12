@@ -1,5 +1,7 @@
 # Apertura privada de un Flatpak
 
+**Steam requiere el lanzador habitual con su bóveda cifrada.** Aegis ha desactivado su arranque privado. En las pruebas, el proceso auxiliar iniciado por el portal de Flatpak no pudo leer un archivo creado en el montaje privado. Los procesos del portal pueden crear datos sin cifrar en el escritorio. Evita la apertura privada de otras aplicaciones que dependan de este mecanismo.
+
 Esta opción experimental se aplica a un solo arranque de una aplicación instalada con una bóveda directa de Aegis. Cierra la aplicación y su bóveda del escritorio. En **Bóvedas → Aplicaciones Flatpak** pulsa **Abrir en privado**. También puedes ejecutar la siguiente orden con el identificador de tu aplicación.
 
 ```sh
@@ -20,3 +22,14 @@ El comando espera hasta que termina Flatpak. Para cerrar la bóveda privada hay 
 ## Prueba de integración
 
 La prueba ignorada `disposable_private_flatpak` requiere un HOME temporal vacío bajo /tmp y AEGIS_TEST_FLATPAK con un ID instalado en el sistema cuyo runtime proporcione /bin/sh y grep. Sustituye el comando de la app por una prueba de archivos. Comprueba aislamiento durante el uso, persistencia al reabrir y rechazo de un punto de montaje ocupado. Ejecuta el binario de pruebas de aegis-core sin privilegios y con directorios XDG de datos, configuración y caché temporales.
+
+### Criterio de compatibilidad con el portal
+
+En una sesión D-Bus de prueba con un directorio personal desechable y el portal de documentos activo, ejecuta la siguiente comprobación dentro del Flatpak de prueba. Repite con el montaje privado. Nunca uses un perfil real para esta prueba.
+
+```sh
+touch "$XDG_DATA_HOME/aegis-probe"
+flatpak-spawn -vv test -f "$XDG_DATA_HOME/aegis-probe"
+```
+
+Antes de habilitar Steam deben pasar ambos casos, el directorio del escritorio debe permanecer vacío en el caso privado y hay que verificar el cliente real y Proton. Ejecutar solo `flatpak-spawn -vv true` comprueba la creación del proceso, pero deja sin comprobar el acceso a la bóveda.

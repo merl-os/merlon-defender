@@ -111,8 +111,18 @@ pub(super) fn render_apps(
                 row.set_subtitle(&format!("{} · {size_txt}\n{badge_txt}", app.app_id));
                 let launch = gtk::Button::with_label("Abrir en privado");
                 launch.set_valign(gtk::Align::Center);
-                launch.set_sensitive(!app.running && !app.vault_open);
-                launch.set_tooltip_text(Some("Experimental. Cierra la aplicación y la bóveda del escritorio antes de iniciar un montaje privado."));
+                let reason = vault_manager::private::incompatible_reason(&app.app_id);
+                launch.set_sensitive(reason.is_none() && !app.running && !app.vault_open);
+                if let Some(reason) = reason {
+                    launch.set_label("Privado no disponible");
+                    launch.set_tooltip_text(Some(reason));
+                    row.set_subtitle(&format!(
+                        "{} · {size_txt}\n{badge_txt}\nUsa el lanzador habitual de Steam.",
+                        app.app_id
+                    ));
+                } else {
+                    launch.set_tooltip_text(Some("Experimental. Cierra la aplicación y la bóveda del escritorio antes de iniciar un montaje privado. Los procesos iniciados por el portal pueden guardar datos fuera de la bóveda."));
+                }
                 let id = app.app_id.clone();
                 let context = ctx.clone();
                 launch.connect_clicked(move|button|{
