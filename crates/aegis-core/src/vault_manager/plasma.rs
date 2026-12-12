@@ -305,42 +305,50 @@ pub fn open_vault_by_name_or_app_with_env(
 
     // 1) If managed by Aegis `oo7` Master Wallet -> unlock with ONE Master Password!
     if wallet::is_vault_in_wallet_with_env(&vault_id, env) {
-        let master_pw = match master_password_override {
-            Some(p) if !p.is_empty() => p,
-            _ => match prompt_password_with_env(
-                &format!("Unlock Vault: {vault_id}"),
-                &format!("Enter your Aegis Master Password (oo7) to unlock '{vault_id}':"),
-                false,
-                env,
-            ) {
-                Ok(p) => p,
+        let automatic = master_password_override
+            .is_none()
+            .then(|| wallet::desktop::vault_key(&vault_id, env))
+            .flatten();
+        let vault_key = if let Some(key) = automatic {
+            key
+        } else {
+            let master_pw = match master_password_override {
+                Some(p) if !p.is_empty() => p,
+                _ => match prompt_password_with_env(
+                    &format!("Unlock Vault: {vault_id}"),
+                    &format!("Enter your Aegis Master Password (oo7) to unlock '{vault_id}':"),
+                    false,
+                    env,
+                ) {
+                    Ok(p) => p,
+                    Err(e) => {
+                        return ActionOutcome {
+                            action_id: format!("vault-open-{vault_id}"),
+                            success: false,
+                            message: e,
+                        };
+                    }
+                },
+            };
+
+            match wallet::get_vault_key_with_env(&vault_id, &master_pw, env) {
+                Ok(Some(k)) => k,
+                Ok(None) => {
+                    return ActionOutcome {
+                        action_id: format!("vault-open-{vault_id}"),
+                        success: false,
+                        message: format!(
+                            "No key found for '{vault_id}' inside Aegis oo7 Master Wallet."
+                        ),
+                    };
+                }
                 Err(e) => {
                     return ActionOutcome {
                         action_id: format!("vault-open-{vault_id}"),
                         success: false,
-                        message: e,
+                        message: format!("{e}"),
                     };
                 }
-            },
-        };
-
-        let vault_key = match wallet::get_vault_key_with_env(&vault_id, &master_pw, env) {
-            Ok(Some(k)) => k,
-            Ok(None) => {
-                return ActionOutcome {
-                    action_id: format!("vault-open-{vault_id}"),
-                    success: false,
-                    message: format!(
-                        "No key found for '{vault_id}' inside Aegis oo7 Master Wallet."
-                    ),
-                };
-            }
-            Err(e) => {
-                return ActionOutcome {
-                    action_id: format!("vault-open-{vault_id}"),
-                    success: false,
-                    message: format!("{e}"),
-                };
             }
         };
 

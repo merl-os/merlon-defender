@@ -1,3 +1,4 @@
+pub mod desktop;
 mod interactive;
 mod keys;
 use crate::env::{RealEnv, SystemEnv};

@@ -1,0 +1,147 @@
+//! Optional desktop keyring integration. Only vault opening uses this shortcut.
+use super::{RealEnv, SystemEnv, get_vault_key_with_env, verify_master_password_with_env};
+use anyhow::{Result, ensure};
+use futures_lite::future::block_on;
+use oo7::{
+    Secret,
+    dbus::{Collection, Service},
+};
+use std::process::Command;
+
+const ATTRS: [(&str, &str); 2] = [
+    ("application", "io.aegis.ControlCenter"),
+    ("purpose", "vault-master-v1"),
+];
+
+fn unlocked_local_session(properties: &str) -> bool {
+    let has = |prop| properties.lines().any(|line| line == prop);
+    has("Active=yes")
+        && has("Remote=no")
+        && has("LockedHint=no")
+        && (has("Type=wayland") || has("Type=x11"))
+}
+
+fn available() -> bool {
+    if std::env::var_os("SSH_CONNECTION").is_some() || RealEnv.uid() == 0 {
+        return false;
+    }
+    Command::new("/usr/bin/loginctl")
+        .args([
+            "show-session",
+            "auto",
+            "-p",
+            "Active",
+            "-p",
+            "Remote",
+            "-p",
+            "LockedHint",
+            "-p",
+            "Type",
+        ])
+        .output()
+        .is_ok_and(|o| {
+            o.status.success() && unlocked_local_session(&String::from_utf8_lossy(&o.stdout))
+        })
+        && Command::new("/usr/bin/gdbus")
+            .args([
+                "call",
+                "--session",
+                "--timeout",
+                "2",
+                "--dest",
+                "org.freedesktop.ScreenSaver",
+                "--object-path",
+                "/ScreenSaver",
+                "--method",
+                "org.freedesktop.ScreenSaver.GetActive",
+            ])
+            .output()
+            .is_ok_and(|o| o.status.success() && o.stdout == b"(false,)\n")
+}
+
+async fn collection() -> Result<Collection> {
+    ensure!(
+        available(),
+        "Desbloquea la sesión gráfica local para usar el llavero."
+    );
+    let service = Service::encrypted().await?;
+    let collection = service
+        .with_alias("default")
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("No hay un llavero predeterminado."))?;
+    ensure!(
+        !collection.is_locked().await?,
+        "El llavero del escritorio está bloqueado."
+    );
+    Ok(collection)
+}
+
+pub fn linked() -> Result<bool> {
+    block_on(async { Ok(!collection().await?.search_items(&ATTRS).await?.is_empty()) })
+}
+
+pub fn link(password: &str) -> Result<()> {
+    verify_master_password_with_env(password, &RealEnv)
+        .map_err(|_| anyhow::anyhow!("No se pudo verificar la clave maestra."))?;
+    block_on(async {
+        collection()
+            .await?
+            .create_item(
+                "Aegis · Bóvedas",
+                &ATTRS,
+                Secret::text(password),
+                true,
+                None,
+            )
+            .await?;
+        Ok(())
+    })
+}
+
+pub fn unlink() -> Result<()> {
+    block_on(async {
+        for item in collection().await?.search_items(&ATTRS).await? {
+            item.delete(None).await?;
+        }
+        Ok(())
+    })
+}
+
+pub(crate) fn vault_key(id: &str, env: &dyn SystemEnv) -> Option<String> {
+    if !env.is_live_desktop() {
+        return None;
+    }
+    let secret = block_on(async {
+        let collection = collection().await.ok()?;
+        let items = collection.search_items(&ATTRS).await.ok()?;
+        let [item] = items.as_slice() else {
+            return None;
+        };
+        if item.is_locked().await.ok()? {
+            return None;
+        }
+        item.secret().await.ok()
+    })?;
+    let key = get_vault_key_with_env(id, secret.as_str()?, env).ok()??;
+    available().then_some(key)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn only_explicitly_unlocked_graphical_sessions_are_eligible() {
+        let local = "Type=wayland\nActive=yes\nRemote=no\nLockedHint=no\n";
+        assert!(unlocked_local_session(local));
+        assert!(unlocked_local_session(&local.replace("wayland", "x11")));
+        for condition in ["Type=wayland", "Active=yes", "Remote=no", "LockedHint=no"] {
+            assert!(!unlocked_local_session(&local.replace(condition, "")));
+        }
+        assert!(!unlocked_local_session(
+            &local.replace("LockedHint=no", "LockedHint=yes")
+        ));
+        assert!(!unlocked_local_session(
+            &local.replace("Remote=no", "Remote=yes")
+        ));
+    }
+}

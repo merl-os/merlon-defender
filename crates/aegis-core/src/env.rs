@@ -13,6 +13,11 @@ pub trait SystemEnv: Send + Sync {
     fn home_dir(&self) -> PathBuf;
     fn uid(&self) -> u32;
 
+    /// Only the host may use its desktop keyring.
+    fn is_live_desktop(&self) -> bool {
+        false
+    }
+
     fn is_container_mode(&self) -> bool {
         false
     }
@@ -154,6 +159,10 @@ pub trait SystemEnv: Send + Sync {
 pub struct RealEnv;
 
 impl SystemEnv for RealEnv {
+    fn is_live_desktop(&self) -> bool {
+        true
+    }
+
     fn root(&self) -> &Path {
         Path::new("/")
     }
