@@ -156,3 +156,47 @@ impl Controls {
         }
     }
 }
+
+/// KDE may finish updating logind and mounting vaults after the screen closes.
+/// Refresh once after the monitor's next tick, and only on a visible vault page.
+pub(super) fn refresh_on_unlock(ctx: &AppCtx, page: &adw::PreferencesPage, refresh: &Rc<dyn Fn()>) {
+    let Some(bus) = ctx
+        .window
+        .application()
+        .and_then(|app| app.dbus_connection())
+    else {
+        return;
+    };
+    let weak_page = page.downgrade();
+    let refresh = Rc::downgrade(refresh);
+    let id = bus.signal_subscribe(
+        Some("org.freedesktop.ScreenSaver"),
+        Some("org.freedesktop.ScreenSaver"),
+        Some("ActiveChanged"),
+        Some("/ScreenSaver"),
+        None,
+        gtk::gio::DBusSignalFlags::NONE,
+        move |_, _, _, _, _, args| {
+            if args.get::<(bool,)>() != Some((false,))
+                || !weak_page.upgrade().is_some_and(|p| p.is_mapped())
+            {
+                return;
+            }
+            let page = weak_page.clone();
+            let refresh = refresh.clone();
+            gtk::glib::timeout_add_local_once(std::time::Duration::from_secs(6), move || {
+                if page.upgrade().is_some_and(|p| p.is_mapped())
+                    && let Some(refresh) = refresh.upgrade()
+                {
+                    refresh();
+                }
+            });
+        },
+    );
+    let subscription = Cell::new(Some(id));
+    page.connect_destroy(move |_| {
+        if let Some(id) = subscription.take() {
+            bus.signal_unsubscribe(id);
+        }
+    });
+}

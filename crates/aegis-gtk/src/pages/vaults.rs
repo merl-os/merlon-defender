@@ -183,6 +183,7 @@ impl VaultsPage {
             })
         };
         *refresh_holder.borrow_mut() = Some(Rc::clone(&refresh_fn));
+        desktop::refresh_on_unlock(&ctx, &page, &refresh_fn);
 
         // Wallet Init / Change Master Password button (native AdwAlertDialog!)
         {
