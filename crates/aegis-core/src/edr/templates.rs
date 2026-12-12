@@ -108,7 +108,7 @@ spec:
       selectors:
         - matchArgs:
             - index: 0
-              operator: "In"
+              operator: "Equal"
               values:
                 - "16"
                 - "4"
@@ -125,14 +125,14 @@ Description=Aegis Layer-2 eBPF EDR Sensor (Cilium Tetragon)
 After=network-online.target
 
 [Container]
-Image=quay.io/cilium/tetragon:latest
+Image=quay.io/cilium/tetragon:v1.8.0
 ContainerName=aegis-tetragon
 PodmanArgs=--privileged --pid=host --cgroupns=host
 Volume=/sys/kernel/btf/vmlinux:/var/lib/tetragon/btf:ro
 Volume=/sys/fs/bpf:/sys/fs/bpf
 Volume=/etc/aegis/tetragon:/etc/tetragon/tetragon.tp.d:ro
 Volume=/var/log/aegis:/var/log/aegis:Z
-Exec=--export-filename=/var/log/aegis/tetragon-events.json --tracing-policy-dir=/etc/tetragon/tetragon.tp.d
+Exec=--export-allowlist='{"event_set":["PROCESS_KPROBE"]}' --export-filename=/var/log/aegis/tetragon-events.json --tracing-policy-dir=/etc/tetragon/tetragon.tp.d
 
 [Service]
 Restart=always

@@ -211,13 +211,16 @@ fn fileless_execution_and_tetragon_parser_and_renderers_work() {
     let detect_tp = render_tetragon_policy(Path::new("/var/home/alberto"), false);
     assert!(detect_tp.contains("kind: TracingPolicy"));
     assert!(detect_tp.contains("/.ssh/"));
+    assert!(detect_tp.contains(r#"operator: "Equal""#));
+    assert!(!detect_tp.contains(r#"operator: "In""#));
     assert!(!detect_tp.contains("action: Sigkill"));
 
     let enforce_tp = render_tetragon_policy(Path::new("/var/home/alberto"), true);
     assert!(enforce_tp.contains("action: Sigkill"));
 
     let quadlet = render_tetragon_quadlet();
-    assert!(quadlet.contains("quay.io/cilium/tetragon:latest"));
+    assert!(quadlet.contains("PROCESS_KPROBE"));
+    assert!(quadlet.contains("quay.io/cilium/tetragon:v1.8.0"));
 }
 
 #[test]
