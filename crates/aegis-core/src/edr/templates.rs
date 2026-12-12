@@ -1,0 +1,145 @@
+use std::path::Path;
+
+/// Renders `/etc/audit/rules.d/99-aegis-edr.rules` watching sensitive vaults, keyrings,
+/// SSH/Cloud/Dev credentials, user persistence paths, security configs, and ptrace/memfd syscalls.
+pub fn render_auditd_rules(home: &Path, uid: u32) -> String {
+    let h = home.to_string_lossy();
+    format!(
+        r#"# Managed by Aegis EDR — Kernel Audit Rules (Layer 1, lightweight)
+# Install with: `aegisctl edr install-auditd`
+
+# 1. Monitor Aegis oo7 Master Wallet keyring reads/writes
+-w {h}/.local/share/aegis/keyrings -p rwa -k aegis-edr-wallet
+
+# 2. Monitor Flatpak encrypted vaults and ~/Vaults directory
+-w {h}/.var/app -p wa -k aegis-edr-vaults
+-w {h}/Vaults -p wa -k aegis-edr-vaults
+
+# 3. Monitor Developer & Cloud Credentials (supply-chain stealer targets)
+-w {h}/.ssh -p rwa -k aegis-edr-creds
+-w {h}/.aws -p rwa -k aegis-edr-creds
+-w {h}/.kube -p rwa -k aegis-edr-creds
+-w {h}/.git-credentials -p rwa -k aegis-edr-creds
+-w {h}/.cargo/credentials.toml -p rwa -k aegis-edr-creds
+-w {h}/.pypirc -p rwa -k aegis-edr-creds
+-w {h}/.npmrc -p rwa -k aegis-edr-creds
+
+# 4. Monitor User Persistence & Shell Dotfile Tampering
+-w {h}/.bashrc -p wa -k aegis-edr-persist
+-w {h}/.bash_profile -p wa -k aegis-edr-persist
+-w {h}/.zshrc -p wa -k aegis-edr-persist
+-w {h}/.profile -p wa -k aegis-edr-persist
+-w {h}/.config/autostart -p wa -k aegis-edr-persist
+-w {h}/.config/systemd/user -p wa -k aegis-edr-persist
+-w {h}/.local/bin -p wa -k aegis-edr-persist
+
+# 5. Monitor critical Aegis/security configuration tampering
+-w /etc/opensnitchd/default-config.json -p wa -k aegis-edr-tamper
+-w /etc/opensnitchd/system-fw.json -p wa -k aegis-edr-tamper
+-w /etc/blocky/config.yml -p wa -k aegis-edr-tamper
+-w /etc/wireguard -p rwa -k aegis-edr-tamper
+
+# 6. Monitor process memory injection & fileless execution syscalls for user UID {uid}
+-a always,exit -F arch=b64 -S ptrace -S process_vm_readv -S process_vm_writev -F auid={uid} -k aegis-edr-ptrace
+-a always,exit -F arch=b64 -S memfd_create -F auid={uid} -k aegis-edr-fileless
+"#
+    )
+}
+
+/// Renders Cilium Tetragon `TracingPolicy` YAML (Layer 2 — CrowdStrike-grade eBPF kernel sensor).
+/// Covers oo7 Master Wallet, SSH/AWS credentials, and `sys_ptrace`.
+pub fn render_tetragon_policy(home: &Path, enforce_sigkill: bool) -> String {
+    let h = home.to_string_lossy();
+    let action_block = if enforce_sigkill {
+        "      matchActions:\n        - action: Sigkill\n"
+    } else {
+        "      # Detect-only mode (re-run with --enforce to enable kernel-level blocking)\n"
+    };
+
+    format!(
+        r#"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: aegis-vault-edr
+spec:
+  kprobes:
+    - call: "security_file_open"
+      syscall: false
+      args:
+        - index: 0
+          type: "file"
+      selectors:
+        - matchArgs:
+            - index: 0
+              operator: "Prefix"
+              values:
+                - "{h}/.local/share/aegis/keyrings"
+          matchBinaries:
+            - operator: "NotIn"
+              values:
+                - "{h}/.local/bin/aegisctl"
+                - "{h}/.local/bin/aegis-ui"
+                - "{h}/.local/bin/aegis-gtk"
+                - "{h}/.local/bin/aegis-vaults"
+                - "{h}/.local/bin/aegis-watchd"
+                - "{h}/.local/bin/lanzar-con-boveda"
+{action_block}        - matchArgs:
+            - index: 0
+              operator: "Prefix"
+              values:
+                - "{h}/.ssh/"
+                - "{h}/.aws/"
+          matchBinaries:
+            - operator: "NotIn"
+              values:
+                - "/usr/bin/ssh"
+                - "/usr/bin/ssh-agent"
+                - "/usr/bin/ssh-add"
+                - "/usr/bin/ssh-keygen"
+                - "/usr/bin/git"
+                - "/usr/bin/rsync"
+{action_block}    - call: "sys_ptrace"
+      syscall: true
+      args:
+        - index: 0
+          type: "int"
+        - index: 1
+          type: "int"
+      selectors:
+        - matchArgs:
+            - index: 0
+              operator: "In"
+              values:
+                - "16"
+                - "4"
+                - "2"
+"#
+    )
+}
+
+/// Renders a Podman Quadlet (`/etc/containers/systemd/aegis-tetragon.container`) so Tetragon
+/// runs cleanly on Fedora Kinoite / Atomic without touching `rpm-ostree`.
+pub fn render_tetragon_quadlet() -> String {
+    r#"[Unit]
+Description=Aegis Layer-2 eBPF EDR Sensor (Cilium Tetragon)
+After=network-online.target
+
+[Container]
+Image=quay.io/cilium/tetragon:latest
+ContainerName=aegis-tetragon
+PodmanArgs=--privileged --pid=host --cgroupns=host
+Volume=/sys/kernel/btf/vmlinux:/var/lib/tetragon/btf:ro
+Volume=/sys/fs/bpf:/sys/fs/bpf
+Volume=/etc/aegis/tetragon:/etc/tetragon/tetragon.tp.d:ro
+Volume=/var/log/aegis:/var/log/aegis:Z
+Exec=--export-filename=/var/log/aegis/tetragon-events.json --tracing-policy-dir=/etc/tetragon/tetragon.tp.d
+
+[Service]
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+"#
+    .to_string()
+}

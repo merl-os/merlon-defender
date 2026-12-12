@@ -1,0 +1,89 @@
+use super::{AUDITD_RULES_PATH, EdrAlert, EdrStatus, TETRAGON_EVENTS_LOG, TETRAGON_POLICY_PATH};
+use super::config::load_edr_config_with_env;
+use super::events::parse_tetragon_events;
+use super::scan::scan_live_heuristics_with_env;
+use crate::env::{RealEnv, SystemEnv};
+use crate::model::{ActivityEvent, ActivitySource};
+use std::path::Path;
+
+/// Collects all current EDR alerts across Live Heuristics + Tetragon JSON.
+pub fn collect_edr_alerts(limit: usize) -> Vec<EdrAlert> {
+    collect_edr_alerts_with_env(limit, &RealEnv)
+}
+
+pub fn collect_edr_alerts_with_env(limit: usize, env: &dyn SystemEnv) -> Vec<EdrAlert> {
+    let mut alerts = scan_live_heuristics_with_env(env);
+
+    if let Ok(tetra_log) = env.read_file(Path::new(TETRAGON_EVENTS_LOG)) {
+        alerts.extend(parse_tetragon_events(&tetra_log, limit));
+    }
+
+    alerts.truncate(limit);
+    alerts
+}
+
+/// Converts EDR alerts into `ActivityEvent`s so they appear natively in Aegis Live Activity.
+pub fn edr_alerts_as_activity(limit: usize) -> Vec<ActivityEvent> {
+    collect_edr_alerts(limit)
+        .into_iter()
+        .map(|a| ActivityEvent {
+            timestamp: a.timestamp,
+            source: ActivitySource::Edr,
+            severity: a.severity,
+            summary: format!("[{}] {}", a.rule_id, a.summary),
+            detail: format!("{} · {}", a.source.label(), a.detail),
+        })
+        .collect()
+}
+
+/// Inspects full EDR subsystem posture (kernel LSMs, auditd, Tetragon, live heuristics).
+pub fn inspect_edr_status() -> EdrStatus {
+    inspect_edr_status_with_env(&RealEnv)
+}
+
+pub fn inspect_edr_status_with_env(env: &dyn SystemEnv) -> EdrStatus {
+    let auditd_active = env.service_is_active("auditd.service", false);
+    let auditd_rules_installed = env.path_exists(Path::new(AUDITD_RULES_PATH));
+    let tetragon_active = env.service_is_active("aegis-tetragon.service", false)
+        || env.service_is_active("tetragon.service", false);
+    let tetragon_policy_raw = env
+        .read_file(Path::new(TETRAGON_POLICY_PATH))
+        .unwrap_or_default();
+    let tetragon_policy_installed = !tetragon_policy_raw.trim().is_empty();
+    let tetragon_enforce_sigkill = tetragon_policy_raw
+        .lines()
+        .any(|l| !l.trim().starts_with('#') && l.contains("action: Sigkill"));
+
+    let selinux_enforcing = env
+        .read_file_trimmed(Path::new("/sys/fs/selinux/enforce"))
+        .map(|v| v == "1")
+        .unwrap_or(false);
+    let yama_ptrace_scope = env
+        .read_sysctl("kernel.yama.ptrace_scope")
+        .and_then(|v| v.parse::<u8>().ok());
+    let lsm = env
+        .read_file_trimmed(Path::new("/sys/kernel/security/lsm"))
+        .unwrap_or_default();
+    let bpf_lsm_available = lsm.split(',').any(|m| m.trim() == "bpf");
+    let landlock_available = lsm.split(',').any(|m| m.trim() == "landlock");
+
+    let watchd_active = env.service_is_active("aegis-watchd.service", true);
+    let config = load_edr_config_with_env(env);
+    let recent_alerts = collect_edr_alerts_with_env(25, env);
+
+    EdrStatus {
+        live_heuristics_active: true,
+        watchd_active,
+        auditd_active,
+        auditd_rules_installed,
+        tetragon_active,
+        tetragon_policy_installed,
+        tetragon_enforce_sigkill,
+        selinux_enforcing,
+        yama_ptrace_scope,
+        bpf_lsm_available,
+        landlock_available,
+        config,
+        recent_alerts,
+    }
+}

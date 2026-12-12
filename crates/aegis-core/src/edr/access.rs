@@ -1,0 +1,236 @@
+use super::{EdrAlert, EdrSource};
+use crate::model::Severity;
+use chrono::Local;
+
+/// Trusted helper/system process names allowed to touch vaults or keyrings legitimately.
+const TRUSTED_VAULT_PROCESSES: &[&str] = &[
+    "gocryptfs",
+    "fusermount",
+    "fusermount3",
+    "bwrap",
+    "xdg-dbus-proxy",
+    "xdg-document-po",
+    "vault-autolockd",
+    "lanzar-con-bove",
+    "aegisctl",
+    "aegis-ui",
+    "aegis-gtk",
+    "aegis-vaults",
+    "aegis-watchd",
+    "kded6",
+    "plasmashell",
+    "lsof",
+    "fuser",
+];
+
+fn is_trusted_vault_helper(comm: &str, exe: &str) -> bool {
+    let c = comm.trim();
+    if TRUSTED_VAULT_PROCESSES
+        .iter()
+        .any(|t| c == *t || c.starts_with(t))
+    {
+        return true;
+    }
+    if exe.contains("/aegis") || exe.ends_with("/gocryptfs") || exe.ends_with("/lanzar-con-boveda")
+    {
+        return true;
+    }
+    false
+}
+
+fn is_trusted_for_credential(target_path: &str, home_str: &str, comm: &str, exe: &str) -> Option<&'static str> {
+    if is_trusted_vault_helper(comm, exe) {
+        return None;
+    }
+    let c = comm.trim();
+
+    let ssh_prefix = format!("{home_str}/.ssh/");
+    if target_path.starts_with(&ssh_prefix) {
+        // Public keys & known_hosts are low-sensitivity; protect private keys & config
+        if target_path.ends_with(".pub") || target_path.ends_with("/known_hosts") {
+            return None;
+        }
+        const SSH_ALLOWED: &[&str] = &[
+            "ssh",
+            "ssh-agent",
+            "ssh-add",
+            "ssh-keygen",
+            "sftp",
+            "scp",
+            "rsync",
+            "git",
+            "git-remote-",
+            "ksshaskpass",
+            "gnome-keyring-d",
+        ];
+        if !SSH_ALLOWED.iter().any(|p| c == *p || c.starts_with(p)) {
+            return Some("SSH private keys/config");
+        }
+        return None;
+    }
+
+    let aws_prefix = format!("{home_str}/.aws/");
+    let kube_prefix = format!("{home_str}/.kube/");
+    if target_path.starts_with(&aws_prefix) || target_path.starts_with(&kube_prefix) {
+        const CLOUD_ALLOWED: &[&str] = &[
+            "aws",
+            "kubectl",
+            "helm",
+            "k9s",
+            "terraform",
+            "tofu",
+            "oc",
+            "podman",
+            "docker",
+        ];
+        if !CLOUD_ALLOWED.iter().any(|p| c == *p || c.starts_with(p)) {
+            return Some("Cloud/Kubernetes credentials");
+        }
+        return None;
+    }
+
+    let git_cred = format!("{home_str}/.git-credentials");
+    let netrc = format!("{home_str}/.netrc");
+    if target_path == git_cred || target_path == netrc {
+        const GIT_ALLOWED: &[&str] = &["git", "git-credential-", "gh", "glab"];
+        if !GIT_ALLOWED.iter().any(|p| c == *p || c.starts_with(p)) {
+            return Some("Git/Netrc credentials");
+        }
+        return None;
+    }
+
+    let cargo_cred = format!("{home_str}/.cargo/credentials");
+    if target_path.starts_with(&cargo_cred) {
+        if c != "cargo" && c != "rustup" {
+            return Some("Cargo registry credentials");
+        }
+        return None;
+    }
+
+    let pypirc = format!("{home_str}/.pypirc");
+    if target_path == pypirc {
+        if !matches!(c, "twine" | "poetry" | "uv" | "flit") {
+            return Some("PyPI credentials");
+        }
+        return None;
+    }
+
+    let npmrc = format!("{home_str}/.npmrc");
+    if target_path == npmrc {
+        if !matches!(c, "npm" | "pnpm" | "yarn") {
+            return Some("NPM credentials");
+        }
+        return None;
+    }
+
+    None
+}
+
+/// Extracts the Flatpak app ID if a process is running inside `app-flatpak-<id>-*.scope`.
+fn extract_flatpak_id_from_cgroup(cgroup: &str) -> Option<String> {
+    for line in cgroup.lines() {
+        if let Some(idx) = line.find("app-flatpak-") {
+            let after = &line[idx + "app-flatpak-".len()..];
+            let scope = after.split('/').next().unwrap_or(after);
+            let stripped = scope.strip_suffix(".scope").unwrap_or(scope);
+            if let Some((app_id, _suffix)) = stripped.rsplit_once('-') {
+                if app_id.contains('.') {
+                    return Some(app_id.to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Evaluates whether a given process (`comm`, `exe`, `cgroup`) accessing `target_path`
+/// should trigger a cross-vault (`AEGIS-EDR-001`), unauthorized wallet (`AEGIS-EDR-002`),
+/// or developer/cloud credential theft (`AEGIS-EDR-006`) alert.
+pub fn evaluate_fd_access(
+    pid: u32,
+    comm: &str,
+    exe: &str,
+    cgroup: &str,
+    target_path: &str,
+    home_str: &str,
+) -> Option<EdrAlert> {
+    let now = Local::now().format("%H:%M:%S").to_string();
+
+    // 1. AEGIS-EDR-002: Unauthorized access to Aegis oo7 Master Wallet keyring
+    let keyring_prefix = format!("{home_str}/.local/share/aegis/keyrings");
+    if target_path.starts_with(&keyring_prefix) && !is_trusted_vault_helper(comm, exe) {
+        return Some(EdrAlert {
+            id: format!("edr-wallet-{pid}-{comm}"),
+            timestamp: now,
+            severity: Severity::Critical,
+            source: EdrSource::LiveHeuristic,
+            rule_id: "AEGIS-EDR-002".into(),
+            pid: Some(pid),
+            process_name: comm.to_string(),
+            exe_path: exe.to_string(),
+            target_path: target_path.to_string(),
+            summary: format!("Unauthorized process `{comm}` (PID {pid}) accessing oo7 Master Wallet"),
+            detail: format!("exe={exe} opened {target_path}"),
+            recommended_action: format!("Inspect or terminate PID {pid} (`kill -9 {pid}`)"),
+        });
+    }
+
+    // 2. AEGIS-EDR-001: Cross-app access into another Flatpak's ~/.var/app/<victim_id>/ directory
+    let var_app_prefix = format!("{home_str}/.var/app/");
+    if let Some(rest) = target_path.strip_prefix(&var_app_prefix) {
+        if let Some(victim_app) = rest.split('/').next() {
+            if victim_app.contains('.') && !is_trusted_vault_helper(comm, exe) {
+                let caller_fp = extract_flatpak_id_from_cgroup(cgroup);
+                let is_owner = caller_fp.as_deref() == Some(victim_app);
+                if !is_owner {
+                    let caller_desc = match caller_fp {
+                        Some(ref other) => format!("Flatpak `{other}`"),
+                        None => format!("host process `{comm}` (outside Flatpak)"),
+                    };
+                    return Some(EdrAlert {
+                        id: format!("edr-xvault-{pid}-{victim_app}"),
+                        timestamp: now,
+                        severity: Severity::Critical,
+                        source: EdrSource::LiveHeuristic,
+                        rule_id: "AEGIS-EDR-001".into(),
+                        pid: Some(pid),
+                        process_name: comm.to_string(),
+                        exe_path: exe.to_string(),
+                        target_path: target_path.to_string(),
+                        summary: format!(
+                            "Cross-vault access: {caller_desc} (PID {pid}) opened `{victim_app}` data"
+                        ),
+                        detail: format!("exe={exe} -> {target_path}"),
+                        recommended_action: format!(
+                            "Review PID {pid}, terminate if unexpected (`kill -9 {pid}`), or lock `{victim_app}` vault"
+                        ),
+                    });
+                }
+            }
+        }
+    }
+
+    // 3. AEGIS-EDR-006: Unauthorized access to SSH/Cloud/Dev credentials (supply-chain stealer vector)
+    if let Some(cred_kind) = is_trusted_for_credential(target_path, home_str, comm, exe) {
+        return Some(EdrAlert {
+            id: format!("edr-cred-{pid}-{comm}"),
+            timestamp: now,
+            severity: Severity::Critical,
+            source: EdrSource::LiveHeuristic,
+            rule_id: "AEGIS-EDR-006".into(),
+            pid: Some(pid),
+            process_name: comm.to_string(),
+            exe_path: exe.to_string(),
+            target_path: target_path.to_string(),
+            summary: format!(
+                "Credential access: `{comm}` (PID {pid}) opened {cred_kind}"
+            ),
+            detail: format!("exe={exe} -> {target_path}"),
+            recommended_action: format!(
+                "Verify if `{comm}` legitimately needed {cred_kind}; otherwise `kill -9 {pid}` and rotate keys"
+            ),
+        });
+    }
+
+    None
+}
