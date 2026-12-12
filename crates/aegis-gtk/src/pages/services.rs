@@ -186,7 +186,7 @@ impl ServicesPage {
                         let c3 = c2.clone();
                         let rh3 = Rc::clone(&rh2);
                         c2.toast(&format!("{} {}...", toggle_act.label(), u));
-                        c2.spawn_bg(
+                        c2.spawn_action(
                             move || services::control_service(&u, scope1, toggle_act, true),
                             move |out| {
                                 c3.toast(&out.message);
@@ -210,7 +210,7 @@ impl ServicesPage {
                         let c4 = c3.clone();
                         let rh4 = Rc::clone(&rh3);
                         c3.toast(&format!("Reiniciando {}...", u));
-                        c3.spawn_bg(
+                        c3.spawn_action(
                             move || {
                                 services::control_service(&u, scope2, ServiceAction::Restart, true)
                             },

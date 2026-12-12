@@ -1,3 +1,4 @@
+mod audit_cache;
 mod navigation;
 mod pages;
 mod ui_helpers;
@@ -212,7 +213,7 @@ fn build_main_window(app: &adw::Application, initial_page: &str) -> WindowHandle
 
     window.set_content(Some(&split_view));
 
-    // Refresh current active page closure
+    // Navigation triggers the initial refresh, including on startup.
     let refresh_page: Rc<dyn Fn(&str)> = {
         let ov = Rc::clone(&overview_page);
         let ac = Rc::clone(&activity_page);
@@ -299,6 +300,7 @@ fn build_main_window(app: &adw::Application, initial_page: &str) -> WindowHandle
         let ctx = ctx.clone();
         refresh_btn.connect_clicked(move |_| {
             if let Some(id) = stack.visible_child_name() {
+                ctx.invalidate_audit();
                 refresh_page(id.as_str());
                 ctx.toast("Actualizando estado del sistema...");
             }

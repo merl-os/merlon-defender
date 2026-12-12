@@ -1,3 +1,6 @@
+use crate::audit_cache::{AuditCache, Request, View};
+use aegis_core::model::SystemSnapshot;
+use std::time::Instant;
 use aegis_core::AegisEngine;
 use adw::prelude::*;
 use gtk4 as gtk;
@@ -12,6 +15,7 @@ pub struct AppCtx {
     pub engine: Arc<AegisEngine>,
     pub window: adw::ApplicationWindow,
     pub toast_overlay: adw::ToastOverlay,
+    audit: Rc<RefCell<AuditCache<SystemSnapshot>>>,
     navigate_cb: Rc<RefCell<Option<Box<dyn Fn(&str)>>>>,
 }
 
@@ -25,6 +29,7 @@ impl AppCtx {
             engine,
             window,
             toast_overlay,
+            audit: Rc::new(RefCell::new(AuditCache::new())),
             navigate_cb: Rc::new(RefCell::new(None)),
         }
     }
@@ -43,6 +48,56 @@ impl AppCtx {
         let toast = adw::Toast::new(message);
         toast.set_timeout(4);
         self.toast_overlay.add_toast(toast);
+    }
+
+    pub fn invalidate_audit(&self) {
+        self.audit.borrow_mut().invalidate();
+    }
+
+    pub fn inspect(&self, view: View, render: impl FnOnce(SystemSnapshot) + 'static) {
+        let request = self.audit.borrow_mut().request(view, Instant::now(), Box::new(render));
+        match request {
+            Request::Hit(snapshot, render) => render(snapshot),
+            Request::Waiting => {}
+            Request::Start => {
+                let ctx = self.clone();
+                gtk::glib::spawn_future_local(async move {
+                    loop {
+                        let engine = Arc::clone(&ctx.engine);
+                        let Ok(snapshot) = gtk::gio::spawn_blocking(move || engine.inspect()).await else {
+                            *ctx.audit.borrow_mut() = AuditCache::new();
+                            ctx.toast("No se pudo completar la auditoría. Vuelve a actualizar.");
+                            return;
+                        };
+                        let callbacks = ctx.audit.borrow_mut().finish(Instant::now(), &snapshot);
+                        if let Some(callbacks) = callbacks {
+                            for render in callbacks {
+                                render(snapshot.clone());
+                            }
+                            return;
+                        }
+                    }
+                });
+            }
+        }
+    }
+
+    /// Even a failed action can have applied part of a change.
+    pub fn spawn_action<T, F, C>(&self, work: F, on_done: C)
+    where
+        T: Send + 'static,
+        F: FnOnce() -> T + Send + 'static,
+        C: FnOnce(T) + 'static,
+    {
+        self.invalidate_audit();
+        let ctx = self.clone();
+        gtk::glib::spawn_future_local(async move {
+            let result = gtk::gio::spawn_blocking(work).await;
+            ctx.invalidate_audit();
+            if let Ok(value) = result {
+                on_done(value);
+            }
+        });
     }
 
     /// Runs a blocking operation on `gio`'s thread pool and delivers the result back to the GTK main thread.

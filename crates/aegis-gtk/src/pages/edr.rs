@@ -269,7 +269,7 @@ impl EdrPage {
                                 b.set_sensitive(false);
                                 let c3 = c2.clone();
                                 let rh3 = Rc::clone(&rh2);
-                                c2.spawn_bg(
+                                c2.spawn_action(
                                     move || edr::kill_suspicious_pid(pid),
                                     move |out| {
                                         c3.toast(&out.message);
@@ -291,7 +291,7 @@ impl EdrPage {
                             let p = pname.clone();
                             let c3 = c2.clone();
                             let rh3 = Rc::clone(&rh2);
-                            c2.spawn_bg(
+                            c2.spawn_action(
                                 move || edr::add_ignored_process(&p),
                                 move |out| {
                                     c3.toast(&out.message);
@@ -337,7 +337,7 @@ impl EdrPage {
                             let name = p.clone();
                             let c3 = c2.clone();
                             let rh3 = Rc::clone(&rh2);
-                            c2.spawn_bg(
+                            c2.spawn_action(
                                 move || edr::remove_ignored_process(&name),
                                 move |out| {
                                     c3.toast(&out.message);
@@ -420,7 +420,7 @@ impl EdrPage {
                 updater(&mut cfg, s.is_active());
                 let c2 = ctx.clone();
                 let rf2 = Rc::clone(&rf);
-                ctx.spawn_bg(
+                ctx.spawn_action(
                     move || edr::save_edr_config(&cfg),
                     move |out| {
                         c2.toast(&out.message);
@@ -449,7 +449,7 @@ impl EdrPage {
                 let rf2 = Rc::clone(&rf);
                 let b2 = btn.clone();
                 ctx.toast("Ejecutando autoprueba Purple Team (7 tests)...");
-                ctx.spawn_bg(edr::run_edr_purple_self_test, move |out| {
+                ctx.spawn_action(edr::run_edr_purple_self_test, move |out| {
                     b2.set_sensitive(true);
                     c2.toast(&out.message);
                     rf2();
@@ -474,7 +474,7 @@ impl EdrPage {
                     move |name| {
                         let c3 = c2.clone();
                         let rf3 = Rc::clone(&rf2);
-                        c2.spawn_bg(
+                        c2.spawn_action(
                             move || edr::add_ignored_process(&name),
                             move |out| {
                                 c3.toast(&out.message);
@@ -496,7 +496,7 @@ impl EdrPage {
                 let rf2 = Rc::clone(&rf);
                 let b2 = btn.clone();
                 ctx.toast("Instalando reglas auditd vía Polkit...");
-                ctx.spawn_bg(
+                ctx.spawn_action(
                     move || edr::install_auditd_rules(true),
                     move |out| {
                         b2.set_sensitive(true);
@@ -515,7 +515,7 @@ impl EdrPage {
                 let rf2 = Rc::clone(&rf);
                 let b2 = btn.clone();
                 ctx.toast("Eliminando reglas auditd vía Polkit...");
-                ctx.spawn_bg(
+                ctx.spawn_action(
                     move || edr::uninstall_auditd_rules(true),
                     move |out| {
                         b2.set_sensitive(true);
@@ -538,7 +538,7 @@ impl EdrPage {
                 let rf2 = Rc::clone(&rf);
                 let b2 = btn.clone();
                 ctx.toast("Desplegando política y Quadlet de Tetragon vía Polkit...");
-                ctx.spawn_bg(
+                ctx.spawn_action(
                     move || edr::stage_tetragon_policy(enforce, true),
                     move |out| {
                         b2.set_sensitive(true);
@@ -563,7 +563,7 @@ impl EdrPage {
                 let rf2 = Rc::clone(&rf);
                 let b2 = btn.clone();
                 ctx.toast(&format!("{} aegis-tetragon.service...", verb.label()));
-                ctx.spawn_bg(
+                ctx.spawn_action(
                     move || {
                         services::control_service(
                             "aegis-tetragon.service",

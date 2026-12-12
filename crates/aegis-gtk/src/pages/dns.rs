@@ -293,7 +293,7 @@ impl DnsPage {
                 } else {
                     "Activando Blocky DNS Proxy..."
                 });
-                ctx.spawn_bg(
+                ctx.spawn_action(
                     move || dns_config::apply_dns_settings(&target, &eng.config, true),
                     move |out| {
                         b2.set_sensitive(true);
@@ -321,7 +321,7 @@ impl DnsPage {
                 let c2 = ctx.clone();
                 let rf2 = Rc::clone(&rf);
                 let b2 = btn.clone();
-                ctx.spawn_bg(
+                ctx.spawn_action(
                     move || eng.execute_action(act_id, false),
                     move |out| {
                         b2.set_sensitive(true);
@@ -343,7 +343,7 @@ impl DnsPage {
                 let rf2 = Rc::clone(&rf);
                 let b2 = btn.clone();
                 ctx.toast("Recargando listas de filtrado HaGeZi...");
-                ctx.spawn_bg(
+                ctx.spawn_action(
                     move || eng.execute_action("blocky-refresh", false),
                     move |out| {
                         b2.set_sensitive(true);
@@ -400,7 +400,7 @@ impl DnsPage {
                 let rf2 = Rc::clone(&rf);
                 let b2 = btn.clone();
                 ctx.toast("Aplicando configuración DNS vía Polkit...");
-                ctx.spawn_bg(
+                ctx.spawn_action(
                     move || dns_config::apply_dns_settings(&settings, &eng.config, true),
                     move |out| {
                         b2.set_sensitive(true);

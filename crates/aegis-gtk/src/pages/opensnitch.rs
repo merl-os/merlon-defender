@@ -297,7 +297,7 @@ impl OpenSnitchPage {
                                 let c3 = c2.clone();
                                 let rh3 = Rc::clone(&rh2);
                                 c2.toast(&format!("Eliminando regla {f} vía Polkit..."));
-                                c2.spawn_bg(
+                                c2.spawn_action(
                                     move || opensnitch_config::delete_opensnitch_rule(&f, true),
                                     move |out| {
                                         c3.toast(&out.message);
@@ -343,7 +343,7 @@ impl OpenSnitchPage {
             btn_open_ui.connect_clicked(move |_| {
                 let c2 = ctx.clone();
                 let rf2 = Rc::clone(&rf);
-                ctx.spawn_bg(opensnitch_config::launch_opensnitch_ui, move |out| {
+                ctx.spawn_action(opensnitch_config::launch_opensnitch_ui, move |out| {
                     c2.toast(&out.message);
                     rf2();
                 });
@@ -370,7 +370,7 @@ impl OpenSnitchPage {
                 } else {
                     "Deteniendo OpenSnitch vía Polkit..."
                 });
-                ctx.spawn_bg(
+                ctx.spawn_action(
                     move || opensnitch_config::control_opensnitch_service(verb, true),
                     move |out| {
                         b2.set_sensitive(true);
@@ -394,7 +394,7 @@ impl OpenSnitchPage {
                 let c2 = ctx.clone();
                 let rf2 = Rc::clone(&rf);
                 ctx.toast("Actualizando arranque de OpenSnitch vía Polkit...");
-                ctx.spawn_bg(
+                ctx.spawn_action(
                     move || opensnitch_config::control_opensnitch_service(verb, true),
                     move |out| {
                         c2.toast(&out.message);
@@ -459,7 +459,7 @@ impl OpenSnitchPage {
                 let rf2 = Rc::clone(&rf);
                 let b2 = btn.clone();
                 ctx.toast("Guardando configuración de OpenSnitch vía Polkit...");
-                ctx.spawn_bg(
+                ctx.spawn_action(
                     move || opensnitch_config::apply_opensnitch_settings(&settings, true),
                     move |out| {
                         b2.set_sensitive(true);

@@ -118,7 +118,6 @@ impl OverviewPage {
 
         let refresh_fn: Rc<dyn Fn()> = Rc::new(move || {
             let c = ctx.clone();
-            let eng = Arc::clone(&ctx.engine);
             let score_row = score_row.clone();
             let score_label = score_label.clone();
             let badge_box = badge_box.clone();
@@ -126,8 +125,8 @@ impl OverviewPage {
             let r_holder = Rc::clone(&refresh_holder_inner);
 
             let c_inner = c.clone();
-            c.spawn_bg(
-                move || eng.inspect(),
+            c.inspect(
+                crate::audit_cache::View::Overview,
                 move |snap| {
                     score_label.set_text(&aegis_core::model::score_label(snap.overall_score));
                     score_row.set_title(&format!(
@@ -192,7 +191,7 @@ impl OverviewPage {
                                     let c3 = c2.clone();
                                     let b2 = b.clone();
                                     let rh2 = Rc::clone(&rh);
-                                    c2.spawn_bg(
+                                    c2.spawn_action(
                                         move || eng2.execute_action(&id, true),
                                         move |out| {
                                             b2.set_sensitive(true);

@@ -185,7 +185,7 @@ impl VaultsPage {
                                         let c3 = c2.clone();
                                         let rh3 = Rc::clone(&rh2);
                                         c2.toast("Cerrando bóveda...");
-                                        c2.spawn_bg(
+                                        c2.spawn_action(
                                             move || vault_manager::close_vault_by_device(&d),
                                             move |out| {
                                                 c3.toast(&out.message);
@@ -211,7 +211,7 @@ impl VaultsPage {
                                         let c3 = c2.clone();
                                         let rh3 = Rc::clone(&rh2);
                                         c2.toast("Abriendo bóveda...");
-                                        c2.spawn_bg(
+                                        c2.spawn_action(
                                             move || vault_manager::open_vault_by_device(&d),
                                             move |out| {
                                                 c3.toast(&out.message);
@@ -279,7 +279,7 @@ impl VaultsPage {
                             let id = id2.clone();
                             let c4 = c3.clone();
                             let rh4 = Rc::clone(&rh3);
-                            c3.spawn_bg(
+                            c3.spawn_action(
                                 move || vault_manager::dismiss_flatpak_suggestion(&id),
                                 move |out| {
                                     c4.toast(&out.message);
@@ -406,7 +406,7 @@ impl VaultsPage {
                             let c3 = c2.clone();
                             let rf3 = Rc::clone(&rf2);
                             c2.toast("Actualizando Contraseña Maestra...");
-                            c2.spawn_bg(
+                            c2.spawn_action(
                                 move || {
                                     wallet::change_master_password_interactive(
                                         Some(old_pw),
@@ -439,7 +439,7 @@ impl VaultsPage {
                             let c3 = c2.clone();
                             let rf3 = Rc::clone(&rf2);
                             c2.toast("Inicializando cartera oo7...");
-                            c2.spawn_bg(
+                            c2.spawn_action(
                                 move || wallet::init_wallet_interactive(Some(pw1)),
                                 move |out| {
                                     c3.toast(&out.message);
@@ -472,7 +472,7 @@ impl VaultsPage {
                         let rf3 = Rc::clone(&rf2);
                         let pass = if pw.is_empty() { None } else { Some(pw) };
                         c2.toast(&format!("Creando bóveda {name}..."));
-                        c2.spawn_bg(
+                        c2.spawn_action(
                             move || vault_manager::create_vault(&name, pass),
                             move |out| {
                                 c3.toast(&out.message);
@@ -491,7 +491,7 @@ impl VaultsPage {
             btn_toggle_autolock.connect_clicked(move |_| {
                 let c2 = ctx.clone();
                 let rf2 = Rc::clone(&rf);
-                ctx.spawn_bg(
+                ctx.spawn_action(
                     move || vault_monitor::toggle_autolock(),
                     move |out| {
                         c2.toast(&out.message);
@@ -507,7 +507,7 @@ impl VaultsPage {
                 let c2 = ctx.clone();
                 let rf2 = Rc::clone(&rf);
                 ctx.toast("Cerrando todas las bóvedas abiertas...");
-                ctx.spawn_bg(
+                ctx.spawn_action(
                     move || vault_monitor::close_all_open_vaults(),
                     move |out| {
                         c2.toast(&out.message);
@@ -524,7 +524,7 @@ impl VaultsPage {
             btn_reset_sugs.connect_clicked(move |_| {
                 let c2 = ctx.clone();
                 let rf2 = Rc::clone(&rf);
-                ctx.spawn_bg(
+                ctx.spawn_action(
                     move || vault_manager::reset_flatpak_suggestion(None),
                     move |out| {
                         c2.toast(&out.message);
@@ -579,7 +579,7 @@ fn prompt_encrypt_app(
             let c3 = c2.clone();
             let rh = Rc::clone(&refresh_holder);
             c2.toast(&format!("Cifrando {display_name}..."));
-            c2.spawn_bg(
+            c2.spawn_action(
                 move || vault_manager::encrypt_flatpak_app(&id, Some(pw)),
                 move |out| {
                     c3.toast(&out.message);
@@ -624,7 +624,7 @@ fn prompt_decrypt_app(
             let c3 = c2.clone();
             let rh = Rc::clone(&refresh_holder);
             c2.toast(&format!("Descifrando {display_name}..."));
-            c2.spawn_bg(
+            c2.spawn_action(
                 move || vault_manager::decrypt_flatpak_app(&id, Some(pw)),
                 move |out| {
                     c3.toast(&out.message);

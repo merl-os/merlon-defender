@@ -215,7 +215,7 @@ impl VpnPage {
                             let eng = Arc::clone(&c2.engine);
                             let c3 = c2.clone();
                             let rh3 = Rc::clone(&rh2);
-                            c2.spawn_bg(
+                            c2.spawn_action(
                                 move || vpn_config::set_flatpak_vpn_bypass(&id, bypass, &eng.config),
                                 move |out| {
                                     c3.toast(&out.message);
@@ -263,7 +263,7 @@ impl VpnPage {
                             let c3 = c2.clone();
                             let rh3 = Rc::clone(&rh2);
                             c2.toast(&format!("Eliminando excepción {target} vía Polkit..."));
-                            c2.spawn_bg(
+                            c2.spawn_action(
                                 move || {
                                     vpn_config::remove_cidr_vpn_bypass(&target, &eng.config, true)
                                 },
@@ -313,7 +313,7 @@ impl VpnPage {
                             let eng = Arc::clone(&c2.engine);
                             let c3 = c2.clone();
                             let rh3 = Rc::clone(&rh2);
-                            c2.spawn_bg(
+                            c2.spawn_action(
                                 move || vpn_config::set_desktop_vpn_bypass(&f, bypass, &eng.config),
                                 move |out| {
                                     c3.toast(&out.message);
@@ -367,7 +367,7 @@ impl VpnPage {
                 } else {
                     "Desconectando VPN global vía Polkit..."
                 });
-                ctx.spawn_bg(
+                ctx.spawn_action(
                     move || vpn_config::set_vpn_active(target_active, &eng.config, true),
                     move |out| {
                         b2.set_sensitive(true);
@@ -399,7 +399,7 @@ impl VpnPage {
                 let c2 = ctx.clone();
                 let rf2 = Rc::clone(&rf);
                 ctx.toast(&format!("Cambiando política VPN a {}...", mode.label()));
-                ctx.spawn_bg(
+                ctx.spawn_action(
                     move || vpn_config::apply_vpn_mode(mode, &eng.config, true),
                     move |out| {
                         c2.toast(&out.message);
@@ -429,7 +429,7 @@ impl VpnPage {
                         let c3 = c2.clone();
                         let rf3 = Rc::clone(&rf2);
                         c2.toast(&format!("Aplicando regla nftables para {cidr}..."));
-                        c2.spawn_bg(
+                        c2.spawn_action(
                             move || {
                                 vpn_config::add_cidr_vpn_bypass(&cidr, &label, &eng.config, true)
                             },
@@ -461,7 +461,7 @@ impl VpnPage {
                         let eng = Arc::clone(&c2.engine);
                         let c3 = c2.clone();
                         let rf3 = Rc::clone(&rf2);
-                        c2.spawn_bg(
+                        c2.spawn_action(
                             move || vpn_config::set_desktop_vpn_bypass(&fname, true, &eng.config),
                             move |out| {
                                 c3.toast(&out.message);

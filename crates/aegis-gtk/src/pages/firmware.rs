@@ -161,12 +161,10 @@ impl PlanPage {
         let refresh_fn: Rc<dyn Fn()> = Rc::new(move || {
             let eng = Arc::clone(&ctx.engine);
             let list = list.clone();
-            ctx.spawn_bg(
-                move || {
-                    let snap = eng.inspect();
-                    eng.provision_plan(&snap)
-                },
-                move |steps| {
+            ctx.inspect(
+                crate::audit_cache::View::Plan,
+                move |snap| {
+                    let steps = eng.provision_plan(&snap);
                     clear_listbox(&list);
                     for st in steps {
                         let row = adw::ActionRow::new();
