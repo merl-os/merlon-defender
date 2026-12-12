@@ -120,6 +120,8 @@ pub(super) fn render_apps(
                         "{} · {size_txt}\n{badge_txt}\nUsa el lanzador habitual de Steam.",
                         app.app_id
                     ));
+                } else if app.app_id == "com.valvesoftware.Steam" {
+                    launch.set_tooltip_text(Some("Experimental. Steam y sus procesos auxiliares usan un portal privado. Algunas funciones de KDE pueden no estar disponibles."));
                 } else {
                     launch.set_tooltip_text(Some("Experimental. Cierra la aplicación y la bóveda del escritorio antes de iniciar un montaje privado. Los procesos iniciados por el portal pueden guardar datos fuera de la bóveda."));
                 }

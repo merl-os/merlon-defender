@@ -7,18 +7,21 @@ use std::{
     process::{Command, Stdio},
 };
 
-/// The desktop Flatpak portal launches Steam helpers outside the private mount.
-pub fn incompatible_reason(id: &str) -> Option<&'static str> {
-    (id == "com.valvesoftware.Steam").then_some(
-        "El portal de Steam no comparte el montaje privado. Usa el lanzador habitual de Steam con la bóveda cifrada."
-    )
-}
+const STEAM: &str = "com.valvesoftware.Steam";
 
-#[test]
-fn steam_rejected_before_wallet_or_mount_access() {
-    let id = "com.valvesoftware.Steam";
-    assert_eq!(launch(id).unwrap_err(), incompatible_reason(id).unwrap());
-    assert!(incompatible_reason("org.example.Test").is_none());
+pub fn incompatible_reason(id: &str) -> Option<&'static str> {
+    use crate::env::SystemEnv;
+    let available = |path: &Path| {
+        use std::os::unix::fs::PermissionsExt;
+        path.metadata()
+            .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    };
+    (id == STEAM
+        && (!available(Path::new("/usr/libexec/flatpak-portal"))
+            || !available(Path::new("/usr/bin/gdbus"))
+            || !(available(Path::new("/usr/bin/dbus-daemon"))
+                || available(&RealEnv.home_dir().join(".local/lib/aegis/dbus-daemon")))))
+    .then_some("Steam requiere dbus-daemon, gdbus y flatpak-portal para la apertura privada.")
 }
 
 pub fn launch(id: &str) -> Result<(), String> {
@@ -113,6 +116,15 @@ fn disposable_private_flatpak() {
     let home = std::env::var("HOME").unwrap();
     let home = Path::new(&home);
     assert!(home.starts_with("/tmp") && home.read_dir().unwrap().next().is_none());
+    if id == STEAM && !Path::new("/usr/bin/dbus-daemon").exists() {
+        let lib = home.join(".local/lib/aegis");
+        fs::create_dir_all(&lib).unwrap();
+        fs::copy(
+            std::env::var("AEGIS_TEST_DBUS_DAEMON").unwrap(),
+            lib.join("dbus-daemon"),
+        )
+        .unwrap();
+    }
     let device = home.join("cipher");
     let mount = home.join(".var/app").join(&id);
     fs::create_dir(&device).unwrap();
@@ -144,7 +156,20 @@ fn disposable_private_flatpak() {
     };
     let initial = device.read_dir().unwrap().count();
     std::thread::scope(|s| {
-        let worker = s.spawn(|| probe("echo isolated > \"$1/probe\"; sleep 2"));
+        let worker = s.spawn(|| {
+            probe(if id == STEAM {
+                r#"
+echo isolated > "$1/probe"
+flatpak-spawn true
+flatpak-spawn grep -qx isolated "$1/probe"
+flatpak-spawn --share-pids touch "$1/helper"
+test -f "$1/helper"
+sleep 2
+"#
+            } else {
+                "echo isolated > \"$1/probe\"; sleep 2"
+            })
+        });
         let mut observed = false;
         while !worker.is_finished() {
             observed |= device.read_dir().unwrap().count() > initial;

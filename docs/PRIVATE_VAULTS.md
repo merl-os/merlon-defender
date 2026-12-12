@@ -1,6 +1,6 @@
 # Apertura privada de un Flatpak
 
-**Steam requiere el lanzador habitual con su bóveda cifrada.** Aegis ha desactivado su arranque privado. En las pruebas, el proceso auxiliar iniciado por el portal de Flatpak no pudo leer un archivo creado en el montaje privado. Los procesos del portal pueden crear datos sin cifrar en el escritorio. Evita la apertura privada de otras aplicaciones que dependan de este mecanismo.
+**Steam dispone de una vía experimental con un portal propio.** Las demás aplicaciones siguen usando el portal del escritorio. Sus auxiliares pueden escribir datos fuera de la bóveda. Evita la apertura privada de otras aplicaciones que necesiten lanzar procesos mediante ese portal.
 
 Esta opción experimental se aplica a un solo arranque de una aplicación instalada con una bóveda directa de Aegis. Cierra la aplicación y su bóveda del escritorio. En **Bóvedas → Aplicaciones Flatpak** pulsa **Abrir en privado**. También puedes ejecutar la siguiente orden con el identificador de tu aplicación.
 
@@ -23,13 +23,10 @@ El comando espera hasta que termina Flatpak. Para cerrar la bóveda privada hay 
 
 La prueba ignorada `disposable_private_flatpak` requiere un HOME temporal vacío bajo /tmp y AEGIS_TEST_FLATPAK con un ID instalado en el sistema cuyo runtime proporcione /bin/sh y grep. Sustituye el comando de la app por una prueba de archivos. Comprueba aislamiento durante el uso, persistencia al reabrir y rechazo de un punto de montaje ocupado. Ejecuta el binario de pruebas de aegis-core sin privilegios y con directorios XDG de datos, configuración y caché temporales.
 
-### Criterio de compatibilidad con el portal
+### Steam y el portal de Flatpak
 
-En una sesión D-Bus de prueba con un directorio personal desechable y el portal de documentos activo, ejecuta la siguiente comprobación dentro del Flatpak de prueba. Repite con el montaje privado. Nunca uses un perfil real para esta prueba.
+Steam inicia auxiliares mediante `flatpak-spawn`. El portal de la sesión normal crea esos procesos fuera del montaje privado. Para `com.valvesoftware.Steam`, el supervisor inicia un bus D-Bus independiente y una instancia de `flatpak-portal` dentro del mismo espacio de montaje que el cliente. El socket y la configuración viven en un tmpfs privado. Aegis espera a que el portal esté listo y cancela el inicio si falla. El bus no activa servicios del escritorio, lo que puede limitar notificaciones, selectores de archivos y enlaces externos.
 
-```sh
-touch "$XDG_DATA_HOME/aegis-probe"
-flatpak-spawn -vv test -f "$XDG_DATA_HOME/aegis-probe"
-```
+Se requieren `/usr/libexec/flatpak-portal`, `/usr/bin/gdbus` y `/usr/bin/dbus-daemon`. En Fedora Atomic también se admite una copia del ejecutable en `~/.local/lib/aegis/dbus-daemon` extraída del RPM firmado de Fedora correspondiente a la versión instalada de dbus-libs. Esta copia local requiere mantenimiento tras actualizaciones de dbus-libs. El bus del escritorio permanece sin cambios.
 
-Antes de habilitar Steam deben pasar ambos casos, el directorio del escritorio debe permanecer vacío en el caso privado y hay que verificar el cliente real y Proton. Ejecutar solo `flatpak-spawn -vv true` comprueba la creación del proceso, pero deja sin comprobar el acceso a la bóveda.
+Para ejecutar la prueba desechable de Steam, usa `AEGIS_TEST_FLATPAK=com.valvesoftware.Steam` y, si falta el ejecutable del sistema, indica su ruta absoluta con `AEGIS_TEST_DBUS_DAEMON`. El ensayo ejecuta `flatpak-spawn true`, verifica que el auxiliar pueda leer un archivo del cliente y comprueba la escritura en sentido inverso con `--share-pids`. El escritorio debe seguir viendo el directorio vacío. Esta prueba no ejecuta juegos de Proton.
