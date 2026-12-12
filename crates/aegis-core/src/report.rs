@@ -10,18 +10,21 @@ pub fn to_markdown(snapshot: &SystemSnapshot, bios: Option<&BiosReport>) -> Stri
     let _ = writeln!(out, "- **Kernel:** `{}` (ostree: {}, GPU: {})", snapshot.platform.kernel, snapshot.platform.is_ostree, snapshot.platform.gpu_vendor);
     let _ = writeln!(
         out,
-        "- **Overall Score:** **{}/100** (`{}`)",
-        snapshot.overall_score,
+        "- **Overall Score:** **{}** (`{}`)",
+        crate::model::score_label(snapshot.overall_score),
         snapshot.overall_status.label()
     );
     let _ = writeln!(out);
 
+    let c = &snapshot.coverage;
+    let _ = writeln!(out, "Coverage: {}/{} checks ({} unknown, {} errors, {} N/A)\n",
+        c.evaluated, c.applicable(), c.unknown, c.errors, c.not_applicable);
     for shield in &snapshot.shields {
         let _ = writeln!(
             out,
-            "## {} — {}/100 (`{}`)",
+            "## {} — {} (`{}`)",
             shield.name,
-            shield.score,
+            crate::model::score_label(shield.score),
             shield.status.label()
         );
         let _ = writeln!(out, "_{}_", shield.tagline);
@@ -31,6 +34,8 @@ pub fn to_markdown(snapshot: &SystemSnapshot, bios: Option<&BiosReport>) -> Stri
                 crate::model::Severity::Ok => "[OK]",
                 crate::model::Severity::Warn => "[WARN]",
                 crate::model::Severity::Critical => "[CRIT]",
+                crate::model::Severity::Unknown => "[UNKNOWN]",
+                crate::model::Severity::Error => "[ERROR]",
                 crate::model::Severity::NotApplicable => "[N/A]",
             };
             let _ = writeln!(out, "- **{} {}:** {}", icon, c.title, c.detail);

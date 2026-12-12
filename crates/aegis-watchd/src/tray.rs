@@ -25,7 +25,7 @@ use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
 
 #[derive(Debug, Clone)]
 pub struct TraySnapshot {
-    pub score: u8,
+    pub score: Option<u8>,
     pub status: Severity,
     pub edr_alert_count: usize,
     pub last_alert_summary: Option<String>,
@@ -40,8 +40,8 @@ pub struct TraySnapshot {
 impl Default for TraySnapshot {
     fn default() -> Self {
         Self {
-            score: 100,
-            status: Severity::Ok,
+            score: None,
+            status: Severity::Unknown,
             edr_alert_count: 0,
             last_alert_summary: None,
             open_vault_names: Vec::new(),
@@ -62,7 +62,7 @@ impl TraySnapshot {
             "security-high"
         } else if self.status == Severity::Critical {
             "security-low"
-        } else if self.status == Severity::Warn {
+        } else if self.status != Severity::Ok {
             "security-medium"
         } else {
             "security-high"
@@ -88,7 +88,7 @@ impl TraySnapshot {
     }
 
     pub fn tooltip_title(&self) -> String {
-        format!("Aegis Security Center · {}/100", self.score)
+        format!("Aegis Security Center · {}", aegis_core::model::score_label(self.score))
     }
 
     pub fn tooltip_subtitle(&self) -> String {
@@ -119,7 +119,8 @@ impl TraySnapshot {
             match self.status {
                 Severity::Critical => format!("Atención crítica requerida · {vault_note}"),
                 Severity::Warn => format!("Avisos pendientes · {vault_note}"),
-                Severity::Ok | Severity::NotApplicable => {
+                Severity::Unknown | Severity::Error | Severity::NotApplicable => format!("Auditoría incompleta · {vault_note}"),
+                Severity::Ok => {
                     format!("Sistema protegido · {vault_note}")
                 }
             }
@@ -129,8 +130,8 @@ impl TraySnapshot {
     pub fn header_label(&self) -> String {
         if self.edr_alert_count > 0 {
             format!(
-                "Aegis · {}/100 · ⚠ {} alerta(s) EDR",
-                self.score, self.edr_alert_count
+                "Aegis · {} · ⚠ {} alerta(s) EDR",
+                aegis_core::model::score_label(self.score), self.edr_alert_count
             )
         } else if let Some(ref trans) = self.transient_status {
             format!("Aegis · {trans}")
@@ -138,9 +139,10 @@ impl TraySnapshot {
             let tag = match self.status {
                 Severity::Critical => "Crítico",
                 Severity::Warn => "Con avisos",
-                Severity::Ok | Severity::NotApplicable => "Protegido",
+                Severity::Unknown | Severity::Error | Severity::NotApplicable => "Sin evaluación completa",
+                Severity::Ok => "Protegido",
             };
-            format!("Aegis · {}/100 · {tag}", self.score)
+            format!("Aegis · {} · {tag}", aegis_core::model::score_label(self.score))
         }
     }
 }
@@ -764,6 +766,9 @@ mod tests {
     #[test]
     fn tray_snapshot_maps_severity_and_edr_alerts() {
         let mut snap = TraySnapshot::default();
+        assert_eq!(snap.icon_name(), "security-medium");
+        assert!(!snap.header_label().contains("Protegido"));
+        snap.status = Severity::Ok;
         assert_eq!(snap.icon_name(), "security-high");
         assert_eq!(snap.sni_status(), "Active");
         assert_eq!(snap.default_click_page(), "overview");
@@ -782,7 +787,7 @@ mod tests {
     #[test]
     fn dbus_menu_root_layout_builds_valid_variants() {
         let state = Arc::new(Mutex::new(TraySnapshot {
-            score: 94,
+            score: Some(94),
             status: Severity::Ok,
             edr_alert_count: 0,
             last_alert_summary: None,

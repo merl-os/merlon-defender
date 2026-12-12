@@ -626,7 +626,7 @@ fn color_for(sev: Severity) -> &'static str {
         Severity::Ok => "\x1b[32m",
         Severity::Warn => "\x1b[33m",
         Severity::Critical => "\x1b[31m",
-        Severity::NotApplicable => "\x1b[90m",
+        Severity::Unknown | Severity::Error | Severity::NotApplicable => "\x1b[90m",
     }
 }
 
@@ -638,7 +638,8 @@ fn exit_code_for(sev: Severity) -> ExitCode {
     match sev {
         Severity::Critical => ExitCode::from(2),
         Severity::Warn => ExitCode::from(1),
-        Severity::Ok | Severity::NotApplicable => ExitCode::SUCCESS,
+        Severity::Ok => ExitCode::SUCCESS,
+        Severity::Unknown | Severity::Error | Severity::NotApplicable => ExitCode::from(3),
     }
 }
 
@@ -655,21 +656,24 @@ fn print_status(snap: &SystemSnapshot) {
         snap.platform.kernel
     );
     println!(
-        "Overall Health: {col}{BOLD}{}/100 [{}]{RESET}\n",
-        snap.overall_score,
+        "Overall Health: {col}{BOLD}{} [{}]{RESET}\n",
+        aegis_core::model::score_label(snap.overall_score),
         snap.overall_status.label()
     );
 
+    let c = &snap.coverage;
+    println!("Coverage: {}/{} checks ({} unknown, {} errors, {} N/A)",
+        c.evaluated, c.applicable(), c.unknown, c.errors, c.not_applicable);
     for s in &snap.shields {
         let sc = color_for(s.status);
         let ok_cnt = s.checks.iter().filter(|c| c.status == Severity::Ok).count();
         let warn_cnt = s.checks.iter().filter(|c| c.status == Severity::Warn).count();
         let crit_cnt = s.checks.iter().filter(|c| c.status == Severity::Critical).count();
         println!(
-            "  {sc}[{:^8}]{RESET} {BOLD}{:<20}{RESET} {:>3}/100  {DIM}({} ok, {} warn, {} crit){RESET}",
+            "  {sc}[{:^8}]{RESET} {BOLD}{:<20}{RESET} {:>7}  {DIM}({} ok, {} warn, {} crit){RESET}",
             s.status.label(),
             s.name,
-            s.score,
+            aegis_core::model::score_label(s.score),
             ok_cnt,
             warn_cnt,
             crit_cnt
@@ -688,10 +692,10 @@ fn print_audit(snap: &SystemSnapshot, filter: Option<&str>) {
         }
         let sc = color_for(s.status);
         println!(
-            "{BOLD}=== {} ({}) — {sc}{}/100 [{}]{RESET}{BOLD} ==={RESET}",
+            "{BOLD}=== {} ({}) — {sc}{} [{}]{RESET}{BOLD} ==={RESET}",
             s.name,
             s.id,
-            s.score,
+            aegis_core::model::score_label(s.score),
             s.status.label()
         );
         for c in &s.checks {

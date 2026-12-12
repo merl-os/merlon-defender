@@ -112,6 +112,8 @@ impl FirmwarePage {
                                 Severity::Ok => ("OK", "aegis-pill-ok"),
                                 Severity::Warn => ("AVISO", "aegis-pill-warn"),
                                 Severity::Critical => ("CRÍTICO", "aegis-pill-err"),
+                                Severity::Unknown => ("Sin datos", "aegis-pill-muted"),
+                                Severity::Error => ("Error", "aegis-pill-muted"),
                                 Severity::NotApplicable => ("N/A", "aegis-pill-muted"),
                             };
                             r.add_suffix(&status_pill(lbl, css));

@@ -30,7 +30,7 @@ pub fn severity_colors(sev: Severity) -> (u32, u32) {
         Severity::Ok => (COL_OK, COL_OK_BG),
         Severity::Warn => (COL_WARN, COL_WARN_BG),
         Severity::Critical => (COL_CRIT, COL_CRIT_BG),
-        Severity::NotApplicable => (COL_NA, COL_NA_BG),
+        Severity::NotApplicable | Severity::Unknown | Severity::Error => (COL_NA, COL_NA_BG),
     }
 }
 

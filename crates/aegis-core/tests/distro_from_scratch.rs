@@ -1652,13 +1652,13 @@ fn assert_all_ok(snap: &SystemSnapshot, log: &[String], context: &str) {
     let failures = describe_non_ok(snap);
     assert!(
         failures.is_empty(),
-        "{context}: expected all checks Ok/NotApplicable, got score {}/100:\n{failures}\n--- command log tail ---\n{}",
+        "{context}: expected all checks Ok/NotApplicable, got score {:?}:\n{failures}\n--- command log tail ---\n{}",
         snap.overall_score,
         log.iter().rev().take(40).cloned().collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n")
     );
     assert_eq!(
-        snap.overall_score, 100,
-        "{context}: expected 100/100 score, got {}",
+        snap.overall_score, Some(100),
+        "{context}: expected 100/100 score, got {:?}",
         snap.overall_score
     );
 }
@@ -1676,8 +1676,8 @@ fn bootstrap_fedora_kinoite_from_zero_to_100() {
     assert!(pre.platform.is_ostree);
     assert!(!pre.platform.is_bootc);
     assert!(
-        pre.overall_score < 60,
-        "fresh unhardened Kinoite should score <60, got {}",
+        pre.overall_score.is_some_and(|score| score < 60),
+        "fresh unhardened Kinoite should score <60, got {:?}",
         pre.overall_score
     );
 
@@ -1858,7 +1858,17 @@ fn bootstrap_bluefin_dakota_from_zero_to_100() {
     // Bootc custom image rebuild + reboot brings opensnitchd, nftables, and kargs live
     sim.simulate_reboot();
     let post = AegisEngine::new(cfg).inspect_with_env(&sim);
-    assert_all_ok(&post, &sim.command_log(), "Bluefin Dakota post-reboot");
+    assert_eq!(post.overall_status, Severity::Unknown);
+    assert_eq!(post.coverage.unknown, 1);
+    assert_eq!(post.coverage.evaluated + 1, post.coverage.applicable());
+    assert!(post.shields.iter().flat_map(|s| &s.checks)
+        .any(|c| c.id == "selinux" && c.status == Severity::Unknown));
+
+    // Repeat the same audit with SELinux reporting available.
+    sim.state.lock().unwrap().available_cmds.insert("getenforce".into());
+    let complete = AegisEngine::new(default_test_config()).inspect_with_env(&sim);
+    assert_all_ok(&complete, &sim.command_log(), "Bluefin Dakota post-reboot");
+    assert_eq!(complete.coverage.evaluated, complete.coverage.applicable());
 }
 
 #[test]

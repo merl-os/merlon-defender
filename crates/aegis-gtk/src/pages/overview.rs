@@ -129,17 +129,19 @@ impl OverviewPage {
             c.spawn_bg(
                 move || eng.inspect(),
                 move |snap| {
-                    score_label.set_text(&format!("{}/100", snap.overall_score));
+                    score_label.set_text(&aegis_core::model::score_label(snap.overall_score));
                     score_row.set_title(&format!(
                         "{} · {}",
                         snap.platform.hostname, snap.platform.distro_kind.label()
                     ));
                     score_row.set_subtitle(&format!(
-                        "{} · Kernel {} · FW: {} · MAC: {}",
+                        "{} · Kernel {} · FW: {} · MAC: {} · Cobertura: {}/{} · Sin datos: {} · Errores: {}",
                         snap.platform.os_pretty,
                         snap.platform.kernel,
                         snap.platform.inbound_firewall.label(),
-                        snap.platform.mac_system.label()
+                        snap.platform.mac_system.label(),
+                        snap.coverage.evaluated, snap.coverage.applicable(),
+                        snap.coverage.unknown, snap.coverage.errors
                     ));
 
                     while let Some(ch) = badge_box.first_child() {
@@ -155,7 +157,7 @@ impl OverviewPage {
                         exp.set_subtitle(&shield.tagline);
 
                         let (s_lbl, s_css) = severity_pill(shield.status);
-                        let pill = status_pill(&format!("{}/100 · {s_lbl}", shield.score), s_css);
+                        let pill = status_pill(&format!("{} · {s_lbl}", aegis_core::model::score_label(shield.score)), s_css);
                         exp.add_suffix(&pill);
 
                         for check in shield.checks {
@@ -345,6 +347,8 @@ fn severity_pill(sev: Severity) -> (&'static str, &'static str) {
         Severity::Ok => ("OK", "aegis-pill-ok"),
         Severity::Warn => ("AVISO", "aegis-pill-warn"),
         Severity::Critical => ("CRÍTICO", "aegis-pill-err"),
+        Severity::Unknown => ("Sin datos", "aegis-pill-muted"),
+        Severity::Error => ("Error", "aegis-pill-muted"),
         Severity::NotApplicable => ("N/A", "aegis-pill-muted"),
     }
 }

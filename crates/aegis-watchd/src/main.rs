@@ -354,7 +354,7 @@ fn check_shield_transitions(
     pending_degradations: &mut BTreeMap<String, (Severity, Instant)>,
     suppress_alerts: bool,
     interactive: bool,
-) -> (u8, Severity, bool) {
+) -> (Option<u8>, Severity, bool) {
     let snap = engine.inspect();
     let mut next_map = BTreeMap::new();
     let mut has_pending = false;
@@ -397,7 +397,7 @@ fn check_shield_transitions(
 
         let is_degradation = matches!(
             (prev, shield.status),
-            (Severity::Ok, Severity::Warn | Severity::Critical)
+            (Severity::Ok | Severity::Error | Severity::Unknown | Severity::NotApplicable, Severity::Warn | Severity::Critical)
                 | (Severity::Warn, Severity::Critical)
         );
 
@@ -474,8 +474,8 @@ fn check_shield_transitions(
                     "security-high",
                     &format!("Aegis Recuperado: {}", shield.name),
                     &format!(
-                        "{} volvió a estado saludable ({}/100).",
-                        shield.name, shield.score
+                        "{} volvió a estado saludable ({}).",
+                        shield.name, aegis_core::model::score_label(shield.score)
                     ),
                     target_page,
                     "Abrir Aegis",

@@ -28,7 +28,7 @@ pub mod watch_guard;
 use chrono::Utc;
 use config::AegisConfig;
 use env::{RealEnv, SystemEnv};
-use model::{ActionOutcome, ActionSpec, ActivityEvent, BiosReport, ProvisionStep, Severity, SystemSnapshot};
+use model::{ActionOutcome, ActionSpec, ActivityEvent, BiosReport, ProvisionStep, SystemSnapshot};
 use shields::Shield;
 
 pub struct AegisEngine {
@@ -61,31 +61,10 @@ impl AegisEngine {
 
     pub fn inspect_with_env(&self, env: &dyn SystemEnv) -> SystemSnapshot {
         let platform = platform::detect_platform_with_env(env);
-        let mut reports = Vec::with_capacity(self.shields.len());
-
-        let mut score_sum: u32 = 0;
-        let mut applicable_count: u32 = 0;
-        let mut overall_status = Severity::Ok;
-
-        for shield in &self.shields {
-            let rep = shield.inspect_with_env(&self.config, &platform, env);
-            if rep.applicable {
-                score_sum += rep.score as u32;
-                applicable_count += 1;
-                match rep.status {
-                    Severity::Critical => overall_status = Severity::Critical,
-                    Severity::Warn if overall_status == Severity::Ok => overall_status = Severity::Warn,
-                    _ => {}
-                }
-            }
-            reports.push(rep);
-        }
-
-        let overall_score = if applicable_count == 0 {
-            100
-        } else {
-            ((score_sum + applicable_count / 2) / applicable_count).min(100) as u8
-        };
+        let reports: Vec<_> = self.shields.iter()
+            .map(|shield| shield.inspect_with_env(&self.config, &platform, env))
+            .collect();
+        let (coverage, overall_score, overall_status) = model::AuditCoverage::summarize(&reports);
 
         SystemSnapshot {
             timestamp: Utc::now(),
@@ -93,6 +72,7 @@ impl AegisEngine {
             platform,
             overall_status,
             overall_score,
+            coverage,
             shields: reports,
         }
     }

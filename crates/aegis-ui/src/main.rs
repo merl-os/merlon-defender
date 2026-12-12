@@ -369,7 +369,7 @@ impl AegisSecurityApp {
                                     .child("AEGIS SECURITY"),
                             )
                             .child(render_badge(
-                                &format!("{}/100", self.snapshot.overall_score),
+                                &aegis_core::model::score_label(self.snapshot.overall_score),
                                 overall_fg,
                                 BG_CARD,
                             )),
@@ -693,7 +693,7 @@ impl AegisSecurityApp {
 
     fn render_overview(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let (fg, bg) = severity_colors(self.snapshot.overall_status);
-        let bar_pct = self.snapshot.overall_score as f32 / 100.0;
+        let bar_pct = self.snapshot.overall_score.unwrap_or_default() as f32 / 100.0;
 
         let quick_actions: Vec<ActionSpec> = self
             .snapshot
@@ -752,10 +752,7 @@ impl AegisSecurityApp {
                                                     .text_3xl()
                                                     .font_weight(FontWeight::BOLD)
                                                     .text_color(rgb(fg))
-                                                    .child(format!(
-                                                        "{}/100",
-                                                        self.snapshot.overall_score
-                                                    )),
+                                                    .child(aegis_core::model::score_label(self.snapshot.overall_score)),
                                             )
                                             .child(render_badge(
                                                 self.snapshot.overall_status.label(),
@@ -854,7 +851,7 @@ impl AegisSecurityApp {
                             .child(shield.name.clone()),
                     )
                     .child(render_badge(
-                        &format!("{} · {}/100", shield.status.label(), shield.score),
+                        &format!("{} · {}", shield.status.label(), aegis_core::model::score_label(shield.score)),
                         fg,
                         bg,
                     )),
@@ -910,7 +907,7 @@ impl AegisSecurityApp {
                                     .child(shield.tagline.clone()),
                             )
                             .child(render_badge(
-                                &format!("{} · {}/100", shield.status.label(), shield.score),
+                                &format!("{} · {}", shield.status.label(), aegis_core::model::score_label(shield.score)),
                                 fg,
                                 bg,
                             )),

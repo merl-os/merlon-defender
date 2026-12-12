@@ -78,10 +78,23 @@ impl Shield for SystemUpdatesShield {
 
         // 1. Mandatory Access Control (SELinux / AppArmor / None)
         match platform.mac_system {
+            MacSystem::Selinux if !env.command_exists("getenforce") => {
+                checks.push(CheckResult {
+                    status: crate::model::Severity::Unknown,
+                    ..CheckResult::na("selinux", "SELinux Mandatory Access Control",
+                        "getenforce is unavailable")
+                });
+            }
             MacSystem::Selinux => match env.run_cmd("getenforce", &[]) {
                 Ok(out) if out.success => {
                     let mode = out.stdout.trim();
-                    if mode.eq_ignore_ascii_case("Enforcing") {
+                    if mode.is_empty() {
+                        checks.push(CheckResult {
+                            status: crate::model::Severity::Unknown,
+                            ..CheckResult::na("selinux", "SELinux Mandatory Access Control",
+                                "getenforce returned no mode")
+                        });
+                    } else if mode.eq_ignore_ascii_case("Enforcing") {
                         checks.push(CheckResult::ok(
                             "selinux",
                             "SELinux Mandatory Access Control",
@@ -98,11 +111,11 @@ impl Shield for SystemUpdatesShield {
                         ));
                     }
                 }
-                _ => checks.push(CheckResult::na(
-                    "selinux",
-                    "SELinux Mandatory Access Control",
-                    "SELinux tooling not present on this distribution",
-                )),
+                _ => checks.push(CheckResult {
+                    status: crate::model::Severity::Error,
+                    ..CheckResult::na("selinux", "SELinux Mandatory Access Control",
+                        "Could not read the SELinux mode with getenforce")
+                }),
             },
             MacSystem::AppArmor => {
                 let param_enabled = env
