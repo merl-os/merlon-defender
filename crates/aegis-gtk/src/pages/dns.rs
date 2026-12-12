@@ -76,7 +76,7 @@ impl DnsPage {
 
         let prov_labels: Vec<String> = DnsProvider::ALL
             .iter()
-            .map(|p| format!("{} — {}", p.label(), p.jurisdiction()))
+            .map(|p| format!("{} — {}", p.label(), p.description()))
             .collect();
         let prov_refs: Vec<&str> = prov_labels.iter().map(|s| s.as_str()).collect();
         let provider_row = adw::ComboRow::new();
@@ -98,7 +98,7 @@ impl DnsPage {
 
         let filter_labels: Vec<String> = FilterLevel::ALL
             .iter()
-            .map(|f| format!("{} — {}", f.label(), f.summary()))
+            .map(|f| format!("{} — {}", f.label(), f.description()))
             .collect();
         let filter_refs: Vec<&str> = filter_labels.iter().map(|s| s.as_str()).collect();
         let filter_row = adw::ComboRow::new();

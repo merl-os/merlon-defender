@@ -119,34 +119,70 @@ impl TraySnapshot {
     }
 }
 
-/// Resolves the `aegis-ui` binary next to the current `aegis-watchd` binary, then `~/.local/bin`, then `$PATH`.
-pub fn resolve_aegis_ui_bin() -> PathBuf {
+fn resolve_bin(name: &str) -> PathBuf {
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
-            let sibling = dir.join("aegis-ui");
+            let sibling = dir.join(name);
             if sibling.is_file() {
                 return sibling;
             }
         }
     }
     if let Ok(home) = std::env::var("HOME") {
-        let local = PathBuf::from(home).join(".local/bin/aegis-ui");
+        let local = PathBuf::from(home).join(".local/bin").join(name);
         if local.is_file() {
             return local;
         }
     }
-    PathBuf::from("aegis-ui")
+    PathBuf::from(name)
 }
 
-/// Spawns `aegis-ui --page <page>` detached in the background.
-pub fn open_aegis_page(page: &str) {
-    let bin = resolve_aegis_ui_bin();
-    let _ = Command::new(bin)
-        .args(["--page", page])
+/// Resolves the `aegis-ui` binary next to the current `aegis-watchd` binary, then `~/.local/bin`, then `$PATH`.
+pub fn resolve_aegis_ui_bin() -> PathBuf {
+    resolve_bin("aegis-ui")
+}
+
+fn spawn_gui_bin(bin: PathBuf, args: &[&str], activation_token: Option<&str>) {
+    let mut cmd = Command::new(bin);
+    cmd.args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn();
+        .stderr(Stdio::null());
+
+    if let Some(tok) = activation_token {
+        if !tok.is_empty() {
+            cmd.env("XDG_ACTIVATION_TOKEN", tok);
+        }
+    }
+
+    // Ensure WAYLAND_DISPLAY is present even if `aegis-watchd` started early in graphical-session boot
+    if std::env::var("WAYLAND_DISPLAY").unwrap_or_default().is_empty() {
+        if let Ok(rt) = std::env::var("XDG_RUNTIME_DIR") {
+            for cand in ["wayland-0", "wayland-1"] {
+                if PathBuf::from(&rt).join(cand).exists() {
+                    cmd.env("WAYLAND_DISPLAY", cand);
+                    break;
+                }
+            }
+        }
+    }
+
+    let _ = cmd.spawn();
+}
+
+/// Spawns `aegis-ui --page <page>` detached in the background (reuses open window via single-instance IPC).
+pub fn open_aegis_page(page: &str) {
+    open_aegis_page_with_token(page, None);
+}
+
+pub fn open_aegis_page_with_token(page: &str, activation_token: Option<&str>) {
+    spawn_gui_bin(resolve_aegis_ui_bin(), &["--page", page], activation_token);
+}
+
+/// Spawns `aegis-gtk --page <page>` if installed (native GTK4/Libadwaita single-instance app).
+pub fn open_aegis_gtk_page(page: &str) {
+    let bin = resolve_bin("aegis-gtk");
+    spawn_gui_bin(bin, &["--page", page], None);
 }
 
 /// Handle held by the `aegis-watchd` main loop to push live status updates to the KDE tray icon.
@@ -167,6 +203,7 @@ impl TrayHandle {
 
 struct AegisStatusNotifier {
     state: Arc<Mutex<TraySnapshot>>,
+    activation_token: Mutex<Option<String>>,
 }
 
 #[interface(name = "org.kde.StatusNotifierItem")]
@@ -195,7 +232,7 @@ impl AegisStatusNotifier {
     }
 
     #[zbus(property)]
-    fn window_id(&self) -> u32 {
+    fn window_id(&self) -> i32 {
         0
     }
 
@@ -205,6 +242,11 @@ impl AegisStatusNotifier {
             .lock()
             .map(|s| s.icon_name().to_string())
             .unwrap_or_else(|_| "security-high".into())
+    }
+
+    #[zbus(property)]
+    fn icon_pixmap(&self) -> Vec<(i32, i32, Vec<u8>)> {
+        Vec::new()
     }
 
     #[zbus(property)]
@@ -218,8 +260,23 @@ impl AegisStatusNotifier {
     }
 
     #[zbus(property)]
+    fn overlay_icon_pixmap(&self) -> Vec<(i32, i32, Vec<u8>)> {
+        Vec::new()
+    }
+
+    #[zbus(property)]
     fn attention_icon_name(&self) -> &'static str {
         "security-low"
+    }
+
+    #[zbus(property)]
+    fn attention_icon_pixmap(&self) -> Vec<(i32, i32, Vec<u8>)> {
+        Vec::new()
+    }
+
+    #[zbus(property)]
+    fn attention_movie_name(&self) -> &'static str {
+        ""
     }
 
     #[zbus(property)]
@@ -243,13 +300,24 @@ impl AegisStatusNotifier {
         )
     }
 
+    fn provide_xdg_activation_token(&self, token: String) {
+        if let Ok(mut guard) = self.activation_token.lock() {
+            *guard = if token.is_empty() { None } else { Some(token) };
+        }
+    }
+
     fn activate(&self, _x: i32, _y: i32) {
+        let token = self
+            .activation_token
+            .lock()
+            .ok()
+            .and_then(|mut g| g.take());
         let page = self
             .state
             .lock()
             .map(|s| s.default_click_page())
             .unwrap_or("overview");
-        open_aegis_page(page);
+        open_aegis_page_with_token(page, token.as_deref());
     }
 
     fn secondary_activate(&self, _x: i32, _y: i32) {
@@ -354,6 +422,15 @@ impl AegisDBusMenu {
             children.push(menu_item(22, bt_label, Some("network-bluetooth"), true));
         }
 
+        if resolve_bin("aegis-gtk").is_file() {
+            children.push(menu_item(
+                23,
+                "Abrir versión GTK4 / Libadwaita",
+                Some("security-high"),
+                true,
+            ));
+        }
+
         let mut root_props: HashMap<String, OwnedValue> = HashMap::new();
         root_props.insert("children-display".into(), str_val("submenu"));
         (0, root_props, children)
@@ -393,6 +470,7 @@ impl AegisDBusMenu {
                     }
                 });
             }
+            23 => open_aegis_gtk_page("overview"),
             _ => {}
         }
     }
@@ -502,6 +580,7 @@ pub fn spawn_tray() -> TrayHandle {
             let service_name = format!("org.kde.StatusNotifierItem-{}-1", std::process::id());
             let sni = AegisStatusNotifier {
                 state: Arc::clone(&state),
+                activation_token: Mutex::new(None),
             };
             let menu = AegisDBusMenu {
                 state: Arc::clone(&state),

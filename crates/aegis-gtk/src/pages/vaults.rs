@@ -135,14 +135,14 @@ impl VaultsPage {
                             for v in &st.vaults {
                                 let row = adw::ActionRow::new();
                                 row.set_title(&v.name);
-                                if v.is_open {
-                                    let procs = if v.processes.is_empty() {
+                                if v.open {
+                                    let procs = if v.apps.is_empty() {
                                         "sin procesos activos".to_string()
                                     } else {
                                         let names: Vec<String> = v
-                                            .processes
+                                            .apps
                                             .iter()
-                                            .map(|p| format!("{} ({})", p.name, p.pid))
+                                            .map(|a| format!("{} ({} proc)", a.name, a.processes))
                                             .collect();
                                         format!("en uso por: {}", names.join(", "))
                                     };
@@ -215,7 +215,7 @@ impl VaultsPage {
                     let pending: Vec<&FlatpakAppVaultInfo> = apps
                         .iter()
                         .filter(|a| {
-                            a.recommended_for_vault
+                            a.recommended_to_encrypt
                                 && !a.suggestion_dismissed
                                 && matches!(a.mode, FlatpakVaultMode::Unprotected)
                         })
@@ -223,11 +223,11 @@ impl VaultsPage {
                     sug_group.set_visible(!pending.is_empty());
                     for app in pending {
                         let row = adw::ActionRow::new();
-                        row.set_title(&app.display_name);
+                        row.set_title(&app.name);
                         row.set_subtitle(&format!(
                             "{} · {} sin cifrar",
                             app.app_id,
-                            format_bytes(app.data_bytes)
+                            format_bytes(app.data_size_bytes)
                         ));
                         row.add_suffix(&status_pill("RECOMENDADA", "aegis-pill-warn"));
 
@@ -235,7 +235,7 @@ impl VaultsPage {
                         enc_btn.add_css_class("suggested-action");
                         enc_btn.set_valign(gtk::Align::Center);
                         let id1 = app.app_id.clone();
-                        let name1 = app.display_name.clone();
+                        let name1 = app.name.clone();
                         let wallet_ready = ws.initialized;
                         let c2 = ctx.clone();
                         let rh2 = Rc::clone(&rh);
@@ -278,18 +278,15 @@ impl VaultsPage {
                     } else {
                         for app in apps {
                             let row = adw::ActionRow::new();
-                            row.set_title(&app.display_name);
-                            let size_txt = format_bytes(app.data_bytes);
+                            row.set_title(&app.name);
+                            let size_txt = format_bytes(app.data_size_bytes);
                             let (badge_txt, badge_css, is_enc) = match app.mode {
                                 FlatpakVaultMode::DirectVault => {
-                                    if app.is_mounted {
+                                    if app.vault_open {
                                         ("CIFRADA · ABIERTA", "aegis-pill-warn", true)
                                     } else {
                                         ("CIFRADA · CERRADA", "aegis-pill-ok", true)
                                     }
-                                }
-                                FlatpakVaultMode::ExternalVaultSymlink => {
-                                    ("BÓVEDA EXTERNA", "aegis-pill-accent", false)
                                 }
                                 FlatpakVaultMode::Unprotected => {
                                     ("SIN CIFRAR", "aegis-pill-muted", false)
@@ -307,7 +304,7 @@ impl VaultsPage {
                             };
                             btn.set_valign(gtk::Align::Center);
                             let id = app.app_id.clone();
-                            let dname = app.display_name.clone();
+                            let dname = app.name.clone();
                             let wallet_ready = ws.initialized;
                             let c2 = ctx.clone();
                             let rh2 = Rc::clone(&rh);

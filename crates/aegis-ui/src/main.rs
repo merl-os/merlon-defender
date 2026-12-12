@@ -160,6 +160,12 @@ impl AegisSecurityApp {
         app
     }
 
+    fn navigate_to(&mut self, tab: NavTab, cx: &mut Context<Self>) {
+        self.ensure_embedded_view(&tab, cx);
+        self.active_tab = tab;
+        cx.notify();
+    }
+
     fn ensure_embedded_view(&mut self, tab: &NavTab, cx: &mut Context<Self>) {
         let eng = Arc::clone(&self.engine);
         match tab {
@@ -1219,36 +1225,141 @@ impl Render for AegisSecurityApp {
     }
 }
 
-fn parse_initial_tab() -> NavTab {
+fn parse_initial_page_arg() -> String {
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         if arg == "--page" {
             if let Some(p) = args.next() {
-                return NavTab::from_page_arg(&p);
+                return p;
             }
         } else if let Some(p) = arg.strip_prefix("--page=") {
-            return NavTab::from_page_arg(p);
+            return p.to_string();
         }
     }
-    NavTab::Overview
+    "overview".to_string()
+}
+
+fn ipc_socket_path() -> std::path::PathBuf {
+    if let Ok(rt) = std::env::var("XDG_RUNTIME_DIR") {
+        if !rt.is_empty() {
+            return std::path::PathBuf::from(rt).join("aegis-ui.sock");
+        }
+    }
+    let uid = aegis_core::sys::current_uid();
+    std::path::PathBuf::from(format!("/tmp/aegis-ui-{uid}.sock"))
+}
+
+/// If another `aegis-ui` instance is already running, forward the requested `--page` to it
+/// and return `true` so this invocation exits immediately without opening a duplicate window.
+fn try_focus_existing_instance(sock_path: &std::path::Path, page_arg: &str) -> bool {
+    use std::io::Write;
+    use std::os::unix::net::UnixStream;
+
+    if let Ok(mut stream) = UnixStream::connect(sock_path) {
+        let _ = stream.set_write_timeout(Some(Duration::from_millis(500)));
+        if writeln!(stream, "{page_arg}").is_ok() {
+            let _ = stream.flush();
+            return true;
+        }
+    }
+    false
+}
+
+struct IpcSocketGuard(std::path::PathBuf);
+
+impl Drop for IpcSocketGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+fn bind_ipc_listener(
+    sock_path: &std::path::Path,
+) -> Option<(std::os::unix::net::UnixListener, IpcSocketGuard)> {
+    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::net::UnixListener;
+
+    if sock_path.exists() {
+        let _ = std::fs::remove_file(sock_path);
+    }
+    let listener = UnixListener::bind(sock_path).ok()?;
+    let _ = std::fs::set_permissions(sock_path, std::fs::Permissions::from_mode(0o600));
+    Some((listener, IpcSocketGuard(sock_path.to_path_buf())))
 }
 
 fn main() {
-    let initial_tab = parse_initial_tab();
+    let page_arg = parse_initial_page_arg();
+    let sock_path = ipc_socket_path();
+
+    // Single-instance check: reuse open window and switch it to the requested page!
+    if try_focus_existing_instance(&sock_path, &page_arg) {
+        return;
+    }
+
+    let ipc = bind_ipc_listener(&sock_path);
+    let initial_tab = NavTab::from_page_arg(&page_arg);
+
     Application::new().run(move |cx: &mut App| {
         let bounds = Bounds::centered(None, size(px(1180.0), px(780.0)), cx);
         let tab = initial_tab.clone();
-        cx.open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                titlebar: Some(TitlebarOptions {
-                    title: Some("Aegis Control Center".into()),
+        let window_handle = cx
+            .open_window(
+                WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(bounds)),
+                    titlebar: Some(TitlebarOptions {
+                        title: Some("Aegis Control Center".into()),
+                        ..Default::default()
+                    }),
                     ..Default::default()
-                }),
-                ..Default::default()
-            },
-            move |_window, cx| cx.new(|cx| AegisSecurityApp::new(tab, cx)),
-        )
-        .expect("failed to open Aegis Control Center window");
+                },
+                move |_window, cx| cx.new(|cx| AegisSecurityApp::new(tab, cx)),
+            )
+            .expect("failed to open Aegis Control Center window");
+
+        // Listen for subsequent `aegis-ui --page <section>` requests and reuse this window
+        if let Some((listener, _guard)) = ipc {
+            let (tx, rx) = std::sync::mpsc::channel::<String>();
+            std::thread::spawn(move || {
+                use std::io::{BufRead, BufReader};
+                for stream in listener.incoming().flatten() {
+                    let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
+                    let mut line = String::new();
+                    let mut reader = BufReader::new(stream);
+                    if reader.read_line(&mut line).is_ok() {
+                        let page = line.trim().to_string();
+                        if tx.send(if page.is_empty() { "overview".into() } else { page }).is_err() {
+                            break;
+                        }
+                    }
+                }
+            });
+
+            let rx = Arc::new(std::sync::Mutex::new(rx));
+            cx.spawn(async move |cx: &mut AsyncApp| {
+                let _keep_socket_alive = _guard;
+                loop {
+                    let rx_clone = Arc::clone(&rx);
+                    let next_page = cx
+                        .background_executor()
+                        .spawn(async move {
+                            rx_clone.lock().ok().and_then(|r| r.recv().ok())
+                        })
+                        .await;
+                    let Some(page) = next_page else {
+                        break;
+                    };
+                    let next_tab = NavTab::from_page_arg(&page);
+                    let res = window_handle.update(cx, |app, window, cx| {
+                        app.navigate_to(next_tab, cx);
+                        window.activate_window();
+                        cx.activate(true);
+                    });
+                    if res.is_err() {
+                        break;
+                    }
+                }
+            })
+            .detach();
+        }
     });
 }

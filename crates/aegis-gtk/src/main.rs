@@ -64,7 +64,7 @@ fn build_main_window(app: &adw::Application, initial_page: &str) -> WindowHandle
     // Load subtle semantic CSS (adapts to light & dark automatically)
     if let Some(display) = gtk::gdk::Display::default() {
         let provider = gtk::CssProvider::new();
-        provider.load_from_data(AEGIS_GTK_CSS);
+        provider.load_from_string(AEGIS_GTK_CSS);
         gtk::style_context_add_provider_for_display(
             &display,
             &provider,

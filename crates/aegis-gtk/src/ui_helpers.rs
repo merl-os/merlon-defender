@@ -70,6 +70,7 @@ pub fn status_pill(text: &str, style_class: &str) -> gtk::Label {
 }
 
 /// Removes all child widgets from a `gtk::Box`.
+#[allow(dead_code)]
 pub fn clear_box(container: &gtk::Box) {
     while let Some(child) = container.first_child() {
         container.remove(&child);

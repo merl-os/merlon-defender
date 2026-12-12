@@ -125,6 +125,7 @@ impl OverviewPage {
             let shields_list = shields_list.clone();
             let r_holder = Rc::clone(&refresh_holder_inner);
 
+            let c_inner = c.clone();
             c.spawn_bg(
                 move || eng.inspect(),
                 move |snap| {
@@ -179,7 +180,7 @@ impl OverviewPage {
                                 let btn = gtk::Button::with_label(&action.label);
                                 btn.set_tooltip_text(Some(&action.description));
                                 let act_id = action.id.clone();
-                                let c2 = c.clone();
+                                let c2 = c_inner.clone();
                                 let rh = Rc::clone(&r_holder);
                                 btn.connect_clicked(move |b| {
                                     b.set_sensitive(false);

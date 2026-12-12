@@ -119,6 +119,15 @@ const DESKTOP_APPS: &[DesktopAppSpec] = &[
         icon: "computer",
         keywords: "bios;uefi;firmware;fwupd;secureboot;tpm;aegis;",
     },
+    DesktopAppSpec {
+        bin: "aegis-gtk",
+        desktop_file: "aegis-gtk.desktop",
+        name: "Aegis Security Center (GTK4)",
+        generic_name: "Centro de Seguridad GTK4 / Libadwaita",
+        comment: "Panel nativo GTK4 + Libadwaita con soporte automático de tema claro/oscuro",
+        icon: "security-high",
+        keywords: "security;gtk;libadwaita;firewall;dns;vpn;vault;edr;aegis;",
+    },
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -379,6 +388,30 @@ fn install_binaries_step(
             atomic_install_file(&src, &dest_real, 0o755)?;
         }
         installed.push(bin);
+    }
+
+    // Optional native GTK4/Libadwaita UI binary if compiled in crates/aegis-gtk/target/release
+    if let Some(repo_root) = from_dir.parent().and_then(|p| p.parent()) {
+        let gtk_src = repo_root.join("crates/aegis-gtk/target/release/aegis-gtk");
+        if gtk_src.is_file() {
+            let dest_logical = bin_dir.join("aegis-gtk");
+            let dest_real = env.resolve_path(&dest_logical);
+            if opts.dry_run {
+                on_event(InstallEvent::Verbose(format!(
+                    "[plan] copiar atómicamente {} -> {} (modo 0755)",
+                    gtk_src.display(),
+                    dest_logical.display()
+                )));
+            } else {
+                on_event(InstallEvent::Verbose(format!(
+                    "Instalando {} -> {} (0755)",
+                    gtk_src.display(),
+                    dest_logical.display()
+                )));
+                atomic_install_file(&gtk_src, &dest_real, 0o755)?;
+            }
+            installed.push("aegis-gtk");
+        }
     }
 
     // Optional OSTree-ready RQuickShare bwrap wrapper if user already has RQuickShare or /usr/bin/r-quick-share

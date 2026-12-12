@@ -1,5 +1,5 @@
 use crate::ui_helpers::{AppCtx, clear_listbox, status_pill};
-use aegis_core::model::ProvisionStatus;
+use aegis_core::model::{ProvisionStatus, Severity};
 use adw::prelude::*;
 use gtk4 as gtk;
 use libadwaita as adw;
@@ -60,13 +60,13 @@ impl FirmwarePage {
                         ),
                         (
                             "Nivel HSI (fwupd)",
-                            bios.hsi_level
+                            bios.hsi_summary
                                 .clone()
                                 .unwrap_or_else(|| "No disponible".into()),
                         ),
                         (
                             "Firmware-attributes del kernel",
-                            if bios.firmware_attributes_available {
+                            if bios.firmware_attributes_supported {
                                 format!(
                                     "Disponible ({} atributos)",
                                     bios.firmware_attributes.len()
@@ -98,24 +98,23 @@ impl FirmwarePage {
                     }
 
                     clear_listbox(&hsi_list);
-                    if bios.hsi_checks.is_empty() {
+                    if bios.hsi_items.is_empty() {
                         let r = adw::ActionRow::new();
                         r.set_title("Sin comprobaciones HSI disponibles");
                         r.set_subtitle("Ejecuta `fwupdmgr security` para inspeccionar soporte HSI");
                         hsi_list.append(&r);
                     } else {
-                        for chk in bios.hsi_checks {
+                        for chk in bios.hsi_items {
                             let r = adw::ActionRow::new();
-                            r.set_title(&chk.name);
-                            r.set_subtitle(&chk.result);
-                            r.add_suffix(&status_pill(
-                                if chk.passed { "OK" } else { "AVISO" },
-                                if chk.passed {
-                                    "aegis-pill-ok"
-                                } else {
-                                    "aegis-pill-warn"
-                                },
-                            ));
+                            r.set_title(&chk.title);
+                            r.set_subtitle(&chk.detail);
+                            let (lbl, css) = match chk.status {
+                                Severity::Ok => ("OK", "aegis-pill-ok"),
+                                Severity::Warn => ("AVISO", "aegis-pill-warn"),
+                                Severity::Critical => ("CRÍTICO", "aegis-pill-err"),
+                                Severity::NotApplicable => ("N/A", "aegis-pill-muted"),
+                            };
+                            r.add_suffix(&status_pill(lbl, css));
                             hsi_list.append(&r);
                         }
                     }
