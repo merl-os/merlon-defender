@@ -36,8 +36,7 @@ impl ServicesPage {
         page.set_title("Servicios y Daemons");
         page.set_icon_name(Some("system-run-symbolic"));
 
-        let cached_report: Rc<RefCell<ServicesReport>> =
-            Rc::new(RefCell::new(ctx.engine.list_services()));
+        let cached_report: Rc<RefCell<Option<ServicesReport>>> = Rc::new(RefCell::new(None));
         let state_filter = Rc::new(RefCell::new(StateFilter::Active));
         let scope_filter = Rc::new(RefCell::new(ScopeFilter::All));
         let search_query = Rc::new(RefCell::new(String::new()));
@@ -97,7 +96,8 @@ impl ServicesPage {
             let rh = Rc::clone(&refresh_holder);
 
             Rc::new(move || {
-                let rep = cached_report.borrow();
+                let report = cached_report.borrow();
+                let Some(rep) = report.as_ref() else { return };
                 let stf = *state_filter.borrow();
                 let scf = *scope_filter.borrow();
                 let q = search_query.borrow().to_lowercase();
@@ -232,6 +232,7 @@ impl ServicesPage {
         };
 
         let refresh_fn: Rc<dyn Fn()> = {
+            let loader = crate::ui_helpers::PageLoader::new(&page);
             let ctx = ctx.clone();
             let cached_report = Rc::clone(&cached_report);
             let render_filtered = Rc::clone(&render_filtered);
@@ -239,10 +240,11 @@ impl ServicesPage {
                 let eng = Arc::clone(&ctx.engine);
                 let cr = Rc::clone(&cached_report);
                 let rf = Rc::clone(&render_filtered);
-                ctx.spawn_bg(
+                loader.load(
+                    &ctx,
                     move || eng.list_services(),
                     move |rep| {
-                        *cr.borrow_mut() = rep;
+                        *cr.borrow_mut() = Some(rep);
                         rf();
                     },
                 );
@@ -285,8 +287,6 @@ impl ServicesPage {
                 rf();
             });
         }
-
-        render_filtered();
 
         Self {
             widget: page,

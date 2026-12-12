@@ -115,6 +115,50 @@ impl AppCtx {
     }
 }
 
+/// Keep controls inactive until the first result and ignore out-of-order replies.
+pub struct PageLoader {
+    page: gtk::glib::WeakRef<adw::PreferencesPage>,
+    current: RefCell<Rc<()>>,
+}
+
+impl PageLoader {
+    pub fn new(page: &adw::PreferencesPage) -> Self {
+        page.set_sensitive(false);
+        Self {
+            page: page.downgrade(),
+            current: RefCell::new(Rc::new(())),
+        }
+    }
+
+    pub fn load<T, F, C>(&self, ctx: &AppCtx, work: F, render: C)
+    where
+        T: Send + 'static,
+        F: FnOnce() -> T + Send + 'static,
+        C: FnOnce(T) + 'static,
+    {
+        let token = Rc::new(());
+        self.current.replace(Rc::clone(&token));
+        let current = Rc::downgrade(&token);
+        let page = self.page.clone();
+        let ctx = ctx.clone();
+        gtk::glib::spawn_future_local(async move {
+            let result = gtk::gio::spawn_blocking(work).await;
+            if current.upgrade().is_none() {
+                return;
+            }
+            if let Some(page) = page.upgrade() {
+                match result {
+                    Ok(value) => {
+                        render(value);
+                        page.set_sensitive(true);
+                    }
+                    Err(_) => ctx.toast("No se pudo cargar la sección. Vuelve a actualizar."),
+                }
+            }
+        });
+    }
+}
+
 /// Small Libadwaita status pill label (`success`, `warning`, `error`, `accent`, `dim`).
 pub fn status_pill(text: &str, style_class: &str) -> gtk::Label {
     let lbl = gtk::Label::new(Some(text));

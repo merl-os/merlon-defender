@@ -20,7 +20,7 @@ impl DnsPage {
         page.set_title("DNS y Blocky");
         page.set_icon_name(Some("network-server-symbolic"));
 
-        let live_state: Rc<RefCell<DnsLiveState>> = Rc::new(RefCell::new(ctx.engine.dns_state()));
+        let live_state: Rc<RefCell<Option<DnsLiveState>>> = Rc::new(RefCell::new(None));
         let syncing = Rc::new(Cell::new(false));
 
         // 1. Live Status & Quick Controls
@@ -253,6 +253,7 @@ impl DnsPage {
 
         // Refresh closure
         let refresh_fn: Rc<dyn Fn()> = {
+            let loader = crate::ui_helpers::PageLoader::new(&page);
             let ctx = ctx.clone();
             let live_state = Rc::clone(&live_state);
             let apply_ui = Rc::clone(&apply_state_to_ui);
@@ -260,11 +261,12 @@ impl DnsPage {
                 let eng = Arc::clone(&ctx.engine);
                 let ls = Rc::clone(&live_state);
                 let ui = Rc::clone(&apply_ui);
-                ctx.spawn_bg(
+                loader.load(
+                    &ctx,
                     move || eng.dns_state(),
                     move |st| {
                         ui(&st);
-                        *ls.borrow_mut() = st;
+                        *ls.borrow_mut() = Some(st);
                     },
                 );
             })
@@ -277,7 +279,7 @@ impl DnsPage {
             let rf = Rc::clone(&refresh_fn);
             btn_toggle_blocky.connect_clicked(move |btn| {
                 btn.set_sensitive(false);
-                let st = live_state.borrow().clone();
+                let Some(st) = live_state.borrow().clone() else { return };
                 let mut target = st.settings.clone();
                 target.mode = if st.blocky_service_active {
                     DnsMode::DirectDot
@@ -311,7 +313,9 @@ impl DnsPage {
             let rf = Rc::clone(&refresh_fn);
             btn_pause_resume.connect_clicked(move |btn| {
                 btn.set_sensitive(false);
-                let paused = live_state.borrow().blocky_blocking_enabled == Some(false);
+                let state = live_state.borrow();
+                let Some(state) = state.as_ref() else { return };
+                let paused = state.blocky_blocking_enabled == Some(false);
                 let act_id = if paused {
                     "blocky-resume"
                 } else {
@@ -359,7 +363,7 @@ impl DnsPage {
             let live_state = Rc::clone(&live_state);
             let apply_ui = Rc::clone(&apply_state_to_ui);
             btn_reset.connect_clicked(move |_| {
-                let st = live_state.borrow().clone();
+                let Some(st) = live_state.borrow().clone() else { return };
                 apply_ui(&st);
             });
         }
@@ -410,9 +414,6 @@ impl DnsPage {
                 );
             });
         }
-
-        // Initial render
-        apply_state_to_ui(&live_state.borrow());
 
         Self {
             widget: page,

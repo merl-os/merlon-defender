@@ -19,7 +19,7 @@ impl EdrPage {
         page.set_title("EDR y Amenazas");
         page.set_icon_name(Some("security-low-symbolic"));
 
-        let live_state: Rc<RefCell<EdrStatus>> = Rc::new(RefCell::new(ctx.engine.edr_status()));
+        let live_state: Rc<RefCell<Option<EdrStatus>>> = Rc::new(RefCell::new(None));
         let syncing = Rc::new(Cell::new(false));
         let refresh_holder: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
 
@@ -387,6 +387,7 @@ impl EdrPage {
         };
 
         let refresh_fn: Rc<dyn Fn()> = {
+            let loader = crate::ui_helpers::PageLoader::new(&page);
             let ctx = ctx.clone();
             let ls = Rc::clone(&live_state);
             let rs = Rc::clone(&render_state);
@@ -394,11 +395,12 @@ impl EdrPage {
                 let eng = Arc::clone(&ctx.engine);
                 let ls2 = Rc::clone(&ls);
                 let rs2 = Rc::clone(&rs);
-                ctx.spawn_bg(
+                loader.load(
+                    &ctx,
                     move || eng.edr_status(),
                     move |st| {
                         rs2(&st);
-                        *ls2.borrow_mut() = st;
+                        *ls2.borrow_mut() = Some(st);
                     },
                 );
             })
@@ -416,7 +418,7 @@ impl EdrPage {
                 if syncing.get() {
                     return;
                 }
-                let mut cfg = ls.borrow().config.clone();
+                let Some(mut cfg) = ls.borrow().as_ref().map(|st| st.config.clone()) else { return };
                 updater(&mut cfg, s.is_active());
                 let c2 = ctx.clone();
                 let rf2 = Rc::clone(&rf);
@@ -533,7 +535,9 @@ impl EdrPage {
             let rf = Rc::clone(&refresh_fn);
             btn_tetra_deploy.connect_clicked(move |btn| {
                 btn.set_sensitive(false);
-                let enforce = ls.borrow().config.tetragon_enforce_sigkill;
+                let state = ls.borrow();
+                let Some(state) = state.as_ref() else { return };
+                let enforce = state.config.tetragon_enforce_sigkill;
                 let c2 = ctx.clone();
                 let rf2 = Rc::clone(&rf);
                 let b2 = btn.clone();
@@ -554,7 +558,9 @@ impl EdrPage {
             let rf = Rc::clone(&refresh_fn);
             btn_tetra_svc.connect_clicked(move |btn| {
                 btn.set_sensitive(false);
-                let verb = if ls.borrow().tetragon_active {
+                let state = ls.borrow();
+                let Some(state) = state.as_ref() else { return };
+                let verb = if state.tetragon_active {
                     ServiceAction::Stop
                 } else {
                     ServiceAction::Start
@@ -580,8 +586,6 @@ impl EdrPage {
                 );
             });
         }
-
-        render_state(&live_state.borrow());
 
         Self {
             widget: page,

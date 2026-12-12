@@ -25,8 +25,7 @@ impl VaultsPage {
         page.set_title("Bóvedas y Flatpaks");
         page.set_icon_name(Some("changes-prevent-symbolic"));
 
-        let wallet_state: Rc<RefCell<WalletStatus>> =
-            Rc::new(RefCell::new(ctx.engine.wallet_status()));
+        let wallet_state: Rc<RefCell<Option<WalletStatus>>> = Rc::new(RefCell::new(None));
 
         // 1. oo7 Master Wallet Group
         let wallet_group = adw::PreferencesGroup::new();
@@ -134,7 +133,7 @@ impl VaultsPage {
                         btn_wallet_action.set_label("Inicializar cartera");
                         btn_wallet_action.add_css_class("suggested-action");
                     }
-                    *wallet_state.borrow_mut() = ws.clone();
+                    *wallet_state.borrow_mut() = Some(ws.clone());
 
                     // Vault monitor entries
                     clear_listbox(&open_list);
@@ -362,12 +361,14 @@ impl VaultsPage {
         };
 
         let refresh_fn: Rc<dyn Fn()> = {
+            let loader = crate::ui_helpers::PageLoader::new(&page);
             let ctx = ctx.clone();
             let render_all = Rc::clone(&render_all);
             Rc::new(move || {
                 let eng = Arc::clone(&ctx.engine);
                 let ra = Rc::clone(&render_all);
-                ctx.spawn_bg(
+                loader.load(
+                    &ctx,
                     move || {
                         let ws = eng.wallet_status();
                         let vs = load_vault_state(&eng.config);
@@ -386,7 +387,9 @@ impl VaultsPage {
             let wallet_state = Rc::clone(&wallet_state);
             let rf = Rc::clone(&refresh_fn);
             btn_wallet_action.connect_clicked(move |_| {
-                let initialized = wallet_state.borrow().initialized;
+                let state = wallet_state.borrow();
+                let Some(state) = state.as_ref() else { return };
+                let initialized = state.initialized;
                 if initialized {
                     let c2 = ctx.clone();
                     let rf2 = Rc::clone(&rf);
@@ -533,7 +536,6 @@ impl VaultsPage {
                 );
             });
         }
-
 
         Self {
             widget: page,

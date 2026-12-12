@@ -21,8 +21,7 @@ impl OpenSnitchPage {
         page.set_title("OpenSnitch Firewall");
         page.set_icon_name(Some("security-medium-symbolic"));
 
-        let live_state: Rc<RefCell<OpenSnitchLiveState>> =
-            Rc::new(RefCell::new(ctx.engine.opensnitch_state()));
+        let live_state: Rc<RefCell<Option<OpenSnitchLiveState>>> = Rc::new(RefCell::new(None));
         let syncing = Rc::new(Cell::new(false));
 
         // 1. Daemon & UI Status
@@ -318,6 +317,7 @@ impl OpenSnitchPage {
         };
 
         let refresh_fn: Rc<dyn Fn()> = {
+            let loader = crate::ui_helpers::PageLoader::new(&page);
             let ctx = ctx.clone();
             let live_state = Rc::clone(&live_state);
             let render_state = Rc::clone(&render_state);
@@ -325,11 +325,12 @@ impl OpenSnitchPage {
                 let eng = Arc::clone(&ctx.engine);
                 let ls = Rc::clone(&live_state);
                 let rs = Rc::clone(&render_state);
-                ctx.spawn_bg(
+                loader.load(
+                    &ctx,
                     move || eng.opensnitch_state(),
                     move |st| {
                         rs(&st);
-                        *ls.borrow_mut() = st;
+                        *ls.borrow_mut() = Some(st);
                     },
                 );
             })
@@ -357,7 +358,9 @@ impl OpenSnitchPage {
             let rf = Rc::clone(&refresh_fn);
             btn_toggle_daemon.connect_clicked(move |btn| {
                 btn.set_sensitive(false);
-                let verb = if live_state.borrow().daemon_active {
+                let state = live_state.borrow();
+                let Some(state) = state.as_ref() else { return };
+                let verb = if state.daemon_active {
                     "stop"
                 } else {
                     "start"
@@ -409,7 +412,7 @@ impl OpenSnitchPage {
             let live_state = Rc::clone(&live_state);
             let render_state = Rc::clone(&render_state);
             btn_reset.connect_clicked(move |_| {
-                let st = live_state.borrow().clone();
+                let Some(st) = live_state.borrow().clone() else { return };
                 render_state(&st);
             });
         }
@@ -469,8 +472,6 @@ impl OpenSnitchPage {
                 );
             });
         }
-
-        render_state(&live_state.borrow());
 
         Self {
             widget: page,

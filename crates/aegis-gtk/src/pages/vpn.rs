@@ -20,7 +20,7 @@ impl VpnPage {
         page.set_title("VPN y Excepciones");
         page.set_icon_name(Some("network-vpn-symbolic"));
 
-        let live_state: Rc<RefCell<VpnLiveState>> = Rc::new(RefCell::new(ctx.engine.vpn_state()));
+        let live_state: Rc<RefCell<Option<VpnLiveState>>> = Rc::new(RefCell::new(None));
         let syncing = Rc::new(Cell::new(false));
 
         // 1. Live VPN Tunnel Status & Global Policy
@@ -332,6 +332,7 @@ impl VpnPage {
         };
 
         let refresh_fn: Rc<dyn Fn()> = {
+            let loader = crate::ui_helpers::PageLoader::new(&page);
             let ctx = ctx.clone();
             let live_state = Rc::clone(&live_state);
             let render_state = Rc::clone(&render_state);
@@ -339,11 +340,12 @@ impl VpnPage {
                 let eng = Arc::clone(&ctx.engine);
                 let ls = Rc::clone(&live_state);
                 let rs = Rc::clone(&render_state);
-                ctx.spawn_bg(
+                loader.load(
+                    &ctx,
                     move || eng.vpn_state(),
                     move |st| {
                         rs(&st);
-                        *ls.borrow_mut() = st;
+                        *ls.borrow_mut() = Some(st);
                     },
                 );
             })
@@ -357,7 +359,9 @@ impl VpnPage {
             let rf = Rc::clone(&refresh_fn);
             btn_toggle_vpn.connect_clicked(move |btn| {
                 btn.set_sensitive(false);
-                let target_active = !live_state.borrow().active;
+                let state = live_state.borrow();
+                let Some(state) = state.as_ref() else { return };
+                let target_active = !state.active;
                 let eng = Arc::clone(&ctx.engine);
                 let c2 = ctx.clone();
                 let rf2 = Rc::clone(&rf);
@@ -392,7 +396,7 @@ impl VpnPage {
                     .get(cb.selected() as usize)
                     .copied()
                     .unwrap_or(VpnMode::GlobalAlwaysOn);
-                if live_state.borrow().mode == mode {
+                if live_state.borrow().as_ref().is_none_or(|st| st.mode == mode) {
                     return;
                 }
                 let eng = Arc::clone(&ctx.engine);
@@ -472,8 +476,6 @@ impl VpnPage {
                 );
             });
         }
-
-        render_state(&live_state.borrow());
 
         Self {
             widget: page,
