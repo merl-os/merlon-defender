@@ -38,7 +38,7 @@ impl Controls {
         let state = linked.clone();
         let ctx = ctx.clone();
         let refresh = refresh.clone();
-        button.connect_clicked(move |btn|{
+        button.connect_clicked(move |btn| {
             let context=ctx.clone();
             let button=btn.clone();
             let refresh=refresh.clone();
@@ -62,10 +62,18 @@ impl Controls {
                     if let Some(f)=refresh.borrow().as_ref() {f();}
                 });
             };
-            if state.get() {save(None);} else {
-                prompt_single_input(&ctx.window,"Vincular la cartera al escritorio",
+            if state.get() {
+                save(None);
+            } else {
+                prompt_single_input(
+                    &ctx.window,
+                    "Vincular la cartera al escritorio",
                     "El llavero del escritorio guardará la clave maestra. Otras aplicaciones con acceso a ese llavero podrían leerla. Después podrás elegir qué bóvedas abrir al desbloquear la sesión.",
-                    "Clave maestra de Aegis","Vincular",true,move |pw|save(Some(pw)));
+                    "Clave maestra de Aegis",
+                    "Vincular",
+                    true,
+                    move |pw|save(Some(pw)),
+                );
             }
         });
         Self {
@@ -100,9 +108,22 @@ impl Controls {
                 && (self.linked.get() || !selected.is_empty())
                 && !ws.managed_vaults.is_empty(),
         );
-        self.choices.set_subtitle(
-            "Solo se abrirán las bóvedas seleccionadas. El autocierre seguirá funcionando.",
-        );
+        let subtitle = if let Some(report) = aegis_core::vault_manager::session::last_unlock() {
+            format!(
+                "Último intento {} · {} abiertas · {} ya abiertas · {} pendientes",
+                report
+                    .timestamp
+                    .with_timezone(&chrono::Local)
+                    .format("%H:%M"),
+                report.opened,
+                report.already_open,
+                report.skipped
+            )
+        } else {
+            "Solo se abrirán las bóvedas seleccionadas. El autocierre seguirá funcionando."
+                .to_string()
+        };
+        self.choices.set_subtitle(&subtitle);
         for id in &ws.managed_vaults {
             let switch = adw::SwitchRow::builder()
                 .use_markup(false)

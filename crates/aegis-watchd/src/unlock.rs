@@ -26,7 +26,12 @@ async fn listen(service: &str, mut on_unlock: impl FnMut()) -> zbus::Result<()> 
 fn open_vaults() {
     // Let logind settle before checking both the session and KDE again.
     thread::sleep(Duration::from_millis(900));
-    let (opened, skipped) = session::open_selected();
+    let Some(session::UnlockReport {
+        opened, skipped, ..
+    }) = session::open_selected()
+    else {
+        return;
+    };
     if skipped > 0 {
         notify_page(
             "normal",

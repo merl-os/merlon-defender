@@ -11,3 +11,7 @@ El monitor `aegis-watchd` escucha el paso de pantalla bloqueada a desbloqueada e
 Bloquear la pantalla no fuerza el desmontaje de aplicaciones en uso. El autocierre de las bóvedas ya montadas sigue su propia configuración. Las operaciones de descifrado permanente y cambio de contraseña conservan la confirmación manual.
 
 Para retirar la copia del llavero, usa **Desvincular**. Si cambias la clave maestra, desvincula y vuelve a vincular la cartera con la nueva clave. Si el proveedor de Secret Service no está disponible, utiliza su gestor de contraseñas para eliminar la entrada «Aegis · Bóvedas».
+
+## Comprobar la apertura
+
+Selecciona una bóveda cerrada, bloquea y desbloquea el escritorio y actualiza **Bóvedas**. El apartado **Abrir al desbloquear la sesión** muestra la hora del último intento y el número de bóvedas abiertas, ya abiertas y pendientes. El resumen se guarda en `$XDG_RUNTIME_DIR/aegis-vault-unlock.json` durante la sesión, sin nombres ni rutas de bóvedas. Si no has seleccionado ninguna, el monitor no intenta abrirlas.

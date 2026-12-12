@@ -55,13 +55,48 @@ fn ready(home: &Path, device: &Path, mount: &Path) -> bool {
         && fs::read_dir(mount).is_ok_and(|mut entries| entries.next().is_none())
 }
 
-/// Returns counts of newly mounted and unavailable vaults. No password dialog
-/// or fallback to another backend is allowed in the monitor.
-pub fn open_selected() -> (usize, usize) {
+/// Keep only aggregate counts for this login. Never record IDs or paths.
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub struct UnlockReport {
+    pub timestamp: chrono::DateTime<chrono::Utc>,
+    pub opened: usize,
+    pub already_open: usize,
+    pub skipped: usize,
+}
+
+fn report_path() -> Option<PathBuf> {
+    let dir = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?);
+    dir.is_absolute()
+        .then(|| dir.join("aegis-vault-unlock.json"))
+}
+
+pub fn last_unlock() -> Option<UnlockReport> {
+    serde_json::from_slice(&fs::read(report_path()?).ok()?).ok()
+}
+
+/// Noninteractive. No fallback to a password dialog or a different backend.
+pub fn open_selected() -> Option<UnlockReport> {
     let ids = vault_monitor::load_autolock_config().open_on_unlock;
     if ids.is_empty() {
-        return (0, 0);
+        return None;
     }
+    let selected = ids.len();
+    let (opened, skipped) = open_ids(ids);
+    let report = UnlockReport {
+        timestamp: chrono::Utc::now(),
+        opened,
+        already_open: selected - opened - skipped,
+        skipped,
+    };
+    if let Some(path) = report_path()
+        && let Ok(payload) = serde_json::to_vec(&report)
+    {
+        let _ = crate::local_file::replace(&path, &payload);
+    }
+    Some(report)
+}
+
+fn open_ids(ids: std::collections::BTreeSet<String>) -> (usize, usize) {
     let home = RealEnv.home_dir();
     let Ok(text) = fs::read_to_string(home.join(".config/plasmavaultrc")) else {
         return (0, ids.len());
@@ -94,17 +129,7 @@ pub fn open_selected() -> (usize, usize) {
             skipped += 1;
             continue;
         }
-        // Omit -nonempty so a concurrently started application cannot have
-        // new files hidden by a mount.
-        if RealEnv
-            .run_cmd_with_stdin(
-                "/usr/bin/gocryptfs",
-                &["-q", &device.to_string_lossy(), &mount.to_string_lossy()],
-                &format!("{key}\n"),
-            )
-            .is_ok_and(|out| out.success)
-            && is_path_mounted_with_env(&mount, &RealEnv)
-        {
+        if mount_empty(&device, &mount, &key) {
             opened += 1;
         } else {
             skipped += 1;
@@ -114,6 +139,19 @@ pub fn open_selected() -> (usize, usize) {
         registration::notify_kde_vault_daemon(&RealEnv);
     }
     (opened, skipped)
+}
+
+fn mount_empty(device: &Path, mount: &Path, key: &str) -> bool {
+    // Omit -nonempty so a concurrently started application cannot have
+    // new files hidden by a mount.
+    RealEnv
+        .run_cmd_with_stdin(
+            "/usr/bin/gocryptfs",
+            &["-q", &device.to_string_lossy(), &mount.to_string_lossy()],
+            &format!("{key}\n"),
+        )
+        .is_ok_and(|out| out.success)
+        && is_path_mounted_with_env(mount, &RealEnv)
 }
 
 #[cfg(test)]
@@ -161,5 +199,60 @@ mod destinations {
         fs::write(mount.join("file"), "preserve").unwrap();
         assert!(!ready(&home, &device, &mount));
         fs::remove_dir_all(home).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod fuse {
+    use super::*;
+    struct Sandbox(PathBuf);
+    impl Drop for Sandbox {
+        fn drop(&mut self) {
+            let mount = self.0.join("mount");
+            if is_path_mounted_with_env(&mount, &RealEnv) {
+                let _ = RealEnv.run_cmd("/usr/bin/fusermount3", &["-u", &mount.to_string_lossy()]);
+            }
+            // Never recurse into a mount. Only remove the test ciphertext.
+            if fs::remove_dir(&mount).is_ok() {
+                let _ = fs::remove_dir_all(self.0.join("cipher"));
+                let _ = fs::remove_dir(&self.0);
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "requires local gocryptfs and a working user FUSE mount"]
+    fn real_mount_with_disposable_key() {
+        use std::os::unix::fs::DirBuilderExt;
+        let home = std::env::temp_dir().join(format!("aegis-fuse-{}", std::process::id()));
+        fs::DirBuilder::new().mode(0o700).create(&home).unwrap();
+        let _sandbox = Sandbox(home.clone());
+        let device = home.join("cipher");
+        let mount = home.join("mount");
+        fs::create_dir(&mount).unwrap();
+        fs::create_dir(&device).unwrap();
+        let key = wallet::generate_vault_key().unwrap();
+        assert!(
+            RealEnv
+                .run_cmd_with_stdin(
+                    "/usr/bin/gocryptfs",
+                    &["-q", "-init", &device.to_string_lossy()],
+                    &format!("{key}\n")
+                )
+                .unwrap()
+                .success
+        );
+        assert!(ready(&home, &device, &mount));
+        assert!(mount_empty(&device, &mount, &key));
+        fs::write(mount.join("example"), b"temporary test").unwrap();
+        assert!(
+            RealEnv
+                .run_cmd("/usr/bin/fusermount3", &["-u", &mount.to_string_lossy()])
+                .unwrap()
+                .success
+        );
+        assert!(!mount.join("example").exists());
+        assert!(mount_empty(&device, &mount, &key));
+        assert_eq!(fs::read(mount.join("example")).unwrap(), b"temporary test");
     }
 }
