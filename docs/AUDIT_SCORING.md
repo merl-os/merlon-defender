@@ -34,3 +34,15 @@ presente de esta tabla, en orden de prioridad.
 
 Para detectar auditorías incompletas incluso cuando haya avisos o resultados
 críticos, consulta también `coverage.errors` y `coverage.unknown`.
+
+## Auditoría de un escudo
+
+Con `aegisctl audit --shield network-dns`, el motor ejecuta únicamente el
+escudo solicitado. La puntuación, la cobertura, el estado y el código de
+salida corresponden a ese escudo en la terminal, en JSON y en Markdown.
+El resumen adicional de BIOS se incluye en Markdown para la auditoría
+completa y para `--shield hardware-firmware`.
+
+Si el identificador es desconocido, el comando termina con código 64 antes
+de iniciar la inspección o escribir el archivo indicado en `--output`.
+Consulta los identificadores disponibles con `aegisctl audit --help`.

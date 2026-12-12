@@ -62,8 +62,22 @@ impl AegisEngine {
     }
 
     pub fn inspect_with_env(&self, env: &dyn SystemEnv) -> SystemSnapshot {
+        self.inspect_selected(env, &self.shields)
+    }
+
+    /// Inspect only the requested shield. An unknown ID runs no checks.
+    pub fn inspect_shield(&self, id: &str) -> Option<SystemSnapshot> {
+        self.inspect_shield_with_env(id, &RealEnv)
+    }
+
+    pub fn inspect_shield_with_env(&self, id: &str, env: &dyn SystemEnv) -> Option<SystemSnapshot> {
+        let shield = self.shields.iter().find(|shield| shield.id() == id)?;
+        Some(self.inspect_selected(env, std::slice::from_ref(shield)))
+    }
+
+    fn inspect_selected(&self, env: &dyn SystemEnv, shields: &[Box<dyn Shield>]) -> SystemSnapshot {
         let platform = platform::detect_platform_with_env(env);
-        let reports: Vec<_> = self.shields.iter()
+        let reports: Vec<_> = shields.iter()
             .map(|shield| shield.inspect_with_env(&self.config, &platform, env))
             .collect();
         let (coverage, overall_score, overall_status) = model::AuditCoverage::summarize(&reports);

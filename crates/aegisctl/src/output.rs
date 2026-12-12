@@ -61,15 +61,10 @@ pub(crate) fn print_status(snap: &SystemSnapshot) {
     }
 }
 
-pub(crate) fn print_audit(snap: &SystemSnapshot, filter: Option<&str>) {
+pub(crate) fn print_audit(snap: &SystemSnapshot) {
     print_status(snap);
     println!();
     for s in &snap.shields {
-        if let Some(f) = filter {
-            if s.id != f {
-                continue;
-            }
-        }
         let sc = color_for(s.status);
         println!(
             "{BOLD}=== {} ({}) — {sc}{} [{}]{RESET}{BOLD} ==={RESET}",

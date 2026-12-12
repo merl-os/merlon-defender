@@ -37,34 +37,36 @@ pub(super) fn audit(
     markdown: bool,
     output: Option<String>,
 ) -> ExitCode {
-    let mut snap = engine.inspect();
-    if let Some(ref filter) = shield {
-        snap.shields.retain(|s| s.id == *filter);
-    }
+    let snap = match shield.as_deref() {
+        None => engine.inspect(),
+        Some(id) => match engine.inspect_shield(id) {
+            Some(snapshot) => snapshot,
+            None => {
+                eprintln!("Unknown shield: {id}. See aegisctl audit --help.");
+                return ExitCode::from(64);
+            }
+        },
+    };
 
-    let rendered = if json {
-        Some(serde_json::to_string_pretty(&snap).unwrap())
-    } else if markdown {
-        let bios = engine.inspect_bios();
-        Some(report::to_markdown(&snap, Some(&bios)))
+    let text = if json {
+        serde_json::to_string_pretty(&snap).unwrap()
+    } else if markdown || output.is_some() {
+        let bios = matches!(shield.as_deref(), None | Some("hardware-firmware"))
+            .then(|| engine.inspect_bios());
+        report::to_markdown(&snap, bios.as_ref())
     } else {
-        None
+        print_audit(&snap);
+        return exit_code_for(snap.overall_status);
     };
 
     if let Some(path) = output {
-        let text = rendered.unwrap_or_else(|| {
-            let bios = engine.inspect_bios();
-            report::to_markdown(&snap, Some(&bios))
-        });
         if let Err(e) = std::fs::write(&path, text) {
             eprintln!("Failed to write report to {path}: {e}");
             return ExitCode::from(1);
         }
         println!("Report saved to {path}");
-    } else if let Some(text) = rendered {
-        println!("{text}");
     } else {
-        print_audit(&snap, shield.as_deref());
+        println!("{text}");
     }
 
     exit_code_for(snap.overall_status)
@@ -138,5 +140,23 @@ pub(super) fn watch(engine: &AegisEngine, interval: u64) -> ExitCode {
         print_status(&snap);
         println!("\n{DIM}Refreshing every {interval}s (Ctrl+C to exit)...{RESET}");
         thread::sleep(Duration::from_secs(interval.max(1)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unknown_shield_leaves_output_untouched() {
+        let engine = AegisEngine::new(AegisConfig::default());
+        let path = std::env::temp_dir().join(format!("aegis-audit-{}.md", std::process::id()));
+        let mut file = std::fs::File::create_new(&path).unwrap();
+        std::io::Write::write_all(&mut file, b"previous").unwrap();
+        let code = audit(&engine, Some("missing".into()), false, true,
+            Some(path.to_string_lossy().into_owned()));
+        assert_eq!(code, ExitCode::from(64));
+        assert_eq!(std::fs::read(&path).unwrap(), b"previous");
+        std::fs::remove_file(path).unwrap();
     }
 }

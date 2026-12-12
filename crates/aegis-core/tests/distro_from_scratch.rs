@@ -1987,3 +1987,29 @@ fn regression_missing_nm_systemd_resolved_false_leaks_isp_dns() {
         "expected dns-leaks check to warn/critical when systemd-resolved=false is missing"
     );
 }
+
+#[test]
+fn scoped_audit_only_scores_the_selected_shield() {
+    let sim = SimLinuxEnv::new(DistroKind::FedoraKinoite);
+    let engine = AegisEngine::new(default_test_config());
+    let snap = engine.inspect_shield_with_env("network-dns", &sim).unwrap();
+    assert_eq!(snap.shields.len(), 1);
+    let shield = &snap.shields[0];
+    assert_eq!(shield.id, "network-dns");
+    assert_eq!(snap.overall_status, shield.status);
+    assert_eq!(snap.overall_score, shield.score);
+    assert_eq!(snap.coverage.applicable() + snap.coverage.not_applicable, shield.checks.len());
+    assert!(!sim.command_log().iter().any(|cmd| cmd.starts_with("getenforce")));
+    let markdown = aegis_core::report::to_markdown(&snap, None);
+    assert!(markdown.contains(&shield.name));
+    assert!(!markdown.contains("## Firewalls"));
+}
+
+#[test]
+fn unknown_shield_does_not_run_an_audit() {
+    let sim = SimLinuxEnv::new(DistroKind::Ubuntu);
+    let engine = AegisEngine::new(default_test_config());
+    let before = sim.command_log();
+    assert!(engine.inspect_shield_with_env("unknown", &sim).is_none());
+    assert_eq!(sim.command_log(), before);
+}
