@@ -14,6 +14,11 @@ pub(crate) struct Cli {
 
 #[derive(Subcommand)]
 pub(crate) enum Commands {
+    /// Check layered Aegis configuration
+    Config {
+        #[command(subcommand)]
+        action: crate::commands::config::ConfigCommands,
+    },
     /// List recent local operations, newest first
     History {
         #[arg(long, default_value_t = 30)]

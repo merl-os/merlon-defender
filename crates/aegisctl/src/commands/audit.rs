@@ -9,7 +9,6 @@ use std::thread;
 use std::time::Duration;
 
 pub(super) fn status(
-    engine: &AegisEngine,
     json: bool,
     root: Option<PathBuf>,
     container_mode: bool,
@@ -20,7 +19,7 @@ pub(super) fn status(
         let cfg = AegisConfig::load_with_env(&env);
         AegisEngine::new(cfg).inspect_with_env(&env)
     } else {
-        engine.inspect()
+        AegisEngine::default().inspect()
     };
     if json {
         println!("{}", serde_json::to_string_pretty(&snap).unwrap());

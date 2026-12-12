@@ -46,7 +46,8 @@ fn build_main_window(app: &adw::Application, initial_page: &str) -> WindowHandle
         );
     }
 
-    let engine = Arc::new(AegisEngine::default());
+    let config = aegis_core::config::AegisConfig::load_report(&aegis_core::env::RealEnv);
+    let engine = Arc::new(AegisEngine::new(config.config));
     let window = adw::ApplicationWindow::builder()
         .application(app)
         .title("Aegis Control Center")
@@ -98,6 +99,25 @@ fn build_main_window(app: &adw::Application, initial_page: &str) -> WindowHandle
 
     let content_toolbar = adw::ToolbarView::new();
     content_toolbar.add_top_bar(&content_header);
+    if !config.diagnostics.is_empty() {
+        let details = config.diagnostics.iter().map(ToString::to_string)
+            .collect::<Vec<_>>().join("\n\n");
+        let banner = adw::Banner::builder()
+            .title("Algunos ajustes de Aegis no se aplicaron")
+            .button_label("Ver detalles")
+            .revealed(true)
+            .build();
+        let parent = window.downgrade();
+        banner.connect_button_clicked(move |_| {
+            if let Some(window) = parent.upgrade() {
+                let dialog = adw::AlertDialog::new(Some("Configuración de Aegis"), Some(&details));
+                dialog.set_body_use_markup(false);
+                dialog.add_response("close", "Cerrar");
+                dialog.present(Some(&window));
+            }
+        });
+        content_toolbar.add_top_bar(&banner);
+    }
     content_toolbar.set_content(Some(&toast_overlay));
 
     let content_nav_page = adw::NavigationPage::builder()

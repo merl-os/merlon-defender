@@ -54,7 +54,7 @@ pub(crate) struct BootstrapArgs {
     json: bool,
 }
 
-pub(super) fn bootstrap(engine: &AegisEngine, args: BootstrapArgs) -> ExitCode {
+pub(super) fn bootstrap(args: BootstrapArgs) -> ExitCode {
     let BootstrapArgs {
         dry_run,
         container_mode,
@@ -99,10 +99,11 @@ pub(super) fn bootstrap(engine: &AegisEngine, args: BootstrapArgs) -> ExitCode {
         }
     } else {
         let env = RealEnv;
+        let cfg = AegisConfig::load_with_env(&env);
         if rollback {
-            AegisProvisioner::rollback(&engine.config, &env, &opts)
+            AegisProvisioner::rollback(&cfg, &env, &opts)
         } else {
-            AegisProvisioner::bootstrap(&engine.config, &env, &opts)
+            AegisProvisioner::bootstrap(&cfg, &env, &opts)
         }
     };
 

@@ -1,6 +1,7 @@
 pub(crate) mod actions;
 pub(crate) mod audit;
 pub(crate) mod bootstrap;
+pub(crate) mod config;
 pub(crate) mod desktop_menus;
 pub(crate) mod dns;
 pub(crate) mod edr;
@@ -19,25 +20,26 @@ use aegis_core::AegisEngine;
 use std::process::ExitCode;
 
 pub(crate) fn run(cli: Cli) -> ExitCode {
-    let engine = AegisEngine::default();
+    let engine = std::cell::LazyCell::new(AegisEngine::default);
     match cli.command.unwrap_or(Commands::Status {
         json: false,
         root: None,
         container_mode: false,
     }) {
         Commands::Status { json, root, container_mode } => {
-            audit::status(&engine, json, root, container_mode)
+            audit::status(json, root, container_mode)
         }
         Commands::Audit { shield, json, markdown, output } => {
             audit::audit(&engine, shield, json, markdown, output)
         }
+        Commands::Config { action } => config::run(action),
         Commands::History { limit, json } => history::show(limit, json),
         Commands::Actions => actions::actions(&engine),
         Commands::Action { id, pkexec } => actions::action(&engine, id, pkexec),
         Commands::Bios { json } => audit::bios(&engine, json),
         Commands::Activity { limit, json } => audit::activity(&engine, limit, json),
         Commands::Plan { json } => bootstrap::plan(&engine, json),
-        Commands::Bootstrap(args) => bootstrap::bootstrap(&engine, args),
+        Commands::Bootstrap(args) => bootstrap::bootstrap(args),
         Commands::Watch { interval } => audit::watch(&engine, interval),
         Commands::Vault { action } => vault::vault(&engine, action),
         Commands::Wallet { action } => wallet::wallet(&engine, action),
