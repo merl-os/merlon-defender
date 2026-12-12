@@ -2,6 +2,7 @@ mod access;
 mod config;
 mod dns;
 mod events;
+mod flatpak;
 mod heuristics;
 mod integration;
 mod response;

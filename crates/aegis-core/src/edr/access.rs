@@ -132,7 +132,7 @@ fn is_trusted_for_credential(
 }
 
 /// Extracts the Flatpak app ID if a process is running inside `app-flatpak-<id>-*.scope`.
-fn extract_flatpak_id_from_cgroup(cgroup: &str) -> Option<String> {
+pub(super) fn extract_flatpak_id_from_cgroup(cgroup: &str) -> Option<String> {
     for line in cgroup.lines() {
         if let Some(idx) = line.find("app-flatpak-") {
             let after = &line[idx + "app-flatpak-".len()..];
@@ -156,6 +156,24 @@ pub fn evaluate_fd_access(
     comm: &str,
     exe: &str,
     cgroup: &str,
+    target_path: &str,
+    home_str: &str,
+) -> Option<EdrAlert> {
+    evaluate_access(
+        pid,
+        comm,
+        exe,
+        extract_flatpak_id_from_cgroup(cgroup).as_deref(),
+        target_path,
+        home_str,
+    )
+}
+
+pub(super) fn evaluate_access(
+    pid: u32,
+    comm: &str,
+    exe: &str,
+    caller_fp: Option<&str>,
     target_path: &str,
     home_str: &str,
 ) -> Option<EdrAlert> {
@@ -189,12 +207,11 @@ pub fn evaluate_fd_access(
         && victim_app.contains('.')
         && !is_trusted_vault_helper(comm, exe)
     {
-        let caller_fp = extract_flatpak_id_from_cgroup(cgroup);
-        let is_owner = caller_fp.as_deref() == Some(victim_app);
+        let is_owner = caller_fp == Some(victim_app);
         if !is_owner {
             let caller_desc = match caller_fp {
-                Some(ref other) => format!("Flatpak `{other}`"),
-                None => format!("host process `{comm}` (outside Flatpak)"),
+                Some(other) => format!("Flatpak `{other}`"),
+                None => format!("unattributed process `{comm}`"),
             };
             return Some(EdrAlert {
                 id: format!("edr-xvault-{pid}-{victim_app}"),

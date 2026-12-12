@@ -58,7 +58,7 @@ fn cross_vault_and_wallet_heuristics_detect_rogue_processes_without_false_positi
     )
     .expect("host process snooping vault must alert");
     assert_eq!(rogue_host.rule_id, "AEGIS-EDR-001");
-    assert!(rogue_host.summary.contains("outside Flatpak"));
+    assert!(rogue_host.summary.contains("unattributed process"));
 
     // 5. Unauthorized process reading oo7 Master Wallet -> CRITICAL AEGIS-EDR-002
     let wallet_theft = evaluate_fd_access(

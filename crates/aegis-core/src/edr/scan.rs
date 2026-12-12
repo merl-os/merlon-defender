@@ -1,5 +1,5 @@
 use super::EdrAlert;
-use super::access::evaluate_fd_access;
+use super::access::{evaluate_access, extract_flatpak_id_from_cgroup};
 use super::config::load_edr_config_with_env;
 use super::dns::analyze_dns_exfiltration;
 use super::heuristics::{evaluate_exec_path, evaluate_persistence_unit, evaluate_shell_dotfile};
@@ -65,18 +65,26 @@ pub fn scan_live_heuristics_with_env(env: &dyn SystemEnv) -> Vec<EdrAlert> {
 
             if cfg.rule_cross_vault || cfg.rule_wallet_access || cfg.rule_credentials {
                 let cgroup = env.read_file(&proc_dir.join("cgroup")).unwrap_or_default();
+                let owner = std::cell::OnceCell::new();
+                let app_dir = home.join(".var/app");
                 if let Ok(fds) = env.list_dir(&proc_dir.join("fd")) {
                     for fd_path in fds {
                         if let Ok(target) = env.read_link(&fd_path) {
                             let target_str = target.to_string_lossy();
-                            if let Some(alert) = evaluate_fd_access(
-                                pid,
-                                &comm,
-                                &exe,
-                                &cgroup,
-                                &target_str,
-                                &home_str,
-                            ) {
+                            let caller = if target.starts_with(&app_dir) {
+                                owner
+                                    .get_or_init(|| {
+                                        extract_flatpak_id_from_cgroup(&cgroup).or_else(|| {
+                                            super::flatpak::private_owner(env, &proc_dir)
+                                        })
+                                    })
+                                    .as_deref()
+                            } else {
+                                None
+                            };
+                            if let Some(alert) =
+                                evaluate_access(pid, &comm, &exe, caller, &target_str, &home_str)
+                            {
                                 push_if_enabled(alert, &mut alerts, &mut seen_ids);
                             }
                         }
