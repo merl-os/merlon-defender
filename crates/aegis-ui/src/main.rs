@@ -74,6 +74,7 @@ struct AegisSecurityApp {
     services_view: Option<Entity<ServicesView>>,
     firmware_view: Option<Entity<FirmwareView>>,
     refreshing: bool,
+    minimized: bool,
     status_banner: Option<(bool, String)>,
     last_refresh_label: String,
     _refresh_task: Task<()>,
@@ -152,6 +153,7 @@ impl AegisSecurityApp {
             services_view: None,
             firmware_view: None,
             refreshing: false,
+            minimized: false,
             status_banner: None,
             last_refresh_label,
             _refresh_task: refresh_task,
@@ -1225,18 +1227,22 @@ impl Render for AegisSecurityApp {
     }
 }
 
-fn parse_initial_page_arg() -> String {
+fn parse_cli_args() -> (String, bool) {
+    let mut page = "overview".to_string();
+    let mut toggle = false;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
-        if arg == "--page" {
+        if arg == "--toggle" {
+            toggle = true;
+        } else if arg == "--page" {
             if let Some(p) = args.next() {
-                return p;
+                page = p;
             }
         } else if let Some(p) = arg.strip_prefix("--page=") {
-            return p.to_string();
+            page = p.to_string();
         }
     }
-    "overview".to_string()
+    (page, toggle)
 }
 
 fn ipc_socket_path() -> std::path::PathBuf {
@@ -1249,15 +1255,20 @@ fn ipc_socket_path() -> std::path::PathBuf {
     std::path::PathBuf::from(format!("/tmp/aegis-ui-{uid}.sock"))
 }
 
-/// If another `aegis-ui` instance is already running, forward the requested `--page` to it
-/// and return `true` so this invocation exits immediately without opening a duplicate window.
-fn try_focus_existing_instance(sock_path: &std::path::Path, page_arg: &str) -> bool {
+/// If another `aegis-ui` instance is already running, forward the requested command
+/// (`toggle:<page>` or `show:<page>`) to it and return `true` so this invocation exits immediately.
+fn try_focus_existing_instance(sock_path: &std::path::Path, page_arg: &str, toggle: bool) -> bool {
     use std::io::Write;
     use std::os::unix::net::UnixStream;
 
     if let Ok(mut stream) = UnixStream::connect(sock_path) {
         let _ = stream.set_write_timeout(Some(Duration::from_millis(500)));
-        if writeln!(stream, "{page_arg}").is_ok() {
+        let cmd = if toggle {
+            format!("toggle:{page_arg}")
+        } else {
+            format!("show:{page_arg}")
+        };
+        if writeln!(stream, "{cmd}").is_ok() {
             let _ = stream.flush();
             return true;
         }
@@ -1288,11 +1299,12 @@ fn bind_ipc_listener(
 }
 
 fn main() {
-    let page_arg = parse_initial_page_arg();
+    let (page_arg, toggle) = parse_cli_args();
     let sock_path = ipc_socket_path();
 
-    // Single-instance check: reuse open window and switch it to the requested page!
-    if try_focus_existing_instance(&sock_path, &page_arg) {
+    // Single-instance check: reuse open window (toggle minimize/restore on tray click,
+    // or jump to the requested page on menu/notification click)!
+    if try_focus_existing_instance(&sock_path, &page_arg, toggle) {
         return;
     }
 
@@ -1310,13 +1322,14 @@ fn main() {
                         title: Some("Aegis Control Center".into()),
                         ..Default::default()
                     }),
+                    app_id: Some("aegis-ui".into()),
                     ..Default::default()
                 },
                 move |_window, cx| cx.new(|cx| AegisSecurityApp::new(tab, cx)),
             )
             .expect("failed to open Aegis Control Center window");
 
-        // Listen for subsequent `aegis-ui --page <section>` requests and reuse this window
+        // Listen for subsequent `aegis-ui [--toggle] --page <section>` requests and reuse this window
         if let Some((listener, _guard)) = ipc {
             let (tx, rx) = std::sync::mpsc::channel::<String>();
             std::thread::spawn(move || {
@@ -1326,8 +1339,15 @@ fn main() {
                     let mut line = String::new();
                     let mut reader = BufReader::new(stream);
                     if reader.read_line(&mut line).is_ok() {
-                        let page = line.trim().to_string();
-                        if tx.send(if page.is_empty() { "overview".into() } else { page }).is_err() {
+                        let cmd = line.trim().to_string();
+                        if tx
+                            .send(if cmd.is_empty() {
+                                "show:overview".into()
+                            } else {
+                                cmd
+                            })
+                            .is_err()
+                        {
                             break;
                         }
                     }
@@ -1339,20 +1359,45 @@ fn main() {
                 let _keep_socket_alive = _guard;
                 loop {
                     let rx_clone = Arc::clone(&rx);
-                    let next_page = cx
+                    let next_cmd = cx
                         .background_executor()
                         .spawn(async move {
                             rx_clone.lock().ok().and_then(|r| r.recv().ok())
                         })
                         .await;
-                    let Some(page) = next_page else {
+                    let Some(cmd) = next_cmd else {
                         break;
                     };
-                    let next_tab = NavTab::from_page_arg(&page);
+                    let (is_toggle, page) = if let Some(p) = cmd.strip_prefix("toggle:") {
+                        (true, p.to_string())
+                    } else if let Some(p) = cmd.strip_prefix("show:") {
+                        (false, p.to_string())
+                    } else {
+                        (false, cmd)
+                    };
                     let res = window_handle.update(cx, |app, window, cx| {
-                        app.navigate_to(next_tab, cx);
-                        window.activate_window();
-                        cx.activate(true);
+                        if is_toggle {
+                            // If the user restored the window manually via taskbar, sync minimized flag
+                            if window.is_window_active() {
+                                app.minimized = false;
+                            }
+                            if !app.minimized {
+                                app.minimized = true;
+                                window.minimize_window();
+                            } else {
+                                app.minimized = false;
+                                if page == "edr" {
+                                    app.navigate_to(NavTab::Edr, cx);
+                                }
+                                window.activate_window();
+                                cx.activate(true);
+                            }
+                        } else {
+                            app.minimized = false;
+                            app.navigate_to(NavTab::from_page_arg(&page), cx);
+                            window.activate_window();
+                            cx.activate(true);
+                        }
                     });
                     if res.is_err() {
                         break;

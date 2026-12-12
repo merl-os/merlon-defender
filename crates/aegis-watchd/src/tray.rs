@@ -184,13 +184,18 @@ fn spawn_gui_bin(bin: PathBuf, args: &[&str], activation_token: Option<&str>) {
     let _ = cmd.spawn();
 }
 
-/// Spawns `aegis-ui --page <page>` detached in the background (reuses open window via single-instance IPC).
-pub fn open_aegis_page(page: &str) {
-    open_aegis_page_with_token(page, None);
+/// Toggles `aegis-ui` minimize/restore if already open, or launches it on `page`.
+pub fn toggle_aegis_window(page: &str, activation_token: Option<&str>) {
+    spawn_gui_bin(
+        resolve_aegis_ui_bin(),
+        &["--toggle", "--page", page],
+        activation_token,
+    );
 }
 
-pub fn open_aegis_page_with_token(page: &str, activation_token: Option<&str>) {
-    spawn_gui_bin(resolve_aegis_ui_bin(), &["--page", page], activation_token);
+/// Spawns `aegis-ui --page <page>` detached in the background (reuses open window via single-instance IPC).
+pub fn open_aegis_page(page: &str) {
+    spawn_gui_bin(resolve_aegis_ui_bin(), &["--page", page], None);
 }
 
 /// Spawns `aegis-gtk --page <page>` if installed (native GTK4/Libadwaita single-instance app).
@@ -347,7 +352,7 @@ impl AegisStatusNotifier {
             .lock()
             .map(|s| s.default_click_page())
             .unwrap_or("overview");
-        open_aegis_page_with_token(page, token.as_deref());
+        toggle_aegis_window(page, token.as_deref());
     }
 
     fn secondary_activate(&self, _x: i32, _y: i32) {
