@@ -1,3 +1,4 @@
+mod navigation;
 mod pages;
 mod ui_helpers;
 
@@ -22,35 +23,7 @@ use ui_helpers::{AEGIS_GTK_CSS, AppCtx};
 
 const APP_ID: &str = "io.aegis.ControlCenter";
 
-fn normalize_page_id(raw: &str) -> &'static str {
-    match raw.trim().to_lowercase().as_str() {
-        "activity" | "live" | "actividad" => "activity",
-        "dns" | "blocky" => "dns",
-        "vpn" | "warp" => "vpn",
-        "opensnitch" | "firewall" => "opensnitch",
-        "edr" | "amenazas" | "threats" => "edr",
-        "vaults" | "vault" | "bovedas" => "vaults",
-        "services" | "daemons" | "servicios" => "services",
-        "firmware" | "bios" => "firmware",
-        "plan" | "provision" => "plan",
-        _ => "overview",
-    }
-}
-
-fn parse_page_from_args(args: &[std::ffi::OsString]) -> Option<&'static str> {
-    let mut iter = args.iter().skip(1);
-    while let Some(arg) = iter.next() {
-        let s = arg.to_string_lossy();
-        if s == "--page" {
-            if let Some(next) = iter.next() {
-                return Some(normalize_page_id(&next.to_string_lossy()));
-            }
-        } else if let Some(rest) = s.strip_prefix("--page=") {
-            return Some(normalize_page_id(rest));
-        }
-    }
-    None
-}
+use navigation::{normalize_page_id, parse_cli_from_args};
 
 struct WindowHandle {
     window: adw::ApplicationWindow,
@@ -356,7 +329,7 @@ fn main() -> gtk::glib::ExitCode {
     let slot_cl = Rc::clone(&handle_slot);
     app.connect_command_line(move |app, cmdline| {
         let args = cmdline.arguments();
-        let requested_page = parse_page_from_args(&args);
+        let requested_page = parse_cli_from_args(&args).0;
 
         let mut slot = slot_cl.borrow_mut();
         if let Some(ref handle) = *slot {
