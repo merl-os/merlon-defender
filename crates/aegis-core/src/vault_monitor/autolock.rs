@@ -19,6 +19,55 @@ pub struct VaultAutolockConfig {
     /// Explicitly selected wallet IDs. Never infer consent from existing mounts.
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub open_on_unlock: std::collections::BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub manual: std::collections::BTreeSet<String>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum OpenMode {
+    OnDemand,
+    Session,
+    Manual,
+}
+
+impl VaultAutolockConfig {
+    pub fn mode(&self, id: &str) -> OpenMode {
+        if self.manual.contains(id) {
+            OpenMode::Manual
+        } else if self.open_on_unlock.contains(id) {
+            OpenMode::Session
+        } else {
+            OpenMode::OnDemand
+        }
+    }
+    pub fn set_mode(&mut self, id: &str, mode: OpenMode) {
+        self.manual.remove(id);
+        self.open_on_unlock.remove(id);
+        match mode {
+            OpenMode::Manual => {
+                self.manual.insert(id.into());
+            }
+            OpenMode::Session => {
+                self.open_on_unlock.insert(id.into());
+            }
+            OpenMode::OnDemand => {}
+        }
+    }
+}
+
+#[test]
+fn legacy_modes_and_manual_precedence() {
+    use OpenMode::*;
+    let mut cfg: VaultAutolockConfig = serde_json::from_str(r#"{"open_on_unlock":["a"]}"#).unwrap();
+    assert_eq!(cfg.mode("a"), Session);
+    assert_eq!(cfg.mode("b"), OnDemand);
+    cfg.manual.insert("a".into());
+    assert_eq!(cfg.mode("a"), Manual);
+    for mode in [Session, Manual, OnDemand] {
+        cfg.set_mode("a", mode);
+        assert_eq!(cfg.mode("a"), mode);
+        assert!(cfg.manual.is_disjoint(&cfg.open_on_unlock));
+    }
 }
 
 fn default_true() -> bool {
@@ -43,6 +92,7 @@ impl Default for VaultAutolockConfig {
             poll_seconds: 3,
             notify: true,
             open_on_unlock: Default::default(),
+            manual: Default::default(),
         }
     }
 }

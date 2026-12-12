@@ -305,8 +305,9 @@ pub fn open_vault_by_name_or_app_with_env(
 
     // 1) If managed by Aegis `oo7` Master Wallet -> unlock with ONE Master Password!
     if wallet::is_vault_in_wallet_with_env(&vault_id, env) {
-        let automatic = master_password_override
-            .is_none()
+        let automatic = (master_password_override.is_none()
+            && crate::vault_monitor::load_autolock_config_with_env(env).mode(&vault_id)
+                != crate::vault_monitor::OpenMode::Manual)
             .then(|| wallet::desktop::vault_key(&vault_id, env))
             .flatten();
         let vault_key = if let Some(key) = automatic {

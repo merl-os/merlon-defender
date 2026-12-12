@@ -18,7 +18,7 @@ use crate::model::ActionOutcome;
 use crate::shields::vaults::{VaultEntry, VaultMonitorState};
 use crate::vault_manager;
 pub use autolock::{
-    VaultAutolockConfig, autolock_config_path_with_env, load_autolock_config,
+    OpenMode, VaultAutolockConfig, autolock_config_path_with_env, load_autolock_config,
     load_autolock_config_with_env, save_autolock_config, save_autolock_config_with_env,
     toggle_autolock, toggle_autolock_with_env,
 };

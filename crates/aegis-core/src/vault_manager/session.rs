@@ -76,7 +76,12 @@ pub fn last_unlock() -> Option<UnlockReport> {
 
 /// Noninteractive. No fallback to a password dialog or a different backend.
 pub fn open_selected() -> Option<UnlockReport> {
-    let ids = vault_monitor::load_autolock_config().open_on_unlock;
+    let cfg = vault_monitor::load_autolock_config();
+    let ids: std::collections::BTreeSet<_> = cfg
+        .open_on_unlock
+        .difference(&cfg.manual)
+        .cloned()
+        .collect();
     if ids.is_empty() {
         return None;
     }
@@ -120,9 +125,7 @@ fn open_ids(ids: std::collections::BTreeSet<String>) -> (usize, usize) {
             skipped += 1;
             continue;
         };
-        if !vault_monitor::load_autolock_config()
-            .open_on_unlock
-            .contains(&id)
+        if vault_monitor::load_autolock_config().mode(&id) != vault_monitor::OpenMode::Session
             || !ready(&home, &device, &mount)
             || !wallet::desktop::available()
         {

@@ -27,7 +27,7 @@ impl Controls {
         row.add_suffix(&button);
         group.add(&row);
         let choices = adw::ExpanderRow::builder()
-            .title("Abrir al desbloquear la sesión")
+            .title("Cuándo abrir cada bóveda")
             .visible(false)
             .build();
         let list = gtk::ListBox::new();
@@ -102,12 +102,10 @@ impl Controls {
         while let Some(child) = self.list.first_child() {
             self.list.remove(&child);
         }
-        let selected = vault_monitor::load_autolock_config().open_on_unlock;
-        self.choices.set_visible(
-            ws.initialized
-                && (self.linked.get() || !selected.is_empty())
-                && !ws.managed_vaults.is_empty(),
-        );
+        use vault_monitor::OpenMode::*;
+        let settings = vault_monitor::load_autolock_config();
+        self.choices
+            .set_visible(ws.initialized && !ws.managed_vaults.is_empty());
         let subtitle = if let Some(report) = aegis_core::vault_manager::session::last_unlock() {
             format!(
                 "Último intento {} · {} abiertas · {} ya abiertas · {} pendientes",
@@ -120,39 +118,55 @@ impl Controls {
                 report.skipped
             )
         } else {
-            "Solo se abrirán las bóvedas seleccionadas. El autocierre seguirá funcionando."
+            "Bajo demanda abre al iniciar la app. Manual pide la clave. Vincula el llavero para abrir al desbloquear."
                 .to_string()
         };
         self.choices.set_subtitle(&subtitle);
         for id in &ws.managed_vaults {
-            let switch = adw::SwitchRow::builder()
+            let current = settings.mode(id);
+            let linked = self.linked.get();
+            let mut modes = vec![OnDemand, Manual];
+            let mut labels = vec!["Bajo demanda", "Manual"];
+            if linked || current == Session {
+                modes.push(Session);
+                labels.push(if linked {
+                    "Al desbloquear"
+                } else {
+                    "Sin llavero (en pausa)"
+                });
+            }
+            let previous = Cell::new(modes.iter().position(|m| *m == current).unwrap() as u32);
+            let row = adw::ComboRow::builder()
                 .use_markup(false)
                 .title(id)
-                .active(selected.contains(id))
+                .model(&gtk::StringList::new(&labels))
+                .selected(previous.get())
                 .build();
             let context = ctx.clone();
             let id = id.clone();
-            let reverting = Cell::new(false);
-            switch.connect_active_notify(move |s| {
-                if reverting.get() {
+            row.connect_selected_notify(move |s| {
+                let index = s.selected();
+                if index == previous.get() {
+                    return;
+                }
+                let Some(&mode) = modes.get(index as usize) else {
+                    return;
+                };
+                if mode == Session && !linked {
+                    s.set_selected(previous.get());
+                    context.toast("Vincula el llavero para activar esta opción.");
                     return;
                 }
                 let mut config = vault_monitor::load_autolock_config();
-                let enabled = s.is_active();
-                if enabled {
-                    config.open_on_unlock.insert(id.clone());
-                } else {
-                    config.open_on_unlock.remove(&id);
-                }
+                config.set_mode(&id, mode);
                 if vault_monitor::save_autolock_config(&config).is_err() {
-                    reverting.set(true);
-                    s.set_active(!enabled);
-                    reverting.set(false);
+                    s.set_selected(previous.get());
                     context.toast("No se pudo guardar la preferencia de apertura.");
+                } else {
+                    previous.set(index);
                 }
             });
-            switch.set_sensitive(self.linked.get() || switch.is_active());
-            self.list.append(&switch);
+            self.list.append(&row);
         }
     }
 }
