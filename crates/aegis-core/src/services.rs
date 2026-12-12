@@ -1,3 +1,6 @@
+mod filter;
+pub use filter::StateFilter;
+
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;
 use serde::{Deserialize, Serialize};

@@ -1,27 +1,11 @@
 use crate::ui_helpers::{AppCtx, clear_listbox, status_pill};
 use adw::prelude::*;
-use aegis_core::services::{self, ServiceAction, ServiceScope, ServicesReport};
+use aegis_core::services::{self, ServiceAction, ServiceScope, ServicesReport, StateFilter};
 use gtk4 as gtk;
 use libadwaita as adw;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum StateFilter {
-    Active,
-    Boot,
-    Security,
-    Failed,
-    All,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum ScopeFilter {
-    All,
-    System,
-    User,
-}
 
 pub struct ServicesPage {
     pub widget: adw::PreferencesPage,
@@ -36,7 +20,7 @@ impl ServicesPage {
 
         let cached_report: Rc<RefCell<Option<ServicesReport>>> = Rc::new(RefCell::new(None));
         let state_filter = Rc::new(RefCell::new(StateFilter::Active));
-        let scope_filter = Rc::new(RefCell::new(ScopeFilter::All));
+        let scope_filter = Rc::new(RefCell::new(None));
         let search_query = Rc::new(RefCell::new(String::new()));
 
         // Filter controls group
@@ -98,28 +82,8 @@ impl ServicesPage {
                 let Some(rep) = report.as_ref() else { return };
                 let stf = *state_filter.borrow();
                 let scf = *scope_filter.borrow();
-                let q = search_query.borrow().to_lowercase();
-
                 let items: Vec<_> = rep
-                    .services
-                    .iter()
-                    .filter(|s| match scf {
-                        ScopeFilter::All => true,
-                        ScopeFilter::System => s.scope == ServiceScope::System,
-                        ScopeFilter::User => s.scope == ServiceScope::User,
-                    })
-                    .filter(|s| match stf {
-                        StateFilter::Active => s.active_state == "active",
-                        StateFilter::Boot => s.starts_on_boot,
-                        StateFilter::Security => s.is_security_service,
-                        StateFilter::Failed => s.active_state == "failed",
-                        StateFilter::All => true,
-                    })
-                    .filter(|s| {
-                        q.is_empty()
-                            || s.unit.to_lowercase().contains(&q)
-                            || s.description.to_lowercase().contains(&q)
-                    })
+                    .filtered(scf, stf, &search_query.borrow())
                     .take(120)
                     .collect();
 
@@ -264,9 +228,9 @@ impl ServicesPage {
             let rf = Rc::clone(&render_filtered);
             scope_combo.connect_selected_notify(move |dd| {
                 *scf.borrow_mut() = match dd.selected() {
-                    1 => ScopeFilter::System,
-                    2 => ScopeFilter::User,
-                    _ => ScopeFilter::All,
+                    1 => Some(ServiceScope::System),
+                    2 => Some(ServiceScope::User),
+                    _ => None,
                 };
                 rf();
             });

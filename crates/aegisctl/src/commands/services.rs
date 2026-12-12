@@ -9,35 +9,23 @@ pub(super) fn services(
     search: Option<String>,
     json: bool,
 ) -> ExitCode {
-    use aegis_core::services::ServiceScope;
+    use aegis_core::services::{ServiceScope, StateFilter};
     let report = engine.list_services();
-    let q = search.as_deref().map(|s| s.to_lowercase());
+    let scope = match scope.to_lowercase().as_str() {
+        "system" => Some(ServiceScope::System),
+        "user" => Some(ServiceScope::User),
+        _ => None,
+    };
+    let state = match only.to_lowercase().as_str() {
+        "active" | "running" => StateFilter::Active,
+        "boot" | "enabled" => StateFilter::Boot,
+        "failed" => StateFilter::Failed,
+        "disabled" | "masked" => StateFilter::Disabled,
+        "security" => StateFilter::Security,
+        _ => StateFilter::All,
+    };
     let filtered: Vec<_> = report
-        .services
-        .into_iter()
-        .filter(|s| match scope.to_lowercase().as_str() {
-            "system" => s.scope == ServiceScope::System,
-            "user" => s.scope == ServiceScope::User,
-            _ => true,
-        })
-        .filter(|s| match only.to_lowercase().as_str() {
-            "active" | "running" => s.active_state == "active",
-            "boot" | "enabled" => s.starts_on_boot,
-            "failed" => s.active_state == "failed",
-            "disabled" | "masked" => {
-                s.unit_file_state == "disabled" || s.unit_file_state == "masked"
-            }
-            "security" => s.is_security_service,
-            _ => true,
-        })
-        .filter(|s| {
-            if let Some(ref needle) = q {
-                s.unit.to_lowercase().contains(needle)
-                    || s.description.to_lowercase().contains(needle)
-            } else {
-                true
-            }
-        })
+        .filtered(scope, state, search.as_deref().unwrap_or_default())
         .collect();
 
     if json {
