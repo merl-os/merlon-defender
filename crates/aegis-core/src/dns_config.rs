@@ -143,3 +143,49 @@ pub struct DnsLiveState {
     pub active_resolved_dns: String,
     pub blocky_config_present: bool,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BlockyStatus {
+    Stopped,
+    Filtering,
+    Paused,
+    /// The service is running but the blocking setting could not be read.
+    ActiveUnknown,
+}
+
+impl DnsLiveState {
+    pub fn blocky_status(&self) -> BlockyStatus {
+        match (self.blocky_service_active, self.blocky_blocking_enabled) {
+            (false, _) => BlockyStatus::Stopped,
+            (true, Some(true)) => BlockyStatus::Filtering,
+            (true, Some(false)) => BlockyStatus::Paused,
+            (true, None) => BlockyStatus::ActiveUnknown,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stopped_service_takes_precedence_over_blocking_setting() {
+        for (setting, status) in [
+            (None, BlockyStatus::ActiveUnknown),
+            (Some(false), BlockyStatus::Paused),
+            (Some(true), BlockyStatus::Filtering),
+        ] {
+            let mut state = DnsLiveState {
+                settings: DnsSettings::default(),
+                blocky_service_active: true,
+                blocky_blocking_enabled: setting,
+                resolved_active: false,
+                active_resolved_dns: String::new(),
+                blocky_config_present: false,
+            };
+            assert_eq!(state.blocky_status(), status);
+            state.blocky_service_active = false;
+            assert_eq!(state.blocky_status(), BlockyStatus::Stopped);
+        }
+    }
+}

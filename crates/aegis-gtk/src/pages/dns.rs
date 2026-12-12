@@ -1,7 +1,7 @@
 use crate::ui_helpers::{AppCtx, status_pill};
 use adw::prelude::*;
 use aegis_core::dns_config::{
-    self, DnsLiveState, DnsMode, DnsProtocol, DnsProvider, DnsSettings, FilterLevel,
+    self, BlockyStatus, DnsLiveState, DnsMode, DnsProtocol, DnsProvider, DnsSettings, FilterLevel,
 };
 use gtk4 as gtk;
 use libadwaita as adw;
@@ -156,14 +156,11 @@ impl DnsPage {
                 while let Some(ch) = badge_box.first_child() {
                     badge_box.remove(&ch);
                 }
-                let (b_txt, b_css) = if st.blocky_service_active {
-                    match st.blocky_blocking_enabled {
-                        Some(true) => ("ACTIVO · FILTRANDO", "aegis-pill-ok"),
-                        Some(false) => ("ACTIVO · PAUSADO", "aegis-pill-warn"),
-                        None => ("ACTIVO", "aegis-pill-accent"),
-                    }
-                } else {
-                    ("BLOCKY DETENIDO", "aegis-pill-muted")
+                let (b_txt, b_css) = match st.blocky_status() {
+                    BlockyStatus::Filtering => ("ACTIVO · FILTRANDO", "aegis-pill-ok"),
+                    BlockyStatus::Paused => ("ACTIVO · PAUSADO", "aegis-pill-warn"),
+                    BlockyStatus::ActiveUnknown => ("ACTIVO", "aegis-pill-accent"),
+                    BlockyStatus::Stopped => ("BLOCKY DETENIDO", "aegis-pill-muted"),
                 };
                 badge_box.append(&status_pill(b_txt, b_css));
 
@@ -181,7 +178,7 @@ impl DnsPage {
                     btn_toggle_blocky.remove_css_class("suggested-action");
                     btn_pause_resume.set_visible(true);
                     btn_refresh_lists.set_visible(true);
-                    if st.blocky_blocking_enabled == Some(false) {
+                    if st.blocky_status() == BlockyStatus::Paused {
                         btn_pause_resume.set_label("Reanudar bloqueo");
                     } else {
                         btn_pause_resume.set_label("Pausar 5 min");
@@ -318,7 +315,7 @@ impl DnsPage {
                 btn.set_sensitive(false);
                 let state = live_state.borrow();
                 let Some(state) = state.as_ref() else { return };
-                let paused = state.blocky_blocking_enabled == Some(false);
+                let paused = state.blocky_status() == BlockyStatus::Paused;
                 let act_id = if paused {
                     "blocky-resume"
                 } else {

@@ -1,5 +1,6 @@
 use crate::output::{BOLD, DIM, RESET};
 use aegis_core::AegisEngine;
+use aegis_core::dns_config::BlockyStatus;
 use clap::Subcommand;
 use std::process::ExitCode;
 
@@ -47,14 +48,11 @@ pub(super) fn dns(engine: &AegisEngine, action: DnsCommands) -> ExitCode {
                 println!("{}", serde_json::to_string_pretty(&st).unwrap());
                 return ExitCode::SUCCESS;
             }
-            let blk_badge = if st.blocky_service_active {
-                match st.blocky_blocking_enabled {
-                    Some(true) => "\x1b[32mACTIVE · FILTERING\x1b[0m",
-                    Some(false) => "\x1b[33mACTIVE · PAUSED\x1b[0m",
-                    None => "\x1b[32mACTIVE\x1b[0m",
-                }
-            } else {
-                "\x1b[90mSTOPPED\x1b[0m"
+            let blk_badge = match st.blocky_status() {
+                BlockyStatus::Filtering => "\x1b[32mACTIVE · FILTERING\x1b[0m",
+                BlockyStatus::Paused => "\x1b[33mACTIVE · PAUSED\x1b[0m",
+                BlockyStatus::ActiveUnknown => "\x1b[32mACTIVE\x1b[0m",
+                BlockyStatus::Stopped => "\x1b[90mSTOPPED\x1b[0m",
             };
             println!("{BOLD}Aegis DNS & Blocky Configuration:{RESET}");
             println!("  {DIM}Mode:{RESET}         {}", st.settings.mode.label());
