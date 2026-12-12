@@ -157,6 +157,93 @@ fn mount_empty(device: &Path, mount: &Path, key: &str) -> bool {
         && is_path_mounted_with_env(mount, &RealEnv)
 }
 
+/// Host-side preflight. Never resolve a display name or fall back to another vault.
+pub fn prepare_flatpak(id: &str) -> Result<(), String> {
+    super::validation::validate_flatpak_id(id)?;
+    let home = RealEnv.home_dir();
+    let device = home
+        .join(".local/share/plasma-vault")
+        .join(format!("flatpak-{id}.enc"));
+    let mount = home.join(".var/app").join(id);
+    let registered =
+        fs::read_to_string(home.join(".config/plasmavaultrc")).map_err(|e| e.to_string())?;
+    if registered_paths(&home, id, &parse_plasmavaultrc(&registered)).as_ref()
+        != Some(&(device.clone(), mount.clone()))
+        || !wallet::is_vault_in_wallet_with_env(id, &RealEnv)
+    {
+        return Err(format!("Unregistered Aegis vault for {id}"));
+    }
+    let mounted = || {
+        let Ok(device) = device.canonicalize() else {
+            return false;
+        };
+        let Ok(mount) = mount.canonicalize() else {
+            return false;
+        };
+        fs::read_to_string("/proc/self/mounts").is_ok_and(|s| matching_mount(&s, &device, &mount))
+    };
+    if mounted() {
+        return Ok(());
+    }
+    if is_path_mounted_with_env(&mount, &RealEnv) || !ready(&home, &device, &mount) {
+        return Err(format!("Unsafe or occupied mount point for {id}"));
+    }
+    let mode = vault_monitor::load_autolock_config().mode(id);
+    let auto = (mode != vault_monitor::OpenMode::Manual)
+        .then(|| wallet::desktop::vault_key(id, &RealEnv))
+        .flatten();
+    let key = match auto {
+        Some(k) => k,
+        None => {
+            let password = super::creation::prompt_password_with_env(
+                "Aegis",
+                &format!("Clave maestra para abrir {id}"),
+                false,
+                &RealEnv,
+            )?;
+            wallet::get_vault_key_with_env(id, &password, &RealEnv)
+                .map_err(|e| e.to_string())?
+                .ok_or("Missing vault key")?
+        }
+    };
+    if ready(&home, &device, &mount) && mount_empty(&device, &mount, &key) {
+        registration::notify_kde_vault_daemon(&RealEnv);
+    }
+    if mounted() {
+        Ok(())
+    } else {
+        Err(format!("Could not verify encrypted mount for {id}"))
+    }
+}
+
+fn matching_mount(table: &str, device: &Path, mount: &Path) -> bool {
+    let matches = |field: Option<&str>, path: &Path| {
+        field.is_some_and(|s| {
+            let decoded = s
+                .replace("\\040", " ")
+                .replace("\\011", "\t")
+                .replace("\\012", "\n")
+                .replace("\\134", "\\");
+            Path::new(&decoded) == path
+        })
+    };
+    table.lines().any(|line| {
+        let mut fields = line.split_whitespace();
+        matches(fields.next(), device)
+            && matches(fields.next(), mount)
+            && fields.next() == Some("fuse.gocryptfs")
+    })
+}
+
+#[test]
+fn requires_expected_ciphertext_and_filesystem() {
+    let valid = |line| matching_mount(line, Path::new("/cipher"), Path::new("/plain"));
+    assert!(valid("/cipher /plain fuse.gocryptfs rw"));
+    assert!(!valid("/another /plain fuse.gocryptfs rw"));
+    assert!(!valid("/cipher /plain tmpfs rw"));
+    assert!(!valid("/cipher /other fuse.gocryptfs rw"));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -247,6 +334,11 @@ mod fuse {
         );
         assert!(ready(&home, &device, &mount));
         assert!(mount_empty(&device, &mount, &key));
+        assert!(matching_mount(
+            &fs::read_to_string("/proc/self/mounts").unwrap(),
+            &device,
+            &mount
+        ));
         fs::write(mount.join("example"), b"temporary test").unwrap();
         assert!(
             RealEnv
@@ -256,6 +348,11 @@ mod fuse {
         );
         assert!(!mount.join("example").exists());
         assert!(mount_empty(&device, &mount, &key));
+        assert!(matching_mount(
+            &fs::read_to_string("/proc/self/mounts").unwrap(),
+            &device,
+            &mount
+        ));
         assert_eq!(fs::read(mount.join("example")).unwrap(), b"temporary test");
     }
 }

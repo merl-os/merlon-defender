@@ -4,7 +4,7 @@ use super::filesystem::{
     strip_vault_entries_from_flatpak_override, unmount_fuse_path_with_env,
 };
 use super::inventory::list_flatpak_apps_with_env;
-use super::launchers::{running_flatpak_ids_with_env, wrap_flatpak_launcher_with_env};
+use super::launchers::{configure_launch, running_flatpak_ids_with_env};
 use super::plasma::is_path_mounted_with_env;
 use super::registration::{notify_kde_vault_daemon, register_in_plasmavaultrc_with_env};
 use super::validation::validate_flatpak_id;
@@ -17,7 +17,7 @@ use std::os::unix::fs::PermissionsExt;
 /// Universal Flatpak Vaulting: creates a dedicated `gocryptfs` vault mounted directly on
 /// `~/.var/app/<app_id>`, safely migrates existing app data (automatically dereferencing
 /// any external `~/Vaults/...` symlinks directly into encrypted storage and cleaning obsolete
-/// Flatpak overrides), registers the vault in KDE Plasma Vaults, and wraps the `.desktop` launcher.
+/// Flatpak overrides), registers the vault in KDE Plasma Vaults, and configures launch integration.
 pub fn encrypt_flatpak_app(app_id: &str, password_override: Option<String>) -> ActionOutcome {
     encrypt_flatpak_app_with_env(app_id, password_override, &RealEnv)
 }
@@ -89,17 +89,13 @@ pub fn encrypt_flatpak_app_with_env(
             };
         }
         notify_kde_vault_daemon(env);
-        let wrapped = wrap_flatpak_launcher_with_env(app_id, &enc_dir, &app_dir, env);
+        let wrapped = configure_launch(app_id, &enc_dir, &app_dir, env);
         return ActionOutcome {
             action_id,
             success: true,
             message: format!(
                 "{friendly_name} ({app_id}) is already encrypted in '{vault_display_name}'. {}",
-                if wrapped {
-                    "Desktop launcher verified & wrapped."
-                } else {
-                    "Vault registration verified."
-                }
+                wrapped
             ),
         };
     }
@@ -529,12 +525,7 @@ pub fn encrypt_flatpak_app_with_env(
     }
 
     notify_kde_vault_daemon(env);
-    let launcher_wrapped = wrap_flatpak_launcher_with_env(app_id, &enc_dir, &app_dir, env);
-    let launcher_note = if launcher_wrapped {
-        " Desktop launcher wrapped for auto-unlock & auto-lock."
-    } else {
-        " Note: launcher `.desktop` not wrapped (install `~/.local/bin/lanzar-con-boveda`)."
-    };
+    let launcher_note = configure_launch(app_id, &enc_dir, &app_dir, env);
 
     ActionOutcome {
         action_id,

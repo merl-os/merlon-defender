@@ -87,13 +87,37 @@ impl VaultsPage {
 
         // 4. Universal Flatpak Vaulting
         let fp_group = adw::PreferencesGroup::new();
-        fp_group.set_title("Cifrado universal de aplicaciones Flatpak");
+        fp_group.set_title("Aplicaciones Flatpak");
         fp_group.set_description(Some(
-            "Guarda los datos de cada aplicación Flatpak en una bóveda cifrada independiente.",
+            "Cifra los datos privados de cada aplicación. Los archivos externos quedan fuera de la bóveda.",
         ));
         let fp_list = gtk::ListBox::new();
         fp_list.add_css_class("boxed-list");
         fp_list.set_selection_mode(gtk::SelectionMode::None);
+        let search = gtk::SearchEntry::builder()
+            .placeholder_text("Buscar por nombre o identificador")
+            .margin_bottom(8)
+            .build();
+        let query = search.downgrade();
+        fp_list.set_filter_func(move |item| {
+            let Some(search) = query.upgrade() else {
+                return true;
+            };
+            let query = search.text().trim().to_lowercase();
+            item.downcast_ref::<adw::ActionRow>().is_none_or(|row| {
+                row.title().to_lowercase().contains(&query)
+                    || row
+                        .subtitle()
+                        .is_none_or(|text| text.to_lowercase().contains(&query))
+            })
+        });
+        let list = fp_list.downgrade();
+        search.connect_search_changed(move |_| {
+            if let Some(list) = list.upgrade() {
+                list.invalidate_filter();
+            }
+        });
+        fp_group.add(&search);
         fp_group.add(&fp_list);
         page.add(&fp_group);
 

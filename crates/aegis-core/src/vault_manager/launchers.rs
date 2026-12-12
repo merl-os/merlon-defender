@@ -31,7 +31,25 @@ pub(super) fn is_launcher_wrapped_with_env(app_id: &str, env: &dyn SystemEnv) ->
         .unwrap_or(false)
 }
 
-pub(super) fn wrap_flatpak_launcher_with_env(
+pub(super) fn configure_launch(
+    app_id: &str,
+    enc_dir: &Path,
+    mount_dir: &Path,
+    env: &dyn SystemEnv,
+) -> &'static str {
+    if env
+        .run_cmd("/usr/bin/flatpak", &["--aegis-vault-api"])
+        .is_ok_and(|out| out.success && out.stdout.trim() == "aegis-vault-v1")
+    {
+        " Native Flatpak vault integration detected."
+    } else if wrap_flatpak_launcher_with_env(app_id, enc_dir, mount_dir, env) {
+        " Desktop launcher wrapped for auto-unlock & auto-lock."
+    } else {
+        " Note: launcher `.desktop` not wrapped (install `~/.local/bin/lanzar-con-boveda`)."
+    }
+}
+
+fn wrap_flatpak_launcher_with_env(
     app_id: &str,
     enc_dir: &Path,
     mount_dir: &Path,
