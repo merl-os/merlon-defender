@@ -36,6 +36,8 @@ pub(crate) enum EdrCommands {
         #[arg(long)]
         enforce: bool,
     },
+    /// Stage `lsm=` with BPF LSM + Landlock for the next boot (takes effect after a reboot)
+    EnableLsm,
     /// Allowlist a process name in ~/.config/aegis/edr.toml to suppress false positives
     Ignore {
         process: String,
@@ -99,6 +101,22 @@ pub(super) fn edr(engine: &AegisEngine, action: EdrCommands) -> ExitCode {
                     .unwrap_or_else(|| "?".into()),
                 st.bpf_lsm_available,
                 st.landlock_available
+            );
+            let lb = &st.lsm_boot;
+            println!(
+                "  BPF LSM + Landlock boot:   {}{}",
+                match lb.state {
+                    aegis_core::kernel_lsm::LsmBootState::Active => "\x1b[32m[ACTIVE]\x1b[0m",
+                    aegis_core::kernel_lsm::LsmBootState::PendingReboot =>
+                        "\x1b[33m[PENDING REBOOT]\x1b[0m",
+                    aegis_core::kernel_lsm::LsmBootState::NotConfigured =>
+                        "\x1b[33m[NOT CONFIGURED]\x1b[0m (run `aegisctl edr enable-lsm`)",
+                    aegis_core::kernel_lsm::LsmBootState::Unknown => "\x1b[90m[UNKNOWN]\x1b[0m",
+                },
+                lb.next_boot_lsm_arg
+                    .as_deref()
+                    .map(|v| format!(" next boot lsm={v}"))
+                    .unwrap_or_default()
             );
             println!("  Active alerts right now:   {}", st.recent_alerts.len());
             for a in &st.recent_alerts {
@@ -168,6 +186,17 @@ pub(super) fn edr(engine: &AegisEngine, action: EdrCommands) -> ExitCode {
         }
         EdrCommands::StageTetragon { enforce } => {
             let out = stage_tetragon_policy(enforce, false);
+            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &out);
+            if out.success {
+                println!("\x1b[32m[OK]\x1b[0m {}", out.message);
+                ExitCode::SUCCESS
+            } else {
+                eprintln!("\x1b[31m[ERR]\x1b[0m {}", out.message);
+                ExitCode::from(1)
+            }
+        }
+        EdrCommands::EnableLsm => {
+            let out = aegis_core::kernel_lsm::enable_bpf_landlock_lsm(false);
             aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &out);
             if out.success {
                 println!("\x1b[32m[OK]\x1b[0m {}", out.message);

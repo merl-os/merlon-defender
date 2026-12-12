@@ -170,6 +170,9 @@ pub struct EdrStatus {
     pub yama_ptrace_scope: Option<u8>,
     pub bpf_lsm_available: bool,
     pub landlock_available: bool,
+    /// Running vs next-boot state of BPF LSM + Landlock (reboot pending, …).
+    #[serde(default)]
+    pub lsm_boot: crate::kernel_lsm::LsmBootStatus,
     pub config: EdrConfig,
     pub recent_alerts: Vec<EdrAlert>,
 }

@@ -71,6 +71,7 @@ pub fn inspect_edr_status_with_env(env: &dyn SystemEnv) -> EdrStatus {
         .unwrap_or_default();
     let bpf_lsm_available = lsm.split(',').any(|m| m.trim() == "bpf");
     let landlock_available = lsm.split(',').any(|m| m.trim() == "landlock");
+    let lsm_boot = crate::kernel_lsm::inspect_lsm_boot_status_with_env(env);
 
     let watchd_active = env.service_is_active("aegis-watchd.service", true);
     let config = load_edr_config_with_env(env);
@@ -89,6 +90,7 @@ pub fn inspect_edr_status_with_env(env: &dyn SystemEnv) -> EdrStatus {
         yama_ptrace_scope,
         bpf_lsm_available,
         landlock_available,
+        lsm_boot,
         config,
         recent_alerts,
     }
