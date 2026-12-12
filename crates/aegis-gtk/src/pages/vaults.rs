@@ -47,8 +47,8 @@ impl VaultsPage {
         wallet_row.add_suffix(&btn_wallet_action);
         wallet_group.set_header_suffix(Some(&btn_new_vault));
         wallet_group.add(&wallet_row);
-        let desktop_row = desktop::controls(&ctx);
-        wallet_group.add(&desktop_row);
+        let refresh_holder: crate::ui_helpers::RefreshSlot = Rc::new(RefCell::new(None));
+        let desktop_controls = desktop::Controls::new(&ctx, &wallet_group, &refresh_holder);
         page.add(&wallet_group);
 
         // 2. Open / Monitored Vaults (integrated native monitor from aegis-watchd)
@@ -97,8 +97,6 @@ impl VaultsPage {
         fp_group.add(&fp_list);
         page.add(&fp_group);
 
-        let refresh_holder: crate::ui_helpers::RefreshSlot = Rc::new(RefCell::new(None));
-
         let render_all = {
             let ctx = ctx.clone();
             let wallet_state = Rc::clone(&wallet_state);
@@ -115,12 +113,13 @@ impl VaultsPage {
 
             Rc::new(
                 move |ws: WalletStatus,
+                      linked: Option<bool>,
                       vst: Option<VaultMonitorState>,
                       apps: Vec<FlatpakAppVaultInfo>| {
                     while let Some(ch) = wallet_badge_box.first_child() {
                         wallet_badge_box.remove(&ch);
                     }
-                    desktop_row.set_visible(ws.initialized);
+                    desktop_controls.render(&ctx, &ws, linked);
                     if ws.initialized {
                         wallet_badge_box.append(&status_pill("ACTIVA · oo7", "aegis-pill-ok"));
                         wallet_row.set_title("Cartera de Aegis");
@@ -131,11 +130,8 @@ impl VaultsPage {
                         btn_wallet_action.set_label("Cambiar clave");
                         btn_wallet_action.remove_css_class("suggested-action");
                     } else {
-                        wallet_badge_box.append(&status_pill("Sin configurar", "aegis-pill-warn"));
                         wallet_row.set_title("Cartera maestra sin configurar");
-                        wallet_row.set_subtitle(
-                            "Inicialízala para gestionar todas tus bóvedas con una sola Contraseña Maestra",
-                        );
+                        wallet_row.set_subtitle("Protege tus bóvedas con una sola clave.");
                         btn_wallet_action.set_label("Inicializar cartera");
                         btn_wallet_action.add_css_class("suggested-action");
                     }
@@ -175,9 +171,14 @@ impl VaultsPage {
                         let ws = eng.wallet_status();
                         let vs = load_vault_state(&eng.config);
                         let fp = eng.flatpak_vault_apps();
-                        (ws, vs, fp)
+                        let linked = if ws.initialized {
+                            wallet::desktop::linked().ok()
+                        } else {
+                            None
+                        };
+                        (ws, vs, fp, linked)
                     },
-                    move |(ws, vs, fp)| ra(ws, vs, fp),
+                    move |(ws, vs, fp, linked)| ra(ws, linked, vs, fp),
                 );
             })
         };

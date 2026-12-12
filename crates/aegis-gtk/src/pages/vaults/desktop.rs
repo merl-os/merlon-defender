@@ -1,89 +1,137 @@
-use crate::ui_helpers::{AppCtx, prompt_single_input};
+use crate::ui_helpers::{AppCtx, RefreshSlot, prompt_single_input};
 use adw::prelude::*;
-use aegis_core::wallet::desktop;
+use aegis_core::{
+    vault_monitor,
+    wallet::{WalletStatus, desktop},
+};
 use gtk4 as gtk;
 use libadwaita as adw;
+use std::{cell::Cell, rc::Rc};
 
-pub(super) fn controls(ctx: &AppCtx) -> adw::ActionRow {
-    let row = adw::ActionRow::builder()
-        .title("Desbloqueo con el escritorio")
-        .subtitle("Usa el llavero de la sesión para abrir cada bóveda cuando la necesites.")
-        .visible(false)
-        .build();
-    let button = gtk::Button::with_label("Vincular");
-    button.set_valign(gtk::Align::Center);
-    row.add_suffix(&button);
-    let ctx = ctx.clone();
-    let weak = row.downgrade();
-    let linked = std::rc::Rc::new(std::cell::Cell::new(false));
-    let state = linked.clone();
-    button.connect_clicked(move |btn| {
-        let Some(row) = weak.upgrade() else { return };
-        let context = ctx.clone();
-        let button = btn.clone();
-        let linked = state.clone();
-        let refresh = move |password: Option<String>| {
-            button.set_sensitive(false);
-            let button = button.clone();
-            let row = row.clone();
-            let ctx = context.clone();
-            let linked = linked.clone();
-            gtk::glib::spawn_future_local(async move {
-                let link = password.is_some();
-                let result = gtk::gio::spawn_blocking(move || match password {
-                    Some(pw) => desktop::link(&pw),
-                    None => desktop::unlink(),
-                }).await;
-                button.set_sensitive(true);
-                if matches!(result, Ok(Ok(()))) {
-                    linked.set(link);
-                    update(&row, &button, link);
-                    ctx.toast(if link { "Cartera vinculada al escritorio" } else { "Clave retirada del llavero" });
-                } else {
-                    ctx.toast("Comprueba la clave maestra y desbloquea el llavero del escritorio.");
-                }
-            });
-        };
-        if state.get() {
-            refresh(None);
-        } else {
-            prompt_single_input(
-                &ctx.window, "Vincular la cartera al escritorio",
-                "La clave maestra se guardará en el llavero del escritorio. Otras aplicaciones con acceso a ese llavero podrían leerla. Aegis solo la usará para abrir bóvedas con la sesión desbloqueada.",
-                "Clave maestra de Aegis", "Vincular", true, move |pw| refresh(Some(pw)),
-            );
-        }
-    });
-    let b = button.clone();
-    row.connect_map(move |row| {
-        let row = row.clone();
-        b.set_sensitive(false);
-        let b = b.clone();
-        let state = linked.clone();
-        gtk::glib::spawn_future_local(async move {
-            match gtk::gio::spawn_blocking(desktop::linked).await {
-                Ok(Ok(linked)) => {
-                    state.set(linked);
-                    update(&row, &b, linked);
-                    b.set_sensitive(true);
-                }
-                _ => row.set_subtitle(
-                    "Llavero no disponible. Puedes abrir las bóvedas con tu clave maestra.",
-                ),
-            }
-        });
-    });
-    row
+pub(super) struct Controls {
+    row: adw::ActionRow,
+    button: gtk::Button,
+    linked: Rc<Cell<bool>>,
+    choices: adw::ExpanderRow,
+    list: gtk::ListBox,
 }
 
-fn update(row: &adw::ActionRow, btn: &gtk::Button, linked: bool) {
-    if linked {
-        btn.set_label("Desvincular");
-        row.set_subtitle(
-            "Vinculado. Si cambias la clave maestra, desvincula y vuelve a vincular la cartera.",
+impl Controls {
+    pub(super) fn new(ctx: &AppCtx, group: &adw::PreferencesGroup, refresh: &RefreshSlot) -> Self {
+        let row = adw::ActionRow::builder()
+            .title("Desbloqueo con el escritorio")
+            .visible(false)
+            .build();
+        let button = gtk::Button::with_label("Vincular");
+        button.set_valign(gtk::Align::Center);
+        row.add_suffix(&button);
+        group.add(&row);
+        let choices = adw::ExpanderRow::builder()
+            .title("Abrir al desbloquear la sesión")
+            .visible(false)
+            .build();
+        let list = gtk::ListBox::new();
+        list.set_selection_mode(gtk::SelectionMode::None);
+        choices.add_row(&list);
+        group.add(&choices);
+        let linked = Rc::new(Cell::new(false));
+        let state = linked.clone();
+        let ctx = ctx.clone();
+        let refresh = refresh.clone();
+        button.connect_clicked(move |btn|{
+            let context=ctx.clone();
+            let button=btn.clone();
+            let refresh=refresh.clone();
+            let save=move |password:Option<String>| {
+                let button=button.clone();
+                button.set_sensitive(false);
+                let ctx=context.clone();
+                let refresh=refresh.clone();
+                gtk::glib::spawn_future_local(async move {
+                    let link=password.is_some();
+                    let result=gtk::gio::spawn_blocking(move || match password {
+                        Some(pw)=>desktop::link(&pw),
+                        None=>desktop::unlink(),
+                    }).await;
+                    button.set_sensitive(true);
+                    if matches!(result,Ok(Ok(()))) {
+                        ctx.toast(if link {"Cartera vinculada al escritorio"} else {"Clave retirada del llavero"});
+                    } else {
+                        ctx.toast("Comprueba la clave maestra y desbloquea el llavero del escritorio.");
+                    }
+                    if let Some(f)=refresh.borrow().as_ref() {f();}
+                });
+            };
+            if state.get() {save(None);} else {
+                prompt_single_input(&ctx.window,"Vincular la cartera al escritorio",
+                    "El llavero del escritorio guardará la clave maestra. Otras aplicaciones con acceso a ese llavero podrían leerla. Después podrás elegir qué bóvedas abrir al desbloquear la sesión.",
+                    "Clave maestra de Aegis","Vincular",true,move |pw|save(Some(pw)));
+            }
+        });
+        Self {
+            row,
+            button,
+            linked,
+            choices,
+            list,
+        }
+    }
+
+    pub(super) fn render(&self, ctx: &AppCtx, ws: &WalletStatus, linked: Option<bool>) {
+        self.row.set_visible(ws.initialized);
+        self.linked.set(linked == Some(true));
+        self.button.set_sensitive(linked.is_some());
+        self.button.set_label(if self.linked.get() {
+            "Desvincular"
+        } else {
+            "Vincular"
+        });
+        self.row.set_subtitle(match linked {
+            Some(true)=>"Llavero vinculado. Si cambias la clave maestra, vuelve a vincularlo.",
+            Some(false)=>"Abre tus bóvedas sin repetir la clave maestra en una sesión desbloqueada.",
+            None=>"Llavero no disponible. Usa la clave maestra o actualiza esta página tras desbloquearlo.",
+        });
+        while let Some(child) = self.list.first_child() {
+            self.list.remove(&child);
+        }
+        let selected = vault_monitor::load_autolock_config().open_on_unlock;
+        self.choices.set_visible(
+            ws.initialized
+                && (self.linked.get() || !selected.is_empty())
+                && !ws.managed_vaults.is_empty(),
         );
-    } else {
-        btn.set_label("Vincular");
-        row.set_subtitle("Abre las bóvedas bajo demanda sin repetir la clave maestra con la sesión desbloqueada.");
+        self.choices.set_subtitle(
+            "Solo se abrirán las bóvedas seleccionadas. El autocierre seguirá funcionando.",
+        );
+        for id in &ws.managed_vaults {
+            let switch = adw::SwitchRow::builder()
+                .use_markup(false)
+                .title(id)
+                .active(selected.contains(id))
+                .build();
+            let context = ctx.clone();
+            let id = id.clone();
+            let reverting = Cell::new(false);
+            switch.connect_active_notify(move |s| {
+                if reverting.get() {
+                    return;
+                }
+                let mut config = vault_monitor::load_autolock_config();
+                let enabled = s.is_active();
+                if enabled {
+                    config.open_on_unlock.insert(id.clone());
+                } else {
+                    config.open_on_unlock.remove(&id);
+                }
+                if vault_monitor::save_autolock_config(&config).is_err() {
+                    reverting.set(true);
+                    s.set_active(!enabled);
+                    reverting.set(false);
+                    context.toast("No se pudo guardar la preferencia de apertura.");
+                }
+            });
+            switch.set_sensitive(self.linked.get() || switch.is_active());
+            self.list.append(&switch);
+        }
     }
 }
