@@ -84,11 +84,12 @@ fn run_once(
         interactive,
     );
     check_flatpak_vault_suggestions(engine, state, interactive);
-    check_bluetooth_auto_off(bt_idle_since);
+    let priv_cfg = privacy::load_privacy_config();
+    let mut bt =
+        (tray.is_some() || priv_cfg.bluetooth_auto_off_mins != 0).then(privacy::inspect_bluetooth);
+    check_bluetooth_auto_off(bt_idle_since, priv_cfg.bluetooth_auto_off_mins, bt.as_mut());
 
-    if let Some(tray_handle) = tray {
-        let priv_cfg = privacy::load_privacy_config();
-        let bt = privacy::inspect_bluetooth();
+    if let (Some(tray_handle), Some(bt)) = (tray, bt) {
         let vst = load_vault_state(&engine.config);
         let open_vault_names = vst
             .as_ref()

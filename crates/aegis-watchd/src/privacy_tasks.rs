@@ -10,14 +10,15 @@ use std::time::Duration;
 use std::time::Instant;
 
 /// 9. Bluetooth on-demand auto-off when powered on with 0 connected devices.
-pub(super) fn check_bluetooth_auto_off(bt_idle_since: &mut Option<Instant>) {
-    let cfg = privacy::load_privacy_config();
-    if cfg.bluetooth_auto_off_mins == 0 {
+pub(super) fn check_bluetooth_auto_off(
+    bt_idle_since: &mut Option<Instant>,
+    minutes: u64,
+    status: Option<&mut privacy::BluetoothStatus>,
+) {
+    let Some(status) = status.filter(|_| minutes != 0) else {
         *bt_idle_since = None;
         return;
-    }
-
-    let status = privacy::inspect_bluetooth();
+    };
     if !status.available || !status.powered || !status.connected_devices.is_empty() {
         *bt_idle_since = None;
         return;
@@ -25,10 +26,12 @@ pub(super) fn check_bluetooth_auto_off(bt_idle_since: &mut Option<Instant>) {
 
     let now = Instant::now();
     let started = bt_idle_since.get_or_insert(now);
-    let threshold = Duration::from_secs(cfg.bluetooth_auto_off_mins.saturating_mul(60));
+    let threshold = Duration::from_secs(minutes.saturating_mul(60));
     if now.duration_since(*started) >= threshold {
         let res = privacy::set_bluetooth_power(false);
         *bt_idle_since = None;
+        // Refresh only after a power change attempt so the tray reflects the actual state.
+        *status = privacy::inspect_bluetooth();
         if res.success {
             notify(
                 "low",
@@ -36,7 +39,7 @@ pub(super) fn check_bluetooth_auto_off(bt_idle_since: &mut Option<Instant>) {
                 "Bluetooth apagado automáticamente",
                 &format!(
                     "Sin dispositivos conectados durante {} min. Enciéndelo bajo demanda cuando lo necesites.",
-                    cfg.bluetooth_auto_off_mins
+                    minutes
                 ),
             );
         }
