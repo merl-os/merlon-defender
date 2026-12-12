@@ -6,6 +6,7 @@ pub(crate) mod dns;
 pub(crate) mod edr;
 pub(crate) mod harden;
 pub(crate) mod install;
+mod history;
 pub(crate) mod opensnitch;
 pub(crate) mod privacy;
 pub(crate) mod services;
@@ -30,6 +31,7 @@ pub(crate) fn run(cli: Cli) -> ExitCode {
         Commands::Audit { shield, json, markdown, output } => {
             audit::audit(&engine, shield, json, markdown, output)
         }
+        Commands::History { limit, json } => history::show(limit, json),
         Commands::Actions => actions::actions(&engine),
         Commands::Action { id, pkexec } => actions::action(&engine, id, pkexec),
         Commands::Bios { json } => audit::bios(&engine, json),

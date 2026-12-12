@@ -99,6 +99,7 @@ pub(super) fn vpn(engine: &AegisEngine, action: VpnCommands) -> ExitCode {
         }
         VpnCommands::On => {
             let out = set_vpn_active(true, &engine.config, false);
+            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &out);
             if out.success {
                 println!("\x1b[32m[OK]\x1b[0m {}", out.message);
                 ExitCode::SUCCESS
@@ -109,6 +110,7 @@ pub(super) fn vpn(engine: &AegisEngine, action: VpnCommands) -> ExitCode {
         }
         VpnCommands::Off => {
             let out = set_vpn_active(false, &engine.config, false);
+            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &out);
             if out.success {
                 println!("\x1b[32m[OK]\x1b[0m {}", out.message);
                 ExitCode::SUCCESS
@@ -125,6 +127,7 @@ pub(super) fn vpn(engine: &AegisEngine, action: VpnCommands) -> ExitCode {
                 return ExitCode::from(1);
             };
             let out = apply_vpn_mode(mode, &engine.config, false);
+            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &out);
             if out.success {
                 println!("\x1b[32m[OK]\x1b[0m {}", out.message);
                 ExitCode::SUCCESS
@@ -184,6 +187,7 @@ pub(super) fn vpn(engine: &AegisEngine, action: VpnCommands) -> ExitCode {
         }
         VpnCommands::BypassApp { app_id, remove } => {
             let out = set_flatpak_vpn_bypass(&app_id, !remove, &engine.config);
+            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &out);
             if out.success {
                 println!("\x1b[32m[OK]\x1b[0m {}", out.message);
                 ExitCode::SUCCESS
@@ -197,6 +201,7 @@ pub(super) fn vpn(engine: &AegisEngine, action: VpnCommands) -> ExitCode {
             remove,
         } => {
             let out = set_desktop_vpn_bypass(&desktop_file, !remove, &engine.config);
+            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &out);
             if out.success {
                 println!("\x1b[32m[OK]\x1b[0m {}", out.message);
                 ExitCode::SUCCESS
@@ -215,6 +220,7 @@ pub(super) fn vpn(engine: &AegisEngine, action: VpnCommands) -> ExitCode {
             } else {
                 add_cidr_vpn_bypass(&cidr, &label, &engine.config, false)
             };
+            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &out);
             if out.success {
                 println!("\x1b[32m[OK]\x1b[0m {}", out.message);
                 ExitCode::SUCCESS

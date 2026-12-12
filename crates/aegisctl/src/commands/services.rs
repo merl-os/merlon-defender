@@ -110,6 +110,7 @@ pub(super) fn service(action: String, unit: String, user: bool) -> ExitCode {
         ServiceScope::System
     };
     let res = control_service(&unit, scope, act, false);
+    aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &res);
     if res.success {
         println!("\x1b[32m[OK]\x1b[0m {}", res.message);
         ExitCode::SUCCESS

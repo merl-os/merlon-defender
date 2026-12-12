@@ -83,16 +83,19 @@ impl AppCtx {
     }
 
     /// Even a failed action can have applied part of a change.
-    pub fn spawn_action<T, F, C>(&self, work: F, on_done: C)
+    pub fn spawn_action<F, C>(&self, work: F, on_done: C)
     where
-        T: Send + 'static,
-        F: FnOnce() -> T + Send + 'static,
-        C: FnOnce(T) + 'static,
+        F: FnOnce() -> aegis_core::model::ActionOutcome + Send + 'static,
+        C: FnOnce(aegis_core::model::ActionOutcome) + 'static,
     {
         self.invalidate_audit();
         let ctx = self.clone();
         gtk::glib::spawn_future_local(async move {
-            let result = gtk::gio::spawn_blocking(work).await;
+            let result = gtk::gio::spawn_blocking(move || {
+                let outcome = work();
+                aegis_core::history::record_outcome(aegis_core::history::Origin::Gtk, &outcome);
+                outcome
+            }).await;
             ctx.invalidate_audit();
             if let Ok(value) = result {
                 on_done(value);

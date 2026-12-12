@@ -121,6 +121,7 @@ pub(super) fn edr(engine: &AegisEngine, action: EdrCommands) -> ExitCode {
         }
         EdrCommands::InstallAuditd => {
             let out = install_auditd_rules(false);
+            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &out);
             if out.success {
                 println!("\x1b[32m[OK]\x1b[0m {}", out.message);
                 ExitCode::SUCCESS
@@ -131,6 +132,7 @@ pub(super) fn edr(engine: &AegisEngine, action: EdrCommands) -> ExitCode {
         }
         EdrCommands::UninstallAuditd => {
             let out = uninstall_auditd_rules(false);
+            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &out);
             if out.success {
                 println!("\x1b[32m[OK]\x1b[0m {}", out.message);
                 ExitCode::SUCCESS
@@ -141,6 +143,7 @@ pub(super) fn edr(engine: &AegisEngine, action: EdrCommands) -> ExitCode {
         }
         EdrCommands::StageTetragon { enforce } => {
             let out = stage_tetragon_policy(enforce, false);
+            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &out);
             if out.success {
                 println!("\x1b[32m[OK]\x1b[0m {}", out.message);
                 ExitCode::SUCCESS
@@ -155,6 +158,7 @@ pub(super) fn edr(engine: &AegisEngine, action: EdrCommands) -> ExitCode {
             } else {
                 add_ignored_process(&process)
             };
+            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &out);
             if out.success {
                 println!("\x1b[32m[OK]\x1b[0m {}", out.message);
                 ExitCode::SUCCESS
@@ -165,6 +169,7 @@ pub(super) fn edr(engine: &AegisEngine, action: EdrCommands) -> ExitCode {
         }
         EdrCommands::SelfTest => {
             let out = run_edr_purple_self_test();
+            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &out);
             if out.success {
                 println!("\x1b[32m[OK]\x1b[0m {}", out.message);
                 ExitCode::SUCCESS

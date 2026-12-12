@@ -135,6 +135,7 @@ pub(super) fn opensnitch(engine: &AegisEngine, action: OpenSnitchCommands) -> Ex
         }
         OpenSnitchCommands::On => {
             let out = control_opensnitch_service("start", false);
+            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &out);
             if out.success {
                 println!("\x1b[32m[OK]\x1b[0m {}", out.message);
                 ExitCode::SUCCESS
@@ -145,6 +146,7 @@ pub(super) fn opensnitch(engine: &AegisEngine, action: OpenSnitchCommands) -> Ex
         }
         OpenSnitchCommands::Off => {
             let out = control_opensnitch_service("stop", false);
+            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &out);
             if out.success {
                 println!("\x1b[32m[OK]\x1b[0m {}", out.message);
                 ExitCode::SUCCESS
@@ -155,6 +157,7 @@ pub(super) fn opensnitch(engine: &AegisEngine, action: OpenSnitchCommands) -> Ex
         }
         OpenSnitchCommands::Restart => {
             let out = control_opensnitch_service("restart", false);
+            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &out);
             if out.success {
                 println!("\x1b[32m[OK]\x1b[0m {}", out.message);
                 ExitCode::SUCCESS
@@ -165,6 +168,7 @@ pub(super) fn opensnitch(engine: &AegisEngine, action: OpenSnitchCommands) -> Ex
         }
         OpenSnitchCommands::BootOn => {
             let out = control_opensnitch_service("enable", false);
+            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &out);
             if out.success {
                 println!("\x1b[32m[OK]\x1b[0m {}", out.message);
                 ExitCode::SUCCESS
@@ -176,6 +180,7 @@ pub(super) fn opensnitch(engine: &AegisEngine, action: OpenSnitchCommands) -> Ex
         OpenSnitchCommands::BootOff { stop } => {
             let verb = if stop { "disable-now" } else { "disable" };
             let out = control_opensnitch_service(verb, false);
+            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &out);
             if out.success {
                 println!("\x1b[32m[OK]\x1b[0m {}", out.message);
                 ExitCode::SUCCESS
@@ -271,6 +276,7 @@ pub(super) fn opensnitch(engine: &AegisEngine, action: OpenSnitchCommands) -> Ex
             }
 
             let out = apply_opensnitch_settings(&settings, false);
+            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &out);
             if out.success {
                 println!("\x1b[32m[OK]\x1b[0m {}", out.message);
                 ExitCode::SUCCESS
@@ -301,6 +307,7 @@ pub(super) fn opensnitch(engine: &AegisEngine, action: OpenSnitchCommands) -> Ex
         }
         OpenSnitchCommands::DeleteRule { filename } => {
             let out = delete_opensnitch_rule(&filename, false);
+            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &out);
             if out.success {
                 println!("\x1b[32m[OK]\x1b[0m {}", out.message);
                 ExitCode::SUCCESS

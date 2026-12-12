@@ -71,6 +71,7 @@ pub(super) fn wallet(engine: &AegisEngine, action: WalletCommands) -> ExitCode {
                 None
             };
             let res = aegis_core::wallet::init_wallet_interactive(pw);
+            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &res);
             if res.success {
                 println!("\x1b[32m[OK]\x1b[0m {}", res.message);
                 ExitCode::SUCCESS
@@ -81,6 +82,7 @@ pub(super) fn wallet(engine: &AegisEngine, action: WalletCommands) -> ExitCode {
         }
         WalletCommands::ChangePassword => {
             let res = aegis_core::wallet::change_master_password_interactive(None, None);
+            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &res);
             if res.success {
                 println!("\x1b[32m[OK]\x1b[0m {}", res.message);
                 ExitCode::SUCCESS
@@ -130,6 +132,7 @@ pub(super) fn wallet(engine: &AegisEngine, action: WalletCommands) -> ExitCode {
         }
         WalletCommands::Enroll { vault_id } => {
             let res = aegis_core::wallet::enroll_vault_interactive(&vault_id, None, None);
+            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &res);
             if res.success {
                 println!("\x1b[32m[OK]\x1b[0m {}", res.message);
                 ExitCode::SUCCESS

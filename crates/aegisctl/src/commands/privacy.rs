@@ -90,6 +90,7 @@ pub(super) fn privacy(action: PrivacyCommands) -> ExitCode {
         }
         PrivacyCommands::ClearClipboard => {
             let out = privacy::clear_clipboard_now();
+            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &out);
             if out.success {
                 println!("\x1b[32m[OK]\x1b[0m {}", out.message);
                 ExitCode::SUCCESS
@@ -108,6 +109,7 @@ pub(super) fn privacy(action: PrivacyCommands) -> ExitCode {
                 }
             };
             let out = privacy::set_bluetooth_power(on);
+            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &out);
             if out.success {
                 println!("\x1b[32m[OK]\x1b[0m {}", out.message);
                 ExitCode::SUCCESS

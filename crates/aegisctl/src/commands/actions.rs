@@ -16,6 +16,7 @@ pub(super) fn actions(engine: &AegisEngine) -> ExitCode {
 
 pub(super) fn action(engine: &AegisEngine, id: String, pkexec: bool) -> ExitCode {
     let outcome = engine.execute_action(&id, pkexec);
+    aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &outcome);
     if outcome.success {
         println!("\x1b[32m[OK]\x1b[0m {}", outcome.message);
         ExitCode::SUCCESS

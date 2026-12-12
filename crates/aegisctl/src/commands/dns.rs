@@ -72,6 +72,7 @@ pub(super) fn dns(engine: &AegisEngine, action: DnsCommands) -> ExitCode {
         DnsCommands::Blocky { action } => match action.to_lowercase().as_str() {
             "pause" => {
                 let res = engine.execute_action("blocky-pause-5m", false);
+                aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &res);
                 if res.success {
                     println!("\x1b[32m[OK]\x1b[0m {}", res.message);
                     ExitCode::SUCCESS
@@ -82,6 +83,7 @@ pub(super) fn dns(engine: &AegisEngine, action: DnsCommands) -> ExitCode {
             }
             "resume" => {
                 let res = engine.execute_action("blocky-resume", false);
+                aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &res);
                 if res.success {
                     println!("\x1b[32m[OK]\x1b[0m {}", res.message);
                     ExitCode::SUCCESS
@@ -94,6 +96,7 @@ pub(super) fn dns(engine: &AegisEngine, action: DnsCommands) -> ExitCode {
                 let mut settings = engine.dns_state().settings;
                 settings.mode = aegis_core::dns_config::DnsMode::Blocky;
                 let res = aegis_core::dns_config::apply_dns_settings(&settings, &engine.config, false);
+                aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &res);
                 if res.success {
                     println!("\x1b[32m[OK]\x1b[0m {}", res.message);
                     ExitCode::SUCCESS
@@ -106,6 +109,7 @@ pub(super) fn dns(engine: &AegisEngine, action: DnsCommands) -> ExitCode {
                 let mut settings = engine.dns_state().settings;
                 settings.mode = aegis_core::dns_config::DnsMode::DirectDot;
                 let res = aegis_core::dns_config::apply_dns_settings(&settings, &engine.config, false);
+                aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &res);
                 if res.success {
                     println!("\x1b[32m[OK]\x1b[0m {}", res.message);
                     ExitCode::SUCCESS
@@ -176,6 +180,7 @@ pub(super) fn dns(engine: &AegisEngine, action: DnsCommands) -> ExitCode {
             }
 
             let res = apply_dns_settings(&settings, &engine.config, false);
+            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &res);
             if res.success {
                 println!("\x1b[32m[OK]\x1b[0m {}", res.message);
                 ExitCode::SUCCESS

@@ -7,6 +7,7 @@ pub mod dns_config;
 pub mod edr;
 pub mod env;
 pub mod hardening;
+pub mod history;
 pub mod installer;
 pub mod landlock_sandbox;
 pub mod model;

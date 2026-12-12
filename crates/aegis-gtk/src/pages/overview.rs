@@ -274,11 +274,13 @@ impl ActivityPage {
         group.add(&list);
         page.add(&group);
 
+        let refresh_history = super::history::attach(&page);
         let fs = Rc::clone(&filter_state);
         let refresh_fn: Rc<dyn Fn()> = Rc::new(move || {
             let eng = Arc::clone(&ctx.engine);
             let list = list.clone();
             let active_filter = *fs.borrow();
+            refresh_history(&ctx);
             ctx.spawn_bg(
                 move || eng.collect_activity(60),
                 move |events| {

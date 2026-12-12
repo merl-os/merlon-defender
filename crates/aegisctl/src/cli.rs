@@ -14,6 +14,13 @@ pub(crate) struct Cli {
 
 #[derive(Subcommand)]
 pub(crate) enum Commands {
+    /// List recent local operations, newest first
+    History {
+        #[arg(long, default_value_t = 30)]
+        limit: usize,
+        #[arg(long)]
+        json: bool,
+    },
     /// Compact security status overview and overall 0-100 score
     Status {
         /// Output raw JSON

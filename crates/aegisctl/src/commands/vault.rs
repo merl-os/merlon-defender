@@ -203,6 +203,7 @@ pub(super) fn vault(engine: &AegisEngine, action: VaultCommands) -> ExitCode {
                 };
                 aegis_core::vault_manager::dismiss_flatpak_suggestion(id)
             };
+            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &res);
             if res.success {
                 println!("\x1b[32m[OK]\x1b[0m {}", res.message);
                 ExitCode::SUCCESS
@@ -226,6 +227,7 @@ pub(super) fn vault(engine: &AegisEngine, action: VaultCommands) -> ExitCode {
                 None
             };
             let res = aegis_core::vault_manager::encrypt_flatpak_app(&app_id, pw);
+            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &res);
             if res.success {
                 println!("\x1b[32m[OK]\x1b[0m {}", res.message);
                 ExitCode::SUCCESS
@@ -249,6 +251,7 @@ pub(super) fn vault(engine: &AegisEngine, action: VaultCommands) -> ExitCode {
                 None
             };
             let res = aegis_core::vault_manager::decrypt_flatpak_app(&app_id, pw);
+            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &res);
             if res.success {
                 println!("\x1b[32m[OK]\x1b[0m {}", res.message);
                 ExitCode::SUCCESS
@@ -259,6 +262,7 @@ pub(super) fn vault(engine: &AegisEngine, action: VaultCommands) -> ExitCode {
         }
         VaultCommands::Create { name } => {
             let res = aegis_core::vault_manager::create_vault(&name, None);
+            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &res);
             if res.success {
                 println!("\x1b[32m[OK]\x1b[0m {}", res.message);
                 ExitCode::SUCCESS
@@ -286,6 +290,7 @@ pub(super) fn vault(engine: &AegisEngine, action: VaultCommands) -> ExitCode {
                 pw,
                 &aegis_core::env::RealEnv,
             );
+            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &res);
             if res.success {
                 println!("\x1b[32m[OK]\x1b[0m {}", res.message);
                 ExitCode::SUCCESS
@@ -296,6 +301,7 @@ pub(super) fn vault(engine: &AegisEngine, action: VaultCommands) -> ExitCode {
         }
         VaultCommands::Close { name } => {
             let res = aegis_core::vault_manager::close_vault_by_name_or_app(&name);
+            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &res);
             if res.success {
                 println!("\x1b[32m[OK]\x1b[0m {}", res.message);
                 ExitCode::SUCCESS
