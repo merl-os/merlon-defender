@@ -44,8 +44,16 @@ mod tests {
     #[test]
     fn tray_routes_and_plan_accept_both_page_formats() {
         for page in [
-            "overview", "activity", "dns", "vpn", "opensnitch", "edr", "vaults", "services",
-            "firmware", "plan",
+            "overview",
+            "activity",
+            "dns",
+            "vpn",
+            "opensnitch",
+            "edr",
+            "vaults",
+            "services",
+            "firmware",
+            "plan",
         ] {
             assert_eq!(parse(&["aegis-gtk", "--page", page]), (Some(page), false));
             assert_eq!(

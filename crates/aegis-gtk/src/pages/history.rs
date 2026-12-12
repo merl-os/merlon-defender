@@ -36,7 +36,11 @@ pub(super) fn attach(page: &adw::PreferencesPage) -> impl Fn(&AppCtx) + 'static 
                     let row = adw::ActionRow::builder().use_markup(false).build();
                     row.set_title(entry.operation.label());
                     let time = entry.timestamp.with_timezone(&chrono::Local);
-                    row.set_subtitle(&format!("{} · {:?}", time.format("%d/%m/%Y %H:%M:%S"), entry.origin));
+                    row.set_subtitle(&format!(
+                        "{} · {:?}",
+                        time.format("%d/%m/%Y %H:%M:%S"),
+                        entry.origin
+                    ));
                     let (label, css) = if entry.success {
                         ("OK", "aegis-pill-ok")
                     } else {

@@ -1,13 +1,16 @@
 use crate::audit_cache::{AuditCache, Request, View};
-use aegis_core::model::SystemSnapshot;
-use std::time::Instant;
-use aegis_core::AegisEngine;
 use adw::prelude::*;
+use aegis_core::AegisEngine;
+use aegis_core::model::SystemSnapshot;
 use gtk4 as gtk;
 use libadwaita as adw;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Instant;
+
+pub type RefreshSlot = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
+type Navigator = Box<dyn Fn(&str)>;
 
 /// Shared UI context passed to every GTK4 / Libadwaita page.
 #[derive(Clone)]
@@ -16,7 +19,7 @@ pub struct AppCtx {
     pub window: adw::ApplicationWindow,
     pub toast_overlay: adw::ToastOverlay,
     audit: Rc<RefCell<AuditCache<SystemSnapshot>>>,
-    navigate_cb: Rc<RefCell<Option<Box<dyn Fn(&str)>>>>,
+    navigate_cb: Rc<RefCell<Option<Navigator>>>,
 }
 
 impl AppCtx {
@@ -55,7 +58,10 @@ impl AppCtx {
     }
 
     pub fn inspect(&self, view: View, render: impl FnOnce(SystemSnapshot) + 'static) {
-        let request = self.audit.borrow_mut().request(view, Instant::now(), Box::new(render));
+        let request = self
+            .audit
+            .borrow_mut()
+            .request(view, Instant::now(), Box::new(render));
         match request {
             Request::Hit(snapshot, render) => render(snapshot),
             Request::Waiting => {}
@@ -64,7 +70,8 @@ impl AppCtx {
                 gtk::glib::spawn_future_local(async move {
                     loop {
                         let engine = Arc::clone(&ctx.engine);
-                        let Ok(snapshot) = gtk::gio::spawn_blocking(move || engine.inspect()).await else {
+                        let Ok(snapshot) = gtk::gio::spawn_blocking(move || engine.inspect()).await
+                        else {
                             *ctx.audit.borrow_mut() = AuditCache::new();
                             ctx.toast("No se pudo completar la auditoría. Vuelve a actualizar.");
                             return;
@@ -95,7 +102,8 @@ impl AppCtx {
                 let outcome = work();
                 aegis_core::history::record_outcome(aegis_core::history::Origin::Gtk, &outcome);
                 outcome
-            }).await;
+            })
+            .await;
             ctx.invalidate_audit();
             if let Ok(value) = result {
                 on_done(value);
@@ -230,15 +238,37 @@ pub fn prompt_single_input(
     dialog.present(Some(parent));
 }
 
-/// Native Adwaita modal dialog with two input fields (e.g. IP/CIDR + optional label, or Password + Confirm).
+pub enum Field<'a> {
+    Text(&'a str),
+    Password(&'a str),
+}
+
+impl Field<'_> {
+    fn append(self, container: &gtk::Box) -> Box<dyn Fn() -> String> {
+        match self {
+            Self::Text(label) => {
+                let entry = gtk::Entry::new();
+                entry.set_placeholder_text(Some(label));
+                container.append(&entry);
+                Box::new(move || entry.text().trim().to_owned())
+            }
+            Self::Password(label) => {
+                let entry = gtk::PasswordEntry::new();
+                entry.set_show_peek_icon(true);
+                entry.set_placeholder_text(Some(label));
+                container.append(&entry);
+                Box::new(move || entry.text().trim().to_owned())
+            }
+        }
+    }
+}
+
 pub fn prompt_two_inputs(
     parent: &adw::ApplicationWindow,
     heading: &str,
     body: &str,
-    placeholder1: &str,
-    placeholder2: &str,
+    fields: [Field<'_>; 2],
     confirm_label: &str,
-    is_password: bool,
     on_confirm: impl Fn(String, String) + 'static,
 ) {
     let dialog = adw::AlertDialog::new(Some(heading), Some(body));
@@ -251,33 +281,12 @@ pub fn prompt_two_inputs(
     let vbox = gtk::Box::new(gtk::Orientation::Vertical, 8);
     vbox.set_margin_top(6);
 
-    let getter: Rc<dyn Fn() -> (String, String)> = if is_password {
-        let e1 = gtk::PasswordEntry::new();
-        e1.set_show_peek_icon(true);
-        e1.set_placeholder_text(Some(placeholder1));
-        let e2 = gtk::PasswordEntry::new();
-        e2.set_show_peek_icon(true);
-        e2.set_placeholder_text(Some(placeholder2));
-        vbox.append(&e1);
-        vbox.append(&e2);
-        Rc::new(move || (e1.text().to_string(), e2.text().to_string()))
-    } else {
-        let e1 = gtk::Entry::new();
-        e1.set_placeholder_text(Some(placeholder1));
-        let e2 = gtk::Entry::new();
-        e2.set_placeholder_text(Some(placeholder2));
-        vbox.append(&e1);
-        vbox.append(&e2);
-        Rc::new(move || (e1.text().to_string(), e2.text().to_string()))
-    };
-
+    let [first, second] = fields.map(|field| field.append(&vbox));
     dialog.set_extra_child(Some(&vbox));
 
     dialog.connect_response(None, move |_dlg, response| {
         if response == "ok" {
-            let (v1, v2) = getter();
-            let v1 = v1.trim().to_string();
-            let v2 = v2.trim().to_string();
+            let (v1, v2) = (first(), second());
             if !v1.is_empty() {
                 on_confirm(v1, v2);
             }

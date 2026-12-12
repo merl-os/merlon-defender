@@ -1,8 +1,6 @@
 use crate::ui_helpers::{AppCtx, clear_listbox, status_pill};
-use aegis_core::services::{
-    self, ServiceAction, ServiceScope, ServicesReport,
-};
 use adw::prelude::*;
+use aegis_core::services::{self, ServiceAction, ServiceScope, ServicesReport};
 use gtk4 as gtk;
 use libadwaita as adw;
 use std::cell::RefCell;
@@ -83,7 +81,7 @@ impl ServicesPage {
         list_group.add(&list);
         page.add(&list_group);
 
-        let refresh_holder: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
+        let refresh_holder: crate::ui_helpers::RefreshSlot = Rc::new(RefCell::new(None));
 
         let render_filtered = {
             let ctx = ctx.clone();

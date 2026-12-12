@@ -135,7 +135,7 @@ impl OverviewPage {
             export_json_btn.connect_clicked(move |_| export_report_async(c.clone(), true));
         }
 
-        let refresh_holder: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
+        let refresh_holder: crate::ui_helpers::RefreshSlot = Rc::new(RefCell::new(None));
         let refresh_holder_inner = Rc::clone(&refresh_holder);
 
         let refresh_fn: Rc<dyn Fn()> = Rc::new(move || {

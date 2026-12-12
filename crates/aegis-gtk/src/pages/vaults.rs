@@ -1,13 +1,12 @@
+use crate::ui_helpers::Field;
 use crate::ui_helpers::{
     AppCtx, clear_listbox, prompt_single_input, prompt_two_inputs, status_pill,
 };
+use adw::prelude::*;
 use aegis_core::shields::vaults::{VaultMonitorState, load_vault_state};
-use aegis_core::vault_manager::{
-    self, FlatpakAppVaultInfo, FlatpakVaultMode, format_bytes,
-};
+use aegis_core::vault_manager::{self, FlatpakAppVaultInfo, FlatpakVaultMode, format_bytes};
 use aegis_core::vault_monitor;
 use aegis_core::wallet::{self, WalletStatus};
-use adw::prelude::*;
 use gtk4 as gtk;
 use libadwaita as adw;
 use std::cell::RefCell;
@@ -95,7 +94,7 @@ impl VaultsPage {
         fp_group.add(&fp_list);
         page.add(&fp_group);
 
-        let refresh_holder: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
+        let refresh_holder: crate::ui_helpers::RefreshSlot = Rc::new(RefCell::new(None));
 
         let render_all = {
             let ctx = ctx.clone();
@@ -196,7 +195,10 @@ impl VaultsPage {
                                     });
                                     row.add_suffix(&close_btn);
                                 } else {
-                                    row.set_subtitle(&format!("{} · Cifrada y cerrada", v.mount_point));
+                                    row.set_subtitle(&format!(
+                                        "{} · Cifrada y cerrada",
+                                        v.mount_point
+                                    ));
                                     row.add_suffix(&status_pill("CERRADA", "aegis-pill-ok"));
 
                                     let open_btn = gtk::Button::with_label("Abrir");
@@ -265,7 +267,13 @@ impl VaultsPage {
                         let c2 = ctx.clone();
                         let rh2 = Rc::clone(&rh);
                         enc_btn.connect_clicked(move |_| {
-                            prompt_encrypt_app(c2.clone(), id1.clone(), name1.clone(), wallet_ready, Rc::clone(&rh2));
+                            prompt_encrypt_app(
+                                c2.clone(),
+                                id1.clone(),
+                                name1.clone(),
+                                wallet_ready,
+                                Rc::clone(&rh2),
+                            );
                         });
 
                         let dis_btn = gtk::Button::with_label("No recordar");
@@ -397,10 +405,8 @@ impl VaultsPage {
                         &ctx.window,
                         "Cambiar Contraseña Maestra (oo7)",
                         "Introduce tu Contraseña Maestra actual y la nueva contraseña maestra (las claves internas de cada bóveda no cambian).",
-                        "Contraseña Maestra actual",
-                        "Nueva Contraseña Maestra",
+                    [Field::Password("Contraseña Maestra actual"), Field::Password("Nueva Contraseña Maestra")],
                         "Cambiar contraseña",
-                        true,
                         move |old_pw, new_pw| {
                             if new_pw.is_empty() {
                                 c2.toast("La nueva contraseña maestra no puede estar vacía");
@@ -430,10 +436,8 @@ impl VaultsPage {
                         &ctx.window,
                         "Inicializar Cartera Maestra (oo7)",
                         "Elige una Contraseña Maestra fuerte. Todas tus futuras bóvedas usarán claves aleatorias de 256 bits guardadas aquí.",
-                        "Nueva Contraseña Maestra",
-                        "Repite la Contraseña Maestra",
+                    [Field::Password("Nueva Contraseña Maestra"), Field::Password("Repite la Contraseña Maestra")],
                         "Inicializar cartera",
-                        true,
                         move |pw1, pw2| {
                             if pw1 != pw2 {
                                 c2.toast("Las contraseñas no coinciden");
@@ -466,10 +470,8 @@ impl VaultsPage {
                     &ctx.window,
                     "Crear nueva bóveda cifrada",
                     "Introduce el nombre de la nueva bóveda (en ~/Vaults/<nombre>) y tu Contraseña Maestra o contraseña de bóveda.",
-                    "Nombre de la bóveda (ej. Documentos)",
-                    "Contraseña Maestra / contraseña",
+                    [Field::Text("Nombre de la bóveda (ej. Documentos)"), Field::Password("Contraseña Maestra / contraseña")],
                     "Crear bóveda",
-                    false,
                     move |name, pw| {
                         let c3 = c2.clone();
                         let rf3 = Rc::clone(&rf2);
@@ -494,13 +496,10 @@ impl VaultsPage {
             btn_toggle_autolock.connect_clicked(move |_| {
                 let c2 = ctx.clone();
                 let rf2 = Rc::clone(&rf);
-                ctx.spawn_action(
-                    move || vault_monitor::toggle_autolock(),
-                    move |out| {
-                        c2.toast(&out.message);
-                        rf2();
-                    },
-                );
+                ctx.spawn_action(vault_monitor::toggle_autolock, move |out| {
+                    c2.toast(&out.message);
+                    rf2();
+                });
             });
         }
         {
@@ -510,13 +509,10 @@ impl VaultsPage {
                 let c2 = ctx.clone();
                 let rf2 = Rc::clone(&rf);
                 ctx.toast("Cerrando todas las bóvedas abiertas...");
-                ctx.spawn_action(
-                    move || vault_monitor::close_all_open_vaults(),
-                    move |out| {
-                        c2.toast(&out.message);
-                        rf2();
-                    },
-                );
+                ctx.spawn_action(vault_monitor::close_all_open_vaults, move |out| {
+                    c2.toast(&out.message);
+                    rf2();
+                });
             });
         }
 
@@ -553,7 +549,7 @@ fn prompt_encrypt_app(
     app_id: String,
     display_name: String,
     wallet_ready: bool,
-    refresh_holder: Rc<RefCell<Option<Rc<dyn Fn()>>>>,
+    refresh_holder: crate::ui_helpers::RefreshSlot,
 ) {
     let body = if wallet_ready {
         format!(
@@ -599,7 +595,7 @@ fn prompt_decrypt_app(
     app_id: String,
     display_name: String,
     wallet_ready: bool,
-    refresh_holder: Rc<RefCell<Option<Rc<dyn Fn()>>>>,
+    refresh_holder: crate::ui_helpers::RefreshSlot,
 ) {
     let body = format!(
         "Introduce tu {} para descifrar y restaurar los datos de {display_name} ({app_id}) a texto plano. Asegúrate de cerrar la app antes.",

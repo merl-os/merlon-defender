@@ -291,12 +291,11 @@ fn build_main_window(app: &adw::Application, initial_page: &str) -> WindowHandle
             for lb in listboxes_rc.iter() {
                 lb.unselect_all();
             }
-            if let Some(row) = row_map_rc.get(id) {
-                if let Some(parent_lb) =
+            if let Some(row) = row_map_rc.get(id)
+                && let Some(parent_lb) =
                     row.parent().and_then(|p| p.downcast::<gtk::ListBox>().ok())
-                {
-                    parent_lb.select_row(Some(row));
-                }
+            {
+                parent_lb.select_row(Some(row));
             }
             selecting.set(false);
 
@@ -374,7 +373,7 @@ fn main() -> gtk::glib::ExitCode {
             let initial = requested_page.unwrap_or("overview");
             *slot = Some(build_main_window(app, initial));
         }
-        0.into()
+        0
     });
 
     app.run()

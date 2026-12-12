@@ -1,6 +1,6 @@
 use crate::ui_helpers::{AppCtx, clear_listbox, status_pill};
-use aegis_core::model::{ProvisionStatus, Severity};
 use adw::prelude::*;
+use aegis_core::model::{ProvisionStatus, Severity};
 use gtk4 as gtk;
 use libadwaita as adw;
 use std::rc::Rc;
@@ -67,10 +67,7 @@ impl FirmwarePage {
                         (
                             "Firmware-attributes del kernel",
                             if bios.firmware_attributes_supported {
-                                format!(
-                                    "Disponible ({} atributos)",
-                                    bios.firmware_attributes.len()
-                                )
+                                format!("Disponible ({} atributos)", bios.firmware_attributes.len())
                             } else {
                                 "No expuesto por el fabricante de la placa".into()
                             },
@@ -123,7 +120,6 @@ impl FirmwarePage {
                 },
             );
         });
-
 
         Self {
             widget: page,
@@ -182,7 +178,6 @@ impl PlanPage {
                 }
             });
         });
-
 
         Self {
             widget: page,

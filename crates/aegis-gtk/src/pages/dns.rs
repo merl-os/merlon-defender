@@ -1,8 +1,8 @@
 use crate::ui_helpers::{AppCtx, status_pill};
+use adw::prelude::*;
 use aegis_core::dns_config::{
     self, DnsLiveState, DnsMode, DnsProtocol, DnsProvider, DnsSettings, FilterLevel,
 };
-use adw::prelude::*;
 use gtk4 as gtk;
 use libadwaita as adw;
 use std::cell::{Cell, RefCell};
@@ -71,7 +71,9 @@ impl DnsPage {
         let proto_labels: Vec<&str> = DnsProtocol::ALL.iter().map(|p| p.label()).collect();
         let proto_row = adw::ComboRow::builder().use_markup(false).build();
         proto_row.set_title("Protocolo cifrado (Blocky)");
-        proto_row.set_subtitle("DoH+DoT usa parallel_best; Solo DoH funciona si el puerto 853 está bloqueado");
+        proto_row.set_subtitle(
+            "DoH+DoT usa parallel_best; Solo DoH funciona si el puerto 853 está bloqueado",
+        );
         proto_row.set_model(Some(&gtk::StringList::new(&proto_labels)));
 
         let prov_labels: Vec<String> = DnsProvider::ALL
@@ -108,9 +110,8 @@ impl DnsPage {
 
         let privacy_row = adw::SwitchRow::builder().use_markup(false).build();
         privacy_row.set_title("Ocultar dominios en logs (log.privacy)");
-        privacy_row.set_subtitle(
-            "Ofusca los dominios consultados en los registros locales de Blocky",
-        );
+        privacy_row
+            .set_subtitle("Ofusca los dominios consultados en los registros locales de Blocky");
 
         filter_group.add(&filter_row);
         filter_group.add(&privacy_row);
@@ -279,7 +280,9 @@ impl DnsPage {
             let rf = Rc::clone(&refresh_fn);
             btn_toggle_blocky.connect_clicked(move |btn| {
                 btn.set_sensitive(false);
-                let Some(st) = live_state.borrow().clone() else { return };
+                let Some(st) = live_state.borrow().clone() else {
+                    return;
+                };
                 let mut target = st.settings.clone();
                 target.mode = if st.blocky_service_active {
                     DnsMode::DirectDot
@@ -363,7 +366,9 @@ impl DnsPage {
             let live_state = Rc::clone(&live_state);
             let apply_ui = Rc::clone(&apply_state_to_ui);
             btn_reset.connect_clicked(move |_| {
-                let Some(st) = live_state.borrow().clone() else { return };
+                let Some(st) = live_state.borrow().clone() else {
+                    return;
+                };
                 apply_ui(&st);
             });
         }

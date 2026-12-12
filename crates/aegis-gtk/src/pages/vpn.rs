@@ -1,8 +1,9 @@
+use crate::ui_helpers::Field;
 use crate::ui_helpers::{
     AppCtx, clear_listbox, prompt_single_input, prompt_two_inputs, status_pill,
 };
-use aegis_core::vpn_config::{self, VpnLiveState, VpnMode};
 use adw::prelude::*;
+use aegis_core::vpn_config::{self, VpnLiveState, VpnMode};
 use gtk4 as gtk;
 use libadwaita as adw;
 use std::cell::{Cell, RefCell};
@@ -103,7 +104,7 @@ impl VpnPage {
         desk_group.add(&desk_list);
         page.add(&desk_group);
 
-        let refresh_holder: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
+        let refresh_holder: crate::ui_helpers::RefreshSlot = Rc::new(RefCell::new(None));
 
         let render_state = {
             let ctx = ctx.clone();
@@ -157,10 +158,7 @@ impl VpnPage {
                     btn_toggle_vpn.add_css_class("suggested-action");
                 }
 
-                let m_idx = VpnMode::ALL
-                    .iter()
-                    .position(|m| *m == st.mode)
-                    .unwrap_or(0) as u32;
+                let m_idx = VpnMode::ALL.iter().position(|m| *m == st.mode).unwrap_or(0) as u32;
                 mode_row.set_selected(m_idx);
 
                 // Live bypassing units
@@ -216,7 +214,9 @@ impl VpnPage {
                             let c3 = c2.clone();
                             let rh3 = Rc::clone(&rh2);
                             c2.spawn_action(
-                                move || vpn_config::set_flatpak_vpn_bypass(&id, bypass, &eng.config),
+                                move || {
+                                    vpn_config::set_flatpak_vpn_bypass(&id, bypass, &eng.config)
+                                },
                                 move |out| {
                                     c3.toast(&out.message);
                                     if let Some(ref f) = *rh3.borrow() {
@@ -284,7 +284,9 @@ impl VpnPage {
                 clear_listbox(&desk_list);
                 if st.desktop_apps.is_empty() {
                     let row = adw::ActionRow::builder().use_markup(false).build();
-                    row.set_title("No hay lanzadores nativos personalizados en ~/.local/share/applications");
+                    row.set_title(
+                        "No hay lanzadores nativos personalizados en ~/.local/share/applications",
+                    );
                     row.set_subtitle(
                         "Usa «+ Añadir .desktop» para crear una excepción de cualquier app del sistema",
                     );
@@ -396,7 +398,11 @@ impl VpnPage {
                     .get(cb.selected() as usize)
                     .copied()
                     .unwrap_or(VpnMode::GlobalAlwaysOn);
-                if live_state.borrow().as_ref().is_none_or(|st| st.mode == mode) {
+                if live_state
+                    .borrow()
+                    .as_ref()
+                    .is_none_or(|st| st.mode == mode)
+                {
                     return;
                 }
                 let eng = Arc::clone(&ctx.engine);
@@ -424,10 +430,8 @@ impl VpnPage {
                     &ctx.window,
                     "Añadir excepción IP / CIDR",
                     "Introduce una dirección IPv4 o subred CIDR que deba salir fuera de la VPN global.",
-                    "Ej. 185.76.11.0/24 o 1.2.3.4",
-                    "Etiqueta opcional (ej. Banco, Trabajo, Juego)",
+                    [Field::Text("Ej. 185.76.11.0/24 o 1.2.3.4"), Field::Text("Etiqueta opcional (ej. Banco, Trabajo, Juego)")],
                     "Añadir excepción",
-                    false,
                     move |cidr, label| {
                         let eng = Arc::clone(&c2.engine);
                         let c3 = c2.clone();

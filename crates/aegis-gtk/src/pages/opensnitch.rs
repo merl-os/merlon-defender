@@ -1,9 +1,9 @@
 use crate::ui_helpers::{AppCtx, clear_listbox, status_pill};
+use adw::prelude::*;
 use aegis_core::opensnitch_config::{
     self, OpenSnitchAction, OpenSnitchDuration, OpenSnitchFirewallBackend, OpenSnitchLiveState,
     OpenSnitchLogLevel, OpenSnitchSettings, ProcMonitorMethod, RuleKind,
 };
-use adw::prelude::*;
 use gtk4 as gtk;
 use libadwaita as adw;
 use std::cell::{Cell, RefCell};
@@ -68,7 +68,9 @@ impl OpenSnitchPage {
         let act_labels: Vec<&str> = OpenSnitchAction::ALL.iter().map(|a| a.label()).collect();
         let action_row = adw::ComboRow::builder().use_markup(false).build();
         action_row.set_title("Acción por defecto (DefaultAction)");
-        action_row.set_subtitle("Qué hacer si una conexión no coincide con ninguna regla o la UI está cerrada");
+        action_row.set_subtitle(
+            "Qué hacer si una conexión no coincide con ninguna regla o la UI está cerrada",
+        );
         action_row.set_model(Some(&gtk::StringList::new(&act_labels)));
 
         let dur_labels: Vec<&str> = OpenSnitchDuration::ALL.iter().map(|d| d.label()).collect();
@@ -127,13 +129,13 @@ impl OpenSnitchPage {
 
         let flush_row = adw::SwitchRow::builder().use_markup(false).build();
         flush_row.set_title("Reiniciar conexiones al arrancar (FlushConnsOnStart)");
-        flush_row.set_subtitle(
-            "Evalúa conexiones abiertas inmediatamente al iniciar el demonio",
-        );
+        flush_row.set_subtitle("Evalúa conexiones abiertas inmediatamente al iniciar el demonio");
 
         let apply_row = adw::ActionRow::builder().use_markup(false).build();
         apply_row.set_title("Guardar y reiniciar OpenSnitch");
-        apply_row.set_subtitle("Aplica la configuración y reinicia el servicio en una sola petición Polkit");
+        apply_row.set_subtitle(
+            "Aplica la configuración y reinicia el servicio en una sola petición Polkit",
+        );
         let btns = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         btns.set_valign(gtk::Align::Center);
         let btn_reset = gtk::Button::with_label("Restablecer");
@@ -162,7 +164,7 @@ impl OpenSnitchPage {
         rules_group.add(&rules_list);
         page.add(&rules_group);
 
-        let refresh_holder: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
+        let refresh_holder: crate::ui_helpers::RefreshSlot = Rc::new(RefCell::new(None));
 
         let render_state = {
             let ctx = ctx.clone();
@@ -360,11 +362,7 @@ impl OpenSnitchPage {
                 btn.set_sensitive(false);
                 let state = live_state.borrow();
                 let Some(state) = state.as_ref() else { return };
-                let verb = if state.daemon_active {
-                    "stop"
-                } else {
-                    "start"
-                };
+                let verb = if state.daemon_active { "stop" } else { "start" };
                 let c2 = ctx.clone();
                 let rf2 = Rc::clone(&rf);
                 let b2 = btn.clone();
@@ -412,7 +410,9 @@ impl OpenSnitchPage {
             let live_state = Rc::clone(&live_state);
             let render_state = Rc::clone(&render_state);
             btn_reset.connect_clicked(move |_| {
-                let Some(st) = live_state.borrow().clone() else { return };
+                let Some(st) = live_state.borrow().clone() else {
+                    return;
+                };
                 render_state(&st);
             });
         }

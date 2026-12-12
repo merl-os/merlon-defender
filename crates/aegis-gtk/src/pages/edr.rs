@@ -1,7 +1,7 @@
 use crate::ui_helpers::{AppCtx, clear_listbox, prompt_single_input, status_pill};
+use adw::prelude::*;
 use aegis_core::edr::{self, EdrConfig, EdrStatus};
 use aegis_core::services::{self, ServiceAction, ServiceScope};
-use adw::prelude::*;
 use gtk4 as gtk;
 use libadwaita as adw;
 use std::cell::{Cell, RefCell};
@@ -21,7 +21,7 @@ impl EdrPage {
 
         let live_state: Rc<RefCell<Option<EdrStatus>>> = Rc::new(RefCell::new(None));
         let syncing = Rc::new(Cell::new(false));
-        let refresh_holder: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
+        let refresh_holder: crate::ui_helpers::RefreshSlot = Rc::new(RefCell::new(None));
 
         // 1. Posture & Kernel LSMs
         let posture_group = adw::PreferencesGroup::new();
@@ -72,11 +72,13 @@ impl EdrPage {
 
         let sw_r2 = adw::SwitchRow::builder().use_markup(false).build();
         sw_r2.set_title("AEGIS-EDR-002 · Protección de cartera maestra oo7");
-        sw_r2.set_subtitle("Detecta procesos no autorizados leyendo ~/.local/share/aegis/keyrings/");
+        sw_r2
+            .set_subtitle("Detecta procesos no autorizados leyendo ~/.local/share/aegis/keyrings/");
 
         let sw_r3 = adw::SwitchRow::builder().use_markup(false).build();
         sw_r3.set_title("AEGIS-EDR-003 · Ejecución fileless / /dev/shm / dropper borrado");
-        sw_r3.set_subtitle("Detecta binarios ejecutándose desde memfd:, /dev/shm/ o /tmp (deleted)");
+        sw_r3
+            .set_subtitle("Detecta binarios ejecutándose desde memfd:, /dev/shm/ o /tmp (deleted)");
 
         let sw_r4 = adw::SwitchRow::builder().use_markup(false).build();
         sw_r4.set_title("AEGIS-EDR-004 · Secuestro de shell y sudo hijack");
@@ -92,7 +94,9 @@ impl EdrPage {
 
         let sw_r7 = adw::SwitchRow::builder().use_markup(false).build();
         sw_r7.set_title("AEGIS-EDR-007 · Exfiltración / tunneling por DNS (Blocky)");
-        sw_r7.set_subtitle("Analiza subdominios largos de alta entropía en los registros recientes de Blocky");
+        sw_r7.set_subtitle(
+            "Analiza subdominios largos de alta entropía en los registros recientes de Blocky",
+        );
 
         for sw in [&sw_r1, &sw_r2, &sw_r3, &sw_r4, &sw_r5, &sw_r6, &sw_r7] {
             rules_group.add(sw);
@@ -132,7 +136,8 @@ impl EdrPage {
 
         let tetra_row = adw::ActionRow::builder().use_markup(false).build();
         tetra_row.set_title("Capa 2 · Cilium Tetragon eBPF (Quadlet Podman)");
-        tetra_row.set_subtitle("Sensor eBPF en kernel para wallet oo7, ~/.ssh, ~/.aws y sys_ptrace");
+        tetra_row
+            .set_subtitle("Sensor eBPF en kernel para wallet oo7, ~/.ssh, ~/.aws y sys_ptrace");
         let tetra_badge_box = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         tetra_badge_box.set_valign(gtk::Align::Center);
         let btn_tetra_deploy = gtk::Button::with_label("Desplegar política");
@@ -330,7 +335,9 @@ impl EdrPage {
                 if st.config.ignored_processes.is_empty() {
                     let row = adw::ActionRow::builder().use_markup(false).build();
                     row.set_title("Sin procesos ignorados");
-                    row.set_subtitle("Añade un nombre de proceso solo si necesitas silenciar un falso positivo");
+                    row.set_subtitle(
+                        "Añade un nombre de proceso solo si necesitas silenciar un falso positivo",
+                    );
                     allow_list.append(&row);
                 } else {
                     for pname in &st.config.ignored_processes {
@@ -421,8 +428,7 @@ impl EdrPage {
         *refresh_holder.borrow_mut() = Some(Rc::clone(&refresh_fn));
 
         // Helper to save config on any switch toggle
-        let wire_cfg_switch = |sw: &adw::SwitchRow,
-                               updater: fn(&mut EdrConfig, bool)| {
+        let wire_cfg_switch = |sw: &adw::SwitchRow, updater: fn(&mut EdrConfig, bool)| {
             let ctx = ctx.clone();
             let ls = Rc::clone(&live_state);
             let syncing = Rc::clone(&syncing);
@@ -431,7 +437,9 @@ impl EdrPage {
                 if syncing.get() {
                     return;
                 }
-                let Some(mut cfg) = ls.borrow().as_ref().map(|st| st.config.clone()) else { return };
+                let Some(mut cfg) = ls.borrow().as_ref().map(|st| st.config.clone()) else {
+                    return;
+                };
                 updater(&mut cfg, s.is_active());
                 let c2 = ctx.clone();
                 let rf2 = Rc::clone(&rf);
