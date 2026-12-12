@@ -72,8 +72,22 @@ fn main() -> Result<()> {
             println!("{}", serde_json::to_string_pretty(&info)?);
         } else {
             println!("Aegis Landlock Sandbox (aegis-run)");
-            println!("  Kernel Landlock ABI : {}", if abi > 0 { format!("v{abi} (activo)") } else { "NO disponible".into() });
-            println!("  Filtrado TCP (v4+)  : {}", if abi >= 4 { "Soportado" } else { "No soportado por este kernel" });
+            println!(
+                "  Kernel Landlock ABI : {}",
+                if abi > 0 {
+                    format!("v{abi} (activo)")
+                } else {
+                    "NO disponible".into()
+                }
+            );
+            println!(
+                "  Filtrado TCP (v4+)  : {}",
+                if abi >= 4 {
+                    "Soportado"
+                } else {
+                    "No soportado por este kernel"
+                }
+            );
             println!("  Perfiles integrados :");
             println!("    - strict : {}", SandboxProfile::Strict.label());
             println!("    - dev    : {}", SandboxProfile::Dev.label());
@@ -115,12 +129,12 @@ fn main() -> Result<()> {
 
     // If launching an explicit local binary/script by path (e.g. from Dolphin),
     // grant read+exec ONLY on that file without exposing its parent directory.
-    if let Some(prog) = cli.command.first() {
-        if prog.contains('/') {
-            let p = PathBuf::from(prog);
-            if p.is_file() {
-                policy.add_ro(p);
-            }
+    if let Some(prog) = cli.command.first()
+        && prog.contains('/')
+    {
+        let p = PathBuf::from(prog);
+        if p.is_file() {
+            policy.add_ro(p);
         }
     }
 
@@ -162,7 +176,10 @@ fn print_policy(policy: &SandboxPolicy, cmd: &[String], to_stderr: bool) {
     } else if policy.allowed_tcp_ports.is_empty() {
         out.push_str("  Red TCP: BLOQUEADA (0 puertos permitidos)\n");
     } else {
-        out.push_str(&format!("  Red TCP permitida: {:?}\n", policy.allowed_tcp_ports));
+        out.push_str(&format!(
+            "  Red TCP permitida: {:?}\n",
+            policy.allowed_tcp_ports
+        ));
     }
     if !cmd.is_empty() {
         out.push_str(&format!("  Comando: {}\n", cmd.join(" ")));
