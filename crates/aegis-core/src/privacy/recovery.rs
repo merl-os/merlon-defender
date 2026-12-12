@@ -21,18 +21,26 @@ struct Backup {
 }
 
 pub fn apply(change: Change) -> Result<()> {
-    let home = std::env::var_os("HOME").map(PathBuf::from)
-        .filter(|p| p.is_absolute()).context("HOME no disponible")?;
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .context("HOME no disponible")?;
     apply_in(&home.join(".config/aegis"), change)
 }
 
 fn apply_in(dir: &Path, change: Change) -> Result<()> {
-    fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(dir)?;
     let lock = File::open(dir)?;
     lock.lock()?;
     let path = dir.join("privacy.toml");
     let backup = dir.join("privacy.undo.json");
-    ensure!(!path.is_symlink() && !backup.is_symlink(), "Se requiere un archivo local normal");
+    ensure!(
+        !path.is_symlink() && !backup.is_symlink(),
+        "Se requiere un archivo local normal"
+    );
     let previous = match fs::read_to_string(&path) {
         Ok(text) => Some(text),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
@@ -42,8 +50,10 @@ fn apply_in(dir: &Path, change: Change) -> Result<()> {
     if matches!(change, Change::Undo) {
         let data = fs::read(&backup).context("No se encontró una copia de privacidad")?;
         let saved: Backup = serde_json::from_slice(&data)?;
-        ensure!(previous.as_ref() == Some(&saved.applied),
-            "Las preferencias cambiaron después de la operación. Se conservan los cambios actuales.");
+        ensure!(
+            previous.as_ref() == Some(&saved.applied),
+            "Las preferencias cambiaron después de la operación. Se conservan los cambios actuales."
+        );
         if let Some(text) = saved.previous {
             toml::from_str::<PrivacyConfig>(&text)?;
             replace(&path, text.as_bytes())?;
@@ -69,7 +79,10 @@ fn apply_in(dir: &Path, change: Change) -> Result<()> {
     for (key, value) in toml::Table::try_from(cfg)? {
         table.insert(key, value);
     }
-    let saved = Backup { previous, applied: toml::to_string_pretty(&table)? };
+    let saved = Backup {
+        previous,
+        applied: toml::to_string_pretty(&table)?,
+    };
     replace(&backup, &serde_json::to_vec(&saved)?)?;
     replace(&path, saved.applied.as_bytes())?;
     Ok(())
@@ -81,8 +94,11 @@ mod tests {
 
     #[test]
     fn undo_preserves_external_edits_and_restores_original_bytes() {
-        let dir = std::env::temp_dir().join(format!("aegis-undo-{}-{}",
-            std::process::id(), chrono::Utc::now().timestamp_nanos_opt().unwrap()));
+        let dir = std::env::temp_dir().join(format!(
+            "aegis-undo-{}-{}",
+            std::process::id(),
+            chrono::Utc::now().timestamp_nanos_opt().unwrap()
+        ));
         fs::create_dir(&dir).unwrap();
         let path = dir.join("privacy.toml");
         apply_in(&dir, Change::Clipboard(15)).unwrap();

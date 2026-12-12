@@ -22,10 +22,8 @@ struct MockDnsEnv {
 impl MockDnsEnv {
     fn new(name: &str) -> Self {
         let id = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let root = std::env::temp_dir().join(format!(
-            "aegis-dns-test-{name}-{}-{id}",
-            std::process::id()
-        ));
+        let root =
+            std::env::temp_dir().join(format!("aegis-dns-test-{name}-{}-{id}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).expect("create test sysroot");
         Self {
@@ -132,7 +130,9 @@ fn render_blocky_config_covers_protocols_providers_and_filter_levels() {
     assert!(y1.contains("  groups:\n    default:\n      - https://dns.quad9.net/dns-query"));
     assert!(y1.contains("caching:\n  minTime: 5m"));
     assert!(y1.contains("ede:\n  enable: true"));
-    assert!(y1.contains("log:\n  level: info\n  format: text\n  timestamp: true\n  privacy: false"));
+    assert!(
+        y1.contains("log:\n  level: info\n  format: text\n  timestamp: true\n  privacy: false")
+    );
     assert!(y1.contains("https://dns.quad9.net/dns-query"));
     assert!(y1.contains("tcp-tls:dns.quad9.net:853"));
     assert!(y1.contains("https://protective.joindns4.eu/dns-query"));
@@ -260,7 +260,11 @@ fn apply_and_inspect_roundtrip_across_all_modes_and_filter_levels() {
         ede_enabled: true,
     };
     let outcome = apply_dns_settings_with_env(&target_direct, &cfg, false, &env);
-    assert!(outcome.success, "apply direct-dot failed: {}", outcome.message);
+    assert!(
+        outcome.success,
+        "apply direct-dot failed: {}",
+        outcome.message
+    );
     env.set_blocky_active(false);
 
     let state = inspect_dns_state_with_env(&cfg, &env);
@@ -268,7 +272,11 @@ fn apply_and_inspect_roundtrip_across_all_modes_and_filter_levels() {
     assert_eq!(state.settings.provider, DnsProvider::CloudflareSecurity);
     assert!(!state.blocky_service_active);
     assert_eq!(state.blocky_blocking_enabled, None);
-    assert!(state.active_resolved_dns.contains("1.1.1.2#security.cloudflare-dns.com"));
+    assert!(
+        state
+            .active_resolved_dns
+            .contains("1.1.1.2#security.cloudflare-dns.com")
+    );
 
     // Step 3: Transition to System DHCP (drop-ins removed so router/ISP DNS takes over)
     let target_dhcp = DnsSettings {

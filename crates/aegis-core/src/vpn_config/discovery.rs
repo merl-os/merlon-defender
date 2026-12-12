@@ -1,6 +1,6 @@
-use super::{VpnAppEntry, VpnDesktopEntry};
 use super::paths::flatpak_slice_dropin_path;
 use super::validation::validate_flatpak_id;
+use super::{VpnAppEntry, VpnDesktopEntry};
 use crate::config::AegisConfig;
 use crate::env::SystemEnv;
 use std::collections::BTreeSet;
@@ -14,12 +14,10 @@ fn parse_desktop_name(content: &str, fallback: &str) -> String {
             in_entry = t == "[Desktop Entry]";
             continue;
         }
-        if in_entry {
-            if let Some(name) = t.strip_prefix("Name=") {
-                let n = name.trim();
-                if !n.is_empty() {
-                    return n.to_string();
-                }
+        if in_entry && let Some(name) = t.strip_prefix("Name=") {
+            let n = name.trim();
+            if !n.is_empty() {
+                return n.to_string();
             }
         }
     }
@@ -43,12 +41,11 @@ pub(super) fn discover_running_bypass_units(cfg: &AegisConfig, env: &dyn SystemE
     let mut units = Vec::new();
     if let Ok(entries) = env.list_dir(&cgroup_dir) {
         for p in entries {
-            if env.is_dir(&p) {
-                if let Some(name) = p.file_name().and_then(|s| s.to_str()) {
-                    if name.ends_with(".scope") || name.ends_with(".service") {
-                        units.push(name.to_string());
-                    }
-                }
+            if env.is_dir(&p)
+                && let Some(name) = p.file_name().and_then(|s| s.to_str())
+                && (name.ends_with(".scope") || name.ends_with(".service"))
+            {
+                units.push(name.to_string());
             }
         }
     }
@@ -62,21 +59,22 @@ pub(super) fn discover_flatpak_apps(
     env: &dyn SystemEnv,
 ) -> Vec<VpnAppEntry> {
     let home = env.home_dir();
-    let mut apps_map: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
+    let mut apps_map: std::collections::BTreeMap<String, String> =
+        std::collections::BTreeMap::new();
 
-    if let Ok(out) = env.run_cmd("flatpak", &["list", "--app", "--columns=application,name"]) {
-        if out.success {
-            for line in out.stdout.lines() {
-                let trimmed = line.trim();
-                if trimmed.is_empty() {
-                    continue;
-                }
-                let mut parts = trimmed.split('\t');
-                let app_id = parts.next().unwrap_or("").trim();
-                let name = parts.next().unwrap_or(app_id).trim();
-                if validate_flatpak_id(app_id).is_ok() {
-                    apps_map.insert(app_id.to_string(), name.to_string());
-                }
+    if let Ok(out) = env.run_cmd("flatpak", &["list", "--app", "--columns=application,name"])
+        && out.success
+    {
+        for line in out.stdout.lines() {
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let mut parts = trimmed.split('\t');
+            let app_id = parts.next().unwrap_or("").trim();
+            let name = parts.next().unwrap_or(app_id).trim();
+            if validate_flatpak_id(app_id).is_ok() {
+                apps_map.insert(app_id.to_string(), name.to_string());
             }
         }
     }
@@ -85,17 +83,15 @@ pub(super) fn discover_flatpak_apps(
     let user_systemd_dir = home.join(".config/systemd/user");
     if let Ok(entries) = env.list_dir(&user_systemd_dir) {
         for entry in entries {
-            if let Some(fname) = entry.file_name().and_then(|s| s.to_str()) {
-                if let Some(rest) = fname
+            if let Some(fname) = entry.file_name().and_then(|s| s.to_str())
+                && let Some(rest) = fname
                     .strip_prefix("app-flatpak-")
                     .and_then(|s| s.strip_suffix("-.scope.d"))
-                {
-                    if validate_flatpak_id(rest).is_ok() {
-                        apps_map
-                            .entry(rest.to_string())
-                            .or_insert_with(|| rest.rsplit('.').next().unwrap_or(rest).to_string());
-                    }
-                }
+                && validate_flatpak_id(rest).is_ok()
+            {
+                apps_map
+                    .entry(rest.to_string())
+                    .or_insert_with(|| rest.rsplit('.').next().unwrap_or(rest).to_string());
             }
         }
     }
@@ -108,9 +104,7 @@ pub(super) fn discover_flatpak_apps(
             .map(|c| c.contains(&format!("Slice={}", cfg.bypass_slice)))
             .unwrap_or(false);
         let prefix = format!("app-flatpak-{app_id}-");
-        let running_in_bypass = running_bypass_units
-            .iter()
-            .any(|u| u.starts_with(&prefix));
+        let running_in_bypass = running_bypass_units.iter().any(|u| u.starts_with(&prefix));
         result.push(VpnAppEntry {
             app_id,
             name,

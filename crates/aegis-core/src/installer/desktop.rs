@@ -86,7 +86,11 @@ pub(super) fn install_desktop_launchers_step(
         skipped: count == 0,
         detail: format!(
             "{} {count} lanzadores `.desktop` en {}",
-            if opts.dry_run { "Se instalarían" } else { "Instalados" },
+            if opts.dry_run {
+                "Se instalarían"
+            } else {
+                "Instalados"
+            },
             apps_dir.display()
         ),
     })

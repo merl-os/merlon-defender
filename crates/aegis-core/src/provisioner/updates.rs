@@ -1,5 +1,5 @@
-use super::{ExecutedStep, ProvisionOptions};
 use super::files::write_managed;
+use super::{ExecutedStep, ProvisionOptions};
 use crate::distro::DistroProfile;
 use crate::env::SystemEnv;
 use crate::model::DistroKind;
@@ -23,7 +23,9 @@ pub(super) fn step_auto_updates(
             let mut found = false;
             for line in &mut lines {
                 let t = line.trim();
-                if t.starts_with("AutomaticUpdatePolicy=") || t.starts_with("#AutomaticUpdatePolicy=") {
+                if t.starts_with("AutomaticUpdatePolicy=")
+                    || t.starts_with("#AutomaticUpdatePolicy=")
+                {
                     *line = "AutomaticUpdatePolicy=stage".into();
                     found = true;
                     break;
@@ -33,19 +35,34 @@ pub(super) fn step_auto_updates(
                 lines.push("AutomaticUpdatePolicy=stage".into());
             }
             let updated = format!("{}\n", lines.join("\n"));
-            changed |= write_managed(env, Path::new("/etc/rpm-ostreed.conf"), &updated, 0o644, opts.dry_run)?;
+            changed |= write_managed(
+                env,
+                Path::new("/etc/rpm-ostreed.conf"),
+                &updated,
+                0o644,
+                opts.dry_run,
+            )?;
             if !opts.dry_run {
-                let _ = env.run_privileged("systemctl", &["reload-or-restart", "rpm-ostreed.service"], false);
-                let _ = env.run_privileged("systemctl", &["enable", "--now", "rpm-ostreed-automatic.timer"], false);
+                let _ = env.run_privileged(
+                    "systemctl",
+                    &["reload-or-restart", "rpm-ostreed.service"],
+                    false,
+                );
+                let _ = env.run_privileged(
+                    "systemctl",
+                    &["enable", "--now", "rpm-ostreed-automatic.timer"],
+                    false,
+                );
             }
         }
         DistroKind::FedoraWorkstation => {
             if !opts.dry_run {
-                let timer = if env.path_exists(Path::new("/usr/lib/systemd/system/dnf5-automatic.timer")) {
-                    "dnf5-automatic.timer"
-                } else {
-                    "dnf-automatic.timer"
-                };
+                let timer =
+                    if env.path_exists(Path::new("/usr/lib/systemd/system/dnf5-automatic.timer")) {
+                        "dnf5-automatic.timer"
+                    } else {
+                        "dnf-automatic.timer"
+                    };
                 let _ = env.run_privileged("systemctl", &["enable", "--now", timer], false);
                 changed = true;
             }
@@ -59,12 +76,18 @@ pub(super) fn step_auto_updates(
                 opts.dry_run,
             )?;
             if !opts.dry_run {
-                let _ = env.run_privileged("systemctl", &["enable", "--now", "apt-daily-upgrade.timer"], false);
+                let _ = env.run_privileged(
+                    "systemctl",
+                    &["enable", "--now", "apt-daily-upgrade.timer"],
+                    false,
+                );
             }
         }
         DistroKind::Bluefin => {
             if !opts.dry_run {
-                let timer = if env.path_exists(Path::new("/usr/lib/systemd/system/bootc-fetch-apply-updates.timer")) {
+                let timer = if env.path_exists(Path::new(
+                    "/usr/lib/systemd/system/bootc-fetch-apply-updates.timer",
+                )) {
                     "bootc-fetch-apply-updates.timer"
                 } else {
                     "uupd.timer"
@@ -93,9 +116,16 @@ pub(super) fn step_auto_updates(
     )?;
 
     if !opts.dry_run {
-        let _ = env.run_privileged("systemctl", &["enable", "--now", "podman-auto-update.timer"], false);
+        let _ = env.run_privileged(
+            "systemctl",
+            &["enable", "--now", "podman-auto-update.timer"],
+            false,
+        );
         let _ = env.run_cmd("systemctl", &["--user", "daemon-reload"]);
-        let _ = env.run_cmd("systemctl", &["--user", "enable", "--now", "flatpak-auto-update.timer"]);
+        let _ = env.run_cmd(
+            "systemctl",
+            &["--user", "enable", "--now", "flatpak-auto-update.timer"],
+        );
     }
 
     Ok(ExecutedStep {

@@ -1,8 +1,8 @@
+use super::validation::{normalize_ipv4_cidr, sanitize_label};
 use super::{
     VPN_BYPASS_FWMARK, VPN_CIDRS_CONF_PATH, VPN_CIDRS_NFT_PATH, VPN_CIDRS_SERVICE_PATH,
     VpnCidrException,
 };
-use super::validation::{normalize_ipv4_cidr, sanitize_label};
 use crate::config::AegisConfig;
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;
@@ -22,10 +22,10 @@ pub fn parse_cidr_exceptions(content: &str) -> Vec<VpnCidrException> {
             Some((c, l)) => (c.trim(), l.trim().to_string()),
             None => (trimmed, String::new()),
         };
-        if let Ok(norm) = normalize_ipv4_cidr(cidr_raw) {
-            if seen.insert(norm.clone()) {
-                out.push(VpnCidrException { cidr: norm, label });
-            }
+        if let Ok(norm) = normalize_ipv4_cidr(cidr_raw)
+            && seen.insert(norm.clone())
+        {
+            out.push(VpnCidrException { cidr: norm, label });
         }
     }
     out
@@ -40,7 +40,11 @@ pub fn render_cidr_conf(entries: &[VpnCidrException]) -> String {
         if entry.label.is_empty() {
             s.push_str(&format!("{}\n", entry.cidr));
         } else {
-            s.push_str(&format!("{} # {}\n", entry.cidr, sanitize_label(&entry.label)));
+            s.push_str(&format!(
+                "{} # {}\n",
+                entry.cidr,
+                sanitize_label(&entry.label)
+            ));
         }
     }
     s
@@ -133,14 +137,18 @@ fn apply_cidr_list_with_env(
     // Live host: single atomic privileged bash script
     let mut script = String::from("set -euo pipefail\n");
     script.push_str("mkdir -p /etc/aegis /etc/nftables.d\n");
-    script.push_str(&format!("cat <<'AEGIS_CIDR_CONF_EOF' > {VPN_CIDRS_CONF_PATH}\n"));
+    script.push_str(&format!(
+        "cat <<'AEGIS_CIDR_CONF_EOF' > {VPN_CIDRS_CONF_PATH}\n"
+    ));
     script.push_str(&conf_content);
     script.push_str("AEGIS_CIDR_CONF_EOF\n");
     script.push_str(&format!("chmod 0644 {VPN_CIDRS_CONF_PATH}\n"));
 
     match nft_content {
         Some(ref nft) => {
-            script.push_str(&format!("cat <<'AEGIS_CIDR_NFT_EOF' > {VPN_CIDRS_NFT_PATH}\n"));
+            script.push_str(&format!(
+                "cat <<'AEGIS_CIDR_NFT_EOF' > {VPN_CIDRS_NFT_PATH}\n"
+            ));
             script.push_str(nft);
             script.push_str("AEGIS_CIDR_NFT_EOF\n");
             script.push_str(&format!("chmod 0644 {VPN_CIDRS_NFT_PATH}\n"));
@@ -248,11 +256,7 @@ pub fn add_cidr_vpn_bypass_with_env(
 }
 
 /// Removes a destination IPv4 / CIDR subnet from the VPN bypass table.
-pub fn remove_cidr_vpn_bypass(
-    cidr: &str,
-    cfg: &AegisConfig,
-    prefer_pkexec: bool,
-) -> ActionOutcome {
+pub fn remove_cidr_vpn_bypass(cidr: &str, cfg: &AegisConfig, prefer_pkexec: bool) -> ActionOutcome {
     remove_cidr_vpn_bypass_with_env(cidr, cfg, prefer_pkexec, &RealEnv)
 }
 

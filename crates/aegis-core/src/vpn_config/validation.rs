@@ -64,9 +64,9 @@ pub fn normalize_ipv4_cidr(input: &str) -> Result<String, String> {
         }
         Ok(format!("{addr}/{prefix}"))
     } else {
-        let addr: Ipv4Addr = trimmed
-            .parse()
-            .map_err(|_| format!("Invalid IPv4 address `{trimmed}` (expected e.g. 1.2.3.4 or 10.20.0.0/16)"))?;
+        let addr: Ipv4Addr = trimmed.parse().map_err(|_| {
+            format!("Invalid IPv4 address `{trimmed}` (expected e.g. 1.2.3.4 or 10.20.0.0/16)")
+        })?;
         Ok(format!("{addr}/32"))
     }
 }

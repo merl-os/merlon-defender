@@ -618,10 +618,10 @@ pub fn inspect_opensnitch_state_with_env(
     let mut rules = Vec::new();
     if let Ok(entries) = env.list_dir(Path::new(OPENSNITCH_RULES_DIR)) {
         for p in entries {
-            if let Some(fname) = p.file_name().and_then(|s| s.to_str()) {
-                if fname.ends_with(".json") {
-                    rules.push(summarize_rule_filename(fname));
-                }
+            if let Some(fname) = p.file_name().and_then(|s| s.to_str())
+                && fname.ends_with(".json")
+            {
+                rules.push(summarize_rule_filename(fname));
             }
         }
     }
@@ -640,10 +640,7 @@ pub fn inspect_opensnitch_state_with_env(
 }
 
 /// Immediately starts, stops, or restarts the OpenSnitch daemon.
-pub fn control_opensnitch_service(
-    verb: &str,
-    prefer_pkexec: bool,
-) -> ActionOutcome {
+pub fn control_opensnitch_service(verb: &str, prefer_pkexec: bool) -> ActionOutcome {
     control_opensnitch_service_with_env(verb, prefer_pkexec, &RealEnv)
 }
 

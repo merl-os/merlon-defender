@@ -95,8 +95,7 @@ impl Drop for SimLinuxEnv {
 impl SimLinuxEnv {
     fn new(distro: DistroKind) -> Self {
         let seq = SIM_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let root_dir = std::env::temp_dir()
-            .join(format!("aegis-sim-{}-{seq}", std::process::id()));
+        let root_dir = std::env::temp_dir().join(format!("aegis-sim-{}-{seq}", std::process::id()));
         let _ = fs::remove_dir_all(&root_dir);
         fs::create_dir_all(&root_dir).expect("create sim root");
 
@@ -143,9 +142,16 @@ impl SimLinuxEnv {
             }
             DistroKind::FedoraWorkstation => {
                 available_cmds.extend(
-                    ["dnf5", "dnf", "grubby", "firewall-cmd", "getenforce", "opensnitchd"]
-                        .into_iter()
-                        .map(str::to_string),
+                    [
+                        "dnf5",
+                        "dnf",
+                        "grubby",
+                        "firewall-cmd",
+                        "getenforce",
+                        "opensnitchd",
+                    ]
+                    .into_iter()
+                    .map(str::to_string),
                 );
             }
             DistroKind::Ubuntu => {
@@ -165,11 +171,7 @@ impl SimLinuxEnv {
             DistroKind::Bluefin => {
                 // Bluefin Dakota (bootc + composefs): NO rpm-ostree, NO dnf/dnf5!
                 // opensnitchd is not baked into base image until Containerfile.aegis rebuild/reboot.
-                available_cmds.extend(
-                    ["bootc", "nft"]
-                        .into_iter()
-                        .map(str::to_string),
-                );
+                available_cmds.extend(["bootc", "nft"].into_iter().map(str::to_string));
             }
             DistroKind::Unknown => {}
         }
@@ -255,18 +257,10 @@ impl SimLinuxEnv {
 
     fn seed_fresh_distro_fs(&self) {
         // Common baseline hardware/network/proc paths
-        self.write_file(
-            Path::new("/sys/class/net/enp7s0/operstate"),
-            "up\n",
-            0o644,
-        )
-        .unwrap();
-        self.write_file(
-            Path::new("/sys/class/net/lo/operstate"),
-            "unknown\n",
-            0o644,
-        )
-        .unwrap();
+        self.write_file(Path::new("/sys/class/net/enp7s0/operstate"), "up\n", 0o644)
+            .unwrap();
+        self.write_file(Path::new("/sys/class/net/lo/operstate"), "unknown\n", 0o644)
+            .unwrap();
         self.write_file(
             Path::new("/sys/kernel/security/lockdown"),
             "none [integrity] confidentiality\n",
@@ -303,8 +297,12 @@ impl SimLinuxEnv {
             0o644,
         )
         .unwrap();
-        self.write_file(Path::new("/proc/mounts"), "tmpfs /tmp tmpfs rw 0 0\n", 0o644)
-            .unwrap();
+        self.write_file(
+            Path::new("/proc/mounts"),
+            "tmpfs /tmp tmpfs rw 0 0\n",
+            0o644,
+        )
+        .unwrap();
         self.write_file(
             Path::new("/etc/resolv.conf"),
             "nameserver 192.168.1.1\n",
@@ -356,12 +354,8 @@ impl SimLinuxEnv {
                 .unwrap();
                 self.write_file(Path::new("/run/ostree-booted"), "", 0o644)
                     .unwrap();
-                self.write_file(
-                    Path::new("/sys/fs/selinux/enforce"),
-                    "1\n",
-                    0o644,
-                )
-                .unwrap();
+                self.write_file(Path::new("/sys/fs/selinux/enforce"), "1\n", 0o644)
+                    .unwrap();
                 self.write_file(
                     Path::new("/sys/kernel/security/lsm"),
                     "lockdown,capability,yama,selinux,bpf\n",
@@ -395,12 +389,8 @@ impl SimLinuxEnv {
                     0o644,
                 )
                 .unwrap();
-                self.write_file(
-                    Path::new("/sys/fs/selinux/enforce"),
-                    "1\n",
-                    0o644,
-                )
-                .unwrap();
+                self.write_file(Path::new("/sys/fs/selinux/enforce"), "1\n", 0o644)
+                    .unwrap();
                 self.write_file(
                     Path::new("/sys/kernel/security/lsm"),
                     "lockdown,capability,yama,selinux,bpf\n",
@@ -510,12 +500,8 @@ impl SimLinuxEnv {
                 )
                 .unwrap();
                 self.write_file(Path::new("/run/bootc"), "", 0o644).unwrap();
-                self.write_file(
-                    Path::new("/sys/fs/selinux/enforce"),
-                    "1\n",
-                    0o644,
-                )
-                .unwrap();
+                self.write_file(Path::new("/sys/fs/selinux/enforce"), "1\n", 0o644)
+                    .unwrap();
                 self.write_file(
                     Path::new("/sys/kernel/security/lsm"),
                     "lockdown,capability,yama,selinux,bpf\n",
@@ -548,13 +534,19 @@ impl SimLinuxEnv {
         st.pending_reboot = false;
 
         // Collect kargs per distro bootloader/image model
-        let mut new_kargs = vec!["BOOT_IMAGE=/vmlinuz-6.19.11".into(), "ro".into(), "quiet".into()];
+        let mut new_kargs = vec![
+            "BOOT_IMAGE=/vmlinuz-6.19.11".into(),
+            "ro".into(),
+            "quiet".into(),
+        ];
         let extra: Vec<String> = match self.distro {
             DistroKind::FedoraKinoite => st.staged_kargs.clone(),
             DistroKind::FedoraWorkstation => st.staged_kargs.clone(),
             DistroKind::Ubuntu => {
                 let mut v = Vec::new();
-                if let Ok(cfg) = self.read_file(Path::new("/etc/default/grub.d/99-aegis-hardening.cfg")) {
+                if let Ok(cfg) =
+                    self.read_file(Path::new("/etc/default/grub.d/99-aegis-hardening.cfg"))
+                {
                     for tok in ["init_on_alloc=1", "slab_nomerge"] {
                         if cfg.contains(tok) {
                             v.push(tok.into());
@@ -576,7 +568,9 @@ impl SimLinuxEnv {
             }
             DistroKind::Bluefin => {
                 let mut v = Vec::new();
-                if let Ok(cfg) = self.read_file(Path::new("/etc/kernel/cmdline.d/10-aegis-hardening.conf")) {
+                if let Ok(cfg) =
+                    self.read_file(Path::new("/etc/kernel/cmdline.d/10-aegis-hardening.conf"))
+                {
                     for tok in ["init_on_alloc=1", "slab_nomerge"] {
                         if cfg.contains(tok) {
                             v.push(tok.into());
@@ -629,7 +623,11 @@ impl SimLinuxEnv {
         }
         // Core pattern disabled when coredump 10-disable.conf exists
         if self.path_exists(Path::new("/etc/systemd/coredump.conf.d/10-disable.conf")) {
-            let _ = self.write_file(Path::new("/proc/sys/kernel/core_pattern"), "|/bin/false\n", 0o644);
+            let _ = self.write_file(
+                Path::new("/proc/sys/kernel/core_pattern"),
+                "|/bin/false\n",
+                0o644,
+            );
         }
     }
 
@@ -652,7 +650,11 @@ impl SimLinuxEnv {
 
         let reverted = st.reverted_ifaces.contains("enp7s0");
 
-        !(nm_ok && resolved_ok && resolv_ok && reverted && st.active_sys_units.contains("systemd-resolved.service"))
+        !(nm_ok
+            && resolved_ok
+            && resolv_ok
+            && reverted
+            && st.active_sys_units.contains("systemd-resolved.service"))
     }
 
     fn is_blocky_reachable(&self, st: &SimState) -> bool {
@@ -694,7 +696,11 @@ impl SimLinuxEnv {
             .unwrap_or_default();
         let default_is_deny = serde_json::from_str::<serde_json::Value>(&def_cfg)
             .ok()
-            .and_then(|v| v.get("DefaultAction").and_then(|a| a.as_str()).map(str::to_string))
+            .and_then(|v| {
+                v.get("DefaultAction")
+                    .and_then(|a| a.as_str())
+                    .map(str::to_string)
+            })
             .map(|a| a.eq_ignore_ascii_case("deny"))
             .unwrap_or(false);
         if !default_is_deny {
@@ -738,7 +744,9 @@ impl SimLinuxEnv {
             if self.distro == DistroKind::Bluefin
                 && matches!(program, "rpm-ostree" | "dnf" | "dnf5")
             {
-                bail!("Forbidden package manager `{program}` invoked on Bluefin Dakota (bootc/composefs)!");
+                bail!(
+                    "Forbidden package manager `{program}` invoked on Bluefin Dakota (bootc/composefs)!"
+                );
             }
 
             if !program.starts_with('/') && !st.available_cmds.contains(program) {
@@ -814,7 +822,9 @@ impl SimLinuxEnv {
             }
             "mokutil" => self.ok_out("SecureBoot enabled\n"),
             "getenforce" => self.ok_out("Enforcing\n"),
-            "aa-status" => self.ok_out("apparmor module is loaded.\n42 profiles are in enforce mode.\n"),
+            "aa-status" => {
+                self.ok_out("apparmor module is loaded.\n42 profiles are in enforce mode.\n")
+            }
             "lsmod" => {
                 let st = self.state.lock().unwrap();
                 if st.has_nvidia_gpu {
@@ -880,7 +890,10 @@ impl SimLinuxEnv {
                             .read_file(Path::new("/etc/containers/systemd/blocky.container"))
                             .unwrap_or_default();
                         if !quadlet.contains(":ro,Z") {
-                            return self.fail_out(1, "SELinux permission denied: blocky.container missing :Z label");
+                            return self.fail_out(
+                                1,
+                                "SELinux permission denied: blocky.container missing :Z label",
+                            );
                         }
                     }
                 }
@@ -969,7 +982,11 @@ impl SimLinuxEnv {
             "list-timers" => {
                 let st = self.state.lock().unwrap();
                 let mut lines = Vec::new();
-                for u in st.active_sys_units.iter().chain(st.active_user_units.iter()) {
+                for u in st
+                    .active_sys_units
+                    .iter()
+                    .chain(st.active_user_units.iter())
+                {
                     if u.ends_with(".timer") {
                         lines.push(format!("active {u}"));
                     }
@@ -1021,7 +1038,8 @@ impl SimLinuxEnv {
             }
             "status" => {
                 if args.contains(&"--json") {
-                    let pkg_list: Vec<String> = st.layered_ostree_packages.iter().cloned().collect();
+                    let pkg_list: Vec<String> =
+                        st.layered_ostree_packages.iter().cloned().collect();
                     let json = serde_json::json!({
                         "deployments": [
                             {
@@ -1115,12 +1133,12 @@ impl SimLinuxEnv {
             return self.ok_out(out);
         }
 
-        if let Some(idx) = args.iter().position(|&a| a == "--set-default-zone") {
-            if let Some(&z) = args.get(idx + 1) {
-                st.firewalld.default_zone_perm = z.to_string();
-                st.firewalld.default_zone_run = z.to_string();
-                return self.ok_out("success\n");
-            }
+        if let Some(idx) = args.iter().position(|&a| a == "--set-default-zone")
+            && let Some(&z) = args.get(idx + 1)
+        {
+            st.firewalld.default_zone_perm = z.to_string();
+            st.firewalld.default_zone_run = z.to_string();
+            return self.ok_out("success\n");
         }
         for &a in args {
             if let Some(z) = a.strip_prefix("--set-default-zone=") {
@@ -1169,7 +1187,12 @@ impl SimLinuxEnv {
                 .map(|x| x.iter().cloned().collect::<Vec<_>>().join(" "))
                 .unwrap_or_default();
             let r_str = rich
-                .map(|x| x.iter().map(|r| format!("  {r}")).collect::<Vec<_>>().join("\n"))
+                .map(|x| {
+                    x.iter()
+                        .map(|r| format!("  {r}"))
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                })
                 .unwrap_or_default();
             return self.ok_out(format!(
                 "{zone}\n  target: DROP\n  interfaces: {i_str}\n  sources: {s_str}\n  ports: {p_str}\n  rich rules:\n{r_str}\n"
@@ -1285,20 +1308,20 @@ impl SimLinuxEnv {
 
     fn handle_nft(&self, args: &[&str]) -> Result<CmdOutput> {
         let mut st = self.state.lock().unwrap();
-        if args.first().copied() == Some("-f") {
-            if let Some(p) = args.get(1) {
-                if self.path_exists(Path::new(p)) {
-                    st.nft_ruleset_loaded = true;
-                    return self.ok_out("");
-                }
-                return self.fail_out(1, "missing nft file");
+        if args.first().copied() == Some("-f")
+            && let Some(p) = args.get(1)
+        {
+            if self.path_exists(Path::new(p)) {
+                st.nft_ruleset_loaded = true;
+                return self.ok_out("");
             }
+            return self.fail_out(1, "missing nft file");
         }
         if args.starts_with(&["list", "ruleset"]) {
-            if st.nft_ruleset_loaded || st.active_sys_units.contains("nftables.service") {
-                if let Ok(conf) = self.read_file(Path::new("/etc/nftables.d/aegis-inbound.nft")) {
-                    return self.ok_out(conf);
-                }
+            if (st.nft_ruleset_loaded || st.active_sys_units.contains("nftables.service"))
+                && let Ok(conf) = self.read_file(Path::new("/etc/nftables.d/aegis-inbound.nft"))
+            {
+                return self.ok_out(conf);
             }
             return self.ok_out("");
         }
@@ -1385,7 +1408,8 @@ impl SimLinuxEnv {
             if st.active_sys_units.contains("wg-quick@warp.service")
                 && self.is_warp_allowed_by_opensnitch(&st)
             {
-                return self.ok_out("9: warp: <POINTOPOINT,NOARP,UP,LOWER_UP> mtu 1280 state UNKNOWN\n");
+                return self
+                    .ok_out("9: warp: <POINTOPOINT,NOARP,UP,LOWER_UP> mtu 1280 state UNKNOWN\n");
             }
             return self.fail_out(1, "Device \"warp\" does not exist.\n");
         }
@@ -1431,7 +1455,11 @@ impl SimLinuxEnv {
             self.apply_sysctl_files();
             return self.ok_out("* Applying /etc/sysctl.d/99-hardening.conf ...\n");
         }
-        let key = args.iter().rfind(|a| !a.starts_with('-')).copied().unwrap_or("");
+        let key = args
+            .iter()
+            .rfind(|a| !a.starts_with('-'))
+            .copied()
+            .unwrap_or("");
         if let Some(v) = self.read_sysctl(key) {
             if args.contains(&"-n") {
                 self.ok_out(format!("{v}\n"))
@@ -1517,7 +1545,9 @@ impl SimLinuxEnv {
             s if s.contains("opensnitch-ui") || s.contains("opensnitch") => {
                 st.active_sys_units.contains("opensnitch.service")
             }
-            s if s.contains("vault-autolockd") => st.active_user_units.contains("vault-autolockd.service"),
+            s if s.contains("vault-autolockd") => {
+                st.active_user_units.contains("vault-autolockd.service")
+            }
             s if s.contains("blocky") => st.active_sys_units.contains("blocky.service"),
             _ => false,
         };
@@ -1601,23 +1631,24 @@ impl SystemEnv for SimLinuxEnv {
 }
 
 fn default_test_config() -> AegisConfig {
-    let mut cfg = AegisConfig::default();
-    cfg.blocky_api_addr = "127.0.0.1:4000".into();
-    cfg.blocky_dns_server = "127.0.0.1:5354".into();
-    cfg.warp_interface = "warp".into();
-    cfg.warp_endpoint_ip = "162.159.192.1".into();
-    cfg.warp_endpoint_port = 2408;
-    cfg.bypass_slice = "vpnbypass.slice".into();
-    cfg.expected_firewall_zone = "drop".into();
-    cfg.expected_trusted_sources = vec!["10.88.0.0/16".into()];
-    cfg.expected_opensnitch_default = "deny".into();
-    cfg.hardened_browser_flatpaks = vec![
-        "org.mozilla.firefox".into(),
-        "org.chromium.Chromium".into(),
-    ];
-    cfg.hardened_app_flatpaks = vec!["org.qbittorrent.qBittorrent".into()];
-    cfg.expected_kargs = vec!["init_on_alloc=1".into(), "slab_nomerge".into()];
-    cfg
+    AegisConfig {
+        blocky_api_addr: "127.0.0.1:4000".into(),
+        blocky_dns_server: "127.0.0.1:5354".into(),
+        warp_interface: "warp".into(),
+        warp_endpoint_ip: "162.159.192.1".into(),
+        warp_endpoint_port: 2408,
+        bypass_slice: "vpnbypass.slice".into(),
+        expected_firewall_zone: "drop".into(),
+        expected_trusted_sources: vec!["10.88.0.0/16".into()],
+        expected_opensnitch_default: "deny".into(),
+        hardened_browser_flatpaks: vec![
+            "org.mozilla.firefox".into(),
+            "org.chromium.Chromium".into(),
+        ],
+        hardened_app_flatpaks: vec!["org.qbittorrent.qBittorrent".into()],
+        expected_kargs: vec!["init_on_alloc=1".into(), "slab_nomerge".into()],
+        ..Default::default()
+    }
 }
 
 fn test_opts() -> ProvisionOptions {
@@ -1636,11 +1667,7 @@ fn describe_non_ok(snap: &SystemSnapshot) -> String {
             if !matches!(c.status, Severity::Ok | Severity::NotApplicable) {
                 lines.push(format!(
                     "[{}/{:?}] {}: {} — {:?}",
-                    s.id,
-                    c.status,
-                    c.id,
-                    c.title,
-                    c.detail
+                    s.id, c.status, c.id, c.title, c.detail
                 ));
             }
         }
@@ -1654,10 +1681,19 @@ fn assert_all_ok(snap: &SystemSnapshot, log: &[String], context: &str) {
         failures.is_empty(),
         "{context}: expected all checks Ok/NotApplicable, got score {:?}:\n{failures}\n--- command log tail ---\n{}",
         snap.overall_score,
-        log.iter().rev().take(40).cloned().collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n")
+        log.iter()
+            .rev()
+            .take(40)
+            .cloned()
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect::<Vec<_>>()
+            .join("\n")
     );
     assert_eq!(
-        snap.overall_score, Some(100),
+        snap.overall_score,
+        Some(100),
         "{context}: expected 100/100 score, got {:?}",
         snap.overall_score
     );
@@ -1689,7 +1725,10 @@ fn bootstrap_fedora_kinoite_from_zero_to_100() {
     let quadlet = sim
         .read_file(Path::new("/etc/containers/systemd/blocky.container"))
         .expect("blocky.container");
-    assert!(quadlet.contains(":ro,Z"), "SELinux Fedora needs :ro,Z in blocky.container");
+    assert!(
+        quadlet.contains(":ro,Z"),
+        "SELinux Fedora needs :ro,Z in blocky.container"
+    );
 
     let blocky_yml = sim
         .read_file(Path::new("/etc/blocky/config.yml"))
@@ -1707,7 +1746,11 @@ fn bootstrap_fedora_kinoite_from_zero_to_100() {
     let sys_fw = sim
         .read_file(Path::new("/etc/opensnitchd/system-fw.json"))
         .expect("system-fw.json");
-    assert!(check_opensnitch_warp_exclusion(&sys_fw, "162.159.192.1", "2408"));
+    assert!(check_opensnitch_warp_exclusion(
+        &sys_fw,
+        "162.159.192.1",
+        "2408"
+    ));
 
     let juego = sim
         .read_file(&sim.home_dir().join(".local/bin/juego-aislado"))
@@ -1722,7 +1765,13 @@ fn bootstrap_fedora_kinoite_from_zero_to_100() {
 
     // Second run: file-managed steps must report changed == false (idempotency)
     let second = AegisProvisioner::bootstrap(&cfg, &sim, &opts).expect("Kinoite second run");
-    for id in ["blocky", "chrony-nts", "warp", "opensnitch", "isolation-vaults"] {
+    for id in [
+        "blocky",
+        "chrony-nts",
+        "warp",
+        "opensnitch",
+        "isolation-vaults",
+    ] {
         let step = second
             .steps_executed
             .iter()
@@ -1847,7 +1896,8 @@ fn bootstrap_bluefin_dakota_from_zero_to_100() {
 
     let log = sim.command_log();
     assert!(
-        !log.iter().any(|c| c.starts_with("rpm-ostree") || c.starts_with("dnf")),
+        !log.iter()
+            .any(|c| c.starts_with("rpm-ostree") || c.starts_with("dnf")),
         "Bluefin Dakota must NEVER invoke rpm-ostree or dnf; log: {log:?}"
     );
     assert!(sim.path_exists(Path::new("/etc/aegis/bootc/Containerfile.aegis")));
@@ -1861,11 +1911,19 @@ fn bootstrap_bluefin_dakota_from_zero_to_100() {
     assert_eq!(post.overall_status, Severity::Unknown);
     assert_eq!(post.coverage.unknown, 1);
     assert_eq!(post.coverage.evaluated + 1, post.coverage.applicable());
-    assert!(post.shields.iter().flat_map(|s| &s.checks)
-        .any(|c| c.id == "selinux" && c.status == Severity::Unknown));
+    assert!(
+        post.shields
+            .iter()
+            .flat_map(|s| &s.checks)
+            .any(|c| c.id == "selinux" && c.status == Severity::Unknown)
+    );
 
     // Repeat the same audit with SELinux reporting available.
-    sim.state.lock().unwrap().available_cmds.insert("getenforce".into());
+    sim.state
+        .lock()
+        .unwrap()
+        .available_cmds
+        .insert("getenforce".into());
     let complete = AegisEngine::new(default_test_config()).inspect_with_env(&sim);
     assert_all_ok(&complete, &sim.command_log(), "Bluefin Dakota post-reboot");
     assert_eq!(complete.coverage.evaluated, complete.coverage.applicable());
@@ -1917,7 +1975,11 @@ fn regression_firewalld_reload_without_permanent_trusted_breaks_blocky() {
     // leave only runtime trusted source, then trigger firewall-cmd --reload.
     sim.run_privileged(
         "firewall-cmd",
-        &["--permanent", "--zone=trusted", "--remove-source=10.88.0.0/16"],
+        &[
+            "--permanent",
+            "--zone=trusted",
+            "--remove-source=10.88.0.0/16",
+        ],
         false,
     )
     .unwrap();
@@ -1981,7 +2043,11 @@ fn regression_missing_nm_systemd_resolved_false_leaks_isp_dns() {
 
     let snap = AegisEngine::new(cfg).inspect_with_env(&sim);
     let dns_shield = snap.shields.iter().find(|s| s.id == "network-dns").unwrap();
-    let leak_check = dns_shield.checks.iter().find(|c| c.id == "dns-leaks").unwrap();
+    let leak_check = dns_shield
+        .checks
+        .iter()
+        .find(|c| c.id == "dns-leaks")
+        .unwrap();
     assert!(
         matches!(leak_check.status, Severity::Warn | Severity::Critical),
         "expected dns-leaks check to warn/critical when systemd-resolved=false is missing"
@@ -1998,8 +2064,15 @@ fn scoped_audit_only_scores_the_selected_shield() {
     assert_eq!(shield.id, "network-dns");
     assert_eq!(snap.overall_status, shield.status);
     assert_eq!(snap.overall_score, shield.score);
-    assert_eq!(snap.coverage.applicable() + snap.coverage.not_applicable, shield.checks.len());
-    assert!(!sim.command_log().iter().any(|cmd| cmd.starts_with("getenforce")));
+    assert_eq!(
+        snap.coverage.applicable() + snap.coverage.not_applicable,
+        shield.checks.len()
+    );
+    assert!(
+        !sim.command_log()
+            .iter()
+            .any(|cmd| cmd.starts_with("getenforce"))
+    );
     let markdown = aegis_core::report::to_markdown(&snap, None);
     assert!(markdown.contains(&shield.name));
     assert!(!markdown.contains("## Firewalls"));

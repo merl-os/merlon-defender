@@ -53,7 +53,9 @@ impl FirewallsShield {
                     CheckResult::warn(
                         "firewalld-zone",
                         "Inbound Firewall (firewalld)",
-                        format!("Default zone is `{def_zone}`, but expected trusted source(s) missing"),
+                        format!(
+                            "Default zone is `{def_zone}`, but expected trusted source(s) missing"
+                        ),
                         "Run `sudo firewall-cmd --permanent --zone=trusted --add-source=10.88.0.0/16 && sudo firewall-cmd --reload`",
                         30,
                     )
@@ -254,7 +256,8 @@ impl Shield for FirewallsShield {
         }
 
         // 3. OpenSnitch DefaultAction
-        if let Some(raw) = env.read_file_trimmed(Path::new("/etc/opensnitchd/default-config.json")) {
+        if let Some(raw) = env.read_file_trimmed(Path::new("/etc/opensnitchd/default-config.json"))
+        {
             let expected = cfg.expected_opensnitch_default.to_lowercase();
             let actual = serde_json::from_str::<serde_json::Value>(&raw)
                 .ok()
@@ -376,7 +379,8 @@ impl Shield for FirewallsShield {
             "opensnitch-toggle" => {
                 let active = env.service_is_active("opensnitch.service", false);
                 let verb = if active { "stop" } else { "start" };
-                let res = env.run_privileged("systemctl", &[verb, "opensnitch.service"], prefer_pkexec);
+                let res =
+                    env.run_privileged("systemctl", &[verb, "opensnitch.service"], prefer_pkexec);
                 Some(match res {
                     Ok(out) if out.success => ActionOutcome {
                         action_id: action_id.into(),
@@ -399,8 +403,11 @@ impl Shield for FirewallsShield {
                 })
             }
             "opensnitch-restart" => {
-                let res =
-                    env.run_privileged("systemctl", &["restart", "opensnitch.service"], prefer_pkexec);
+                let res = env.run_privileged(
+                    "systemctl",
+                    &["restart", "opensnitch.service"],
+                    prefer_pkexec,
+                );
                 Some(match res {
                     Ok(out) if out.success => ActionOutcome {
                         action_id: action_id.into(),

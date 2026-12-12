@@ -96,7 +96,11 @@ pub(super) fn apply_system_hardening_step(
         } else {
             format!(
                 "Error aplicando hardening de sistema: {}",
-                out.stderr.trim().lines().next().unwrap_or("cancelado o sin permisos")
+                out.stderr
+                    .trim()
+                    .lines()
+                    .next()
+                    .unwrap_or("cancelado o sin permisos")
             )
         },
     })
@@ -108,10 +112,12 @@ pub(super) fn full_distro_bootstrap_step(
     env: &dyn SystemEnv,
     on_event: &mut dyn FnMut(InstallEvent),
 ) -> Result<InstallStepResult> {
-    let mut prov_opts = ProvisionOptions::default();
-    prov_opts.dry_run = opts.dry_run;
-    prov_opts.container_mode = env.is_container_mode();
-    prov_opts.skip_packages = opts.skip_packages;
+    let prov_opts = ProvisionOptions {
+        dry_run: opts.dry_run,
+        container_mode: env.is_container_mode(),
+        skip_packages: opts.skip_packages,
+        ..Default::default()
+    };
 
     // On a real host running as non-root, elevate `aegisctl bootstrap --user <user> --json`
     // so /etc/* writes (Blocky, Chrony, WARP, firewalld, OpenSnitch) succeed with root privileges.
@@ -125,12 +131,7 @@ pub(super) fn full_distro_bootstrap_step(
             }
         };
         let aegisctl_str = aegisctl_bin.to_string_lossy().to_string();
-        let mut args: Vec<&str> = vec![
-            "bootstrap",
-            "--user",
-            &prov_opts.target_user,
-            "--json",
-        ];
+        let mut args: Vec<&str> = vec!["bootstrap", "--user", &prov_opts.target_user, "--json"];
         if opts.skip_packages {
             args.push("--skip-packages");
         }
@@ -159,7 +160,8 @@ pub(super) fn full_distro_bootstrap_step(
             });
         }
 
-        if let Ok(report) = serde_json::from_str::<crate::provisioner::ProvisionReport>(&out.stdout) {
+        if let Ok(report) = serde_json::from_str::<crate::provisioner::ProvisionReport>(&out.stdout)
+        {
             for st in &report.steps_executed {
                 let note = st
                     .note
@@ -214,7 +216,10 @@ pub(super) fn full_distro_bootstrap_step(
     let changed_count = report.steps_executed.iter().filter(|s| s.changed).count();
     Ok(InstallStepResult {
         id: "distro-bootstrap".into(),
-        title: format!("Aprovisionamiento completo de distro ({})", report.distro.label()),
+        title: format!(
+            "Aprovisionamiento completo de distro ({})",
+            report.distro.label()
+        ),
         success: true,
         changed: changed_count > 0,
         skipped: false,

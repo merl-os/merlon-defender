@@ -9,7 +9,7 @@ use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub struct PrivacyConfig {
     /// Seconds before non-empty clipboard contents are automatically wiped (`0` = disabled).
     #[serde(default)]
@@ -17,15 +17,6 @@ pub struct PrivacyConfig {
     /// Minutes of idle Bluetooth (powered on with 0 connected devices) before auto-powering off (`0` = disabled).
     #[serde(default)]
     pub bluetooth_auto_off_mins: u64,
-}
-
-impl Default for PrivacyConfig {
-    fn default() -> Self {
-        Self {
-            clipboard_autoclear_secs: 0,
-            bluetooth_auto_off_mins: 0,
-        }
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -85,12 +76,10 @@ pub fn hash_clipboard_bytes(bytes: &[u8]) -> u64 {
 }
 
 fn find_qdbus(env: &dyn SystemEnv) -> Option<&'static str> {
-    for bin in ["qdbus6", "qdbus-qt6", "qdbus"] {
-        if env.command_exists(bin) {
-            return Some(bin);
-        }
-    }
-    None
+    ["qdbus6", "qdbus-qt6", "qdbus"]
+        .into_iter()
+        .find(|&bin| env.command_exists(bin))
+        .map(|v| v as _)
 }
 
 /// Reads current clipboard hash without exposing plaintext. Returns `0` if empty or unavailable.
@@ -99,23 +88,21 @@ pub fn current_clipboard_hash() -> u64 {
 }
 
 pub fn current_clipboard_hash_with_env(env: &dyn SystemEnv) -> u64 {
-    if let Some(qdbus) = find_qdbus(env) {
-        if let Ok(out) = env.run_cmd(
+    if let Some(qdbus) = find_qdbus(env)
+        && let Ok(out) = env.run_cmd(
             qdbus,
             &["org.kde.klipper", "/klipper", "getClipboardContents"],
-        ) {
-            if out.success {
-                let text = out.stdout.trim_end_matches('\n');
-                return hash_clipboard_bytes(text.as_bytes());
-            }
-        }
+        )
+        && out.success
+    {
+        let text = out.stdout.trim_end_matches('\n');
+        return hash_clipboard_bytes(text.as_bytes());
     }
-    if env.command_exists("wl-paste") {
-        if let Ok(out) = env.run_cmd("wl-paste", &["--no-newline"]) {
-            if out.success {
-                return hash_clipboard_bytes(out.stdout.as_bytes());
-            }
-        }
+    if env.command_exists("wl-paste")
+        && let Ok(out) = env.run_cmd("wl-paste", &["--no-newline"])
+        && out.success
+    {
+        return hash_clipboard_bytes(out.stdout.as_bytes());
     }
     0
 }
@@ -131,22 +118,20 @@ pub fn clear_clipboard_now_with_env(env: &dyn SystemEnv) -> ActionOutcome {
         if let Ok(out) = env.run_cmd(
             qdbus,
             &["org.kde.klipper", "/klipper", "clearClipboardHistory"],
-        ) {
-            if out.success {
-                cleared = true;
-            }
+        ) && out.success
+        {
+            cleared = true;
         }
         let _ = env.run_cmd(
             qdbus,
             &["org.kde.klipper", "/klipper", "setClipboardContents", ""],
         );
     }
-    if env.command_exists("wl-copy") {
-        if let Ok(out) = env.run_cmd("wl-copy", &["--clear"]) {
-            if out.success {
-                cleared = true;
-            }
-        }
+    if env.command_exists("wl-copy")
+        && let Ok(out) = env.run_cmd("wl-copy", &["--clear"])
+        && out.success
+    {
+        cleared = true;
     }
     ActionOutcome {
         action_id: "privacy-clear-clipboard".into(),
@@ -178,8 +163,8 @@ pub fn parse_bluetooth_show(show_stdout: &str, connected_stdout: &str) -> Blueto
         if let Some(rest) = trimmed.strip_prefix("Device ") {
             // Format: Device AA:BB:CC:DD:EE:FF Device Name
             let name = rest
-                .splitn(2, ' ')
-                .nth(1)
+                .split_once(' ')
+                .map(|x| x.1)
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty())
                 .unwrap_or_else(|| rest.to_string());

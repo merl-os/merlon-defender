@@ -65,14 +65,12 @@ impl SystemEnv for MockSystemdEnv {
         };
 
         match (is_user, cmd) {
-            (false, "list-unit-files") => ok(
-                "blocky.service generated -\n\
+            (false, "list-unit-files") => ok("blocky.service generated -\n\
                  opensnitch.service enabled enabled\n\
                  smb.service disabled disabled\n\
                  nmb.service masked disabled\n\
                  wg-quick@.service disabled disabled\n\
-                 broken.service enabled enabled\n",
-            ),
+                 broken.service enabled enabled\n"),
             (false, "list-units") => ok(
                 "blocky.service loaded active running Blocky DNS Proxy & Ad-Blocker\n\
                  opensnitch.service loaded active running OpenSnitch Application Firewall\n\
@@ -80,10 +78,8 @@ impl SystemEnv for MockSystemdEnv {
                  broken.service loaded failed failed Broken Demo Service\n\
                  ghost.service not-found inactive dead ghost.service\n",
             ),
-            (true, "list-unit-files") => ok(
-                "vault-autolockd.service enabled enabled\n\
-                 aegis-watchd.service enabled enabled\n",
-            ),
+            (true, "list-unit-files") => ok("vault-autolockd.service enabled enabled\n\
+                 aegis-watchd.service enabled enabled\n"),
             (true, "list-units") => ok(
                 "vault-autolockd.service loaded active running Plasma Vault Auto-Lock Monitor\n\
                  aegis-watchd.service loaded active running Aegis Distro Watchdog\n\
@@ -134,26 +130,54 @@ fn collect_services_merges_system_user_boot_and_filters_noise() {
 
     // Filtered out: ghost.service (not-found), wg-quick@.service (template), app-org.kde.konsole@<uuid>.service (ephemeral GUI window)
     assert!(!report.services.iter().any(|s| s.unit == "ghost.service"));
-    assert!(!report.services.iter().any(|s| s.unit == "wg-quick@.service"));
+    assert!(
+        !report
+            .services
+            .iter()
+            .any(|s| s.unit == "wg-quick@.service")
+    );
     assert!(!report.services.iter().any(|s| s.unit.contains("konsole@")));
 
     // Kept: autostart user app + system & user daemons + disabled/masked services
-    assert!(report.services.iter().any(|s| s.unit == "app-opensnitch_ui@autostart.service"));
-    assert!(report.services.iter().any(|s| s.unit == "smb.service" && s.unit_file_state == "disabled"));
-    assert!(report.services.iter().any(|s| s.unit == "nmb.service" && s.unit_file_state == "masked"));
+    assert!(
+        report
+            .services
+            .iter()
+            .any(|s| s.unit == "app-opensnitch_ui@autostart.service")
+    );
+    assert!(
+        report
+            .services
+            .iter()
+            .any(|s| s.unit == "smb.service" && s.unit_file_state == "disabled")
+    );
+    assert!(
+        report
+            .services
+            .iter()
+            .any(|s| s.unit == "nmb.service" && s.unit_file_state == "masked")
+    );
 
     // Failed service sorts first
     assert_eq!(report.services[0].unit, "broken.service");
     assert_eq!(report.summary.failed_count, 1);
 
     // Blocky Quadlet (generated + active) counts as starts_on_boot & security service
-    let blocky = report.services.iter().find(|s| s.unit == "blocky.service").unwrap();
+    let blocky = report
+        .services
+        .iter()
+        .find(|s| s.unit == "blocky.service")
+        .unwrap();
     assert!(blocky.starts_on_boot);
     assert!(blocky.is_security_service);
     assert_eq!(blocky.scope, ServiceScope::System);
 
     // User services have Scope::User
-    let vaultd = report.services.iter().find(|s| s.unit == "vault-autolockd.service").unwrap();
+    let vaultd = report
+        .services
+        .iter()
+        .find(|s| s.unit == "vault-autolockd.service")
+        .unwrap();
     assert_eq!(vaultd.scope, ServiceScope::User);
     assert!(vaultd.starts_on_boot);
     assert!(vaultd.is_security_service);
@@ -184,9 +208,15 @@ fn control_service_uses_privileged_for_system_and_user_for_session() {
     let log = env.recorded.lock().unwrap();
     assert_eq!(log[0].0, "systemctl");
     assert_eq!(log[0].1, vec!["enable", "--now", "smb.service"]);
-    assert!(log[0].2, "system service should invoke privileged polkit/sudo");
+    assert!(
+        log[0].2,
+        "system service should invoke privileged polkit/sudo"
+    );
 
     assert_eq!(log[1].0, "systemctl");
-    assert_eq!(log[1].1, vec!["--user", "restart", "vault-autolockd.service"]);
+    assert_eq!(
+        log[1].1,
+        vec!["--user", "restart", "vault-autolockd.service"]
+    );
     assert!(!log[1].2, "user service must not request root");
 }

@@ -53,11 +53,7 @@ pub fn begin_maintenance_window(duration_secs: u64, reason: &str) {
     begin_maintenance_window_with_env(duration_secs, reason, &RealEnv);
 }
 
-pub fn begin_maintenance_window_with_env(
-    duration_secs: u64,
-    reason: &str,
-    env: &dyn SystemEnv,
-) {
+pub fn begin_maintenance_window_with_env(duration_secs: u64, reason: &str, env: &dyn SystemEnv) {
     if env.is_container_mode() {
         return;
     }
@@ -126,7 +122,11 @@ pub fn inspect_boot_state() -> BootState {
 
 pub fn inspect_boot_state_with_env(env: &dyn SystemEnv) -> BootState {
     if env.is_container_mode() {
-        return evaluate_boot_state("running", DEFAULT_BOOT_GRACE_SECS + 1, DEFAULT_BOOT_GRACE_SECS);
+        return evaluate_boot_state(
+            "running",
+            DEFAULT_BOOT_GRACE_SECS + 1,
+            DEFAULT_BOOT_GRACE_SECS,
+        );
     }
 
     let uptime_secs = env

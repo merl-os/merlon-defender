@@ -1,5 +1,5 @@
-use super::{ExecutedStep, ProvisionOptions};
 use super::files::write_managed;
+use super::{ExecutedStep, ProvisionOptions};
 use crate::distro::DistroProfile;
 use crate::env::SystemEnv;
 use crate::model::DistroKind;
@@ -84,19 +84,37 @@ pub(super) fn step_kernel_hardening(
                 let cur = env
                     .read_file(Path::new("/etc/sdboot-manage.conf"))
                     .unwrap_or_else(|_| "LINUX_OPTIONS=\"\"\n".into());
-                let updated = ensure_kargs_in_option_line(&cur, "LINUX_OPTIONS", &["init_on_alloc=1", "slab_nomerge"]);
-                changed |= write_managed(env, Path::new("/etc/sdboot-manage.conf"), &updated, 0o644, opts.dry_run)?;
+                let updated = ensure_kargs_in_option_line(
+                    &cur,
+                    "LINUX_OPTIONS",
+                    &["init_on_alloc=1", "slab_nomerge"],
+                );
+                changed |= write_managed(
+                    env,
+                    Path::new("/etc/sdboot-manage.conf"),
+                    &updated,
+                    0o644,
+                    opts.dry_run,
+                )?;
                 if !opts.dry_run && env.command_exists("sdboot-manage") {
                     let _ = env.run_privileged("sdboot-manage", &["gen"], false);
                 }
             } else if env.path_exists(Path::new("/etc/default/limine")) {
-                let cur = env.read_file(Path::new("/etc/default/limine")).unwrap_or_default();
+                let cur = env
+                    .read_file(Path::new("/etc/default/limine"))
+                    .unwrap_or_default();
                 let updated = ensure_kargs_in_option_line(
                     &cur,
                     "KERNEL_CMDLINE[default]",
                     &["init_on_alloc=1", "slab_nomerge"],
                 );
-                changed |= write_managed(env, Path::new("/etc/default/limine"), &updated, 0o644, opts.dry_run)?;
+                changed |= write_managed(
+                    env,
+                    Path::new("/etc/default/limine"),
+                    &updated,
+                    0o644,
+                    opts.dry_run,
+                )?;
             } else {
                 changed |= append_grub_kargs(env, opts.dry_run)?;
             }
@@ -115,7 +133,8 @@ pub(super) fn step_kernel_hardening(
     Ok(ExecutedStep {
         id: "kernel-hardening".into(),
         module: "system-updates".into(),
-        description: "Apply sysctl hardening, disable coredumps, and stage kernel boot kargs".into(),
+        description: "Apply sysctl hardening, disable coredumps, and stage kernel boot kargs"
+            .into(),
         changed: changed || opts.dry_run,
         skipped: false,
         note: None,
@@ -131,7 +150,13 @@ fn append_grub_kargs(env: &dyn SystemEnv, dry_run: bool) -> Result<bool> {
         "GRUB_CMDLINE_LINUX_DEFAULT",
         &["init_on_alloc=1", "slab_nomerge"],
     );
-    write_managed(env, Path::new("/etc/default/grub"), &updated, 0o644, dry_run)
+    write_managed(
+        env,
+        Path::new("/etc/default/grub"),
+        &updated,
+        0o644,
+        dry_run,
+    )
 }
 
 fn ensure_kargs_in_option_line(content: &str, key: &str, kargs: &[&str]) -> String {

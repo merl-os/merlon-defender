@@ -6,11 +6,16 @@ use std::path::Path;
 /// Inspects DMI board info, Secure Boot state, `/sys/class/firmware-attributes/` (HP/Dell/Lenovo/ASUS),
 /// and `fwupdmgr security` Host Security ID (HSI) attributes.
 pub fn inspect_bios() -> BiosReport {
-    let board_vendor = read_file_trimmed("/sys/class/dmi/id/board_vendor").unwrap_or_else(|| "Unknown".into());
-    let board_name = read_file_trimmed("/sys/class/dmi/id/board_name").unwrap_or_else(|| "Unknown".into());
-    let bios_vendor = read_file_trimmed("/sys/class/dmi/id/bios_vendor").unwrap_or_else(|| "Unknown".into());
-    let bios_version = read_file_trimmed("/sys/class/dmi/id/bios_version").unwrap_or_else(|| "Unknown".into());
-    let bios_date = read_file_trimmed("/sys/class/dmi/id/bios_date").unwrap_or_else(|| "Unknown".into());
+    let board_vendor =
+        read_file_trimmed("/sys/class/dmi/id/board_vendor").unwrap_or_else(|| "Unknown".into());
+    let board_name =
+        read_file_trimmed("/sys/class/dmi/id/board_name").unwrap_or_else(|| "Unknown".into());
+    let bios_vendor =
+        read_file_trimmed("/sys/class/dmi/id/bios_vendor").unwrap_or_else(|| "Unknown".into());
+    let bios_version =
+        read_file_trimmed("/sys/class/dmi/id/bios_version").unwrap_or_else(|| "Unknown".into());
+    let bios_date =
+        read_file_trimmed("/sys/class/dmi/id/bios_date").unwrap_or_else(|| "Unknown".into());
 
     let sb_out = run_cmd("mokutil", &["--sb-state"])
         .ok()
@@ -58,7 +63,8 @@ fn read_firmware_attributes() -> Vec<FirmwareAttribute> {
                 continue;
             }
             let name = item.file_name().to_string_lossy().to_string();
-            let current_value = read_file_trimmed(p.join("current_value")).unwrap_or_else(|| "-".into());
+            let current_value =
+                read_file_trimmed(p.join("current_value")).unwrap_or_else(|| "-".into());
             let possible_values = read_file_trimmed(p.join("possible_values"));
             attrs.push(FirmwareAttribute {
                 driver: driver.clone(),
@@ -133,7 +139,10 @@ fn read_fwupd_hsi() -> (Option<String>, Vec<HsiItem>) {
     let summary = if items.is_empty() {
         None
     } else {
-        Some(format!("fwupd HSI checks loaded ({} attributes, up to HSI:{max_hsi})", items.len()))
+        Some(format!(
+            "fwupd HSI checks loaded ({} attributes, up to HSI:{max_hsi})",
+            items.len()
+        ))
     };
     (summary, items)
 }

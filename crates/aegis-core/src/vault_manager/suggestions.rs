@@ -1,6 +1,6 @@
-use super::{FlatpakAppVaultInfo, FlatpakVaultMode, VaultSuggestionPrefs};
 use super::inventory::list_flatpak_apps_for_config_with_env;
 use super::validation::validate_flatpak_id;
+use super::{FlatpakAppVaultInfo, FlatpakVaultMode, VaultSuggestionPrefs};
 use crate::config::AegisConfig;
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;

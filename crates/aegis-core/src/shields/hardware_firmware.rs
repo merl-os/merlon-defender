@@ -119,7 +119,10 @@ impl Shield for HardwareFirmwareShield {
                 let host_ver = env
                     .read_file_trimmed(Path::new("/sys/module/nvidia/version"))
                     .unwrap_or_else(|| version.clone());
-                let expected_rt = format!("org.freedesktop.Platform.GL.nvidia-{}", host_ver.replace('.', "-"));
+                let expected_rt = format!(
+                    "org.freedesktop.Platform.GL.nvidia-{}",
+                    host_ver.replace('.', "-")
+                );
                 let flatpak_rts = env
                     .run_cmd("flatpak", &["list", "--runtime", "--columns=application"])
                     .ok()
@@ -147,7 +150,10 @@ impl Shield for HardwareFirmwareShield {
             checks.push(CheckResult::na(
                 "nvidia-signing",
                 "Signed NVIDIA Kernel Module",
-                format!("GPU vendor is `{}`, no out-of-tree NVIDIA signing required", platform.gpu_vendor),
+                format!(
+                    "GPU vendor is `{}`, no out-of-tree NVIDIA signing required",
+                    platform.gpu_vendor
+                ),
             ));
         }
 
@@ -206,7 +212,8 @@ impl Shield for HardwareFirmwareShield {
     ) -> Option<ActionOutcome> {
         match action_id {
             "reboot-firmware" => {
-                let res = env.run_privileged("systemctl", &["reboot", "--firmware-setup"], prefer_pkexec);
+                let res =
+                    env.run_privileged("systemctl", &["reboot", "--firmware-setup"], prefer_pkexec);
                 Some(match res {
                     Ok(out) if out.success => ActionOutcome {
                         action_id: action_id.into(),

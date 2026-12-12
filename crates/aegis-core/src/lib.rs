@@ -77,7 +77,8 @@ impl AegisEngine {
 
     fn inspect_selected(&self, env: &dyn SystemEnv, shields: &[Box<dyn Shield>]) -> SystemSnapshot {
         let platform = platform::detect_platform_with_env(env);
-        let reports: Vec<_> = shields.iter()
+        let reports: Vec<_> = shields
+            .iter()
             .map(|shield| shield.inspect_with_env(&self.config, &platform, env))
             .collect();
         let (coverage, overall_score, overall_status) = model::AuditCoverage::summarize(&reports);
@@ -121,14 +122,18 @@ impl AegisEngine {
             env,
         );
         for shield in &self.shields {
-            if let Some(outcome) = shield.execute_action_with_env(action_id, &self.config, prefer_pkexec, env) {
+            if let Some(outcome) =
+                shield.execute_action_with_env(action_id, &self.config, prefer_pkexec, env)
+            {
                 return outcome;
             }
         }
         ActionOutcome {
             action_id: action_id.into(),
             success: false,
-            message: format!("Unknown action `{action_id}`. Run `aegisctl actions` to list available actions."),
+            message: format!(
+                "Unknown action `{action_id}`. Run `aegisctl actions` to list available actions."
+            ),
         }
     }
 

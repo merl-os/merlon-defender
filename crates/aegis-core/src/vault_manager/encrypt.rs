@@ -178,14 +178,13 @@ pub fn encrypt_flatpak_app_with_env(
     };
 
     // Verify Master Password BEFORE touching any app files
-    if wallet_exists {
-        if let Err(e) = wallet::verify_master_password_with_env(&master_password, env) {
-            return ActionOutcome {
-                action_id,
-                success: false,
-                message: format!("{e}"),
-            };
-        }
+    if wallet_exists && let Err(e) = wallet::verify_master_password_with_env(&master_password, env)
+    {
+        return ActionOutcome {
+            action_id,
+            success: false,
+            message: format!("{e}"),
+        };
     }
 
     let password = match wallet::generate_vault_key() {
@@ -354,7 +353,9 @@ pub fn encrypt_flatpak_app_with_env(
                         );
                         if !res.as_ref().map(|o| o.success).unwrap_or(false) {
                             deref_err = Some(match res {
-                                Ok(o) => format!("cp {}: {}", link.target.display(), o.stderr.trim()),
+                                Ok(o) => {
+                                    format!("cp {}: {}", link.target.display(), o.stderr.trim())
+                                }
                                 Err(e) => format!("cp {}: {e}", link.target.display()),
                             });
                             break;
@@ -449,11 +450,7 @@ pub fn encrypt_flatpak_app_with_env(
     // Verify end-to-end mount directly on ~/.var/app/<app_id>, then unmount cleanly so vault starts LOCKED
     let verify_mnt = env.run_cmd_with_stdin(
         "gocryptfs",
-        &[
-            "-q",
-            &enc_dir.to_string_lossy(),
-            &app_dir.to_string_lossy(),
-        ],
+        &["-q", &enc_dir.to_string_lossy(), &app_dir.to_string_lossy()],
         &format!("{password}\n"),
     );
     let verified = verify_mnt.as_ref().map(|o| o.success).unwrap_or(false)
@@ -519,8 +516,7 @@ pub fn encrypt_flatpak_app_with_env(
     }
 
     // 10. Register in KDE Plasma Vaults and wrap .desktop launcher
-    if let Err(e) =
-        register_in_plasmavaultrc_with_env(env, &vault_display_name, &enc_dir, &app_dir)
+    if let Err(e) = register_in_plasmavaultrc_with_env(env, &vault_display_name, &enc_dir, &app_dir)
     {
         return ActionOutcome {
             action_id,

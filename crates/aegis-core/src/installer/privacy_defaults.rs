@@ -17,17 +17,17 @@ pub(super) fn configure_privacy_step(
     };
 
     let mut updated = false;
-    if let Some(secs) = opts.clipboard_secs {
-        if !already_exists || cfg.clipboard_autoclear_secs == 0 {
-            cfg.clipboard_autoclear_secs = secs;
-            updated = true;
-        }
+    if let Some(secs) = opts.clipboard_secs
+        && (!already_exists || cfg.clipboard_autoclear_secs == 0)
+    {
+        cfg.clipboard_autoclear_secs = secs;
+        updated = true;
     }
-    if let Some(mins) = opts.bluetooth_auto_off_mins {
-        if !already_exists || cfg.bluetooth_auto_off_mins == 0 {
-            cfg.bluetooth_auto_off_mins = mins;
-            updated = true;
-        }
+    if let Some(mins) = opts.bluetooth_auto_off_mins
+        && (!already_exists || cfg.bluetooth_auto_off_mins == 0)
+    {
+        cfg.bluetooth_auto_off_mins = mins;
+        updated = true;
     }
 
     if !updated && already_exists {
@@ -54,7 +54,11 @@ pub(super) fn configure_privacy_step(
 
     on_event(InstallEvent::Verbose(format!(
         "{} {} -> clipboard_autoclear_secs={}, bluetooth_auto_off_mins={}",
-        if opts.dry_run { "[plan] escribir" } else { "Escribiendo" },
+        if opts.dry_run {
+            "[plan] escribir"
+        } else {
+            "Escribiendo"
+        },
         path.display(),
         cfg.clipboard_autoclear_secs,
         cfg.bluetooth_auto_off_mins
@@ -71,7 +75,11 @@ pub(super) fn configure_privacy_step(
         skipped: false,
         detail: format!(
             "{} {} (auto-limpieza portapapeles={}s, Bluetooth auto-off={}m).",
-            if opts.dry_run { "Se configuraría" } else { "Configurado" },
+            if opts.dry_run {
+                "Se configuraría"
+            } else {
+                "Configurado"
+            },
             path.display(),
             cfg.clipboard_autoclear_secs,
             cfg.bluetooth_auto_off_mins

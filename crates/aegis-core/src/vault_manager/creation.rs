@@ -79,7 +79,10 @@ pub fn create_vault(vault_name: &str, password_override: Option<String>) -> Acti
         return ActionOutcome {
             action_id: format!("vault-create-{vault_name}"),
             success: true,
-            message: format!("Vault '{vault_name}' already exists at {}.", enc_dir.display()),
+            message: format!(
+                "Vault '{vault_name}' already exists at {}.",
+                enc_dir.display()
+            ),
         };
     }
 
@@ -93,9 +96,13 @@ pub fn create_vault(vault_name: &str, password_override: Option<String>) -> Acti
                 "Create Aegis Master Wallet (oo7)".into()
             };
             let prompt = if wallet_exists {
-                format!("Enter your Aegis Master Password (oo7) to generate & store a unique 256-bit key for '{vault_name}':")
+                format!(
+                    "Enter your Aegis Master Password (oo7) to generate & store a unique 256-bit key for '{vault_name}':"
+                )
             } else {
-                format!("Choose ONE Master Password for your Aegis oo7 Wallet (it will protect '{vault_name}' and all future vaults):")
+                format!(
+                    "Choose ONE Master Password for your Aegis oo7 Wallet (it will protect '{vault_name}' and all future vaults):"
+                )
             };
             match prompt_password_with_env(&title, &prompt, !wallet_exists, &RealEnv) {
                 Ok(p) => p,
@@ -110,14 +117,12 @@ pub fn create_vault(vault_name: &str, password_override: Option<String>) -> Acti
         }
     };
 
-    if wallet_exists {
-        if let Err(e) = wallet::verify_master_password_with_env(&master_pw, &RealEnv) {
-            return ActionOutcome {
-                action_id: format!("vault-create-{vault_name}"),
-                success: false,
-                message: format!("{e}"),
-            };
-        }
+    if wallet_exists && let Err(e) = wallet::verify_master_password_with_env(&master_pw, &RealEnv) {
+        return ActionOutcome {
+            action_id: format!("vault-create-{vault_name}"),
+            success: false,
+            message: format!("{e}"),
+        };
     }
 
     let password = match wallet::generate_vault_key() {

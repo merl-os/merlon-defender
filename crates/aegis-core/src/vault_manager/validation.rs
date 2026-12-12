@@ -1,5 +1,3 @@
-
-
 pub(super) fn validate_vault_name(name: &str) -> Result<(), String> {
     if name.is_empty() || name.len() > 32 {
         return Err("Vault name must be 1–32 characters.".into());

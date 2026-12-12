@@ -1,7 +1,7 @@
-use super::{AUDITD_RULES_PATH, EdrAlert, EdrStatus, TETRAGON_EVENTS_LOG, TETRAGON_POLICY_PATH};
 use super::config::load_edr_config_with_env;
 use super::events::parse_tetragon_events;
 use super::scan::scan_live_heuristics_with_env;
+use super::{AUDITD_RULES_PATH, EdrAlert, EdrStatus, TETRAGON_EVENTS_LOG, TETRAGON_POLICY_PATH};
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::{ActivityEvent, ActivitySource};
 use std::path::Path;

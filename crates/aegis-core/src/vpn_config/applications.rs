@@ -52,14 +52,18 @@ pub fn set_flatpak_vpn_bypass_with_env(
     if bypass {
         // Ensure vpnbypass.slice unit exists
         let slice_file = vpnbypass_slice_path(&home, cfg);
-        if !env.path_exists(&slice_file) {
-            if let Err(e) = env.write_file(&slice_file, &render_vpnbypass_slice(&cfg.bypass_slice), 0o644) {
-                return ActionOutcome {
-                    action_id,
-                    success: false,
-                    message: format!("Failed creating {}: {e}", slice_file.display()),
-                };
-            }
+        if !env.path_exists(&slice_file)
+            && let Err(e) = env.write_file(
+                &slice_file,
+                &render_vpnbypass_slice(&cfg.bypass_slice),
+                0o644,
+            )
+        {
+            return ActionOutcome {
+                action_id,
+                success: false,
+                message: format!("Failed creating {}: {e}", slice_file.display()),
+            };
         }
 
         let content = format!(
@@ -75,7 +79,10 @@ pub fn set_flatpak_vpn_bypass_with_env(
         }
 
         let _ = env.run_cmd("systemctl", &["--user", "daemon-reload"]);
-        let _ = env.run_cmd("systemctl", &["--user", "enable", "--now", &cfg.bypass_slice]);
+        let _ = env.run_cmd(
+            "systemctl",
+            &["--user", "enable", "--now", &cfg.bypass_slice],
+        );
 
         ActionOutcome {
             action_id,
@@ -94,10 +101,10 @@ pub fn set_flatpak_vpn_bypass_with_env(
             };
         }
         // Clean up empty drop-in directory if nothing else is inside
-        if let Ok(items) = env.list_dir(&dropin_dir) {
-            if items.is_empty() {
-                let _ = env.remove_path(&dropin_dir);
-            }
+        if let Ok(items) = env.list_dir(&dropin_dir)
+            && items.is_empty()
+        {
+            let _ = env.remove_path(&dropin_dir);
         }
         let _ = env.run_cmd("systemctl", &["--user", "daemon-reload"]);
 
@@ -113,7 +120,11 @@ pub fn set_flatpak_vpn_bypass_with_env(
 
 /// Adds or removes a native `.desktop` launcher exception using `sin-warp`.
 /// Runs completely in user space — NO root password needed!
-pub fn set_desktop_vpn_bypass(desktop_file: &str, bypass: bool, cfg: &AegisConfig) -> ActionOutcome {
+pub fn set_desktop_vpn_bypass(
+    desktop_file: &str,
+    bypass: bool,
+    cfg: &AegisConfig,
+) -> ActionOutcome {
     set_desktop_vpn_bypass_with_env(desktop_file, bypass, cfg, &RealEnv)
 }
 
@@ -152,7 +163,9 @@ pub fn set_desktop_vpn_bypass_with_env(
         return ActionOutcome {
             action_id,
             success: false,
-            message: format!("Desktop launcher `{clean_name}` not found in user or system applications."),
+            message: format!(
+                "Desktop launcher `{clean_name}` not found in user or system applications."
+            ),
         };
     };
 
@@ -174,18 +187,26 @@ pub fn set_desktop_vpn_bypass_with_env(
         // Ensure vpnbypass.slice and sin-warp wrapper exist
         let slice_file = vpnbypass_slice_path(&home, cfg);
         if !env.path_exists(&slice_file) {
-            let _ = env.write_file(&slice_file, &render_vpnbypass_slice(&cfg.bypass_slice), 0o644);
+            let _ = env.write_file(
+                &slice_file,
+                &render_vpnbypass_slice(&cfg.bypass_slice),
+                0o644,
+            );
             let _ = env.run_cmd("systemctl", &["--user", "daemon-reload"]);
-            let _ = env.run_cmd("systemctl", &["--user", "enable", "--now", &cfg.bypass_slice]);
+            let _ = env.run_cmd(
+                "systemctl",
+                &["--user", "enable", "--now", &cfg.bypass_slice],
+            );
         }
-        if !env.path_exists(&sin_warp) {
-            if let Err(e) = env.write_file(&sin_warp, &render_sin_warp_script(&cfg.bypass_slice), 0o755) {
-                return ActionOutcome {
-                    action_id,
-                    success: false,
-                    message: format!("Failed creating {}: {e}", sin_warp.display()),
-                };
-            }
+        if !env.path_exists(&sin_warp)
+            && let Err(e) =
+                env.write_file(&sin_warp, &render_sin_warp_script(&cfg.bypass_slice), 0o755)
+        {
+            return ActionOutcome {
+                action_id,
+                success: false,
+                message: format!("Failed creating {}: {e}", sin_warp.display()),
+            };
         }
     }
 

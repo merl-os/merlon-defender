@@ -21,10 +21,16 @@ fn unique_temp_dir(prefix: &str) -> PathBuf {
     dir
 }
 
-fn create_mock_release_dir(base: &PathBuf) -> PathBuf {
+fn create_mock_release_dir(base: &std::path::Path) -> PathBuf {
     let rel = base.join("mock-release");
     fs::create_dir_all(&rel).unwrap();
-    for bin in ["aegisctl", "aegis-run", "aegis-watchd", "aegis-ui", "aegis-edr"] {
+    for bin in [
+        "aegisctl",
+        "aegis-run",
+        "aegis-watchd",
+        "aegis-ui",
+        "aegis-edr",
+    ] {
         let p = rel.join(bin);
         fs::write(&p, "#!/bin/sh\necho ok\n").unwrap();
         fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
@@ -47,10 +53,12 @@ fn installer_dry_run_recommended_idempotency_and_safe_uninstall() {
     fs::write(&keyring, "ENCRYPTED-OO7-DATA").unwrap();
 
     // 1. Dry-run must make ZERO disk modifications
-    let mut opts = InstallOptions::default();
-    opts.profile = InstallProfile::Recommended;
-    opts.from_dir = Some(release_dir.clone());
-    opts.dry_run = true;
+    let mut opts = InstallOptions {
+        profile: InstallProfile::Recommended,
+        from_dir: Some(release_dir.clone()),
+        dry_run: true,
+        ..Default::default()
+    };
 
     let dry_report = install_aegis_with_env(&opts, &env).unwrap();
     assert!(dry_report.success);
@@ -66,9 +74,18 @@ fn installer_dry_run_recommended_idempotency_and_safe_uninstall() {
     assert!(root.join("home/tester/.local/bin/aegisctl").is_file());
     assert!(root.join("home/tester/.local/bin/aegis-run").is_file());
     assert!(root.join("home/tester/.local/bin/aegis-watchd").is_file());
-    assert!(root.join("home/tester/.local/share/applications/aegis-ui.desktop").is_file());
-    assert!(root.join("home/tester/.local/share/applications/aegis-edr.desktop").is_file());
-    assert!(root.join("home/tester/.config/systemd/user/aegis-watchd.service").is_file());
+    assert!(
+        root.join("home/tester/.local/share/applications/aegis-ui.desktop")
+            .is_file()
+    );
+    assert!(
+        root.join("home/tester/.local/share/applications/aegis-edr.desktop")
+            .is_file()
+    );
+    assert!(
+        root.join("home/tester/.config/systemd/user/aegis-watchd.service")
+            .is_file()
+    );
 
     let menus = desktop_menus::dolphin_menus_status_with_env(&env);
     assert!(menus.all_installed);
@@ -108,11 +125,23 @@ fn installer_dry_run_recommended_idempotency_and_safe_uninstall() {
     let un_report = uninstall_aegis_with_env(&un_opts, &env).unwrap();
     assert!(un_report.success);
     assert!(!root.join("home/tester/.local/bin/aegisctl").exists());
-    assert!(!root.join("home/tester/.local/share/applications/aegis-ui.desktop").exists());
-    assert!(!root.join("home/tester/.config/systemd/user/aegis-watchd.service").exists());
+    assert!(
+        !root
+            .join("home/tester/.local/share/applications/aegis-ui.desktop")
+            .exists()
+    );
+    assert!(
+        !root
+            .join("home/tester/.config/systemd/user/aegis-watchd.service")
+            .exists()
+    );
     assert!(!desktop_menus::dolphin_menus_status_with_env(&env).all_installed);
     assert!(!root.join("etc/sysctl.d/99-aegis-hardening.conf").exists());
-    assert!(!root.join("etc/NetworkManager/conf.d/99-aegis-mac-randomization.conf").exists());
+    assert!(
+        !root
+            .join("etc/NetworkManager/conf.d/99-aegis-mac-randomization.conf")
+            .exists()
+    );
     assert!(
         keyring.exists(),
         "UNINSTALL MUST NEVER DELETE ENCRYPTED OO7 KEYRINGS!"

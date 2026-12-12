@@ -1,5 +1,5 @@
-use super::{ExecutedStep, ProvisionOptions};
 use super::files::{write_if_missing, write_managed};
+use super::{ExecutedStep, ProvisionOptions};
 use crate::config::AegisConfig;
 use crate::env::SystemEnv;
 use anyhow::Result;
@@ -48,14 +48,18 @@ pub(super) fn step_warp(
     )?;
     changed |= write_managed(
         env,
-        &home.join(".config/systemd/user/app-flatpak-org.qbittorrent.qBittorrent-.scope.d/10-slice.conf"),
+        &home.join(
+            ".config/systemd/user/app-flatpak-org.qbittorrent.qBittorrent-.scope.d/10-slice.conf",
+        ),
         "[Scope]\nSlice=vpnbypass.slice\n",
         0o644,
         opts.dry_run,
     )?;
     changed |= write_managed(
         env,
-        &home.join(".config/systemd/user/app-flatpak-com.valvesoftware.Steam-.scope.d/10-slice.conf"),
+        &home.join(
+            ".config/systemd/user/app-flatpak-com.valvesoftware.Steam-.scope.d/10-slice.conf",
+        ),
         "[Scope]\nSlice=vpnbypass.slice\n",
         0o644,
         opts.dry_run,
@@ -71,7 +75,10 @@ pub(super) fn step_warp(
     if !opts.dry_run {
         let _ = env.run_privileged("loginctl", &["enable-linger", &opts.target_user], false);
         let _ = env.run_cmd("systemctl", &["--user", "daemon-reload"]);
-        let _ = env.run_cmd("systemctl", &["--user", "enable", "--now", "vpnbypass.slice"]);
+        let _ = env.run_cmd(
+            "systemctl",
+            &["--user", "enable", "--now", "vpnbypass.slice"],
+        );
         let unit = format!("wg-quick@{}.service", cfg.warp_interface);
         let _ = env.run_privileged("systemctl", &["enable", "--now", &unit], false);
     }
@@ -79,7 +86,9 @@ pub(super) fn step_warp(
     Ok(ExecutedStep {
         id: "warp".into(),
         module: "network-dns".into(),
-        description: "Configure Cloudflare WARP WireGuard tunnel and interface-agnostic cgroupv2 bypass".into(),
+        description:
+            "Configure Cloudflare WARP WireGuard tunnel and interface-agnostic cgroupv2 bypass"
+                .into(),
         changed: changed || opts.dry_run,
         skipped: false,
         note: None,

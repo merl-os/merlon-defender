@@ -1,7 +1,9 @@
-use super::{VPN_CIDRS_CONF_PATH, VpnLiveState, VpnMode};
 use super::cidr::parse_cidr_exceptions;
-use super::discovery::{discover_desktop_apps, discover_flatpak_apps, discover_running_bypass_units};
+use super::discovery::{
+    discover_desktop_apps, discover_flatpak_apps, discover_running_bypass_units,
+};
 use super::paths::sin_warp_path;
+use super::{VPN_CIDRS_CONF_PATH, VpnLiveState, VpnMode};
 use crate::config::AegisConfig;
 use crate::env::{RealEnv, SystemEnv};
 use std::collections::BTreeSet;
@@ -22,10 +24,8 @@ pub fn inspect_vpn_state_with_env(cfg: &AegisConfig, env: &dyn SystemEnv) -> Vpn
             s == "enabled" || s == "enabled-runtime" || s == "static"
         })
         .unwrap_or(false);
-    let interface_up = env.path_exists(Path::new(&format!(
-        "/sys/class/net/{}",
-        cfg.warp_interface
-    )));
+    let interface_up =
+        env.path_exists(Path::new(&format!("/sys/class/net/{}", cfg.warp_interface)));
 
     let mode = if enabled_at_boot {
         VpnMode::GlobalAlwaysOn

@@ -155,19 +155,20 @@ pub fn validate_service_unit(unit: &str) -> Result<(), String> {
             "Invalid systemd service unit '{unit}' (must end with .service)."
         ));
     }
-    if !unit.chars().all(|c| {
-        c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '@' | ':' | '\\')
-    }) {
-        return Err(format!("Service unit '{unit}' contains unsupported characters."));
+    if !unit
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '@' | ':' | '\\'))
+    {
+        return Err(format!(
+            "Service unit '{unit}' contains unsupported characters."
+        ));
     }
     Ok(())
 }
 
 fn compute_starts_on_boot(unit_file_state: &str, active_state: &str) -> bool {
-    matches!(
-        unit_file_state,
-        "enabled" | "enabled-runtime" | "alias"
-    ) || (unit_file_state == "generated" && active_state == "active")
+    matches!(unit_file_state, "enabled" | "enabled-runtime" | "alias")
+        || (unit_file_state == "generated" && active_state == "active")
 }
 
 fn collect_scope_with_env(scope: ServiceScope, env: &dyn SystemEnv) -> Vec<ServiceInfo> {
@@ -186,17 +187,17 @@ fn collect_scope_with_env(scope: ServiceScope, env: &dyn SystemEnv) -> Vec<Servi
         "--no-legend",
         "--plain",
     ]);
-    if let Ok(out) = env.run_cmd("systemctl", &uf_args) {
-        if out.success {
-            for line in out.stdout.lines() {
-                let mut cols = line.split_whitespace();
-                let Some(unit) = cols.next() else { continue };
-                let Some(state) = cols.next() else { continue };
-                if !unit.ends_with(".service") {
-                    continue;
-                }
-                unit_files.insert(unit.to_string(), state.to_string());
+    if let Ok(out) = env.run_cmd("systemctl", &uf_args)
+        && out.success
+    {
+        for line in out.stdout.lines() {
+            let mut cols = line.split_whitespace();
+            let Some(unit) = cols.next() else { continue };
+            let Some(state) = cols.next() else { continue };
+            if !unit.ends_with(".service") {
+                continue;
             }
+            unit_files.insert(unit.to_string(), state.to_string());
         }
     }
 
@@ -211,72 +212,78 @@ fn collect_scope_with_env(scope: ServiceScope, env: &dyn SystemEnv) -> Vec<Servi
         "--no-legend",
         "--plain",
     ]);
-    if let Ok(out) = env.run_cmd("systemctl", &lu_args) {
-        if out.success {
-            for line in out.stdout.lines() {
-                let trimmed = line.trim();
-                if trimmed.is_empty() {
-                    continue;
-                }
-                // Format: UNIT LOAD ACTIVE SUB DESCRIPTION...
-                let parts: Vec<&str> = trimmed.splitn(5, char::is_whitespace).collect();
-                if parts.len() < 4 {
-                    continue;
-                }
-                let unit = parts[0].trim();
-                let load = parts[1].trim();
-                if !unit.ends_with(".service") || load == "not-found" {
-                    continue;
-                }
-                if scope == ServiceScope::User && is_ephemeral_gui_window_unit(unit) {
-                    continue;
-                }
-
-                // Re-split cleanly because splitn(5, whitespace) keeps leading spaces on later fields
-                let mut tokens = trimmed.split_whitespace();
-                let Some(u_name) = tokens.next() else { continue };
-                let Some(u_load) = tokens.next() else { continue };
-                let Some(u_active) = tokens.next() else { continue };
-                let Some(u_sub) = tokens.next() else { continue };
-                if u_load == "not-found" {
-                    continue;
-                }
-                let desc = tokens.collect::<Vec<&str>>().join(" ");
-
-                // Look up exact unit_file_state, or fallback to template unit (`foo@.service`)
-                let uf_state = unit_files
-                    .get(u_name)
-                    .cloned()
-                    .or_else(|| {
-                        u_name.split_once('@').and_then(|(prefix, _)| {
-                            unit_files.get(&format!("{prefix}@.service")).cloned()
-                        })
-                    })
-                    .unwrap_or_else(|| {
-                        if u_name.ends_with("@autostart.service") {
-                            "generated".into()
-                        } else {
-                            "static".into()
-                        }
-                    });
-
-                let starts_on_boot = compute_starts_on_boot(&uf_state, u_active);
-                let is_sec = is_security_unit(u_name);
-
-                merged.insert(
-                    u_name.to_string(),
-                    ServiceInfo {
-                        unit: u_name.to_string(),
-                        scope,
-                        active_state: u_active.to_string(),
-                        sub_state: u_sub.to_string(),
-                        unit_file_state: uf_state,
-                        starts_on_boot,
-                        description: desc,
-                        is_security_service: is_sec,
-                    },
-                );
+    if let Ok(out) = env.run_cmd("systemctl", &lu_args)
+        && out.success
+    {
+        for line in out.stdout.lines() {
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
             }
+            // Format: UNIT LOAD ACTIVE SUB DESCRIPTION...
+            let parts: Vec<&str> = trimmed.splitn(5, char::is_whitespace).collect();
+            if parts.len() < 4 {
+                continue;
+            }
+            let unit = parts[0].trim();
+            let load = parts[1].trim();
+            if !unit.ends_with(".service") || load == "not-found" {
+                continue;
+            }
+            if scope == ServiceScope::User && is_ephemeral_gui_window_unit(unit) {
+                continue;
+            }
+
+            // Re-split cleanly because splitn(5, whitespace) keeps leading spaces on later fields
+            let mut tokens = trimmed.split_whitespace();
+            let Some(u_name) = tokens.next() else {
+                continue;
+            };
+            let Some(u_load) = tokens.next() else {
+                continue;
+            };
+            let Some(u_active) = tokens.next() else {
+                continue;
+            };
+            let Some(u_sub) = tokens.next() else { continue };
+            if u_load == "not-found" {
+                continue;
+            }
+            let desc = tokens.collect::<Vec<&str>>().join(" ");
+
+            // Look up exact unit_file_state, or fallback to template unit (`foo@.service`)
+            let uf_state = unit_files
+                .get(u_name)
+                .cloned()
+                .or_else(|| {
+                    u_name.split_once('@').and_then(|(prefix, _)| {
+                        unit_files.get(&format!("{prefix}@.service")).cloned()
+                    })
+                })
+                .unwrap_or_else(|| {
+                    if u_name.ends_with("@autostart.service") {
+                        "generated".into()
+                    } else {
+                        "static".into()
+                    }
+                });
+
+            let starts_on_boot = compute_starts_on_boot(&uf_state, u_active);
+            let is_sec = is_security_unit(u_name);
+
+            merged.insert(
+                u_name.to_string(),
+                ServiceInfo {
+                    unit: u_name.to_string(),
+                    scope,
+                    active_state: u_active.to_string(),
+                    sub_state: u_sub.to_string(),
+                    unit_file_state: uf_state,
+                    starts_on_boot,
+                    description: desc,
+                    is_security_service: is_sec,
+                },
+            );
         }
     }
 
@@ -391,7 +398,10 @@ pub fn control_service_with_env(
         &format!("Control de servicio {unit}"),
         env,
     );
-    let action_id = format!("service-{}-{unit}", action.label().to_lowercase().replace(' ', "-"));
+    let action_id = format!(
+        "service-{}-{unit}",
+        action.label().to_lowercase().replace(' ', "-")
+    );
 
     if let Err(msg) = validate_service_unit(unit) {
         return ActionOutcome {
@@ -416,7 +426,12 @@ pub fn control_service_with_env(
         Ok(o) if o.success => ActionOutcome {
             action_id,
             success: true,
-            message: format!("{} succeeded for {} ({}).", action.label(), unit, scope.label()),
+            message: format!(
+                "{} succeeded for {} ({}).",
+                action.label(),
+                unit,
+                scope.label()
+            ),
         },
         Ok(o) => ActionOutcome {
             action_id,

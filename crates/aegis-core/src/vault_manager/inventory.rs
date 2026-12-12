@@ -1,9 +1,9 @@
-use super::{FlatpakAppVaultInfo, FlatpakVaultMode};
 use super::filesystem::dir_size_bounded;
 use super::launchers::{is_launcher_wrapped_with_env, running_flatpak_ids_with_env};
 use super::plasma::{is_path_mounted_with_env, parse_plasmavaultrc};
 use super::suggestions::load_dismissed_vault_suggestions_with_env;
 use super::validation::validate_flatpak_id;
+use super::{FlatpakAppVaultInfo, FlatpakVaultMode};
 use crate::config::AegisConfig;
 use crate::env::{RealEnv, SystemEnv};
 use crate::wallet;
@@ -90,9 +90,9 @@ pub fn list_flatpak_apps_for_config_with_env(
             .join(".local/share/plasma-vault")
             .join(format!("flatpak-{app_id}.enc"));
 
-        let direct_rec = vault_records.iter().find(|r| {
-            r.mount_point == mount_dir_str || r.device == default_enc.to_string_lossy()
-        });
+        let direct_rec = vault_records
+            .iter()
+            .find(|r| r.mount_point == mount_dir_str || r.device == default_enc.to_string_lossy());
 
         let (mode, vault_device, vault_name, vault_open, data_size_bytes) =
             if let Some(rec) = direct_rec {
@@ -163,7 +163,11 @@ pub fn list_flatpak_apps_for_config_with_env(
     apps.sort_by(|a, b| {
         let rank = |app: &FlatpakAppVaultInfo| match app.mode {
             FlatpakVaultMode::DirectVault => 0u8,
-            FlatpakVaultMode::Unprotected if app.recommended_to_encrypt && !app.suggestion_dismissed => 1u8,
+            FlatpakVaultMode::Unprotected
+                if app.recommended_to_encrypt && !app.suggestion_dismissed =>
+            {
+                1u8
+            }
             FlatpakVaultMode::Unprotected => 2u8,
         };
         rank(a)

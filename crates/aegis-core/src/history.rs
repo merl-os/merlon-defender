@@ -17,8 +17,18 @@ pub enum Origin {
 
 #[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq, Eq)]
 pub enum Operation {
-    Dns, Vpn, OpenSnitch, Service, Edr, Privacy, Wallet, VaultOpen, VaultClose,
-    Vault, QuickAction, PrivacyRestore,
+    Dns,
+    Vpn,
+    OpenSnitch,
+    Service,
+    Edr,
+    Privacy,
+    Wallet,
+    VaultOpen,
+    VaultClose,
+    Vault,
+    QuickAction,
+    PrivacyRestore,
 }
 
 impl Operation {
@@ -68,8 +78,12 @@ fn directory() -> io::Result<PathBuf> {
     let base = std::env::var_os("XDG_STATE_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
-        .or_else(|| std::env::var_os("HOME").map(PathBuf::from)
-            .filter(|p| p.is_absolute()).map(|p| p.join(".local/state")))
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .map(PathBuf::from)
+                .filter(|p| p.is_absolute())
+                .map(|p| p.join(".local/state"))
+        })
         .ok_or_else(|| io::Error::other("No se encontró el directorio de estado"))?;
     Ok(base.join("aegis"))
 }
@@ -89,7 +103,10 @@ pub fn recent(limit: usize) -> io::Result<Vec<Entry>> {
 }
 
 fn append(dir: &Path, entry: Entry) -> io::Result<()> {
-    fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(dir)?;
     // Lock the directory because the file itself is replaced on each write.
     let lock = File::open(dir)?;
     lock.lock()?;
@@ -101,14 +118,23 @@ fn append(dir: &Path, entry: Entry) -> io::Result<()> {
 }
 
 pub fn record(origin: Origin, operation: Operation, success: bool) {
-    let entry = Entry { timestamp: Utc::now(), origin, operation, success };
+    let entry = Entry {
+        timestamp: Utc::now(),
+        origin,
+        operation,
+        success,
+    };
     if let Err(e) = directory().and_then(|dir| append(&dir, entry)) {
         eprintln!("Aegis: no se pudo guardar el historial: {e}");
     }
 }
 
 pub fn record_outcome(origin: Origin, outcome: &ActionOutcome) {
-    record(origin, Operation::classify(&outcome.action_id), outcome.success);
+    record(
+        origin,
+        Operation::classify(&outcome.action_id),
+        outcome.success,
+    );
 }
 
 #[cfg(test)]
@@ -118,21 +144,37 @@ mod tests {
 
     #[test]
     fn history_is_private_bounded_and_excludes_dynamic_identifiers() {
-        let dir = std::env::temp_dir().join(format!("aegis-log-{}-{}", std::process::id(), Utc::now().timestamp_nanos_opt().unwrap()));
+        let dir = std::env::temp_dir().join(format!(
+            "aegis-log-{}-{}",
+            std::process::id(),
+            Utc::now().timestamp_nanos_opt().unwrap()
+        ));
         fs::create_dir(&dir).unwrap();
         let entry = || Entry {
-            timestamp: Utc::now(), origin: Origin::Cli,
-            operation: Operation::classify("vault-open-private-name"), success: true,
+            timestamp: Utc::now(),
+            origin: Origin::Cli,
+            operation: Operation::classify("vault-open-private-name"),
+            success: true,
         };
         let initial: Vec<_> = (0..LIMIT).map(|_| entry()).collect();
         let path = dir.join("history.json");
         fs::write(&path, serde_json::to_vec(&initial).unwrap()).unwrap();
-        append(&dir, Entry { success: false, ..entry() }).unwrap();
+        append(
+            &dir,
+            Entry {
+                success: false,
+                ..entry()
+            },
+        )
+        .unwrap();
         let rows = read(&dir).unwrap();
         assert_eq!(rows.len(), LIMIT);
         assert!(!rows[0].success);
         assert_eq!(rows[0].operation, Operation::VaultOpen);
-        assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(
+            fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
         assert!(!fs::read_to_string(&path).unwrap().contains("private-name"));
         fs::write(&path, "broken").unwrap();
         assert!(append(&dir, entry()).is_err());

@@ -44,10 +44,8 @@ struct MockState {
 impl MockVaultEnv {
     fn new(name: &str) -> Self {
         let id = TEST_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let root = std::env::temp_dir().join(format!(
-            "aegis-ufv-{name}-{}-{id}",
-            std::process::id()
-        ));
+        let root =
+            std::env::temp_dir().join(format!("aegis-ufv-{name}-{}-{id}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let home = root.join("home/tester");
         fs::create_dir_all(home.join(".local/bin")).unwrap();
@@ -55,7 +53,11 @@ impl MockVaultEnv {
         fs::create_dir_all(root.join("proc")).unwrap();
         fs::write(root.join("proc/mounts"), "").unwrap();
 
-        fs::write(home.join(".local/bin/lanzar-con-boveda"), "#!/usr/bin/env bash\n").unwrap();
+        fs::write(
+            home.join(".local/bin/lanzar-con-boveda"),
+            "#!/usr/bin/env bash\n",
+        )
+        .unwrap();
 
         Self {
             root,
@@ -79,9 +81,7 @@ impl MockVaultEnv {
             version.into(),
             "system".into(),
         ));
-        let desktop_dir = self
-            .root
-            .join("var/lib/flatpak/exports/share/applications");
+        let desktop_dir = self.root.join("var/lib/flatpak/exports/share/applications");
         fs::create_dir_all(&desktop_dir).unwrap();
         fs::write(
             desktop_dir.join(format!("{app_id}.desktop")),
@@ -329,10 +329,10 @@ impl SystemEnv for MockVaultEnv {
             if st.fail_on_mount_call == Some(st.mount_call_count) {
                 return err("simulated gocryptfs mount error");
             }
-            if let Some(expected_pw) = st.passwords.get(&enc) {
-                if expected_pw != pw {
-                    return err("Password incorrect.");
-                }
+            if let Some(expected_pw) = st.passwords.get(&enc)
+                && expected_pw != pw
+            {
+                return err("Password incorrect.");
             }
             if !enc.join("gocryptfs.conf").exists() {
                 return err("gocryptfs.conf missing");
@@ -350,7 +350,12 @@ impl SystemEnv for MockVaultEnv {
         err("unsupported gocryptfs args")
     }
 
-    fn run_privileged(&self, program: &str, args: &[&str], _prefer_pkexec: bool) -> Result<CmdOutput> {
+    fn run_privileged(
+        &self,
+        program: &str,
+        args: &[&str],
+        _prefer_pkexec: bool,
+    ) -> Result<CmdOutput> {
         self.run_cmd(program, args)
     }
 
@@ -440,7 +445,11 @@ fn encrypt_and_decrypt_flatpak_app_full_roundtrip() {
         r#"{"secret":"journal-key"}"#,
     )
     .unwrap();
-    fs::write(obs_app_dir.join("data/notes.md"), "# Private Notes\nTop secret").unwrap();
+    fs::write(
+        obs_app_dir.join("data/notes.md"),
+        "# Private Notes\nTop secret",
+    )
+    .unwrap();
 
     let enc_res = encrypt_flatpak_app_with_env(
         "md.obsidian.Obsidian",
@@ -499,11 +508,8 @@ fn encrypt_and_decrypt_flatpak_app_full_roundtrip() {
     let idem = encrypt_flatpak_app_with_env("md.obsidian.Obsidian", None, &env);
     assert!(idem.success);
 
-    let wrong_pw = decrypt_flatpak_app_with_env(
-        "md.obsidian.Obsidian",
-        Some("WrongPassword".into()),
-        &env,
-    );
+    let wrong_pw =
+        decrypt_flatpak_app_with_env("md.obsidian.Obsidian", Some("WrongPassword".into()), &env);
     assert!(!wrong_pw.success);
     assert!(obs_enc.join("gocryptfs.conf").exists());
 
@@ -548,9 +554,7 @@ fn encrypt_refuses_running_app_and_locked_external_vault() {
     assert!(running_res.message.contains("Close Signal"));
 
     // Firefox points into ~/Vaults/Privado which is NOT mounted
-    let ff_dir = env
-        .home
-        .join(".var/app/org.mozilla.firefox/.mozilla");
+    let ff_dir = env.home.join(".var/app/org.mozilla.firefox/.mozilla");
     fs::create_dir_all(&ff_dir).unwrap();
     let target = env.home.join("Vaults/Privado/perfiles/mozilla/firefox");
     std::os::unix::fs::symlink(&target, ff_dir.join("firefox")).unwrap();
@@ -608,8 +612,20 @@ fn encrypt_migrates_legacy_firefox_symlinks_and_cleans_overrides() {
         .join(".local/share/plasma-vault/flatpak-org.mozilla.firefox.enc");
     let migrated_prof = enc.join(".sim_cipher_store/.mozilla/firefox");
     let migrated_cache = enc.join(".sim_cipher_store/cache/mozilla");
-    assert!(!migrated_prof.symlink_metadata().unwrap().file_type().is_symlink());
-    assert!(!migrated_cache.symlink_metadata().unwrap().file_type().is_symlink());
+    assert!(
+        !migrated_prof
+            .symlink_metadata()
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert!(
+        !migrated_cache
+            .symlink_metadata()
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
     assert_eq!(
         fs::read_to_string(migrated_prof.join("places.sqlite")).unwrap(),
         "BOOKMARKS_AND_HISTORY"
@@ -711,11 +727,8 @@ fn encrypt_rollback_preserves_data_on_mount_failure() {
 
     env.state.lock().unwrap().fail_on_mount_call = Some(2);
 
-    let res = encrypt_flatpak_app_with_env(
-        "org.keepassxc.KeePassXC",
-        Some("StrongPass!".into()),
-        &env,
-    );
+    let res =
+        encrypt_flatpak_app_with_env("org.keepassxc.KeePassXC", Some("StrongPass!".into()), &env);
     assert!(!res.success);
     assert!(res.message.contains("rolled back cleanly"));
 
@@ -792,14 +805,21 @@ fn sensitive_flatpak_suggestions_and_permanent_dismissal() {
     // 2) Dismiss ZapZap permanently -> persisted in ~/.config/aegis/vault-suggestions.json
     let dis = dismiss_flatpak_suggestion_with_env("com.rtosta.zapzap", &env);
     assert!(dis.success);
-    assert!(env.home.join(".config/aegis/vault-suggestions.json").exists());
+    assert!(
+        env.home
+            .join(".config/aegis/vault-suggestions.json")
+            .exists()
+    );
 
     let pending_after_dismiss = pending_vault_suggestions_with_env(&cfg, &env);
     assert_eq!(pending_after_dismiss.len(), 1);
     assert_eq!(pending_after_dismiss[0].app_id, "org.telegram.desktop");
 
     let all_apps = list_flatpak_apps_for_config_with_env(&cfg, &env);
-    let zap = all_apps.iter().find(|a| a.app_id == "com.rtosta.zapzap").unwrap();
+    let zap = all_apps
+        .iter()
+        .find(|a| a.app_id == "com.rtosta.zapzap")
+        .unwrap();
     assert!(zap.recommended_to_encrypt);
     assert!(zap.suggestion_dismissed);
 
@@ -871,14 +891,19 @@ fn oo7_master_wallet_manages_unique_per_vault_keys_and_master_rotation() {
     assert!(!bad_open.success);
 
     // 3) Correct Master Password unlocks Obsidian via oo7 -> mounts gocryptfs with its unique 256-bit key!
-    let good_open = open_vault_by_name_or_app_with_env(
-        "md.obsidian.Obsidian",
-        Some(master_v1.into()),
-        &env,
+    let good_open =
+        open_vault_by_name_or_app_with_env("md.obsidian.Obsidian", Some(master_v1.into()), &env);
+    assert!(
+        good_open.success,
+        "open via oo7 failed: {}",
+        good_open.message
     );
-    assert!(good_open.success, "open via oo7 failed: {}", good_open.message);
     assert_eq!(
-        fs::read_to_string(env.home.join(".var/app/md.obsidian.Obsidian/data/journal.md")).unwrap(),
+        fs::read_to_string(
+            env.home
+                .join(".var/app/md.obsidian.Obsidian/data/journal.md")
+        )
+        .unwrap(),
         "SECRET_JOURNAL"
     );
 
@@ -894,9 +919,17 @@ fn oo7_master_wallet_manages_unique_per_vault_keys_and_master_rotation() {
 
     // 5) Decrypting Telegram with the NEW Master Password restores files and removes Telegram from oo7 wallet
     let dec_tg = decrypt_flatpak_app_with_env("org.telegram.desktop", Some(master_v2.into()), &env);
-    assert!(dec_tg.success, "decrypt telegram failed: {}", dec_tg.message);
+    assert!(
+        dec_tg.success,
+        "decrypt telegram failed: {}",
+        dec_tg.message
+    );
     assert_eq!(
-        fs::read_to_string(env.home.join(".var/app/org.telegram.desktop/data/tdata.bin")).unwrap(),
+        fs::read_to_string(
+            env.home
+                .join(".var/app/org.telegram.desktop/data/tdata.bin")
+        )
+        .unwrap(),
         "TELEGRAM_CHATS"
     );
     let remaining = list_wallet_vault_ids_with_env(master_v2, &env).unwrap();

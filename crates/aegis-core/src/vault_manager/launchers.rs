@@ -5,13 +5,13 @@ use std::path::{Path, PathBuf};
 
 pub(super) fn running_flatpak_ids_with_env(env: &dyn SystemEnv) -> HashSet<String> {
     let mut running = HashSet::new();
-    if let Ok(out) = env.run_cmd("flatpak", &["ps", "--columns=application"]) {
-        if out.success {
-            for line in out.stdout.lines() {
-                let id = line.trim();
-                if validate_flatpak_id(id).is_ok() {
-                    running.insert(id.to_string());
-                }
+    if let Ok(out) = env.run_cmd("flatpak", &["ps", "--columns=application"])
+        && out.success
+    {
+        for line in out.stdout.lines() {
+            let id = line.trim();
+            if validate_flatpak_id(id).is_ok() {
+                running.insert(id.to_string());
             }
         }
     }

@@ -93,10 +93,7 @@ pub fn save_autolock_config(cfg: &VaultAutolockConfig) -> Result<()> {
     save_autolock_config_with_env(cfg, &RealEnv)
 }
 
-pub fn save_autolock_config_with_env(
-    cfg: &VaultAutolockConfig,
-    env: &dyn SystemEnv,
-) -> Result<()> {
+pub fn save_autolock_config_with_env(cfg: &VaultAutolockConfig, env: &dyn SystemEnv) -> Result<()> {
     let p = autolock_config_path_with_env(env);
     let content = format!("{}\n", serde_json::to_string_pretty(cfg)?);
     env.write_file(&p, &content, 0o600)?;
@@ -225,15 +222,15 @@ fn flatpak_id_for_mount(mount_point: &Path) -> Option<String> {
 }
 
 fn friendly_app_name(pid_dir: &Path, comm: &str) -> String {
-    if let Ok(cgroup) = fs::read_to_string(pid_dir.join("cgroup")) {
-        if let Some(idx) = cgroup.find("app-flatpak-") {
-            let rest = &cgroup[idx + "app-flatpak-".len()..];
-            let app_id = rest.split('-').next().unwrap_or("");
-            if let Some(short) = app_id.rsplit('.').next() {
-                if !short.is_empty() {
-                    return format!("{short} (Flatpak)");
-                }
-            }
+    if let Ok(cgroup) = fs::read_to_string(pid_dir.join("cgroup"))
+        && let Some(idx) = cgroup.find("app-flatpak-")
+    {
+        let rest = &cgroup[idx + "app-flatpak-".len()..];
+        let app_id = rest.split('-').next().unwrap_or("");
+        if let Some(short) = app_id.rsplit('.').next()
+            && !short.is_empty()
+        {
+            return format!("{short} (Flatpak)");
         }
     }
 
@@ -270,18 +267,20 @@ fn friendly_app_name(pid_dir: &Path, comm: &str) -> String {
     if lower.contains("konsole") {
         return "Konsole".into();
     }
-    if lower.contains("bwrap") {
-        if let Ok(raw) = fs::read(pid_dir.join("cmdline")) {
-            let cmd = String::from_utf8_lossy(&raw).to_lowercase();
-            for known in ["steam", "firefox", "chromium", "telegram", "signal", "zapzap"] {
-                if cmd.contains(known) {
-                    let mut chars = known.chars();
-                    let cap = match chars.next() {
-                        Some(c) => format!("{}{}", c.to_uppercase(), chars.as_str()),
-                        None => known.to_string(),
-                    };
-                    return format!("{cap} (Flatpak)");
-                }
+    if lower.contains("bwrap")
+        && let Ok(raw) = fs::read(pid_dir.join("cmdline"))
+    {
+        let cmd = String::from_utf8_lossy(&raw).to_lowercase();
+        for known in [
+            "steam", "firefox", "chromium", "telegram", "signal", "zapzap",
+        ] {
+            if cmd.contains(known) {
+                let mut chars = known.chars();
+                let cap = match chars.next() {
+                    Some(c) => format!("{}{}", c.to_uppercase(), chars.as_str()),
+                    None => known.to_string(),
+                };
+                return format!("{cap} (Flatpak)");
             }
         }
     }
@@ -343,42 +342,41 @@ pub fn scan_vault_apps(mount_point: &Path) -> Vec<VaultAppEntry> {
         let mut handles = 0usize;
 
         // 0. Flatpak app cgroup check
-        if let Some(ref needle) = fp_needle {
-            if let Ok(cg) = fs::read_to_string(pdir.join("cgroup")) {
-                if cg.contains(needle.as_str()) {
-                    handles += 1;
-                }
-            }
+        if let Some(ref needle) = fp_needle
+            && let Ok(cg) = fs::read_to_string(pdir.join("cgroup"))
+            && cg.contains(needle.as_str())
+        {
+            handles += 1;
         }
 
         // 1. Open file descriptors
         if let Ok(fds) = fs::read_dir(pdir.join("fd")) {
             for fd in fds.flatten() {
-                if let Ok(m) = fs::metadata(fd.path()) {
-                    if m.dev() == target_dev {
-                        handles += 1;
-                    }
+                if let Ok(m) = fs::metadata(fd.path())
+                    && m.dev() == target_dev
+                {
+                    handles += 1;
                 }
             }
         }
 
         // 2. Current working directory
-        if let Ok(m) = fs::metadata(pdir.join("cwd")) {
-            if m.dev() == target_dev {
-                handles += 1;
-            }
+        if let Ok(m) = fs::metadata(pdir.join("cwd"))
+            && m.dev() == target_dev
+        {
+            handles += 1;
         }
 
         // 3. Memory-mapped files (SQLite/caches)
-        if handles == 0 {
-            if let Ok(maps) = fs::read_to_string(pdir.join("maps")) {
-                for line in maps.lines() {
-                    if let Some(dev_col) = line.split_whitespace().nth(3) {
-                        if dev_col == target_hex_dev {
-                            handles += 1;
-                            break;
-                        }
-                    }
+        if handles == 0
+            && let Ok(maps) = fs::read_to_string(pdir.join("maps"))
+        {
+            for line in maps.lines() {
+                if let Some(dev_col) = line.split_whitespace().nth(3)
+                    && dev_col == target_hex_dev
+                {
+                    handles += 1;
+                    break;
                 }
             }
         }

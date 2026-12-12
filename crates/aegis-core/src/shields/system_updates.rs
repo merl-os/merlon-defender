@@ -29,12 +29,11 @@ fn check_staged_kargs(
 ) -> bool {
     let mut staged_sources = Vec::new();
 
-    if platform.is_ostree {
-        if let Ok(o) = env.run_cmd("rpm-ostree", &["kargs"]) {
-            if o.success {
-                staged_sources.push(o.stdout);
-            }
-        }
+    if platform.is_ostree
+        && let Ok(o) = env.run_cmd("rpm-ostree", &["kargs"])
+        && o.success
+    {
+        staged_sources.push(o.stdout);
     }
 
     for path in [
@@ -81,8 +80,11 @@ impl Shield for SystemUpdatesShield {
             MacSystem::Selinux if !env.command_exists("getenforce") => {
                 checks.push(CheckResult {
                     status: crate::model::Severity::Unknown,
-                    ..CheckResult::na("selinux", "SELinux Mandatory Access Control",
-                        "getenforce is unavailable")
+                    ..CheckResult::na(
+                        "selinux",
+                        "SELinux Mandatory Access Control",
+                        "getenforce is unavailable",
+                    )
                 });
             }
             MacSystem::Selinux => match env.run_cmd("getenforce", &[]) {
@@ -91,8 +93,11 @@ impl Shield for SystemUpdatesShield {
                     if mode.is_empty() {
                         checks.push(CheckResult {
                             status: crate::model::Severity::Unknown,
-                            ..CheckResult::na("selinux", "SELinux Mandatory Access Control",
-                                "getenforce returned no mode")
+                            ..CheckResult::na(
+                                "selinux",
+                                "SELinux Mandatory Access Control",
+                                "getenforce returned no mode",
+                            )
                         });
                     } else if mode.eq_ignore_ascii_case("Enforcing") {
                         checks.push(CheckResult::ok(
@@ -113,8 +118,11 @@ impl Shield for SystemUpdatesShield {
                 }
                 _ => checks.push(CheckResult {
                     status: crate::model::Severity::Error,
-                    ..CheckResult::na("selinux", "SELinux Mandatory Access Control",
-                        "Could not read the SELinux mode with getenforce")
+                    ..CheckResult::na(
+                        "selinux",
+                        "SELinux Mandatory Access Control",
+                        "Could not read the SELinux mode with getenforce",
+                    )
                 }),
             },
             MacSystem::AppArmor => {
@@ -165,10 +173,10 @@ impl Shield for SystemUpdatesShield {
         };
 
         let read_key = |k: &str| -> String {
-            if env.is_container_mode() {
-                if let Some(v) = conf_map.get(k) {
-                    return v.clone();
-                }
+            if env.is_container_mode()
+                && let Some(v) = conf_map.get(k)
+            {
+                return v.clone();
             }
             env.read_sysctl(k).unwrap_or_default()
         };
@@ -276,7 +284,10 @@ impl Shield for SystemUpdatesShield {
             checks.push(CheckResult::ok(
                 "auto-updates",
                 "Automatic Security Updates",
-                format!("All auto-update timers active: {}", active_timers.join(", ")),
+                format!(
+                    "All auto-update timers active: {}",
+                    active_timers.join(", ")
+                ),
                 25,
             ));
         } else {

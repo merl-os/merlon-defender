@@ -144,8 +144,6 @@ impl VpnLiveState {
     }
 
     pub fn total_exception_count(&self) -> usize {
-        self.bypassed_flatpak_count()
-            + self.bypassed_desktop_count()
-            + self.cidr_exceptions.len()
+        self.bypassed_flatpak_count() + self.bypassed_desktop_count() + self.cidr_exceptions.len()
     }
 }

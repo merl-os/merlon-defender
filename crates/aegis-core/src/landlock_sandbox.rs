@@ -384,9 +384,8 @@ pub fn enforce_landlock_self(policy: &SandboxPolicy) -> Result<i32> {
             };
             close(fd);
             if let Some(e) = err {
-                return Err(e).with_context(|| {
-                    format!("landlock_add_rule failed for `{}`", path.display())
-                });
+                return Err(e)
+                    .with_context(|| format!("landlock_add_rule failed for `{}`", path.display()));
             }
             Ok(())
         };
@@ -416,7 +415,8 @@ pub fn enforce_landlock_self(policy: &SandboxPolicy) -> Result<i32> {
                 if ret < 0 {
                     let e = std::io::Error::last_os_error();
                     close(ruleset_fd);
-                    return Err(e).with_context(|| format!("landlock net rule failed for port {port}"));
+                    return Err(e)
+                        .with_context(|| format!("landlock net rule failed for port {port}"));
                 }
             }
         }

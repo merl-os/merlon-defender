@@ -201,7 +201,7 @@ impl Default for InstallOptions {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct UninstallOptions {
     pub bin_dir: Option<PathBuf>,
     /// Also remove `~/.config/aegis/` privacy/EDR config files (never deletes encrypted vaults or oo7 keyrings!).
@@ -210,18 +210,6 @@ pub struct UninstallOptions {
     pub with_system: bool,
     pub prefer_pkexec: bool,
     pub dry_run: bool,
-}
-
-impl Default for UninstallOptions {
-    fn default() -> Self {
-        Self {
-            bin_dir: None,
-            purge_config: false,
-            with_system: false,
-            prefer_pkexec: false,
-            dry_run: false,
-        }
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

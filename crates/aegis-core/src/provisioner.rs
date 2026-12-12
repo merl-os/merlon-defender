@@ -9,23 +9,23 @@ mod time_sync;
 mod updates;
 mod vpn;
 
-use dns::step_blocky;
-use firewall::step_inbound_firewall;
-use isolation::step_isolation_vaults;
-use kernel::step_kernel_hardening;
-use opensnitch::step_opensnitch;
-use packages::step_packages;
-use time_sync::step_chrony_nts;
-use updates::step_auto_updates;
-use vpn::step_warp;
 use crate::config::AegisConfig;
 use crate::distro::DistroProfile;
 use crate::env::SystemEnv;
 use crate::model::DistroKind;
 use crate::platform::detect_platform_with_env;
 use anyhow::Result;
+use dns::step_blocky;
+use firewall::step_inbound_firewall;
+use isolation::step_isolation_vaults;
+use kernel::step_kernel_hardening;
+use opensnitch::step_opensnitch;
+use packages::step_packages;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
+use time_sync::step_chrony_nts;
+use updates::step_auto_updates;
+use vpn::step_warp;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProvisionOptions {
@@ -79,17 +79,17 @@ impl AegisProvisioner {
     ) -> Result<ProvisionReport> {
         let platform = detect_platform_with_env(env);
         let profile = DistroProfile::for_platform(&platform);
-        let mut steps = Vec::new();
-
-        steps.push(step_packages(&profile, env, opts)?);
-        steps.push(step_blocky(cfg, &profile, env, opts)?);
-        steps.push(step_chrony_nts(&profile, env, opts)?);
-        steps.push(step_warp(cfg, env, opts)?);
-        steps.push(step_inbound_firewall(cfg, &profile, env, opts)?);
-        steps.push(step_opensnitch(cfg, &profile, env, opts)?);
-        steps.push(step_kernel_hardening(&profile, env, opts)?);
-        steps.push(step_auto_updates(&profile, env, opts)?);
-        steps.push(step_isolation_vaults(cfg, &profile, env, opts)?);
+        let steps = vec![
+            step_packages(&profile, env, opts)?,
+            step_blocky(cfg, &profile, env, opts)?,
+            step_chrony_nts(&profile, env, opts)?,
+            step_warp(cfg, env, opts)?,
+            step_inbound_firewall(cfg, &profile, env, opts)?,
+            step_opensnitch(cfg, &profile, env, opts)?,
+            step_kernel_hardening(&profile, env, opts)?,
+            step_auto_updates(&profile, env, opts)?,
+            step_isolation_vaults(cfg, &profile, env, opts)?,
+        ];
 
         Ok(ProvisionReport {
             distro: profile.kind,
@@ -154,7 +154,11 @@ impl AegisProvisioner {
         let mut removed = 0usize;
         if !opts.dry_run {
             let _ = env.run_privileged("systemctl", &["stop", "opensnitch.service"], false);
-            let _ = env.run_privileged("systemctl", &["disable", "--now", "wg-quick@warp.service"], false);
+            let _ = env.run_privileged(
+                "systemctl",
+                &["disable", "--now", "wg-quick@warp.service"],
+                false,
+            );
             let _ = env.run_privileged("systemctl", &["stop", "blocky.service"], false);
 
             for path in sys_files {
@@ -176,7 +180,11 @@ impl AegisProvisioner {
             if let Ok(orig) = env.read_file(Path::new(&chrony_bak)) {
                 env.write_file(Path::new(chrony_conf), &orig, 0o644)?;
                 env.remove_path(Path::new(&chrony_bak))?;
-                let _ = env.run_privileged("systemctl", &["restart", profile.chrony_service_name()], false);
+                let _ = env.run_privileged(
+                    "systemctl",
+                    &["restart", profile.chrony_service_name()],
+                    false,
+                );
             }
 
             if profile.kind == DistroKind::FedoraKinoite {
@@ -193,7 +201,8 @@ impl AegisProvisioner {
 
             let _ = env.run_privileged("systemctl", &["daemon-reload"], false);
             let _ = env.run_privileged("systemctl", &["restart", "NetworkManager.service"], false);
-            let _ = env.run_privileged("systemctl", &["restart", "systemd-resolved.service"], false);
+            let _ =
+                env.run_privileged("systemctl", &["restart", "systemd-resolved.service"], false);
         }
 
         steps.push(ExecutedStep {

@@ -1,6 +1,4 @@
-use crate::distro::{
-    OsRelease, classify_distro, detect_inbound_firewall, detect_mac_system,
-};
+use crate::distro::{OsRelease, classify_distro, detect_inbound_firewall, detect_mac_system};
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::{DistroKind, PlatformInfo};
 use std::path::Path;
@@ -75,21 +73,24 @@ fn detect_gpu_vendor_with_env(env: &dyn SystemEnv) -> String {
     if env.path_exists(Path::new("/sys/module/amdgpu")) {
         return "amd".into();
     }
-    if env.path_exists(Path::new("/sys/module/i915")) || env.path_exists(Path::new("/sys/module/xe")) {
+    if env.path_exists(Path::new("/sys/module/i915"))
+        || env.path_exists(Path::new("/sys/module/xe"))
+    {
         return "intel".into();
     }
-    if !env.is_container_mode() && env.command_exists("lspci") {
-        if let Ok(out) = env.run_cmd("lspci", &[]) {
-            let lower = out.stdout.to_lowercase();
-            if lower.contains("nvidia") {
-                return "nvidia".into();
-            }
-            if lower.contains("amd") || lower.contains("radeon") {
-                return "amd".into();
-            }
-            if lower.contains("intel") {
-                return "intel".into();
-            }
+    if !env.is_container_mode()
+        && env.command_exists("lspci")
+        && let Ok(out) = env.run_cmd("lspci", &[])
+    {
+        let lower = out.stdout.to_lowercase();
+        if lower.contains("nvidia") {
+            return "nvidia".into();
+        }
+        if lower.contains("amd") || lower.contains("radeon") {
+            return "amd".into();
+        }
+        if lower.contains("intel") {
+            return "intel".into();
         }
     }
     "unknown".into()

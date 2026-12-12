@@ -21,9 +21,7 @@ pub trait SystemEnv: Send + Sync {
 
     fn resolve_path(&self, path: &Path) -> PathBuf {
         let root = self.root();
-        if root == Path::new("/") {
-            path.to_path_buf()
-        } else if path.starts_with(root) {
+        if root == Path::new("/") || path.starts_with(root) {
             path.to_path_buf()
         } else {
             let rel = path.strip_prefix("/").unwrap_or(path);
@@ -102,11 +100,11 @@ pub trait SystemEnv: Send + Sync {
             let entry = entry?;
             let full = entry.path();
             let root = self.root();
-            if root != Path::new("/") {
-                if let Ok(rel) = full.strip_prefix(root) {
-                    items.push(Path::new("/").join(rel));
-                    continue;
-                }
+            if root != Path::new("/")
+                && let Ok(rel) = full.strip_prefix(root)
+            {
+                items.push(Path::new("/").join(rel));
+                continue;
             }
             items.push(full);
         }
@@ -141,7 +139,12 @@ pub trait SystemEnv: Send + Sync {
     ) -> Result<CmdOutput> {
         self.run_cmd(program, args)
     }
-    fn run_privileged(&self, program: &str, args: &[&str], prefer_pkexec: bool) -> Result<CmdOutput>;
+    fn run_privileged(
+        &self,
+        program: &str,
+        args: &[&str],
+        prefer_pkexec: bool,
+    ) -> Result<CmdOutput>;
     fn service_is_active(&self, unit: &str, user: bool) -> bool;
     fn http_request(&self, addr: &str, method: &str, path: &str) -> Result<(u16, String)>;
 }
@@ -184,7 +187,12 @@ impl SystemEnv for RealEnv {
         sys::run_cmd_with_stdin(program, args, stdin_data)
     }
 
-    fn run_privileged(&self, program: &str, args: &[&str], prefer_pkexec: bool) -> Result<CmdOutput> {
+    fn run_privileged(
+        &self,
+        program: &str,
+        args: &[&str],
+        prefer_pkexec: bool,
+    ) -> Result<CmdOutput> {
         sys::run_privileged(program, args, prefer_pkexec)
     }
 
@@ -333,7 +341,12 @@ impl SystemEnv for ChrootFsEnv {
         })
     }
 
-    fn run_privileged(&self, program: &str, args: &[&str], prefer_pkexec: bool) -> Result<CmdOutput> {
+    fn run_privileged(
+        &self,
+        program: &str,
+        args: &[&str],
+        prefer_pkexec: bool,
+    ) -> Result<CmdOutput> {
         if !self.container_mode && self.root == Path::new("/") {
             return sys::run_privileged(program, args, prefer_pkexec);
         }

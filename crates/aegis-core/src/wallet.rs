@@ -100,8 +100,7 @@ pub fn generate_vault_key() -> Result<String> {
 }
 
 fn base64url_encode(input: &[u8]) -> String {
-    const TABLE: &[u8; 64] =
-        b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
     let mut out = String::with_capacity((input.len() * 4).div_ceil(3));
     for chunk in input.chunks(3) {
         let b0 = chunk[0] as u32;
@@ -171,16 +170,18 @@ fn unlock_existing_keyring(master_password: &str, env: &dyn SystemEnv) -> Result
     block_on(async {
         let keyring = UnlockedKeyring::load(&kp, Some(Secret::text(master_password)))
             .await
-            .map_err(|_| anyhow::anyhow!("Incorrect Master Password (oo7 keyring unlock failed)."))?;
+            .map_err(|_| {
+                anyhow::anyhow!("Incorrect Master Password (oo7 keyring unlock failed).")
+            })?;
         // Double-check sentinel item so empty/tampered files cannot bypass validation
         let sentinel = keyring
             .lookup_item(&[("service", SENTINEL_SERVICE), ("type", "sentinel")])
             .await
             .map_err(|e| anyhow::anyhow!("oo7 sentinel read failed: {e}"))?;
-        if let Some(item) = sentinel {
-            if item.secret().as_bytes() != SENTINEL_VALUE.as_bytes() {
-                bail!("oo7 Master Wallet sentinel mismatch.");
-            }
+        if let Some(item) = sentinel
+            && item.secret().as_bytes() != SENTINEL_VALUE.as_bytes()
+        {
+            bail!("oo7 Master Wallet sentinel mismatch.");
         }
         Ok(keyring)
     })
@@ -490,7 +491,9 @@ pub fn enroll_vault_interactive_with_env(
         Some(p) if !p.is_empty() => p,
         _ => match prompt_wallet_password(
             &format!("Enroll Vault: {vault_id}"),
-            &format!("Enter the existing gocryptfs password for vault '{vault_id}' to store inside your oo7 Master Wallet:"),
+            &format!(
+                "Enter the existing gocryptfs password for vault '{vault_id}' to store inside your oo7 Master Wallet:"
+            ),
             false,
             env,
         ) {
@@ -566,5 +569,8 @@ pub(crate) fn prompt_wallet_password(
         return Ok(pw);
     }
 
-    Err("No GUI password dialog (kdialog/zenity) found; pass password via `--password-stdin`.".into())
+    Err(
+        "No GUI password dialog (kdialog/zenity) found; pass password via `--password-stdin`."
+            .into(),
+    )
 }

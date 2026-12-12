@@ -60,7 +60,10 @@ impl Shield for IsolationShield {
                 checks.push(CheckResult::ok(
                     "flatpak-browsers",
                     "Hardened Flatpak Browsers",
-                    format!("Wayland-only & sandboxed from /home: {}", ok_browsers.join(", ")),
+                    format!(
+                        "Wayland-only & sandboxed from /home: {}",
+                        ok_browsers.join(", ")
+                    ),
                     35,
                 ));
             } else {
@@ -78,7 +81,9 @@ impl Shield for IsolationShield {
             let mut weak_apps = Vec::new();
             for app_id in &cfg.hardened_app_flatpaks {
                 match env.run_cmd("flatpak", &["override", "--user", "--show", app_id]) {
-                    Ok(out) if out.success && out.stdout.contains("!host") => ok_apps.push(app_id.clone()),
+                    Ok(out) if out.success && out.stdout.contains("!host") => {
+                        ok_apps.push(app_id.clone())
+                    }
                     _ => weak_apps.push(app_id.clone()),
                 }
             }
@@ -107,7 +112,8 @@ impl Shield for IsolationShield {
         let chromium_policy = Path::new("/etc/chromium/policies/managed/10-privacy-webrtc.json");
         let firefox_policy = Path::new("/etc/firefox/policies/policies.json");
 
-        let has_chromium_guard = env.path_exists(&chromium_flags) || env.path_exists(chromium_policy);
+        let has_chromium_guard =
+            env.path_exists(&chromium_flags) || env.path_exists(chromium_policy);
         let has_firefox_guard = env.path_exists(firefox_policy);
 
         if has_chromium_guard && has_firefox_guard {

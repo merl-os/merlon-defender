@@ -1,6 +1,6 @@
-use super::{AUDITD_RULES_PATH, TETRAGON_POLICY_PATH, TETRAGON_QUADLET_PATH};
 use super::config::{load_edr_config_with_env, save_edr_config_with_env};
 use super::templates::{render_auditd_rules, render_tetragon_policy, render_tetragon_quadlet};
+use super::{AUDITD_RULES_PATH, TETRAGON_POLICY_PATH, TETRAGON_QUADLET_PATH};
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;
 use std::path::Path;
@@ -11,10 +11,7 @@ pub fn install_auditd_rules(prefer_pkexec: bool) -> ActionOutcome {
     install_auditd_rules_with_env(prefer_pkexec, &RealEnv)
 }
 
-pub fn install_auditd_rules_with_env(
-    prefer_pkexec: bool,
-    env: &dyn SystemEnv,
-) -> ActionOutcome {
+pub fn install_auditd_rules_with_env(prefer_pkexec: bool, env: &dyn SystemEnv) -> ActionOutcome {
     let action_id = "edr-install-auditd".to_string();
     let rules = render_auditd_rules(&env.home_dir(), env.uid());
 
@@ -35,9 +32,7 @@ pub fn install_auditd_rules_with_env(
 
     let mut script = String::from("set -euo pipefail\n");
     script.push_str("mkdir -p /etc/audit/rules.d\n");
-    script.push_str(&format!(
-        "cat <<'AEGIS_AUDIT_EOF' > {AUDITD_RULES_PATH}\n"
-    ));
+    script.push_str(&format!("cat <<'AEGIS_AUDIT_EOF' > {AUDITD_RULES_PATH}\n"));
     script.push_str(&rules);
     script.push_str("AEGIS_AUDIT_EOF\n");
     script.push_str(&format!("chmod 0640 {AUDITD_RULES_PATH}\n"));
@@ -75,10 +70,7 @@ pub fn uninstall_auditd_rules(prefer_pkexec: bool) -> ActionOutcome {
     uninstall_auditd_rules_with_env(prefer_pkexec, &RealEnv)
 }
 
-pub fn uninstall_auditd_rules_with_env(
-    prefer_pkexec: bool,
-    env: &dyn SystemEnv,
-) -> ActionOutcome {
+pub fn uninstall_auditd_rules_with_env(prefer_pkexec: bool, env: &dyn SystemEnv) -> ActionOutcome {
     let action_id = "edr-uninstall-auditd".to_string();
     if env.root() != Path::new("/") {
         let _ = env.remove_path(Path::new(AUDITD_RULES_PATH));
@@ -141,7 +133,11 @@ pub fn stage_tetragon_policy_with_env(
             success: true,
             message: format!(
                 "Staged Tetragon policy ({}) and Podman Quadlet.",
-                if enforce_sigkill { "SIGKILL" } else { "Detect-Only" }
+                if enforce_sigkill {
+                    "SIGKILL"
+                } else {
+                    "Detect-Only"
+                }
             ),
         };
     }
@@ -171,7 +167,11 @@ pub fn stage_tetragon_policy_with_env(
             success: true,
             message: format!(
                 "Tetragon eBPF policy ({}) & Quadlet deployed. Start sensor with `sudo systemctl start aegis-tetragon.service`.",
-                if enforce_sigkill { "Enforce SIGKILL" } else { "Detect-Only" }
+                if enforce_sigkill {
+                    "Enforce SIGKILL"
+                } else {
+                    "Detect-Only"
+                }
             ),
         },
         Ok(o) => ActionOutcome {

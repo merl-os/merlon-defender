@@ -1,5 +1,5 @@
-use super::{ExecutedStep, ProvisionOptions};
 use super::files::write_managed;
+use super::{ExecutedStep, ProvisionOptions};
 use crate::distro::DistroProfile;
 use crate::env::SystemEnv;
 use anyhow::Result;
@@ -13,16 +13,26 @@ pub(super) fn step_chrony_nts(
     let conf_path = Path::new(profile.chrony_conf_path());
     let bak_path = PathBuf::from(format!("{}.pre-nts.bak", profile.chrony_conf_path()));
 
-    if !opts.dry_run && env.path_exists(conf_path) && !env.path_exists(&bak_path) {
-        if let Ok(orig) = env.read_file(conf_path) {
-            env.write_file(&bak_path, &orig, 0o644)?;
-        }
+    if !opts.dry_run
+        && env.path_exists(conf_path)
+        && !env.path_exists(&bak_path)
+        && let Ok(orig) = env.read_file(conf_path)
+    {
+        env.write_file(&bak_path, &orig, 0o644)?;
     }
 
     let changed = write_managed(env, conf_path, CHRONY_NTS_CONF, 0o644, opts.dry_run)?;
     if !opts.dry_run {
-        let _ = env.run_privileged("systemctl", &["enable", "--now", profile.chrony_service_name()], false);
-        let _ = env.run_privileged("systemctl", &["restart", profile.chrony_service_name()], false);
+        let _ = env.run_privileged(
+            "systemctl",
+            &["enable", "--now", profile.chrony_service_name()],
+            false,
+        );
+        let _ = env.run_privileged(
+            "systemctl",
+            &["restart", profile.chrony_service_name()],
+            false,
+        );
     }
 
     Ok(ExecutedStep {

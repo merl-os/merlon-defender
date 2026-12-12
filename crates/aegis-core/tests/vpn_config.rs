@@ -27,10 +27,8 @@ struct MockVpnEnv {
 impl MockVpnEnv {
     fn new(name: &str) -> Self {
         let id = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let root = std::env::temp_dir().join(format!(
-            "aegis-vpn-test-{name}-{}-{id}",
-            std::process::id()
-        ));
+        let root =
+            std::env::temp_dir().join(format!("aegis-vpn-test-{name}-{}-{id}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).expect("create test sysroot");
         Self {
@@ -239,7 +237,10 @@ fn flatpak_and_desktop_and_cidr_exceptions_full_roundtrip() {
         &home,
         "org.qbittorrent.qBittorrent"
     )));
-    assert_eq!(inspect_vpn_state_with_env(&cfg, &env).bypassed_flatpak_count(), 0);
+    assert_eq!(
+        inspect_vpn_state_with_env(&cfg, &env).bypassed_flatpak_count(),
+        0
+    );
 
     // 2. Native .desktop launcher bypass add (idempotent) + revert
     let desktop_path = home.join(".local/share/applications/rquickshare.desktop");
@@ -253,8 +254,13 @@ fn flatpak_and_desktop_and_cidr_exceptions_full_roundtrip() {
     let add_desk = set_desktop_vpn_bypass_with_env("rquickshare.desktop", true, &cfg, &env);
     assert!(add_desk.success, "{}", add_desk.message);
     let wrapped = env.read_file(&desktop_path).unwrap();
-    assert!(wrapped.contains("Exec=/home/tester/.local/bin/sin-warp /home/tester/.local/bin/r-quick-share %U"));
-    assert_eq!(inspect_vpn_state_with_env(&cfg, &env).bypassed_desktop_count(), 1);
+    assert!(wrapped.contains(
+        "Exec=/home/tester/.local/bin/sin-warp /home/tester/.local/bin/r-quick-share %U"
+    ));
+    assert_eq!(
+        inspect_vpn_state_with_env(&cfg, &env).bypassed_desktop_count(),
+        1
+    );
 
     // Idempotent second call should not double-prefix
     let add_desk2 = set_desktop_vpn_bypass_with_env("rquickshare.desktop", true, &cfg, &env);
@@ -268,7 +274,10 @@ fn flatpak_and_desktop_and_cidr_exceptions_full_roundtrip() {
     let reverted = env.read_file(&desktop_path).unwrap();
     assert!(reverted.contains("Exec=/home/tester/.local/bin/r-quick-share %U"));
     assert!(!reverted.contains("sin-warp"));
-    assert_eq!(inspect_vpn_state_with_env(&cfg, &env).bypassed_desktop_count(), 0);
+    assert_eq!(
+        inspect_vpn_state_with_env(&cfg, &env).bypassed_desktop_count(),
+        0
+    );
 
     // 3. Destination IPv4 / CIDR bypass add + nft render + remove
     let add_c1 = add_cidr_vpn_bypass_with_env("185.76.11.58", "Work Gateway", &cfg, false, &env);
@@ -295,5 +304,8 @@ fn flatpak_and_desktop_and_cidr_exceptions_full_roundtrip() {
     assert!(remove_cidr_vpn_bypass_with_env("203.0.113.0/24", &cfg, false, &env).success);
     assert!(!env.path_exists(Path::new(VPN_CIDRS_NFT_PATH)));
     assert!(!env.path_exists(Path::new(VPN_CIDRS_SERVICE_PATH)));
-    assert_eq!(inspect_vpn_state_with_env(&cfg, &env).cidr_exceptions.len(), 0);
+    assert_eq!(
+        inspect_vpn_state_with_env(&cfg, &env).cidr_exceptions.len(),
+        0
+    );
 }

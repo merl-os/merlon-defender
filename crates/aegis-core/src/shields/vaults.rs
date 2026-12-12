@@ -48,20 +48,20 @@ pub fn load_vault_state_with_env(
 }
 
 fn read_suid_dumpable(env: &dyn SystemEnv) -> String {
-    if let Some(val) = env.read_sysctl("fs.suid_dumpable") {
-        if !env.is_container_mode() || val == "0" {
-            return val;
-        }
+    if let Some(val) = env.read_sysctl("fs.suid_dumpable")
+        && (!env.is_container_mode() || val == "0")
+    {
+        return val;
     }
-    if env.is_container_mode() {
-        if let Some(conf) = env.read_file_trimmed(Path::new("/etc/sysctl.d/99-hardening.conf")) {
-            for line in conf.lines() {
-                let t = line.trim();
-                if let Some((k, v)) = t.split_once('=') {
-                    if k.trim() == "fs.suid_dumpable" {
-                        return v.trim().to_string();
-                    }
-                }
+    if env.is_container_mode()
+        && let Some(conf) = env.read_file_trimmed(Path::new("/etc/sysctl.d/99-hardening.conf"))
+    {
+        for line in conf.lines() {
+            let t = line.trim();
+            if let Some((k, v)) = t.split_once('=')
+                && k.trim() == "fs.suid_dumpable"
+            {
+                return v.trim().to_string();
             }
         }
     }
@@ -155,7 +155,8 @@ impl Shield for VaultsShield {
                     if v.open {
                         if v.apps.is_empty() {
                             if let Some(secs) = v.closing_in {
-                                summaries.push(format!("{} (OPEN, auto-closing in {}s)", v.name, secs));
+                                summaries
+                                    .push(format!("{} (OPEN, auto-closing in {}s)", v.name, secs));
                             } else {
                                 summaries.push(format!("{} (OPEN, 0 apps)", v.name));
                             }
@@ -240,7 +241,11 @@ impl Shield for VaultsShield {
             ActionSpec {
                 id: "vault-toggle-autolock".into(),
                 shield_id: self.id().into(),
-                label: if autolock_on { "Pause Auto-Lock".into() } else { "Enable Auto-Lock".into() },
+                label: if autolock_on {
+                    "Pause Auto-Lock".into()
+                } else {
+                    "Enable Auto-Lock".into()
+                },
                 description: "Toggle automatic vault closing when all accessing apps exit".into(),
                 requires_root: false,
             },

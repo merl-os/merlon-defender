@@ -98,7 +98,11 @@ pub fn uninstall_aegis_with_progress(
         skipped: false,
         detail: format!(
             "{} {removed_menus} ServiceMenus.",
-            if opts.dry_run { "Se retirarían" } else { "Retirados" }
+            if opts.dry_run {
+                "Se retirarían"
+            } else {
+                "Retirados"
+            }
         ),
     };
     on_event(InstallEvent::StepDone {
@@ -122,7 +126,11 @@ pub fn uninstall_aegis_with_progress(
         if env.path_exists(&p) {
             on_event(InstallEvent::Verbose(format!(
                 "{} {}",
-                if opts.dry_run { "[plan] eliminar" } else { "Eliminando" },
+                if opts.dry_run {
+                    "[plan] eliminar"
+                } else {
+                    "Eliminando"
+                },
                 p.display()
             )));
             if !opts.dry_run {
@@ -139,7 +147,11 @@ pub fn uninstall_aegis_with_progress(
         skipped: false,
         detail: format!(
             "{} {removed_apps} lanzadores `.desktop`.",
-            if opts.dry_run { "Se retirarían" } else { "Retirados" }
+            if opts.dry_run {
+                "Se retirarían"
+            } else {
+                "Retirados"
+            }
         ),
     };
     on_event(InstallEvent::StepDone {
@@ -162,7 +174,11 @@ pub fn uninstall_aegis_with_progress(
         if env.path_exists(&p) {
             on_event(InstallEvent::Verbose(format!(
                 "{} {}",
-                if opts.dry_run { "[plan] eliminar" } else { "Eliminando" },
+                if opts.dry_run {
+                    "[plan] eliminar"
+                } else {
+                    "Eliminando"
+                },
                 p.display()
             )));
             if !opts.dry_run {
@@ -179,7 +195,11 @@ pub fn uninstall_aegis_with_progress(
         skipped: false,
         detail: format!(
             "{} {removed_bins} binarios de {}.",
-            if opts.dry_run { "Se retirarían" } else { "Retirados" },
+            if opts.dry_run {
+                "Se retirarían"
+            } else {
+                "Retirados"
+            },
             bin_dir.display()
         ),
     };
@@ -201,7 +221,11 @@ pub fn uninstall_aegis_with_progress(
         let cfg_dir = env.home_dir().join(".config/aegis");
         on_event(InstallEvent::Verbose(format!(
             "{} {}",
-            if opts.dry_run { "[plan] eliminar" } else { "Eliminando" },
+            if opts.dry_run {
+                "[plan] eliminar"
+            } else {
+                "Eliminando"
+            },
             cfg_dir.display()
         )));
         if !opts.dry_run {

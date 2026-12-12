@@ -1,9 +1,9 @@
-use super::{InstallEvent, InstallOptions, InstallProfile, InstallReport};
 use super::binaries::install_binaries_step;
 use super::desktop::{install_desktop_launchers_step, install_dolphin_menus_step};
 use super::privacy_defaults::configure_privacy_step;
 use super::system::{apply_system_hardening_step, full_distro_bootstrap_step};
 use super::watchd::install_watchd_service_step;
+use super::{InstallEvent, InstallOptions, InstallProfile, InstallReport};
 use crate::env::{RealEnv, SystemEnv};
 use crate::platform::detect_platform_with_env;
 use anyhow::Result;
@@ -12,10 +12,7 @@ pub fn install_aegis(opts: &InstallOptions) -> Result<InstallReport> {
     install_aegis_with_env(opts, &RealEnv)
 }
 
-pub fn install_aegis_with_env(
-    opts: &InstallOptions,
-    env: &dyn SystemEnv,
-) -> Result<InstallReport> {
+pub fn install_aegis_with_env(opts: &InstallOptions, env: &dyn SystemEnv) -> Result<InstallReport> {
     install_aegis_with_progress(opts, env, &mut |_| {})
 }
 
@@ -89,10 +86,7 @@ pub fn install_aegis_with_progress(
         } else {
             "Hardening sysctl del kernel + MAC randomization Wi-Fi (puede solicitar contraseña sudo)"
         };
-        run_step!(
-            elev_hint,
-            apply_system_hardening_step(opts, env, on_event)
-        );
+        run_step!(elev_hint, apply_system_hardening_step(opts, env, on_event));
     }
 
     if opts.profile == InstallProfile::Full {

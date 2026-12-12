@@ -37,9 +37,15 @@ impl DnsMode {
 
     pub fn description(self) -> &'static str {
         match self {
-            DnsMode::Blocky => "Encrypted DNS + HaGeZi ad/tracker/malware filtering + local caching",
-            DnsMode::DirectDot => "Disables Blocky cleanly and routes encrypted DoT via systemd-resolved (never breaks internet)",
-            DnsMode::SystemDhcp => "Disables Blocky and uses router/ISP DNS automatically (useful for captive portals)",
+            DnsMode::Blocky => {
+                "Encrypted DNS + HaGeZi ad/tracker/malware filtering + local caching"
+            }
+            DnsMode::DirectDot => {
+                "Disables Blocky cleanly and routes encrypted DoT via systemd-resolved (never breaks internet)"
+            }
+            DnsMode::SystemDhcp => {
+                "Disables Blocky and uses router/ISP DNS automatically (useful for captive portals)"
+            }
         }
     }
 
@@ -156,12 +162,24 @@ impl DnsProvider {
 
     pub fn description(self) -> &'static str {
         match self {
-            DnsProvider::Quad9AndDns4Eu => "Switzerland + EU/GDPR redundancy · No logs · DNSSEC + malware/phishing",
-            DnsProvider::Quad9 => "Swiss non-profit · Zero logs · DNSSEC + threat intelligence blocking",
-            DnsProvider::Dns4EuProtective => "European Union GDPR-compliant resolver · Malware & phishing filter",
-            DnsProvider::CloudflareSecurity => "Ultra-low latency global anycast · Blocks malware & phishing",
-            DnsProvider::Cloudflare => "Ultra-low latency global anycast · Unfiltered (relies on Blocky lists)",
-            DnsProvider::DigitaleGesellschaft => "Swiss privacy NGO · Zero logs · Unfiltered DNSSEC resolver",
+            DnsProvider::Quad9AndDns4Eu => {
+                "Switzerland + EU/GDPR redundancy · No logs · DNSSEC + malware/phishing"
+            }
+            DnsProvider::Quad9 => {
+                "Swiss non-profit · Zero logs · DNSSEC + threat intelligence blocking"
+            }
+            DnsProvider::Dns4EuProtective => {
+                "European Union GDPR-compliant resolver · Malware & phishing filter"
+            }
+            DnsProvider::CloudflareSecurity => {
+                "Ultra-low latency global anycast · Blocks malware & phishing"
+            }
+            DnsProvider::Cloudflare => {
+                "Ultra-low latency global anycast · Unfiltered (relies on Blocky lists)"
+            }
+            DnsProvider::DigitaleGesellschaft => {
+                "Swiss privacy NGO · Zero logs · Unfiltered DNSSEC resolver"
+            }
             DnsProvider::AdGuardDns => "Built-in upstream ad, tracker & malware filtering",
         }
     }
@@ -171,7 +189,9 @@ impl DnsProvider {
             "quad9-dns4eu" | "quad9+dns4eu" | "default" => Some(DnsProvider::Quad9AndDns4Eu),
             "quad9" => Some(DnsProvider::Quad9),
             "dns4eu" | "dns4eu-protective" => Some(DnsProvider::Dns4EuProtective),
-            "cloudflare-security" | "cf-security" | "1.1.1.2" => Some(DnsProvider::CloudflareSecurity),
+            "cloudflare-security" | "cf-security" | "1.1.1.2" => {
+                Some(DnsProvider::CloudflareSecurity)
+            }
             "cloudflare" | "cf" | "1.1.1.1" => Some(DnsProvider::Cloudflare),
             "digitale-gesellschaft" | "dg" | "swiss" => Some(DnsProvider::DigitaleGesellschaft),
             "adguard" | "adguard-dns" => Some(DnsProvider::AdGuardDns),
@@ -280,12 +300,18 @@ impl FilterLevel {
     pub fn description(self) -> &'static str {
         match self {
             FilterLevel::Off => "Encrypted DNS + caching only, zero domain blocking",
-            FilterLevel::SecurityOnly => "Blocks malware, phishing, C2 & scams only (zero web breakage)",
+            FilterLevel::SecurityOnly => {
+                "Blocks malware, phishing, C2 & scams only (zero web breakage)"
+            }
             FilterLevel::Light => "Basic ads & trackers + malware protection",
             FilterLevel::Normal => "Recommended daily balance: ads, trackers, telemetry + malware",
             FilterLevel::Pro => "Strong privacy blocking of ads, trackers & OS telemetry",
-            FilterLevel::ProPlus => "Aggressive privacy (HaGeZi PRO++ + TIF) — minimal false positives",
-            FilterLevel::Ultimate => "Extreme blocking (HaGeZi Ultimate + TIF) — may need allowlist entries",
+            FilterLevel::ProPlus => {
+                "Aggressive privacy (HaGeZi PRO++ + TIF) — minimal false positives"
+            }
+            FilterLevel::Ultimate => {
+                "Extreme blocking (HaGeZi Ultimate + TIF) — may need allowlist entries"
+            }
         }
     }
 
@@ -382,16 +408,8 @@ pub struct DnsLiveState {
 
 /// Renders a complete, production-ready `/etc/blocky/config.yml` for the chosen settings.
 pub fn render_blocky_config(settings: &DnsSettings, cfg: &AegisConfig) -> String {
-    let dns_port = cfg
-        .blocky_dns_server
-        .rsplit(':')
-        .next()
-        .unwrap_or("5354");
-    let http_port = cfg
-        .blocky_api_addr
-        .rsplit(':')
-        .next()
-        .unwrap_or("4000");
+    let dns_port = cfg.blocky_dns_server.rsplit(':').next().unwrap_or("5354");
+    let http_port = cfg.blocky_api_addr.rsplit(':').next().unwrap_or("4000");
 
     let endpoints = settings.provider.endpoints();
     let mut upstream_lines = String::new();
@@ -607,7 +625,9 @@ pub fn inspect_dns_state_with_env(cfg: &AegisConfig, env: &dyn SystemEnv) -> Dns
         .read_file(Path::new("/etc/systemd/resolved.conf.d/10-blocky.conf"))
         .unwrap_or_default();
 
-    let mode = if resolved_conf.contains(&cfg.blocky_dns_server) || (blocky_service_active && resolved_conf.contains("127.0.0.1")) {
+    let mode = if resolved_conf.contains(&cfg.blocky_dns_server)
+        || (blocky_service_active && resolved_conf.contains("127.0.0.1"))
+    {
         DnsMode::Blocky
     } else if resolved_conf.contains("DNSOverTLS=yes") {
         DnsMode::DirectDot
@@ -637,9 +657,7 @@ pub fn inspect_dns_state_with_env(cfg: &AegisConfig, env: &dyn SystemEnv) -> Dns
         FilterLevel::ProPlus
     };
 
-    let log_privacy = blocky_yaml
-        .lines()
-        .any(|l| l.trim() == "privacy: true");
+    let log_privacy = blocky_yaml.lines().any(|l| l.trim() == "privacy: true");
     let ede_enabled = !blocky_yaml.lines().any(|l| l.trim() == "enable: false");
 
     let blocky_blocking_enabled = if blocky_service_active {
@@ -754,7 +772,8 @@ pub fn apply_dns_settings_with_env(
 
     // Live host: build one clean atomic bash script executed in a SINGLE pkexec/sudo prompt!
     let mut script = String::from("set -euo pipefail\n");
-    script.push_str("mkdir -p /etc/blocky /etc/systemd/resolved.conf.d /etc/NetworkManager/conf.d\n");
+    script
+        .push_str("mkdir -p /etc/blocky /etc/systemd/resolved.conf.d /etc/NetworkManager/conf.d\n");
     script.push_str("touch /etc/blocky/allowlist.txt\n");
     script.push_str("cat <<'AEGIS_BLOCKY_EOF' > /etc/blocky/config.yml\n");
     script.push_str(&blocky_yaml);
@@ -766,7 +785,9 @@ pub fn apply_dns_settings_with_env(
 
     match resolved_dropin {
         Some(ref content) => {
-            script.push_str("cat <<'AEGIS_RESOLVED_EOF' > /etc/systemd/resolved.conf.d/10-blocky.conf\n");
+            script.push_str(
+                "cat <<'AEGIS_RESOLVED_EOF' > /etc/systemd/resolved.conf.d/10-blocky.conf\n",
+            );
             script.push_str(content);
             if !content.ends_with('\n') {
                 script.push('\n');
@@ -774,7 +795,8 @@ pub fn apply_dns_settings_with_env(
             script.push_str("AEGIS_RESOLVED_EOF\n");
             script.push_str("chmod 0644 /etc/systemd/resolved.conf.d/10-blocky.conf\n");
 
-            script.push_str("cat <<'AEGIS_NM_EOF' > /etc/NetworkManager/conf.d/10-blocky-dns.conf\n");
+            script
+                .push_str("cat <<'AEGIS_NM_EOF' > /etc/NetworkManager/conf.d/10-blocky-dns.conf\n");
             script.push_str(NM_BLOCKY_DNS_CONF);
             script.push_str("AEGIS_NM_EOF\n");
             script.push_str("chmod 0644 /etc/NetworkManager/conf.d/10-blocky-dns.conf\n");

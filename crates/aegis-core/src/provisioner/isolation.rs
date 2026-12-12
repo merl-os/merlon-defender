@@ -1,5 +1,5 @@
-use super::{ExecutedStep, ProvisionOptions};
 use super::files::{write_if_missing, write_managed};
+use super::{ExecutedStep, ProvisionOptions};
 use crate::config::AegisConfig;
 use crate::distro::DistroProfile;
 use crate::env::SystemEnv;
@@ -60,7 +60,8 @@ pub(super) fn step_isolation_vaults(
         opts.dry_run,
     )?;
     // Only write Chromium Wayland flags when Chromium's Flatpak dir is NOT a locked encrypted vault
-    let chromium_vault_enc = home.join(".local/share/plasma-vault/flatpak-org.chromium.Chromium.enc");
+    let chromium_vault_enc =
+        home.join(".local/share/plasma-vault/flatpak-org.chromium.Chromium.enc");
     let chromium_app_dir = home.join(".var/app/org.chromium.Chromium");
     let chromium_vault_locked = env.path_exists(&chromium_vault_enc)
         && !crate::vault_manager::is_path_mounted_with_env(&chromium_app_dir, env);
@@ -77,7 +78,10 @@ pub(super) fn step_isolation_vaults(
     // Hardened Flatpak overrides
     if !opts.dry_run {
         let _ = env.run_cmd("systemctl", &["--user", "daemon-reload"]);
-        let _ = env.run_cmd("systemctl", &["--user", "enable", "--now", "vault-autolockd.service"]);
+        let _ = env.run_cmd(
+            "systemctl",
+            &["--user", "enable", "--now", "vault-autolockd.service"],
+        );
 
         for app_id in &cfg.hardened_browser_flatpaks {
             let _ = env.run_cmd(

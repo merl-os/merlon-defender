@@ -66,7 +66,9 @@ fn landlock_kernel_enforces_real_filesystem_isolation() {
 
     // Build a strict policy that grants ONLY system RO paths + `allowed` (and NOT `/tmp` or `forbidden`)
     let mut policy = SandboxPolicy::for_profile(SandboxProfile::Strict, &allowed, &forbidden);
-    policy.rw_paths.retain(|p| p != std::path::Path::new("/tmp"));
+    policy
+        .rw_paths
+        .retain(|p| p != std::path::Path::new("/tmp"));
 
     // 1. Reading file inside allowed dir MUST succeed
     let policy_ok = policy.clone();
@@ -76,7 +78,7 @@ fn landlock_kernel_enforces_real_filesystem_isolation() {
         cmd_ok.pre_exec(move || {
             enforce_landlock_self(&policy_ok)
                 .map(|_| ())
-                .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))
+                .map_err(|e| std::io::Error::other(e.to_string()))
         });
     }
     let out_ok = cmd_ok.output().expect("spawn cat ok");
@@ -95,7 +97,7 @@ fn landlock_kernel_enforces_real_filesystem_isolation() {
         cmd_deny.pre_exec(move || {
             enforce_landlock_self(&policy_deny)
                 .map(|_| ())
-                .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))
+                .map_err(|e| std::io::Error::other(e.to_string()))
         });
     }
     let out_deny = cmd_deny.output().expect("spawn cat forbidden");
@@ -156,12 +158,22 @@ fn hardening_sysctl_and_mac_randomization_roundtrip() {
     assert_eq!(after.sysctl_compliant_count, after.sysctl_total_count);
     assert!(after.mac_randomization.enabled);
     assert!(after.mac_randomization.wifi_scan_random);
-    assert_eq!(after.mac_randomization.wifi_cloned_mac.as_deref(), Some("stable"));
-    assert_eq!(after.mac_randomization.ethernet_cloned_mac.as_deref(), Some("preserve"));
+    assert_eq!(
+        after.mac_randomization.wifi_cloned_mac.as_deref(),
+        Some("stable")
+    );
+    assert_eq!(
+        after.mac_randomization.ethernet_cloned_mac.as_deref(),
+        Some("preserve")
+    );
 
     let mac_off = hardening::set_mac_randomization_with_env(false, false, &env).unwrap();
     assert!(mac_off.success);
-    assert!(!hardening::inspect_hardening_with_env(&env).mac_randomization.enabled);
+    assert!(
+        !hardening::inspect_hardening_with_env(&env)
+            .mac_randomization
+            .enabled
+    );
 
     let _ = fs::remove_dir_all(&root);
 }

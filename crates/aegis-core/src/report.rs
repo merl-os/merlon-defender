@@ -6,8 +6,16 @@ pub fn to_markdown(snapshot: &SystemSnapshot, bios: Option<&BiosReport>) -> Stri
     let _ = writeln!(out, "# {} — Security Audit Report", snapshot.distro_name);
     let _ = writeln!(out);
     let _ = writeln!(out, "- **Generated:** {}", snapshot.timestamp.to_rfc3339());
-    let _ = writeln!(out, "- **Host:** `{}` ({})", snapshot.platform.hostname, snapshot.platform.os_pretty);
-    let _ = writeln!(out, "- **Kernel:** `{}` (ostree: {}, GPU: {})", snapshot.platform.kernel, snapshot.platform.is_ostree, snapshot.platform.gpu_vendor);
+    let _ = writeln!(
+        out,
+        "- **Host:** `{}` ({})",
+        snapshot.platform.hostname, snapshot.platform.os_pretty
+    );
+    let _ = writeln!(
+        out,
+        "- **Kernel:** `{}` (ostree: {}, GPU: {})",
+        snapshot.platform.kernel, snapshot.platform.is_ostree, snapshot.platform.gpu_vendor
+    );
     let _ = writeln!(
         out,
         "- **Overall Score:** **{}** (`{}`)",
@@ -17,8 +25,15 @@ pub fn to_markdown(snapshot: &SystemSnapshot, bios: Option<&BiosReport>) -> Stri
     let _ = writeln!(out);
 
     let c = &snapshot.coverage;
-    let _ = writeln!(out, "Coverage: {}/{} checks ({} unknown, {} errors, {} N/A)\n",
-        c.evaluated, c.applicable(), c.unknown, c.errors, c.not_applicable);
+    let _ = writeln!(
+        out,
+        "Coverage: {}/{} checks ({} unknown, {} errors, {} N/A)\n",
+        c.evaluated,
+        c.applicable(),
+        c.unknown,
+        c.errors,
+        c.not_applicable
+    );
     for shield in &snapshot.shields {
         let _ = writeln!(
             out,
@@ -49,7 +64,11 @@ pub fn to_markdown(snapshot: &SystemSnapshot, bios: Option<&BiosReport>) -> Stri
     if let Some(b) = bios {
         let _ = writeln!(out, "## Hardware & UEFI / BIOS Summary");
         let _ = writeln!(out, "- **Board:** {} {}", b.board_vendor, b.board_name);
-        let _ = writeln!(out, "- **BIOS:** {} {} ({})", b.bios_vendor, b.bios_version, b.bios_date);
+        let _ = writeln!(
+            out,
+            "- **BIOS:** {} {} ({})",
+            b.bios_vendor, b.bios_version, b.bios_date
+        );
         let _ = writeln!(
             out,
             "- **Secure Boot:** {} (Setup Mode: {})",

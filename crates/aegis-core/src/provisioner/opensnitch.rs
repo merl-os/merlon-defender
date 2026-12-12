@@ -1,5 +1,5 @@
-use super::{ExecutedStep, ProvisionOptions};
 use super::files::{write_if_missing, write_managed};
+use super::{ExecutedStep, ProvisionOptions};
 use crate::config::AegisConfig;
 use crate::distro::DistroProfile;
 use crate::env::SystemEnv;
@@ -33,7 +33,13 @@ pub(super) fn step_opensnitch(
     changed |= write_if_missing(
         env,
         Path::new("/etc/opensnitchd/rules/010-allow-chrony.json"),
-        &opensnitch_allow_path_rule("allow-chrony", &format!("/usr/sbin/{}", profile.chrony_service_name().trim_end_matches(".service"))),
+        &opensnitch_allow_path_rule(
+            "allow-chrony",
+            &format!(
+                "/usr/sbin/{}",
+                profile.chrony_service_name().trim_end_matches(".service")
+            ),
+        ),
         0o600,
         opts.dry_run,
     )?;
@@ -55,9 +61,14 @@ pub(super) fn step_opensnitch(
     )?;
     changed |= write_managed(env, def_path, &patched_def, 0o644, opts.dry_run)?;
 
-    let bluefin_pending_image = profile.kind == DistroKind::Bluefin && !env.command_exists("opensnitchd");
+    let bluefin_pending_image =
+        profile.kind == DistroKind::Bluefin && !env.command_exists("opensnitchd");
     if !opts.dry_run && !bluefin_pending_image {
-        let _ = env.run_privileged("systemctl", &["enable", "--now", "opensnitch.service"], false)?;
+        let _ = env.run_privileged(
+            "systemctl",
+            &["enable", "--now", "opensnitch.service"],
+            false,
+        )?;
         let _ = env.run_privileged("systemctl", &["restart", "opensnitch.service"], false)?;
     }
 
@@ -145,10 +156,10 @@ fn build_or_patch_system_fw(
                         .and_then(|d| d.as_str())
                         .unwrap_or("")
                         .to_lowercase();
-                    if desc.contains("localhost") {
-                        if let Some(obj) = rule.as_object_mut() {
-                            obj.insert("Enabled".into(), serde_json::Value::Bool(true));
-                        }
+                    if desc.contains("localhost")
+                        && let Some(obj) = rule.as_object_mut()
+                    {
+                        obj.insert("Enabled".into(), serde_json::Value::Bool(true));
                     }
                     if desc.contains("wireguard") || desc.contains("warp") {
                         *rule = warp_rule.clone();

@@ -1,6 +1,6 @@
-use super::{ExecutedStep, ProvisionOptions};
 use super::files::{write_if_missing, write_managed};
 use super::firewall::physical_interfaces;
+use super::{ExecutedStep, ProvisionOptions};
 use crate::config::AegisConfig;
 use crate::distro::DistroProfile;
 use crate::env::SystemEnv;
@@ -91,10 +91,9 @@ pub(super) fn step_blocky(
         if let Err(err) = env.create_symlink(
             Path::new("../run/systemd/resolve/stub-resolv.conf"),
             Path::new("/etc/resolv.conf"),
-        ) {
-            if !(opts.container_mode || env.is_container_mode()) {
-                return Err(err);
-            }
+        ) && !(opts.container_mode || env.is_container_mode())
+        {
+            return Err(err);
         }
         let _ = env.run_privileged("systemctl", &["restart", "NetworkManager.service"], false);
 
@@ -106,7 +105,11 @@ pub(super) fn step_blocky(
         for iface in ifaces {
             let _ = env.run_privileged("resolvectl", &["revert", &iface], false);
         }
-        let _ = env.run_privileged("systemctl", &["enable", "--now", "systemd-resolved.service"], false);
+        let _ = env.run_privileged(
+            "systemctl",
+            &["enable", "--now", "systemd-resolved.service"],
+            false,
+        );
         let _ = env.run_privileged("systemctl", &["restart", "systemd-resolved.service"], false);
     }
 

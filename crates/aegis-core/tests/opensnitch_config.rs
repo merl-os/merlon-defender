@@ -28,10 +28,8 @@ struct MockOpenSnitchEnv {
 impl MockOpenSnitchEnv {
     fn new(name: &str) -> Self {
         let id = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let root = std::env::temp_dir().join(format!(
-            "aegis-os-test-{name}-{}-{id}",
-            std::process::id()
-        ));
+        let root =
+            std::env::temp_dir().join(format!("aegis-os-test-{name}-{}-{id}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).expect("create test sysroot");
         Self {
@@ -237,13 +235,17 @@ fn apply_inspect_and_delete_rule_full_roundtrip() {
     )
     .unwrap();
     env.write_file(
-        Path::new(&format!("{OPENSNITCH_RULES_DIR}/allow-always-simple-firefox.json")),
+        Path::new(&format!(
+            "{OPENSNITCH_RULES_DIR}/allow-always-simple-firefox.json"
+        )),
         "{}",
         0o600,
     )
     .unwrap();
     env.write_file(
-        Path::new(&format!("{OPENSNITCH_RULES_DIR}/deny-always-simple-telemetry.json")),
+        Path::new(&format!(
+            "{OPENSNITCH_RULES_DIR}/deny-always-simple-telemetry.json"
+        )),
         "{}",
         0o600,
     )

@@ -7,24 +7,22 @@ use std::path::{Component, Path, PathBuf};
 pub(super) fn unmount_fuse_path_with_env(mount_point: &Path, env: &dyn SystemEnv) -> bool {
     let mp_s = mount_point.to_string_lossy().to_string();
     for cmd in ["fusermount3", "fusermount"] {
-        if env.command_exists(cmd) {
-            if env
+        if env.command_exists(cmd)
+            && env
                 .run_cmd(cmd, &["-u", &mp_s])
                 .map(|o| o.success)
                 .unwrap_or(false)
-            {
-                return true;
-            }
-        }
-    }
-    if env.command_exists("umount") {
-        if env
-            .run_cmd("umount", &[&mp_s])
-            .map(|o| o.success)
-            .unwrap_or(false)
         {
             return true;
         }
+    }
+    if env.command_exists("umount")
+        && env
+            .run_cmd("umount", &[&mp_s])
+            .map(|o| o.success)
+            .unwrap_or(false)
+    {
+        return true;
     }
     !is_path_mounted_with_env(mount_point, env)
 }
@@ -71,7 +69,10 @@ pub(super) fn dir_size_bounded(path: &Path, max_entries: usize) -> u64 {
 /// Finds symlinks inside `app_dir` (up to depth 4) whose target lives inside `~/Vaults/<VaultName>/...`.
 /// Used during `encrypt_flatpak_app` to transparently dereference and import external vault symlinks
 /// directly into the new self-contained encrypted `~/.var/app/<app_id>` mount.
-pub(super) fn find_external_vault_symlinks(app_dir: &Path, vaults_root: &Path) -> Vec<VaultSymlinkRef> {
+pub(super) fn find_external_vault_symlinks(
+    app_dir: &Path,
+    vaults_root: &Path,
+) -> Vec<VaultSymlinkRef> {
     let mut found = Vec::new();
     let mut stack = vec![(app_dir.to_path_buf(), PathBuf::new(), 0usize)];
     while let Some((cur_abs, cur_rel, depth)) = stack.pop() {
@@ -85,14 +86,14 @@ pub(super) fn find_external_vault_symlinks(app_dir: &Path, vaults_root: &Path) -
                 continue;
             };
             if meta.file_type().is_symlink() {
-                if let Ok(target) = fs::read_link(&p) {
-                    if let Some(vault_name) = extract_vault_name_from_target(&target, vaults_root) {
-                        found.push(VaultSymlinkRef {
-                            rel_path: rel,
-                            target,
-                            vault_name,
-                        });
-                    }
+                if let Ok(target) = fs::read_link(&p)
+                    && let Some(vault_name) = extract_vault_name_from_target(&target, vaults_root)
+                {
+                    found.push(VaultSymlinkRef {
+                        rel_path: rel,
+                        target,
+                        vault_name,
+                    });
                 }
             } else if meta.is_dir() && depth < 4 {
                 stack.push((p, rel, depth + 1));
@@ -103,21 +104,21 @@ pub(super) fn find_external_vault_symlinks(app_dir: &Path, vaults_root: &Path) -
 }
 
 fn extract_vault_name_from_target(target: &Path, vaults_root: &Path) -> Option<String> {
-    if let Ok(rel) = target.strip_prefix(vaults_root) {
-        if let Some(first) = rel.components().next() {
-            let v = first.as_os_str().to_string_lossy().to_string();
-            if !v.is_empty() {
-                return Some(v);
-            }
+    if let Ok(rel) = target.strip_prefix(vaults_root)
+        && let Some(first) = rel.components().next()
+    {
+        let v = first.as_os_str().to_string_lossy().to_string();
+        if !v.is_empty() {
+            return Some(v);
         }
     }
     let t_str = target.to_string_lossy();
     if let Some(idx) = t_str.find("/Vaults/") {
         let rest = &t_str[idx + "/Vaults/".len()..];
-        if let Some(vname) = rest.split('/').next() {
-            if !vname.is_empty() {
-                return Some(vname.to_string());
-            }
+        if let Some(vname) = rest.split('/').next()
+            && !vname.is_empty()
+        {
+            return Some(vname.to_string());
         }
     }
     None
@@ -170,15 +171,11 @@ pub(super) fn rewrite_internal_vault_symlinks(staging_root: &Path, migrated: &[V
             if meta.file_type().is_symlink() {
                 if let Ok(raw_target) = fs::read_link(&p) {
                     // Normalize trailing slash before matching migrated prefix
-                    let target_clean = PathBuf::from(
-                        raw_target
-                            .to_string_lossy()
-                            .trim_end_matches('/'),
-                    );
+                    let target_clean =
+                        PathBuf::from(raw_target.to_string_lossy().trim_end_matches('/'));
                     for m in migrated {
-                        let m_clean = PathBuf::from(
-                            m.target.to_string_lossy().trim_end_matches('/'),
-                        );
+                        let m_clean =
+                            PathBuf::from(m.target.to_string_lossy().trim_end_matches('/'));
                         if let Ok(suffix) = target_clean.strip_prefix(&m_clean) {
                             let new_dest_rel = if suffix.as_os_str().is_empty() {
                                 m.rel_path.clone()

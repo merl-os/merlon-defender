@@ -88,12 +88,12 @@ impl Shield for NetworkDnsShield {
                         if rest.trim() == cfg.blocky_dns_server {
                             global_ok = true;
                         }
-                    } else if trimmed.starts_with("Link ") {
-                        if let Some((link_name, servers)) = trimmed.split_once(':') {
-                            let s = servers.trim();
-                            if !s.is_empty() {
-                                leaked_links.push(format!("{link_name}: {s}"));
-                            }
+                    } else if trimmed.starts_with("Link ")
+                        && let Some((link_name, servers)) = trimmed.split_once(':')
+                    {
+                        let s = servers.trim();
+                        if !s.is_empty() {
+                            leaked_links.push(format!("{link_name}: {s}"));
                         }
                     }
                 }
@@ -101,7 +101,10 @@ impl Shield for NetworkDnsShield {
                     checks.push(CheckResult::ok(
                         "dns-leaks",
                         "Zero DNS Leaks (systemd-resolved)",
-                        format!("Global DNS exclusively set to {}; no per-link ISP DNS", cfg.blocky_dns_server),
+                        format!(
+                            "Global DNS exclusively set to {}; no per-link ISP DNS",
+                            cfg.blocky_dns_server
+                        ),
                         25,
                     ));
                 } else if !leaked_links.is_empty() {
@@ -116,7 +119,10 @@ impl Shield for NetworkDnsShield {
                     checks.push(CheckResult::warn(
                         "dns-leaks",
                         "Zero DNS Leaks (systemd-resolved)",
-                        format!("Global DNS is not pointing solely to {}", cfg.blocky_dns_server),
+                        format!(
+                            "Global DNS is not pointing solely to {}",
+                            cfg.blocky_dns_server
+                        ),
                         "Check `/etc/systemd/resolved.conf.d/10-blocky.conf`",
                         25,
                     ));
@@ -134,7 +140,8 @@ impl Shield for NetworkDnsShield {
         // 3. Cloudflare WARP WireGuard tunnel + cgroupv2 bypass slice
         let warp_unit = format!("wg-quick@{}.service", cfg.warp_interface);
         let warp_active = env.service_is_active(&warp_unit, false);
-        let warp_iface_up = env.path_exists(Path::new(&format!("/sys/class/net/{}", cfg.warp_interface)));
+        let warp_iface_up =
+            env.path_exists(Path::new(&format!("/sys/class/net/{}", cfg.warp_interface)));
         let bypass_active = env.service_is_active(&cfg.bypass_slice, true);
 
         if warp_active && warp_iface_up {
@@ -146,7 +153,10 @@ impl Shield for NetworkDnsShield {
             checks.push(CheckResult::ok(
                 "warp-tunnel",
                 "Cloudflare WARP Tunnel (WireGuard)",
-                format!("Interface `{}` is UP via {}{}", cfg.warp_interface, warp_unit, bypass_note),
+                format!(
+                    "Interface `{}` is UP via {}{}",
+                    cfg.warp_interface, warp_unit, bypass_note
+                ),
                 25,
             ));
         } else {
@@ -163,7 +173,9 @@ impl Shield for NetworkDnsShield {
         let chrony_svc = profile.chrony_service_name();
         let chrony_conf_path = profile.chrony_conf_path();
         let chrony_active = env.service_is_active(chrony_svc, false);
-        let chrony_conf = env.read_file_trimmed(Path::new(chrony_conf_path)).unwrap_or_default();
+        let chrony_conf = env
+            .read_file_trimmed(Path::new(chrony_conf_path))
+            .unwrap_or_default();
         let has_nts = chrony_conf.lines().any(|l| {
             let t = l.trim();
             !t.starts_with('#') && t.starts_with("server ") && t.contains("nts")
@@ -240,7 +252,11 @@ impl Shield for NetworkDnsShield {
             ActionSpec {
                 id: "warp-toggle".into(),
                 shield_id: self.id().into(),
-                label: if warp_active { "Disable WARP".into() } else { "Enable WARP".into() },
+                label: if warp_active {
+                    "Disable WARP".into()
+                } else {
+                    "Enable WARP".into()
+                },
                 description: format!("Toggle {warp_unit} (Cloudflare WARP WireGuard tunnel)"),
                 requires_root: true,
             },
@@ -256,7 +272,11 @@ impl Shield for NetworkDnsShield {
     ) -> Option<ActionOutcome> {
         match action_id {
             "blocky-pause-5m" => {
-                let res = env.http_request(&cfg.blocky_api_addr, "GET", "/api/blocking/disable?duration=5m");
+                let res = env.http_request(
+                    &cfg.blocky_api_addr,
+                    "GET",
+                    "/api/blocking/disable?duration=5m",
+                );
                 Some(match res {
                     Ok((200, _)) => ActionOutcome {
                         action_id: action_id.into(),
@@ -324,7 +344,10 @@ impl Shield for NetworkDnsShield {
                     Ok(out) if out.success => ActionOutcome {
                         action_id: action_id.into(),
                         success: true,
-                        message: format!("WARP tunnel {} ({verb} {unit}).", if active { "stopped" } else { "started" }),
+                        message: format!(
+                            "WARP tunnel {} ({verb} {unit}).",
+                            if active { "stopped" } else { "started" }
+                        ),
                     },
                     Ok(out) => ActionOutcome {
                         action_id: action_id.into(),

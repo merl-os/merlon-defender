@@ -61,7 +61,9 @@ pub(super) fn install_watchd_service_step(
 
     let mut note = format!("Unidad escrita en {}", unit_path.display());
     if !env.is_container_mode() && env.command_exists("systemctl") {
-        on_event(InstallEvent::Verbose("$ systemctl --user daemon-reload".into()));
+        on_event(InstallEvent::Verbose(
+            "$ systemctl --user daemon-reload".into(),
+        ));
         let _ = env.run_cmd("systemctl", &["--user", "daemon-reload"]);
         on_event(InstallEvent::Verbose(
             "$ systemctl --user enable --now aegis-watchd.service".into(),

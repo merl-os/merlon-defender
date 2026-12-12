@@ -17,8 +17,7 @@ fn atomic_install_file(src: &Path, dest: &Path, mode: u32) -> Result<()> {
         .and_then(|s| s.to_str())
         .unwrap_or("aegis-bin");
     let tmp = dest.with_file_name(format!(".{file_name}.aegis-install.{}", std::process::id()));
-    fs::copy(src, &tmp)
-        .with_context(|| format!("copy {} -> {}", src.display(), tmp.display()))?;
+    fs::copy(src, &tmp).with_context(|| format!("copy {} -> {}", src.display(), tmp.display()))?;
     fs::set_permissions(&tmp, fs::Permissions::from_mode(mode))
         .with_context(|| format!("chmod {mode:o} {}", tmp.display()))?;
     if let Err(e) = fs::rename(&tmp, dest) {
@@ -167,14 +166,22 @@ pub(super) fn install_binaries_step(
     let detail = if missing.is_empty() {
         format!(
             "{} {} binarios en {}",
-            if opts.dry_run { "Se instalarían" } else { "Instalados" },
+            if opts.dry_run {
+                "Se instalarían"
+            } else {
+                "Instalados"
+            },
             installed.len(),
             bin_dir.display()
         )
     } else {
         format!(
             "{} {} binarios en {} (opcionales no presentes: {})",
-            if opts.dry_run { "Se instalarían" } else { "Instalados" },
+            if opts.dry_run {
+                "Se instalarían"
+            } else {
+                "Instalados"
+            },
             installed.len(),
             bin_dir.display(),
             missing.join(", ")

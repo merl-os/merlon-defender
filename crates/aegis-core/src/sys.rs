@@ -108,7 +108,9 @@ pub fn command_exists(program: &str) -> bool {
 }
 
 pub fn read_file_trimmed(path: impl AsRef<Path>) -> Option<String> {
-    std::fs::read_to_string(path).ok().map(|s| s.trim().to_string())
+    std::fs::read_to_string(path)
+        .ok()
+        .map(|s| s.trim().to_string())
 }
 
 pub fn read_sysctl(key: &str) -> Option<String> {
@@ -122,7 +124,9 @@ pub fn systemctl_is_active(unit: &str, user: bool) -> bool {
     } else {
         vec!["is-active", "--quiet", unit]
     };
-    run_cmd("systemctl", &args).map(|o| o.success).unwrap_or(false)
+    run_cmd("systemctl", &args)
+        .map(|o| o.success)
+        .unwrap_or(false)
 }
 
 pub fn current_uid() -> u32 {
@@ -151,9 +155,7 @@ pub fn http_local_request(addr: &str, method: &str, path: &str) -> Result<(u16, 
     let mut resp = String::new();
     stream.read_to_string(&mut resp)?;
 
-    let (head, body) = resp
-        .split_once("\r\n\r\n")
-        .unwrap_or((resp.as_str(), ""));
+    let (head, body) = resp.split_once("\r\n\r\n").unwrap_or((resp.as_str(), ""));
     let status_code = head
         .lines()
         .next()

@@ -42,8 +42,12 @@ pub fn evaluate_exec_path(pid: u32, comm: &str, exe: &str) -> Option<EdrAlert> {
             exe_path: exe.to_string(),
             target_path: exe.to_string(),
             summary: format!("Deleted temp binary running: `{comm}` (PID {pid})"),
-            detail: format!("Executable `{exe}` was deleted from disk while running (dropper pattern)"),
-            recommended_action: format!("Inspect `/proc/{pid}/cmdline` and `kill -9 {pid}` if unknown"),
+            detail: format!(
+                "Executable `{exe}` was deleted from disk while running (dropper pattern)"
+            ),
+            recommended_action: format!(
+                "Inspect `/proc/{pid}/cmdline` and `kill -9 {pid}` if unknown"
+            ),
         });
     }
 
@@ -100,9 +104,16 @@ pub fn evaluate_shell_dotfile(path: &str, content: &str) -> Vec<EdrAlert> {
                 process_name: "shell-dotfile".into(),
                 exe_path: path.to_string(),
                 target_path: path.to_string(),
-                summary: format!("Suspicious shell persistence in `{path}` (line {line_no}): {why}"),
-                detail: format!("Matched line: {}", line.chars().take(120).collect::<String>()),
-                recommended_action: format!("Inspect `{path}` line {line_no} immediately and remove unauthorized code"),
+                summary: format!(
+                    "Suspicious shell persistence in `{path}` (line {line_no}): {why}"
+                ),
+                detail: format!(
+                    "Matched line: {}",
+                    line.chars().take(120).collect::<String>()
+                ),
+                recommended_action: format!(
+                    "Inspect `{path}` line {line_no} immediately and remove unauthorized code"
+                ),
             });
         }
     }
@@ -148,7 +159,10 @@ pub fn evaluate_persistence_unit(path: &str, content: &str) -> Option<EdrAlert> 
                 exe_path: path.to_string(),
                 target_path: path.to_string(),
                 summary: format!("Suspicious user persistence entry `{fname}`"),
-                detail: format!("Exec command: {}", cmd.chars().take(140).collect::<String>()),
+                detail: format!(
+                    "Exec command: {}",
+                    cmd.chars().take(140).collect::<String>()
+                ),
                 recommended_action: format!("Inspect and remove `{path}` if you did not create it"),
             });
         }

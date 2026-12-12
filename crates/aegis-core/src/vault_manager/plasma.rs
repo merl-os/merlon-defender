@@ -1,7 +1,7 @@
-use super::{PlasmaVaultRecord, home_dir};
 use super::creation::prompt_password_with_env;
 use super::filesystem::unmount_fuse_path_with_env;
 use super::registration::notify_kde_vault_daemon;
+use super::{PlasmaVaultRecord, home_dir};
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;
 use crate::sys::run_cmd;
@@ -49,23 +49,24 @@ pub fn parse_plasmavaultrc(content: &str) -> Vec<PlasmaVaultRecord> {
                  mp: &mut String,
                  backend: &mut String,
                  records: &mut Vec<PlasmaVaultRecord>| {
-        if let Some(dev) = sec {
-            if dev != "EncryptedDevices" && !mp.is_empty() {
-                let resolved_name = if name.is_empty() {
-                    Path::new(mp.as_str())
-                        .file_name()
-                        .map(|n| n.to_string_lossy().to_string())
-                        .unwrap_or_else(|| dev.clone())
-                } else {
-                    name.clone()
-                };
-                records.push(PlasmaVaultRecord {
-                    device: dev,
-                    name: resolved_name,
-                    mount_point: mp.clone(),
-                    backend: backend.clone(),
-                });
-            }
+        if let Some(dev) = sec
+            && dev != "EncryptedDevices"
+            && !mp.is_empty()
+        {
+            let resolved_name = if name.is_empty() {
+                Path::new(mp.as_str())
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_else(|| dev.clone())
+            } else {
+                name.clone()
+            };
+            records.push(PlasmaVaultRecord {
+                device: dev,
+                name: resolved_name,
+                mount_point: mp.clone(),
+                backend: backend.clone(),
+            });
         }
         name.clear();
         mp.clear();
@@ -114,7 +115,9 @@ pub fn vault_exists(vault_name: &str) -> bool {
     }
     let rc = home_dir().join(".config/plasmavaultrc");
     if let Ok(txt) = fs::read_to_string(rc) {
-        return txt.lines().any(|l| l.trim() == format!("name={vault_name}"));
+        return txt
+            .lines()
+            .any(|l| l.trim() == format!("name={vault_name}"));
     }
     false
 }
@@ -133,10 +136,11 @@ pub fn open_vault_by_device_with_env(device: &str, env: &dyn SystemEnv) -> Actio
 
 pub fn close_vault_by_device_with_env(device: &str, env: &dyn SystemEnv) -> ActionOutcome {
     let rc_path = env.home_dir().join(".config/plasmavaultrc");
-    let rec = env
-        .read_file(&rc_path)
-        .ok()
-        .and_then(|txt| parse_plasmavaultrc(&txt).into_iter().find(|r| r.device == device));
+    let rec = env.read_file(&rc_path).ok().and_then(|txt| {
+        parse_plasmavaultrc(&txt)
+            .into_iter()
+            .find(|r| r.device == device)
+    });
 
     let out = dbus_vault_cmd_with_env("closeVault", device, env);
 
@@ -204,10 +208,7 @@ pub fn resolve_vault_device_with_env(target: &str, env: &dyn SystemEnv) -> Strin
         .to_string()
 }
 
-fn resolve_vault_target_with_env(
-    target: &str,
-    env: &dyn SystemEnv,
-) -> (String, PathBuf, PathBuf) {
+fn resolve_vault_target_with_env(target: &str, env: &dyn SystemEnv) -> (String, PathBuf, PathBuf) {
     let home = env.home_dir();
     let rc_path = home.join(".config/plasmavaultrc");
     if let Ok(txt) = env.read_file(&rc_path) {
@@ -232,7 +233,11 @@ fn resolve_vault_target_with_env(
                 || rec.device.ends_with(&format!("/{target}.enc"))
             {
                 let vid = extract_vault_id_from_device(&rec.device, &rec.name);
-                return (vid, PathBuf::from(&rec.device), PathBuf::from(&rec.mount_point));
+                return (
+                    vid,
+                    PathBuf::from(&rec.device),
+                    PathBuf::from(&rec.mount_point),
+                );
             }
         }
     }
@@ -240,12 +245,20 @@ fn resolve_vault_target_with_env(
         .join(".local/share/plasma-vault")
         .join(format!("flatpak-{target}.enc"));
     if env.path_exists(&fp_enc) {
-        return (target.to_string(), fp_enc, home.join(".var/app").join(target));
+        return (
+            target.to_string(),
+            fp_enc,
+            home.join(".var/app").join(target),
+        );
     }
     let classic_enc = home
         .join(".local/share/plasma-vault")
         .join(format!("{target}.enc"));
-    (target.to_string(), classic_enc, home.join("Vaults").join(target))
+    (
+        target.to_string(),
+        classic_enc,
+        home.join("Vaults").join(target),
+    )
 }
 
 fn extract_vault_id_from_device(device: &str, fallback_name: &str) -> String {
@@ -283,7 +296,10 @@ pub fn open_vault_by_name_or_app_with_env(
         return ActionOutcome {
             action_id: format!("vault-open-{vault_id}"),
             success: true,
-            message: format!("Vault '{vault_id}' is already open at {}.", mount_dir.display()),
+            message: format!(
+                "Vault '{vault_id}' is already open at {}.",
+                mount_dir.display()
+            ),
         };
     }
 
@@ -314,7 +330,9 @@ pub fn open_vault_by_name_or_app_with_env(
                 return ActionOutcome {
                     action_id: format!("vault-open-{vault_id}"),
                     success: false,
-                    message: format!("No key found for '{vault_id}' inside Aegis oo7 Master Wallet."),
+                    message: format!(
+                        "No key found for '{vault_id}' inside Aegis oo7 Master Wallet."
+                    ),
                 };
             }
             Err(e) => {
@@ -354,7 +372,10 @@ pub fn open_vault_by_name_or_app_with_env(
             Ok(o) => ActionOutcome {
                 action_id: format!("vault-open-{vault_id}"),
                 success: false,
-                message: format!("gocryptfs mount failed for '{vault_id}': {}", o.stderr.trim()),
+                message: format!(
+                    "gocryptfs mount failed for '{vault_id}': {}",
+                    o.stderr.trim()
+                ),
             },
             Err(e) => ActionOutcome {
                 action_id: format!("vault-open-{vault_id}"),
@@ -373,7 +394,11 @@ pub fn close_vault_by_name_or_app(target: &str) -> ActionOutcome {
     close_vault_by_device_with_env(&dev, &RealEnv)
 }
 
-pub(super) fn dbus_vault_cmd_with_env(method: &str, device: &str, env: &dyn SystemEnv) -> ActionOutcome {
+pub(super) fn dbus_vault_cmd_with_env(
+    method: &str,
+    device: &str,
+    env: &dyn SystemEnv,
+) -> ActionOutcome {
     match env.run_cmd(
         "busctl",
         &[

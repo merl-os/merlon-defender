@@ -35,7 +35,10 @@ pub fn collect_activity(cfg: &AegisConfig, limit: usize) -> Vec<ActivityEvent> {
                             source: ActivitySource::Vault,
                             severity: Severity::Ok,
                             summary: format!("Vault '{}': {} accessing files", v.name, app.name),
-                            detail: format!("{} process(es) · {} open handle(s)", app.processes, app.handles),
+                            detail: format!(
+                                "{} process(es) · {} open handle(s)",
+                                app.processes, app.handles
+                            ),
                         });
                     }
                 }
@@ -46,30 +49,37 @@ pub fn collect_activity(cfg: &AegisConfig, limit: usize) -> Vec<ActivityEvent> {
     // 2. Recent Blocky blocked DNS queries from journalctl
     if let Ok(out) = run_cmd(
         "journalctl",
-        &["-u", "blocky.service", "-n", "120", "--no-pager", "-o", "short"],
-    ) {
-        if out.success {
-            let mut blocky_events = Vec::new();
-            for line in out.stdout.lines().rev() {
-                if !line.contains("BLOCKED") {
-                    continue;
-                }
-                let domain = extract_kv(line, "question_name=").unwrap_or_else(|| "unknown".into());
-                let reason = extract_kv(line, "response_reason=").unwrap_or_else(|| "BLOCKED".into());
-                let ts = extract_bracket_time(line).unwrap_or_else(|| "recent".into());
-                blocky_events.push(ActivityEvent {
-                    timestamp: ts,
-                    source: ActivitySource::Blocky,
-                    severity: Severity::Warn,
-                    summary: format!("Blocked DNS: {}", domain.trim_end_matches('.')),
-                    detail: reason,
-                });
-                if blocky_events.len() >= limit / 2 {
-                    break;
-                }
+        &[
+            "-u",
+            "blocky.service",
+            "-n",
+            "120",
+            "--no-pager",
+            "-o",
+            "short",
+        ],
+    ) && out.success
+    {
+        let mut blocky_events = Vec::new();
+        for line in out.stdout.lines().rev() {
+            if !line.contains("BLOCKED") {
+                continue;
             }
-            events.extend(blocky_events);
+            let domain = extract_kv(line, "question_name=").unwrap_or_else(|| "unknown".into());
+            let reason = extract_kv(line, "response_reason=").unwrap_or_else(|| "BLOCKED".into());
+            let ts = extract_bracket_time(line).unwrap_or_else(|| "recent".into());
+            blocky_events.push(ActivityEvent {
+                timestamp: ts,
+                source: ActivitySource::Blocky,
+                severity: Severity::Warn,
+                summary: format!("Blocked DNS: {}", domain.trim_end_matches('.')),
+                detail: reason,
+            });
+            if blocky_events.len() >= limit / 2 {
+                break;
+            }
         }
+        events.extend(blocky_events);
     }
 
     // 3. Recent OpenSnitch rule & daemon events from /var/log/opensnitchd.log
@@ -122,10 +132,10 @@ fn extract_kv(line: &str, prefix: &str) -> Option<String> {
     let idx = line.find(prefix)?;
     let rest = &line[idx + prefix.len()..];
     // Handle values with parentheses like `BLOCKED (strict: doubleclick.net)`
-    if rest.starts_with("BLOCKED (") {
-        if let Some(end) = rest.find(')') {
-            return Some(rest[..=end].to_string());
-        }
+    if rest.starts_with("BLOCKED (")
+        && let Some(end) = rest.find(')')
+    {
+        return Some(rest[..=end].to_string());
     }
     Some(rest.split_whitespace().next()?.to_string())
 }

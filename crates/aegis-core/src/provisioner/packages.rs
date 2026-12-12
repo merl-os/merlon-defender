@@ -1,5 +1,5 @@
-use super::{ExecutedStep, ProvisionOptions};
 use super::files::write_managed;
+use super::{ExecutedStep, ProvisionOptions};
 use crate::distro::DistroProfile;
 use crate::env::SystemEnv;
 use crate::model::DistroKind;
@@ -64,7 +64,11 @@ pub(super) fn step_packages(
         }
         DistroKind::FedoraWorkstation => {
             if !opts.dry_run {
-                let pkg_mgr = if env.command_exists("dnf5") { "dnf5" } else { "dnf" };
+                let pkg_mgr = if env.command_exists("dnf5") {
+                    "dnf5"
+                } else {
+                    "dnf"
+                };
                 let _ = env.run_privileged(
                     pkg_mgr,
                     &[

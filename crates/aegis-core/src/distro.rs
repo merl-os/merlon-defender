@@ -14,7 +14,9 @@ pub struct OsRelease {
 
 impl OsRelease {
     pub fn load(env: &dyn SystemEnv) -> Self {
-        let content = env.read_file(Path::new("/etc/os-release")).unwrap_or_default();
+        let content = env
+            .read_file(Path::new("/etc/os-release"))
+            .unwrap_or_default();
         Self::parse(&content)
     }
 
@@ -58,7 +60,11 @@ pub fn classify_distro(
         || os.image_id.contains("bluefin")
         || pretty_lower.contains("bluefin")
         || name_lower.contains("bluefin")
-        || (has_bootc && !has_rpm_ostree && os.id != "fedora" && os.id != "ubuntu" && os.id != "cachyos")
+        || (has_bootc
+            && !has_rpm_ostree
+            && os.id != "fedora"
+            && os.id != "ubuntu"
+            && os.id != "cachyos")
     {
         return DistroKind::Bluefin;
     }

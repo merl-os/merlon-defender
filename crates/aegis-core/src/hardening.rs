@@ -191,7 +191,8 @@ pub fn analyze_ipv6_routes(
         }
     }
 
-    let leaking = !ipv6_disabled_globally && vpn_interface.is_some() && !non_vpn_v6_routes.is_empty();
+    let leaking =
+        !ipv6_disabled_globally && vpn_interface.is_some() && !non_vpn_v6_routes.is_empty();
 
     let summary = if ipv6_disabled_globally {
         "IPv6 desactivado globalmente en el kernel (sin riesgo de fuga IPv6).".to_string()
@@ -231,10 +232,10 @@ fn is_global_v6_prefix(prefix: &str) -> bool {
 fn detect_vpn_interface(env: &dyn SystemEnv) -> Option<String> {
     if let Ok(entries) = env.list_dir(Path::new("/sys/class/net")) {
         for p in entries {
-            if let Some(name) = p.file_name().and_then(|s| s.to_str()) {
-                if is_vpn_iface(name) {
-                    return Some(name.to_string());
-                }
+            if let Some(name) = p.file_name().and_then(|s| s.to_str())
+                && is_vpn_iface(name)
+            {
+                return Some(name.to_string());
             }
         }
     }
@@ -247,10 +248,8 @@ pub fn inspect_ipv6_leak() -> Ipv6LeakStatus {
 
 pub fn inspect_ipv6_leak_with_env(env: &dyn SystemEnv) -> Ipv6LeakStatus {
     let vpn_interface = detect_vpn_interface(env);
-    let ipv6_disabled_globally = env
-        .read_sysctl("net.ipv6.conf.all.disable_ipv6")
-        .as_deref()
-        == Some("1");
+    let ipv6_disabled_globally =
+        env.read_sysctl("net.ipv6.conf.all.disable_ipv6").as_deref() == Some("1");
 
     let routes_stdout = if env.is_container_mode() {
         String::new()
@@ -318,15 +317,13 @@ pub fn inspect_hardening_with_env(env: &dyn SystemEnv) -> HardeningStatus {
 
     let mut sysctls = Vec::with_capacity(MANAGED_SYSCTLS.len());
     for spec in MANAGED_SYSCTLS {
-        let current = env
-            .read_sysctl(spec.key)
-            .or_else(|| {
-                if env.is_container_mode() {
-                    conf_map.get(spec.key).cloned()
-                } else {
-                    None
-                }
-            });
+        let current = env.read_sysctl(spec.key).or_else(|| {
+            if env.is_container_mode() {
+                conf_map.get(spec.key).cloned()
+            } else {
+                None
+            }
+        });
         let compliant = current
             .as_deref()
             .and_then(|v| v.parse::<i64>().ok())
@@ -392,7 +389,11 @@ pub fn apply_sysctl_hardening_with_env(
         } else {
             format!(
                 "Error aplicando sysctl: {}",
-                out.stderr.trim().lines().next().unwrap_or("fallo desconocido")
+                out.stderr
+                    .trim()
+                    .lines()
+                    .next()
+                    .unwrap_or("fallo desconocido")
             )
         },
     })
@@ -449,14 +450,20 @@ pub fn set_mac_randomization_with_env(
         success: out.success,
         message: if out.success {
             if enabled {
-                format!("MAC randomization activada en {NM_MAC_RAND_PATH} (NetworkManager recargado).")
+                format!(
+                    "MAC randomization activada en {NM_MAC_RAND_PATH} (NetworkManager recargado)."
+                )
             } else {
                 "MAC randomization desactivada y NetworkManager recargado.".into()
             }
         } else {
             format!(
                 "Error actualizando NetworkManager: {}",
-                out.stderr.trim().lines().next().unwrap_or("fallo desconocido")
+                out.stderr
+                    .trim()
+                    .lines()
+                    .next()
+                    .unwrap_or("fallo desconocido")
             )
         },
     })

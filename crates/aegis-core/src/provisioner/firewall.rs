@@ -1,5 +1,5 @@
-use super::{ExecutedStep, ProvisionOptions};
 use super::files::write_managed;
+use super::{ExecutedStep, ProvisionOptions};
 use crate::config::AegisConfig;
 use crate::distro::DistroProfile;
 use crate::env::SystemEnv;
@@ -18,7 +18,11 @@ pub(super) fn step_inbound_firewall(
     match profile.inbound_firewall {
         InboundFirewall::Firewalld => {
             if !opts.dry_run {
-                let _ = env.run_privileged("systemctl", &["enable", "--now", "firewalld.service"], false)?;
+                let _ = env.run_privileged(
+                    "systemctl",
+                    &["enable", "--now", "firewalld.service"],
+                    false,
+                )?;
                 let _ = env.run_privileged(
                     "firewall-cmd",
                     &["--set-default-zone", &cfg.expected_firewall_zone],
@@ -83,16 +87,37 @@ pub(super) fn step_inbound_firewall(
                 let _ = env.run_privileged("ufw", &["allow", "18730/udp"], false)?;
                 let _ = env.run_privileged(
                     "ufw",
-                    &["allow", "from", "192.168.0.0/16", "to", "any", "port", "1714:1764", "proto", "tcp"],
+                    &[
+                        "allow",
+                        "from",
+                        "192.168.0.0/16",
+                        "to",
+                        "any",
+                        "port",
+                        "1714:1764",
+                        "proto",
+                        "tcp",
+                    ],
                     false,
                 )?;
                 let _ = env.run_privileged(
                     "ufw",
-                    &["allow", "from", "192.168.0.0/16", "to", "any", "port", "1714:1764", "proto", "udp"],
+                    &[
+                        "allow",
+                        "from",
+                        "192.168.0.0/16",
+                        "to",
+                        "any",
+                        "port",
+                        "1714:1764",
+                        "proto",
+                        "udp",
+                    ],
                     false,
                 )?;
                 let _ = env.run_privileged("ufw", &["--force", "enable"], false)?;
-                let _ = env.run_privileged("systemctl", &["enable", "--now", "ufw.service"], false)?;
+                let _ =
+                    env.run_privileged("systemctl", &["enable", "--now", "ufw.service"], false)?;
                 let _ = env.run_privileged("systemctl", &["restart", "blocky.service"], false)?;
                 changed = true;
             }
@@ -106,8 +131,13 @@ pub(super) fn step_inbound_firewall(
                 opts.dry_run,
             )?;
             if !opts.dry_run {
-                let _ = env.run_privileged("nft", &["-f", "/etc/nftables.d/aegis-inbound.nft"], false);
-                let _ = env.run_privileged("systemctl", &["enable", "--now", "nftables.service"], false);
+                let _ =
+                    env.run_privileged("nft", &["-f", "/etc/nftables.d/aegis-inbound.nft"], false);
+                let _ = env.run_privileged(
+                    "systemctl",
+                    &["enable", "--now", "nftables.service"],
+                    false,
+                );
                 let _ = env.run_privileged("systemctl", &["restart", "blocky.service"], false);
             }
         }
@@ -130,16 +160,15 @@ pub(super) fn physical_interfaces(env: &dyn SystemEnv) -> Vec<String> {
     let mut out = Vec::new();
     if let Ok(entries) = env.list_dir(Path::new("/sys/class/net")) {
         for p in entries {
-            if let Some(name) = p.file_name().and_then(|n| n.to_str()) {
-                if !matches!(name, "lo" | "warp")
-                    && !name.starts_with("podman")
-                    && !name.starts_with("veth")
-                    && !name.starts_with("virbr")
-                    && !name.starts_with("docker")
-                    && !name.starts_with("br-")
-                {
-                    out.push(name.to_string());
-                }
+            if let Some(name) = p.file_name().and_then(|n| n.to_str())
+                && !matches!(name, "lo" | "warp")
+                && !name.starts_with("podman")
+                && !name.starts_with("veth")
+                && !name.starts_with("virbr")
+                && !name.starts_with("docker")
+                && !name.starts_with("br-")
+            {
+                out.push(name.to_string());
             }
         }
     }

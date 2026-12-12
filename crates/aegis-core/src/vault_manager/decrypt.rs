@@ -77,7 +77,9 @@ pub fn decrypt_flatpak_app_with_env(
             Some(p) if !p.is_empty() => p,
             _ => match prompt_password_with_env(
                 &format!("Decrypt Flatpak Vault: {app_id}"),
-                &format!("Enter your Aegis Master Password (oo7) to decrypt and restore '{app_id}':"),
+                &format!(
+                    "Enter your Aegis Master Password (oo7) to decrypt and restore '{app_id}':"
+                ),
                 false,
                 env,
             ) {

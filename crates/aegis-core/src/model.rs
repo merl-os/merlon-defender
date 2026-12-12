@@ -26,7 +26,11 @@ impl Severity {
             Self::Warn => 4,
             Self::Critical => 5,
         };
-        if rank(other) > rank(self) { other } else { self }
+        if rank(other) > rank(self) {
+            other
+        } else {
+            self
+        }
     }
 
     pub fn label(self) -> &'static str {
@@ -52,7 +56,12 @@ pub struct CheckResult {
 }
 
 impl CheckResult {
-    pub fn ok(id: impl Into<String>, title: impl Into<String>, detail: impl Into<String>, weight: u8) -> Self {
+    pub fn ok(
+        id: impl Into<String>,
+        title: impl Into<String>,
+        detail: impl Into<String>,
+        weight: u8,
+    ) -> Self {
         Self {
             id: id.into(),
             title: title.into(),
@@ -169,8 +178,8 @@ impl ShieldReport {
 
         let applicable = worst != Severity::NotApplicable;
         let status = worst;
-        let score = (total_weight > 0)
-            .then(|| ((earned + total_weight / 2) / total_weight).min(100) as u8);
+        let score =
+            (total_weight > 0).then(|| ((earned + total_weight / 2) / total_weight).min(100) as u8);
 
         Self {
             id: id.into(),
@@ -425,10 +434,13 @@ mod coverage_tests {
     use super::*;
 
     fn report(statuses: &[Severity]) -> ShieldReport {
-        let checks = statuses.iter().map(|&status| CheckResult {
-            status,
-            ..CheckResult::ok("test", "Test", "", 10)
-        }).collect();
+        let checks = statuses
+            .iter()
+            .map(|&status| CheckResult {
+                status,
+                ..CheckResult::ok("test", "Test", "", 10)
+            })
+            .collect();
         ShieldReport::from_checks("test", "Test", "", checks, vec![])
     }
 
