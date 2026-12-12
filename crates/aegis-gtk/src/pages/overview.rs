@@ -24,7 +24,7 @@ impl OverviewPage {
         let score_group = adw::PreferencesGroup::new();
         score_group.set_title("Estado general de seguridad");
 
-        let score_row = adw::ActionRow::new();
+        let score_row = adw::ActionRow::builder().use_markup(false).build();
         score_row.set_title("Cargando auditoría...");
         score_row.set_subtitle("Analizando escudos del sistema");
 
@@ -79,7 +79,7 @@ impl OverviewPage {
             ),
         ];
         for (title, sub, icon, target) in quick_items {
-            let row = adw::ActionRow::new();
+            let row = adw::ActionRow::builder().use_markup(false).build();
             row.set_title(title);
             row.set_subtitle(sub);
             row.set_activatable(true);
@@ -151,7 +151,7 @@ impl OverviewPage {
 
                     clear_listbox(&shields_list);
                     for shield in snap.shields {
-                        let exp = adw::ExpanderRow::new();
+                        let exp = adw::ExpanderRow::builder().use_markup(false).build();
                         exp.set_title(&shield.name);
                         exp.set_subtitle(&shield.tagline);
 
@@ -160,7 +160,7 @@ impl OverviewPage {
                         exp.add_suffix(&pill);
 
                         for check in shield.checks {
-                            let crow = adw::ActionRow::new();
+                            let crow = adw::ActionRow::builder().use_markup(false).build();
                             crow.set_title(&check.title);
                             let subtitle = match check.remediation {
                                 Some(rem) => format!("{} — Sugerencia: {rem}", check.detail),
@@ -173,7 +173,7 @@ impl OverviewPage {
                         }
 
                         if !shield.actions.is_empty() {
-                            let act_row = adw::ActionRow::new();
+                            let act_row = adw::ActionRow::builder().use_markup(false).build();
                             act_row.set_title("Acciones rápidas");
                             let btn_box = gtk::Box::new(gtk::Orientation::Horizontal, 6);
                             btn_box.set_valign(gtk::Align::Center);
@@ -294,7 +294,7 @@ impl ActivityPage {
                         .collect();
 
                     if filtered.is_empty() {
-                        let empty = adw::ActionRow::new();
+                        let empty = adw::ActionRow::builder().use_markup(false).build();
                         empty.set_title("Sin eventos recientes para este filtro");
                         empty.set_subtitle(
                             "Los eventos de Blocky, OpenSnitch y Bóvedas aparecerán aquí al actualizar",
@@ -304,7 +304,7 @@ impl ActivityPage {
                     }
 
                     for ev in filtered {
-                        let row = adw::ActionRow::new();
+                        let row = adw::ActionRow::builder().use_markup(false).build();
                         row.set_title(&ev.summary);
                         row.set_subtitle(&format!("{} · {}", ev.timestamp, ev.detail));
                         let (_, css) = severity_pill(ev.severity);

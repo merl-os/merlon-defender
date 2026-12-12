@@ -34,7 +34,7 @@ impl VaultsPage {
             "Almacena una clave aleatoria única de 256 bits por cada bóveda protegida por una sola Contraseña Maestra",
         ));
 
-        let wallet_row = adw::ActionRow::new();
+        let wallet_row = adw::ActionRow::builder().use_markup(false).build();
         wallet_row.set_title("Estado de la cartera");
         wallet_row.set_subtitle("Consultando...");
         let wallet_badge_box = gtk::Box::new(gtk::Orientation::Horizontal, 6);
@@ -87,7 +87,7 @@ impl VaultsPage {
         let fp_group = adw::PreferencesGroup::new();
         fp_group.set_title("Cifrado universal de aplicaciones Flatpak");
         fp_group.set_description(Some(
-            "Cifra los datos de cualquier app Flatpak en su propia bóveda gocryptfs (~/.var/app/<app_id>)",
+            "Guarda los datos de cada aplicación Flatpak en una bóveda cifrada independiente.",
         ));
         let fp_list = gtk::ListBox::new();
         fp_list.add_css_class("boxed-list");
@@ -148,12 +148,12 @@ impl VaultsPage {
                             btn_close_all.set_label(&format!("Cerrar todas ({})", st.open_count));
                         }
                         if st.vaults.is_empty() {
-                            let r = adw::ActionRow::new();
+                            let r = adw::ActionRow::builder().use_markup(false).build();
                             r.set_title("Sin bóvedas registradas en Plasma Vaults");
                             open_list.append(&r);
                         } else {
                             for v in &st.vaults {
-                                let row = adw::ActionRow::new();
+                                let row = adw::ActionRow::builder().use_markup(false).build();
                                 row.set_title(&v.name);
                                 if v.open {
                                     let procs = if v.apps.is_empty() {
@@ -227,7 +227,7 @@ impl VaultsPage {
                         }
                     } else {
                         btn_close_all.set_visible(false);
-                        let r = adw::ActionRow::new();
+                        let r = adw::ActionRow::builder().use_markup(false).build();
                         r.set_title("Monitor de bóvedas esperando a aegis-watchd");
                         r.set_subtitle(
                             "El monitor integrado se activa automáticamente con `aegis-watchd.service`",
@@ -247,7 +247,7 @@ impl VaultsPage {
                         .collect();
                     sug_group.set_visible(!pending.is_empty());
                     for app in pending {
-                        let row = adw::ActionRow::new();
+                        let row = adw::ActionRow::builder().use_markup(false).build();
                         row.set_title(&app.name);
                         row.set_subtitle(&format!(
                             "{} · {} sin cifrar",
@@ -297,12 +297,12 @@ impl VaultsPage {
                     // Full Flatpak apps list
                     clear_listbox(&fp_list);
                     if apps.is_empty() {
-                        let r = adw::ActionRow::new();
+                        let r = adw::ActionRow::builder().use_markup(false).build();
                         r.set_title("No se han encontrado aplicaciones Flatpak instaladas");
                         fp_list.append(&r);
                     } else {
                         for app in apps {
-                            let row = adw::ActionRow::new();
+                            let row = adw::ActionRow::builder().use_markup(false).build();
                             row.set_title(&app.name);
                             let size_txt = format_bytes(app.data_size_bytes);
                             let (badge_txt, badge_css, is_enc) = match app.mode {

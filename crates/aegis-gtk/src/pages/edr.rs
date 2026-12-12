@@ -27,7 +27,7 @@ impl EdrPage {
         let posture_group = adw::PreferencesGroup::new();
         posture_group.set_title("Monitor EDR por capas y protección del kernel");
 
-        let posture_row = adw::ActionRow::new();
+        let posture_row = adw::ActionRow::builder().use_markup(false).build();
         posture_row.set_title("Estado EDR");
         posture_row.set_subtitle("Comprobando sensores...");
         let posture_badges = gtk::Box::new(gtk::Orientation::Horizontal, 6);
@@ -38,7 +38,7 @@ impl EdrPage {
         posture_row.add_suffix(&posture_badges);
         posture_row.add_suffix(&btn_selftest);
 
-        let lsm_row = adw::ActionRow::new();
+        let lsm_row = adw::ActionRow::builder().use_markup(false).build();
         lsm_row.set_title("Módulos de seguridad del kernel (LSM)");
         lsm_row.set_subtitle("SELinux, Yama, BPF LSM y Landlock");
         let lsm_badges = gtk::Box::new(gtk::Orientation::Horizontal, 6);
@@ -65,31 +65,32 @@ impl EdrPage {
             "Guardadas en ~/.config/aegis/edr.toml; aegis-watchd las aplica en tiempo real",
         ));
 
-        let sw_r1 = adw::SwitchRow::new();
+        let sw_r1 = adw::SwitchRow::builder().use_markup(false).build();
         sw_r1.set_title("AEGIS-EDR-001 · Acceso cruzado a bóvedas");
-        sw_r1.set_subtitle("Detecta procesos ajenos abriendo archivos dentro de ~/.var/app/<otra-app>/");
+        sw_r1
+            .set_subtitle("Detecta si un proceso abre archivos de otra aplicación en ~/.var/app/.");
 
-        let sw_r2 = adw::SwitchRow::new();
+        let sw_r2 = adw::SwitchRow::builder().use_markup(false).build();
         sw_r2.set_title("AEGIS-EDR-002 · Protección de cartera maestra oo7");
         sw_r2.set_subtitle("Detecta procesos no autorizados leyendo ~/.local/share/aegis/keyrings/");
 
-        let sw_r3 = adw::SwitchRow::new();
+        let sw_r3 = adw::SwitchRow::builder().use_markup(false).build();
         sw_r3.set_title("AEGIS-EDR-003 · Ejecución fileless / /dev/shm / dropper borrado");
         sw_r3.set_subtitle("Detecta binarios ejecutándose desde memfd:, /dev/shm/ o /tmp (deleted)");
 
-        let sw_r4 = adw::SwitchRow::new();
+        let sw_r4 = adw::SwitchRow::builder().use_markup(false).build();
         sw_r4.set_title("AEGIS-EDR-004 · Secuestro de shell y sudo hijack");
         sw_r4.set_subtitle("Detecta alias sudo=, LD_PRELOAD, curl|sh o /dev/tcp en ~/.bashrc, ~/.zshrc y ~/.profile");
 
-        let sw_r5 = adw::SwitchRow::new();
+        let sw_r5 = adw::SwitchRow::builder().use_markup(false).build();
         sw_r5.set_title("AEGIS-EDR-005 · Persistencia en autostart y systemd/user");
         sw_r5.set_subtitle("Detecta comandos sospechosos en ~/.config/autostart y ~/.config/systemd/user (más FIM)");
 
-        let sw_r6 = adw::SwitchRow::new();
+        let sw_r6 = adw::SwitchRow::builder().use_markup(false).build();
         sw_r6.set_title("AEGIS-EDR-006 · Robo de credenciales de desarrollo y nube");
         sw_r6.set_subtitle("Detecta procesos no autorizados (build.rs, python3, node, php) abriendo ~/.ssh, ~/.aws, ~/.kube, ~/.cargo, ~/.pypirc, ~/.npmrc");
 
-        let sw_r7 = adw::SwitchRow::new();
+        let sw_r7 = adw::SwitchRow::builder().use_markup(false).build();
         sw_r7.set_title("AEGIS-EDR-007 · Exfiltración / tunneling por DNS (Blocky)");
         sw_r7.set_subtitle("Analiza subdominios largos de alta entropía en los registros recientes de Blocky");
 
@@ -114,7 +115,7 @@ impl EdrPage {
         let sensors_group = adw::PreferencesGroup::new();
         sensors_group.set_title("Sensores de kernel (Capa 1 auditd y Capa 2 Tetragon eBPF)");
 
-        let auditd_row = adw::ActionRow::new();
+        let auditd_row = adw::ActionRow::builder().use_markup(false).build();
         auditd_row.set_title("Capa 1 · Reglas de kernel auditd");
         auditd_row.set_subtitle("El archivo puede requerir permisos de administrador. Comprueba las reglas activas con auditctl.");
         let auditd_badge_box = gtk::Box::new(gtk::Orientation::Horizontal, 6);
@@ -129,7 +130,7 @@ impl EdrPage {
         auditd_row.add_suffix(&btn_auditd_rm);
         auditd_row.add_suffix(&btn_auditd);
 
-        let tetra_row = adw::ActionRow::new();
+        let tetra_row = adw::ActionRow::builder().use_markup(false).build();
         tetra_row.set_title("Capa 2 · Cilium Tetragon eBPF (Quadlet Podman)");
         tetra_row.set_subtitle("Sensor eBPF en kernel para wallet oo7, ~/.ssh, ~/.aws y sys_ptrace");
         let tetra_badge_box = gtk::Box::new(gtk::Orientation::Horizontal, 6);
@@ -143,7 +144,7 @@ impl EdrPage {
         tetra_row.add_suffix(&btn_tetra_svc);
         tetra_row.add_suffix(&btn_tetra_deploy);
 
-        let sw_tetra_sigkill = adw::SwitchRow::new();
+        let sw_tetra_sigkill = adw::SwitchRow::builder().use_markup(false).build();
         sw_tetra_sigkill.set_title("Modo bloqueo activo SIGKILL en Tetragon");
         sw_tetra_sigkill.set_subtitle(
             "Desactivado = Solo detección (recomendado al inicio). Activado = el kernel mata el proceso con SIGKILL",
@@ -250,7 +251,7 @@ impl EdrPage {
                 // Alerts list
                 clear_listbox(&alerts_list);
                 if st.recent_alerts.is_empty() {
-                    let ok_row = adw::ActionRow::new();
+                    let ok_row = adw::ActionRow::builder().use_markup(false).build();
                     ok_row.set_title("Sin actividad sospechosa detectada");
                     ok_row.set_subtitle(
                         "Todas las reglas activas se evalúan continuamente en segundo plano",
@@ -259,7 +260,7 @@ impl EdrPage {
                     alerts_list.append(&ok_row);
                 } else {
                     for alert in &st.recent_alerts {
-                        let row = adw::ActionRow::new();
+                        let row = adw::ActionRow::builder().use_markup(false).build();
                         row.set_title(&format!("[{}] {}", alert.rule_id, alert.summary));
                         row.set_subtitle(&format!(
                             "{} · {} — {}",
@@ -327,13 +328,13 @@ impl EdrPage {
                 // Allowlist
                 clear_listbox(&allow_list);
                 if st.config.ignored_processes.is_empty() {
-                    let row = adw::ActionRow::new();
+                    let row = adw::ActionRow::builder().use_markup(false).build();
                     row.set_title("Sin procesos ignorados");
                     row.set_subtitle("Añade un nombre de proceso solo si necesitas silenciar un falso positivo");
                     allow_list.append(&row);
                 } else {
                     for pname in &st.config.ignored_processes {
-                        let row = adw::ActionRow::new();
+                        let row = adw::ActionRow::builder().use_markup(false).build();
                         row.set_title(pname);
                         let del = gtk::Button::from_icon_name("user-trash-symbolic");
                         del.add_css_class("flat");

@@ -22,7 +22,7 @@ pub(super) fn attach(page: &adw::PreferencesPage) -> impl Fn(&AppCtx) + 'static 
                 let entries = match result {
                     Ok(entries) if !entries.is_empty() => entries,
                     other => {
-                        let row = adw::ActionRow::new();
+                        let row = adw::ActionRow::builder().use_markup(false).build();
                         row.set_title(if other.is_err() {
                             "No se pudo leer el historial"
                         } else {
@@ -33,7 +33,7 @@ pub(super) fn attach(page: &adw::PreferencesPage) -> impl Fn(&AppCtx) + 'static 
                     }
                 };
                 for entry in entries {
-                    let row = adw::ActionRow::new();
+                    let row = adw::ActionRow::builder().use_markup(false).build();
                     row.set_title(entry.operation.label());
                     let time = entry.timestamp.with_timezone(&chrono::Local);
                     row.set_subtitle(&format!("{} · {:?}", time.format("%d/%m/%Y %H:%M:%S"), entry.origin));

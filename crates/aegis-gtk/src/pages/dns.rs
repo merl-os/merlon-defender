@@ -27,7 +27,7 @@ impl DnsPage {
         let status_group = adw::PreferencesGroup::new();
         status_group.set_title("Estado en vivo del proxy DNS");
 
-        let status_row = adw::ActionRow::new();
+        let status_row = adw::ActionRow::builder().use_markup(false).build();
         status_row.set_title("Blocky Local Proxy");
         status_row.set_subtitle("Consultando estado...");
 
@@ -35,7 +35,7 @@ impl DnsPage {
         badge_box.set_valign(gtk::Align::Center);
         status_row.add_suffix(&badge_box);
 
-        let quick_row = adw::ActionRow::new();
+        let quick_row = adw::ActionRow::builder().use_markup(false).build();
         quick_row.set_title("Controles rápidos");
         quick_row.set_subtitle(
             "Desactivar Blocky cambia automáticamente a DoT directo para no cortar internet",
@@ -63,13 +63,13 @@ impl DnsPage {
         ));
 
         let mode_labels: Vec<&str> = DnsMode::ALL.iter().map(|m| m.label()).collect();
-        let mode_row = adw::ComboRow::new();
+        let mode_row = adw::ComboRow::builder().use_markup(false).build();
         mode_row.set_title("Modo de resolución DNS");
         mode_row.set_subtitle("Blocky local, DoT directo con systemd-resolved o DHCP del router");
         mode_row.set_model(Some(&gtk::StringList::new(&mode_labels)));
 
         let proto_labels: Vec<&str> = DnsProtocol::ALL.iter().map(|p| p.label()).collect();
-        let proto_row = adw::ComboRow::new();
+        let proto_row = adw::ComboRow::builder().use_markup(false).build();
         proto_row.set_title("Protocolo cifrado (Blocky)");
         proto_row.set_subtitle("DoH+DoT usa parallel_best; Solo DoH funciona si el puerto 853 está bloqueado");
         proto_row.set_model(Some(&gtk::StringList::new(&proto_labels)));
@@ -79,7 +79,7 @@ impl DnsPage {
             .map(|p| format!("{} — {}", p.label(), p.description()))
             .collect();
         let prov_refs: Vec<&str> = prov_labels.iter().map(|s| s.as_str()).collect();
-        let provider_row = adw::ComboRow::new();
+        let provider_row = adw::ComboRow::builder().use_markup(false).build();
         provider_row.set_title("Proveedor DNS upstream");
         provider_row.set_subtitle("Proveedores verificados con soporte DoH/DoT y bootstrap seguro");
         provider_row.set_model(Some(&gtk::StringList::new(&prov_refs)));
@@ -101,12 +101,12 @@ impl DnsPage {
             .map(|f| format!("{} — {}", f.label(), f.description()))
             .collect();
         let filter_refs: Vec<&str> = filter_labels.iter().map(|s| s.as_str()).collect();
-        let filter_row = adw::ComboRow::new();
+        let filter_row = adw::ComboRow::builder().use_markup(false).build();
         filter_row.set_title("Nivel de filtrado HaGeZi");
         filter_row.set_subtitle("Se aplica cuando el modo activo es Blocky Local Proxy");
         filter_row.set_model(Some(&gtk::StringList::new(&filter_refs)));
 
-        let privacy_row = adw::SwitchRow::new();
+        let privacy_row = adw::SwitchRow::builder().use_markup(false).build();
         privacy_row.set_title("Ocultar dominios en logs (log.privacy)");
         privacy_row.set_subtitle(
             "Ofusca los dominios consultados en los registros locales de Blocky",
@@ -118,7 +118,7 @@ impl DnsPage {
 
         // 4. Apply / Reset Bar
         let apply_group = adw::PreferencesGroup::new();
-        let apply_row = adw::ActionRow::new();
+        let apply_row = adw::ActionRow::builder().use_markup(false).build();
         apply_row.set_title("Aplicar configuración DNS");
         apply_row.set_subtitle(
             "Actualiza /etc/blocky/config.yml, systemd-resolved y NetworkManager en una sola petición Polkit",

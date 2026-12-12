@@ -326,6 +326,6 @@ pub const AEGIS_GTK_CSS: &str = r#"
     opacity: 0.62;
     margin-top: 12px;
     margin-bottom: 4px;
-    margin-start: 12px;
+    margin-left: 16px;
 }
 "#;

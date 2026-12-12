@@ -28,7 +28,7 @@ impl OpenSnitchPage {
         let status_group = adw::PreferencesGroup::new();
         status_group.set_title("Cortafuegos de aplicaciones salientes (OpenSnitch)");
 
-        let status_row = adw::ActionRow::new();
+        let status_row = adw::ActionRow::builder().use_markup(false).build();
         status_row.set_title("Demonio OpenSnitch");
         status_row.set_subtitle("Comprobando estado...");
         let badge_box = gtk::Box::new(gtk::Orientation::Horizontal, 6);
@@ -41,11 +41,11 @@ impl OpenSnitchPage {
         status_row.add_suffix(&btn_open_ui);
         status_row.add_suffix(&btn_toggle_daemon);
 
-        let boot_row = adw::SwitchRow::new();
+        let boot_row = adw::SwitchRow::builder().use_markup(false).build();
         boot_row.set_title("Iniciar OpenSnitch al arranque del sistema");
         boot_row.set_subtitle("Habilita o deshabilita el servicio systemd al iniciar sesión");
 
-        let warp_warn_row = adw::ActionRow::new();
+        let warp_warn_row = adw::ActionRow::builder().use_markup(false).build();
         warp_warn_row.set_title("Aviso de seguridad WARP");
         warp_warn_row.set_subtitle(
             "/etc/opensnitchd/system-fw.json no parece excluir el endpoint de WARP; usar Denegar podría bloquear el túnel",
@@ -66,19 +66,19 @@ impl OpenSnitchPage {
         ));
 
         let act_labels: Vec<&str> = OpenSnitchAction::ALL.iter().map(|a| a.label()).collect();
-        let action_row = adw::ComboRow::new();
+        let action_row = adw::ComboRow::builder().use_markup(false).build();
         action_row.set_title("Acción por defecto (DefaultAction)");
         action_row.set_subtitle("Qué hacer si una conexión no coincide con ninguna regla o la UI está cerrada");
         action_row.set_model(Some(&gtk::StringList::new(&act_labels)));
 
         let dur_labels: Vec<&str> = OpenSnitchDuration::ALL.iter().map(|d| d.label()).collect();
-        let duration_row = adw::ComboRow::new();
+        let duration_row = adw::ComboRow::builder().use_markup(false).build();
         duration_row.set_title("Duración por defecto (DefaultDuration)");
         duration_row.set_subtitle("Duración aplicada a decisiones automáticas o de respaldo");
         duration_row.set_model(Some(&gtk::StringList::new(&dur_labels)));
 
         let mon_labels: Vec<&str> = ProcMonitorMethod::ALL.iter().map(|m| m.label()).collect();
-        let monitor_row = adw::ComboRow::new();
+        let monitor_row = adw::ComboRow::builder().use_markup(false).build();
         monitor_row.set_title("Monitor de procesos");
         monitor_row.set_subtitle("eBPF es el método más rápido y fiable en kernels Linux modernos");
         monitor_row.set_model(Some(&gtk::StringList::new(&mon_labels)));
@@ -87,12 +87,12 @@ impl OpenSnitchPage {
             .iter()
             .map(|f| f.label())
             .collect();
-        let backend_row = adw::ComboRow::new();
+        let backend_row = adw::ComboRow::builder().use_markup(false).build();
         backend_row.set_title("Backend de filtrado de paquetes");
         backend_row.set_model(Some(&gtk::StringList::new(&fw_labels)));
 
         let log_labels: Vec<&str> = OpenSnitchLogLevel::ALL.iter().map(|l| l.label()).collect();
-        let log_row = adw::ComboRow::new();
+        let log_row = adw::ComboRow::builder().use_markup(false).build();
         log_row.set_title("Nivel de registro (LogLevel)");
         log_row.set_model(Some(&gtk::StringList::new(&log_labels)));
 
@@ -107,31 +107,31 @@ impl OpenSnitchPage {
         let toggles_group = adw::PreferencesGroup::new();
         toggles_group.set_title("Opciones avanzadas de seguridad");
 
-        let unknown_row = adw::SwitchRow::new();
+        let unknown_row = adw::SwitchRow::builder().use_markup(false).build();
         unknown_row.set_title("Interceptar procesos desconocidos (InterceptUnknown)");
         unknown_row.set_subtitle(
             "Aplica la acción por defecto cuando no puede identificarse el PID de origen",
         );
 
-        let queue_row = adw::SwitchRow::new();
+        let queue_row = adw::SwitchRow::builder().use_markup(false).build();
         queue_row.set_title("Bypass de desbordamiento NFQUEUE (QueueBypass)");
         queue_row.set_subtitle(
             "Evita que internet se congele si la cola del kernel se satura bajo carga intensa (Recomendado)",
         );
 
-        let checksum_row = adw::SwitchRow::new();
+        let checksum_row = adw::SwitchRow::builder().use_markup(false).build();
         checksum_row.set_title("Verificar checksums SHA256 de binarios (EnableChecksums)");
         checksum_row.set_subtitle(
             "Protección anti-manipulación (tras actualizar paquetes habrá que volver a aprobar binarios)",
         );
 
-        let flush_row = adw::SwitchRow::new();
+        let flush_row = adw::SwitchRow::builder().use_markup(false).build();
         flush_row.set_title("Reiniciar conexiones al arrancar (FlushConnsOnStart)");
         flush_row.set_subtitle(
             "Evalúa conexiones abiertas inmediatamente al iniciar el demonio",
         );
 
-        let apply_row = adw::ActionRow::new();
+        let apply_row = adw::ActionRow::builder().use_markup(false).build();
         apply_row.set_title("Guardar y reiniciar OpenSnitch");
         apply_row.set_subtitle("Aplica la configuración y reinicia el servicio en una sola petición Polkit");
         let btns = gtk::Box::new(gtk::Orientation::Horizontal, 8);
@@ -267,12 +267,12 @@ impl OpenSnitchPage {
 
                 clear_listbox(&rules_list);
                 if st.rules.is_empty() {
-                    let row = adw::ActionRow::new();
+                    let row = adw::ActionRow::builder().use_markup(false).build();
                     row.set_title("No hay reglas guardadas");
                     rules_list.append(&row);
                 } else {
                     for rule in &st.rules {
-                        let row = adw::ActionRow::new();
+                        let row = adw::ActionRow::builder().use_markup(false).build();
                         row.set_title(&rule.display_name);
                         row.set_subtitle(&rule.filename);
                         let (lbl, css) = match rule.kind {

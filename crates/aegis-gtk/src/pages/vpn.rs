@@ -27,7 +27,7 @@ impl VpnPage {
         let status_group = adw::PreferencesGroup::new();
         status_group.set_title("Túnel VPN global (Cloudflare WARP / WireGuard)");
 
-        let status_row = adw::ActionRow::new();
+        let status_row = adw::ActionRow::builder().use_markup(false).build();
         status_row.set_title("Túnel WireGuard");
         status_row.set_subtitle("Comprobando estado...");
 
@@ -39,14 +39,14 @@ impl VpnPage {
         status_row.add_suffix(&btn_toggle_vpn);
 
         let mode_labels: Vec<&str> = VpnMode::ALL.iter().map(|m| m.label()).collect();
-        let mode_row = adw::ComboRow::new();
+        let mode_row = adw::ComboRow::builder().use_markup(false).build();
         mode_row.set_title("Política de arranque global");
         mode_row.set_subtitle(
             "Elige si la VPN se activa siempre al iniciar sesión, bajo demanda manual o desactivada",
         );
         mode_row.set_model(Some(&gtk::StringList::new(&mode_labels)));
 
-        let live_bypass_row = adw::ActionRow::new();
+        let live_bypass_row = adw::ActionRow::builder().use_markup(false).build();
         live_bypass_row.set_title("Procesos saliendo fuera de la VPN ahora mismo");
         live_bypass_row.set_subtitle("Ninguno activo en vpnbypass.slice");
         let live_pills = gtk::Box::new(gtk::Orientation::Horizontal, 6);
@@ -91,7 +91,7 @@ impl VpnPage {
         let desk_group = adw::PreferencesGroup::new();
         desk_group.set_title("Lanzadores nativos (.desktop con sin-warp)");
         desk_group.set_description(Some(
-            "Envuelve lanzadores no-Flatpak con `sin-warp` (sin root). Desde terminal también puedes ejecutar `sin-warp <comando>`.",
+            "Usa sin-warp para ejecutar aplicaciones nativas fuera del túnel, sin permisos de administrador.",
         ));
         let btn_add_desk = gtk::Button::with_label("+ Añadir .desktop");
         btn_add_desk.set_valign(gtk::Align::Center);
@@ -190,12 +190,12 @@ impl VpnPage {
                 // Flatpak SwitchRows
                 clear_listbox(&fp_list);
                 if st.flatpak_apps.is_empty() {
-                    let row = adw::ActionRow::new();
+                    let row = adw::ActionRow::builder().use_markup(false).build();
                     row.set_title("No se han detectado aplicaciones Flatpak");
                     fp_list.append(&row);
                 } else {
                     for app in &st.flatpak_apps {
-                        let sw = adw::SwitchRow::new();
+                        let sw = adw::SwitchRow::builder().use_markup(false).build();
                         sw.set_title(&app.name);
                         if app.running_in_bypass {
                             sw.set_subtitle(&format!("{} · EN VIVO fuera de VPN", app.app_id));
@@ -232,7 +232,7 @@ impl VpnPage {
                 // CIDR list
                 clear_listbox(&cidr_list);
                 if st.cidr_exceptions.is_empty() {
-                    let row = adw::ActionRow::new();
+                    let row = adw::ActionRow::builder().use_markup(false).build();
                     row.set_title("Sin reglas IP / CIDR personalizadas");
                     row.set_subtitle(
                         "Pulsa «+ Añadir IP / CIDR» para excluir un banco, servidor de juego o pasarela",
@@ -240,7 +240,7 @@ impl VpnPage {
                     cidr_list.append(&row);
                 } else {
                     for entry in &st.cidr_exceptions {
-                        let row = adw::ActionRow::new();
+                        let row = adw::ActionRow::builder().use_markup(false).build();
                         row.set_title(&entry.cidr);
                         row.set_subtitle(if entry.label.is_empty() {
                             "Salida directa (fwmark 0xca6c)"
@@ -283,7 +283,7 @@ impl VpnPage {
                 // Native .desktop list
                 clear_listbox(&desk_list);
                 if st.desktop_apps.is_empty() {
-                    let row = adw::ActionRow::new();
+                    let row = adw::ActionRow::builder().use_markup(false).build();
                     row.set_title("No hay lanzadores nativos personalizados en ~/.local/share/applications");
                     row.set_subtitle(
                         "Usa «+ Añadir .desktop» para crear una excepción de cualquier app del sistema",
@@ -291,7 +291,7 @@ impl VpnPage {
                     desk_list.append(&row);
                 } else {
                     for d in &st.desktop_apps {
-                        let sw = adw::SwitchRow::new();
+                        let sw = adw::SwitchRow::builder().use_markup(false).build();
                         sw.set_title(&d.name);
                         sw.set_subtitle(&format!(
                             "{} · {}",

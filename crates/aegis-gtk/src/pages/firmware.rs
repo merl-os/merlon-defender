@@ -77,7 +77,7 @@ impl FirmwarePage {
                         ),
                     ];
                     for (k, v) in rows {
-                        let r = adw::ActionRow::new();
+                        let r = adw::ActionRow::builder().use_markup(false).build();
                         r.set_title(k);
                         r.set_subtitle(&v);
                         if k == "Secure Boot" {
@@ -99,13 +99,13 @@ impl FirmwarePage {
 
                     clear_listbox(&hsi_list);
                     if bios.hsi_items.is_empty() {
-                        let r = adw::ActionRow::new();
+                        let r = adw::ActionRow::builder().use_markup(false).build();
                         r.set_title("Sin comprobaciones HSI disponibles");
                         r.set_subtitle("Ejecuta `fwupdmgr security` para inspeccionar soporte HSI");
                         hsi_list.append(&r);
                     } else {
                         for chk in bios.hsi_items {
-                            let r = adw::ActionRow::new();
+                            let r = adw::ActionRow::builder().use_markup(false).build();
                             r.set_title(&chk.title);
                             r.set_subtitle(&chk.detail);
                             let (lbl, css) = match chk.status {
@@ -161,29 +161,26 @@ impl PlanPage {
         let refresh_fn: Rc<dyn Fn()> = Rc::new(move || {
             let eng = Arc::clone(&ctx.engine);
             let list = list.clone();
-            ctx.inspect(
-                crate::audit_cache::View::Plan,
-                move |snap| {
-                    let steps = eng.provision_plan(&snap);
-                    clear_listbox(&list);
-                    for st in steps {
-                        let row = adw::ActionRow::new();
-                        row.set_title(&st.title);
-                        let sub = match st.lesson_note {
-                            Some(note) => format!("{} — Regla clave: {note}", st.summary),
-                            None => st.summary,
-                        };
-                        row.set_subtitle(&sub);
-                        let (lbl, css) = match st.status {
-                            ProvisionStatus::Applied => ("APLICADO", "aegis-pill-ok"),
-                            ProvisionStatus::Pending => ("PENDIENTE", "aegis-pill-warn"),
-                            ProvisionStatus::Manual => ("MANUAL", "aegis-pill-accent"),
-                        };
-                        row.add_suffix(&status_pill(lbl, css));
-                        list.append(&row);
-                    }
-                },
-            );
+            ctx.inspect(crate::audit_cache::View::Plan, move |snap| {
+                let steps = eng.provision_plan(&snap);
+                clear_listbox(&list);
+                for st in steps {
+                    let row = adw::ActionRow::builder().use_markup(false).build();
+                    row.set_title(&st.title);
+                    let sub = match st.lesson_note {
+                        Some(note) => format!("{} — Regla clave: {note}", st.summary),
+                        None => st.summary,
+                    };
+                    row.set_subtitle(&sub);
+                    let (lbl, css) = match st.status {
+                        ProvisionStatus::Applied => ("APLICADO", "aegis-pill-ok"),
+                        ProvisionStatus::Pending => ("PENDIENTE", "aegis-pill-warn"),
+                        ProvisionStatus::Manual => ("MANUAL", "aegis-pill-accent"),
+                    };
+                    row.add_suffix(&status_pill(lbl, css));
+                    list.append(&row);
+                }
+            });
         });
 
 

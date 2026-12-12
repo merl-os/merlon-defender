@@ -45,7 +45,7 @@ impl ServicesPage {
         let filter_group = adw::PreferencesGroup::new();
         filter_group.set_title("Visor de servicios systemd (Sistema y Usuario)");
 
-        let search_row = adw::ActionRow::new();
+        let search_row = adw::ActionRow::builder().use_markup(false).build();
         search_row.set_title("Buscar servicio o descripción");
         let search_entry = gtk::SearchEntry::new();
         search_entry.set_placeholder_text(Some("Ej. blocky, warp, smb, opensnitch..."));
@@ -53,7 +53,7 @@ impl ServicesPage {
         search_entry.set_width_chars(28);
         search_row.add_suffix(&search_entry);
 
-        let filters_row = adw::ActionRow::new();
+        let filters_row = adw::ActionRow::builder().use_markup(false).build();
         filters_row.set_title("Filtros rápidos");
         let filter_controls = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         filter_controls.set_valign(gtk::Align::Center);
@@ -135,14 +135,14 @@ impl ServicesPage {
 
                 clear_listbox(&list);
                 if items.is_empty() {
-                    let row = adw::ActionRow::new();
+                    let row = adw::ActionRow::builder().use_markup(false).build();
                     row.set_title("No hay servicios que coincidan con el filtro");
                     list.append(&row);
                     return;
                 }
 
                 for svc in items {
-                    let row = adw::ActionRow::new();
+                    let row = adw::ActionRow::builder().use_markup(false).build();
                     row.set_title(&svc.unit);
                     row.set_subtitle(&format!(
                         "{} · {} · arranque: {}",
