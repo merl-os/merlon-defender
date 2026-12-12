@@ -1,3 +1,4 @@
+mod desktop;
 mod flatpak;
 mod monitor;
 use crate::ui_helpers::Field;
@@ -28,9 +29,9 @@ impl VaultsPage {
 
         // 1. oo7 Master Wallet Group
         let wallet_group = adw::PreferencesGroup::new();
-        wallet_group.set_title("Cartera maestra de claves (oo7)");
+        wallet_group.set_title("Cartera y acceso");
         wallet_group.set_description(Some(
-            "Almacena una clave aleatoria única de 256 bits por cada bóveda protegida por una sola Contraseña Maestra",
+            "La clave maestra protege las claves individuales de tus bóvedas.",
         ));
 
         let wallet_row = adw::ActionRow::builder().use_markup(false).build();
@@ -44,15 +45,17 @@ impl VaultsPage {
         btn_new_vault.set_valign(gtk::Align::Center);
         wallet_row.add_suffix(&wallet_badge_box);
         wallet_row.add_suffix(&btn_wallet_action);
-        wallet_row.add_suffix(&btn_new_vault);
+        wallet_group.set_header_suffix(Some(&btn_new_vault));
         wallet_group.add(&wallet_row);
+        let desktop_row = desktop::controls(&ctx);
+        wallet_group.add(&desktop_row);
         page.add(&wallet_group);
 
         // 2. Open / Monitored Vaults (integrated native monitor from aegis-watchd)
         let open_group = adw::PreferencesGroup::new();
-        open_group.set_title("Monitor integrado de bóvedas (gocryptfs)");
+        open_group.set_title("Mis bóvedas");
         open_group.set_description(Some(
-            "Estado en vivo y autocierre automático integrado en Aegis (sin widgets externos)",
+            "Abre o cierra una bóveda y consulta qué aplicaciones la utilizan.",
         ));
         let mon_header_box = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         mon_header_box.set_valign(gtk::Align::Center);
@@ -71,7 +74,7 @@ impl VaultsPage {
 
         // 3. Sensitive App Suggestions
         let sug_group = adw::PreferencesGroup::new();
-        sug_group.set_title("Apps sensibles sugeridas para cifrar");
+        sug_group.set_title("Cifrado recomendado");
         let btn_reset_sugs = gtk::Button::with_label("Restablecer descartadas");
         btn_reset_sugs.add_css_class("flat");
         btn_reset_sugs.set_valign(gtk::Align::Center);
@@ -117,14 +120,18 @@ impl VaultsPage {
                     while let Some(ch) = wallet_badge_box.first_child() {
                         wallet_badge_box.remove(&ch);
                     }
+                    desktop_row.set_visible(ws.initialized);
                     if ws.initialized {
                         wallet_badge_box.append(&status_pill("ACTIVA · oo7", "aegis-pill-ok"));
-                        wallet_row.set_title("Cartera maestra Aegis (AES-256 / PBKDF2)");
-                        wallet_row.set_subtitle(&format!("Archivo: {}", ws.keyring_path));
-                        btn_wallet_action.set_label("Cambiar clave maestra");
+                        wallet_row.set_title("Cartera de Aegis");
+                        wallet_row.set_subtitle(&format!(
+                            "Bóvedas vinculadas: {}",
+                            ws.managed_vaults.len()
+                        ));
+                        btn_wallet_action.set_label("Cambiar clave");
                         btn_wallet_action.remove_css_class("suggested-action");
                     } else {
-                        wallet_badge_box.append(&status_pill("NO INICIALIZADA", "aegis-pill-warn"));
+                        wallet_badge_box.append(&status_pill("Sin configurar", "aegis-pill-warn"));
                         wallet_row.set_title("Cartera maestra sin configurar");
                         wallet_row.set_subtitle(
                             "Inicialízala para gestionar todas tus bóvedas con una sola Contraseña Maestra",
