@@ -3,8 +3,8 @@ mod navigation;
 mod pages;
 mod ui_helpers;
 
-use aegis_core::AegisEngine;
 use adw::prelude::*;
+use aegis_core::AegisEngine;
 use gtk4 as gtk;
 use gtk4::gio;
 use libadwaita as adw;
@@ -50,7 +50,7 @@ fn build_main_window(app: &adw::Application, initial_page: &str) -> WindowHandle
     let engine = Arc::new(AegisEngine::new(config.config));
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .title("Aegis Control Center")
+        .title("Aegis")
         .default_width(1140)
         .default_height(780)
         .build();
@@ -89,7 +89,7 @@ fn build_main_window(app: &adw::Application, initial_page: &str) -> WindowHandle
     toast_overlay.set_child(Some(&stack));
 
     // Content HeaderBar + ToolbarView
-    let content_title = adw::WindowTitle::new("Resumen", "Aegis Control Center");
+    let content_title = adw::WindowTitle::new("Resumen", "");
     let content_header = adw::HeaderBar::new();
     content_header.set_title_widget(Some(&content_title));
 
@@ -100,8 +100,12 @@ fn build_main_window(app: &adw::Application, initial_page: &str) -> WindowHandle
     let content_toolbar = adw::ToolbarView::new();
     content_toolbar.add_top_bar(&content_header);
     if !config.diagnostics.is_empty() {
-        let details = config.diagnostics.iter().map(ToString::to_string)
-            .collect::<Vec<_>>().join("\n\n");
+        let details = config
+            .diagnostics
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join("\n\n");
         let banner = adw::Banner::builder()
             .title("Algunos ajustes de Aegis no se aplicaron")
             .button_label("Ver detalles")
@@ -128,58 +132,56 @@ fn build_main_window(app: &adw::Application, initial_page: &str) -> WindowHandle
     // Sidebar (GNOME Settings grouped style)
     let sidebar_header = adw::HeaderBar::new();
     sidebar_header.set_show_end_title_buttons(false);
-    sidebar_header.set_title_widget(Some(&adw::WindowTitle::new(
-        "Aegis",
-        "Panel de Control",
-    )));
+    sidebar_header.set_title_widget(Some(&adw::WindowTitle::new("Aegis", "Centro de seguridad")));
 
     let sidebar_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let mut row_map: HashMap<&'static str, gtk::ListBoxRow> = HashMap::new();
     let mut listboxes: Vec<gtk::ListBox> = Vec::new();
 
-    let sections: &[(&str, &[(&'static str, &str, &str)])] = &[
+    type SidebarSection = (
+        &'static str,
+        &'static [(&'static str, &'static str, &'static str)],
+    );
+    let sections: &[SidebarSection] = &[
         (
-            "GENERAL",
+            "Vista general",
             &[
-                ("overview", "Resumen", "security-high-symbolic"),
-                ("activity", "Actividad en vivo", "view-list-symbolic"),
+                ("overview", "Resumen", "view-grid-symbolic"),
+                ("activity", "Actividad", "view-list-symbolic"),
             ],
         ),
         (
-            "RED Y PRIVACIDAD",
+            "Protección",
             &[
-                ("dns", "DNS y Blocky", "network-server-symbolic"),
-                ("vpn", "VPN y Excepciones", "network-vpn-symbolic"),
-                ("opensnitch", "OpenSnitch Firewall", "security-medium-symbolic"),
+                ("edr", "Amenazas", "security-high-symbolic"),
+                ("vaults", "Bóvedas", "changes-prevent-symbolic"),
             ],
         ),
         (
-            "PROTECCIÓN Y SISTEMA",
+            "Red",
             &[
-                ("edr", "EDR y Amenazas", "security-low-symbolic"),
-                ("vaults", "Bóvedas y Flatpaks", "changes-prevent-symbolic"),
-                ("services", "Servicios y Daemons", "system-run-symbolic"),
-                ("firmware", "BIOS y Firmware", "computer-symbolic"),
-                ("plan", "Plan v2", "emblem-system-symbolic"),
+                ("dns", "DNS y filtrado", "network-server-symbolic"),
+                ("vpn", "VPN", "network-vpn-symbolic"),
+                ("opensnitch", "Cortafuegos", "security-medium-symbolic"),
+            ],
+        ),
+        (
+            "Sistema",
+            &[
+                ("services", "Servicios", "system-run-symbolic"),
+                ("firmware", "Firmware y BIOS", "computer-symbolic"),
+                ("plan", "Plan de protección", "view-list-bullet-symbolic"),
             ],
         ),
     ];
-
-    let title_map: HashMap<&'static str, &'static str> = HashMap::from([
-        ("overview", "Resumen de Seguridad"),
-        ("activity", "Actividad en vivo"),
-        ("dns", "DNS y Blocky"),
-        ("vpn", "VPN Global y Excepciones"),
-        ("opensnitch", "OpenSnitch Firewall"),
-        ("edr", "EDR y Monitor de Amenazas"),
-        ("vaults", "Bóvedas y Flatpaks"),
-        ("services", "Servicios y Daemons"),
-        ("firmware", "BIOS y Firmware"),
-        ("plan", "Plan de Aprovisionamiento v2"),
-    ]);
+    let title_map: HashMap<_, _> = sections
+        .iter()
+        .flat_map(|(_, rows)| rows.iter().map(|&(id, label, _)| (id, label)))
+        .collect();
 
     for (section_name, items) in sections {
         let heading = gtk::Label::new(Some(section_name));
+        heading.set_margin_start(16);
         heading.set_halign(gtk::Align::Start);
         heading.add_css_class("sidebar-section-label");
         sidebar_box.append(&heading);
@@ -228,8 +230,16 @@ fn build_main_window(app: &adw::Application, initial_page: &str) -> WindowHandle
     let split_view = adw::NavigationSplitView::new();
     split_view.set_sidebar(Some(&sidebar_nav_page));
     split_view.set_content(Some(&content_nav_page));
-    split_view.set_min_sidebar_width(240.0);
-    split_view.set_max_sidebar_width(290.0);
+    split_view.set_min_sidebar_width(208.0);
+    split_view.set_max_sidebar_width(244.0);
+    window.set_size_request(420, 480);
+    let compact = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+        adw::BreakpointConditionLengthType::MaxWidth,
+        860.0,
+        adw::LengthUnit::Sp,
+    ));
+    compact.add_setter(&split_view, "collapsed", Some(&true.to_value()));
+    window.add_breakpoint(compact);
 
     window.set_content(Some(&split_view));
 
@@ -282,7 +292,8 @@ fn build_main_window(app: &adw::Application, initial_page: &str) -> WindowHandle
                 lb.unselect_all();
             }
             if let Some(row) = row_map_rc.get(id) {
-                if let Some(parent_lb) = row.parent().and_then(|p| p.downcast::<gtk::ListBox>().ok())
+                if let Some(parent_lb) =
+                    row.parent().and_then(|p| p.downcast::<gtk::ListBox>().ok())
                 {
                     parent_lb.select_row(Some(row));
                 }
@@ -327,7 +338,7 @@ fn build_main_window(app: &adw::Application, initial_page: &str) -> WindowHandle
         });
     }
 
-    // Register navigator in AppCtx so Overview quick rows can navigate inside the single window
+    // Open the corresponding settings from the overview.
     {
         let nav = Rc::clone(&navigate);
         ctx.set_navigator(move |id| nav(id));

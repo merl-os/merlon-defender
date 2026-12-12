@@ -1,13 +1,66 @@
 use crate::ui_helpers::{AppCtx, clear_listbox, status_pill};
+use adw::prelude::*;
 use aegis_core::model::{ActivitySource, Severity};
 use aegis_core::report;
-use adw::prelude::*;
 use gtk4 as gtk;
 use libadwaita as adw;
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
+
+fn metric(parent: &gtk::Box, title: &str, style: &str) -> gtk::Label {
+    let card = gtk::Box::new(gtk::Orientation::Vertical, 3);
+    card.add_css_class("card");
+    card.add_css_class("aegis-metric");
+    let number = gtk::Label::new(Some("—"));
+    number.add_css_class("title-1");
+    number.add_css_class(style);
+    card.append(&number);
+    let label = gtk::Label::new(Some(title));
+    label.add_css_class("caption");
+    card.append(&label);
+    parent.append(&card);
+    number
+}
+
+fn priority(status: Severity) -> u8 {
+    match status {
+        Severity::Critical => 0,
+        Severity::Warn => 1,
+        Severity::Error | Severity::Unknown => 2,
+        Severity::Ok => 3,
+        Severity::NotApplicable => 4,
+    }
+}
+
+fn area<'a>(id: &str, fallback: &'a str) -> (&'a str, &'static str, Option<&'static str>) {
+    match id {
+        "network-dns" => ("Red y DNS", "network-server-symbolic", Some("dns")),
+        "firewalls" => (
+            "Cortafuegos",
+            "security-medium-symbolic",
+            Some("opensnitch"),
+        ),
+        "hardware-firmware" => ("Hardware y firmware", "computer-symbolic", Some("firmware")),
+        "vaults" => (
+            "Bóvedas y datos",
+            "changes-prevent-symbolic",
+            Some("vaults"),
+        ),
+        "isolation" => (
+            "Aislamiento de aplicaciones",
+            "application-x-executable-symbolic",
+            None,
+        ),
+        "system-updates" => (
+            "Sistema y actualizaciones",
+            "software-update-available-symbolic",
+            None,
+        ),
+        _ => (fallback, "security-high-symbolic", None),
+    }
+}
 
 pub struct OverviewPage {
     pub widget: adw::PreferencesPage,
@@ -22,7 +75,7 @@ impl OverviewPage {
 
         // 1. Score & Quick Jump group
         let score_group = adw::PreferencesGroup::new();
-        score_group.set_title("Estado general de seguridad");
+        score_group.set_title("Estado del equipo");
 
         let score_row = adw::ActionRow::builder().use_markup(false).build();
         score_row.set_title("Cargando auditoría...");
@@ -37,11 +90,15 @@ impl OverviewPage {
         badge_box.set_valign(gtk::Align::Center);
         score_row.add_suffix(&badge_box);
 
-        let export_md_btn = gtk::Button::with_label("Exportar Markdown");
+        let export_md_btn = gtk::Button::with_label("Markdown");
         export_md_btn.set_valign(gtk::Align::Center);
         let export_json_btn = gtk::Button::with_label("JSON");
         export_json_btn.set_valign(gtk::Align::Center);
         let hdr_actions = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        hdr_actions.add_css_class("linked");
+        hdr_actions.set_spacing(0);
+        export_md_btn.set_tooltip_text(Some("Exportar informe en Markdown"));
+        export_json_btn.set_tooltip_text(Some("Exportar informe en JSON"));
         hdr_actions.append(&export_md_btn);
         hdr_actions.append(&export_json_btn);
         score_group.set_header_suffix(Some(&hdr_actions));
@@ -49,53 +106,18 @@ impl OverviewPage {
         score_group.add(&score_row);
         page.add(&score_group);
 
-        // Quick access cards to configuration tools
-        let quick_group = adw::PreferencesGroup::new();
-        quick_group.set_title("Accesos rápidos de configuración");
-        let quick_items = [
-            (
-                "DNS y Blocky",
-                "Protocolo DoH/DoT, proveedor cifrado y nivel de filtrado HaGeZi",
-                "network-server-symbolic",
-                "dns",
-            ),
-            (
-                "VPN Global y Excepciones",
-                "Activar/desactivar WARP, política de arranque y excepciones por app o IP",
-                "network-vpn-symbolic",
-                "vpn",
-            ),
-            (
-                "OpenSnitch Firewall",
-                "Control de salida por aplicación, política por defecto y motor eBPF",
-                "security-medium-symbolic",
-                "opensnitch",
-            ),
-            (
-                "Bóvedas y Flatpaks",
-                "Cartera maestra oo7 y cifrado transparente gocryptfs por aplicación",
-                "changes-prevent-symbolic",
-                "vaults",
-            ),
-        ];
-        for (title, sub, icon, target) in quick_items {
-            let row = adw::ActionRow::builder().use_markup(false).build();
-            row.set_title(title);
-            row.set_subtitle(sub);
-            row.set_activatable(true);
-            row.add_prefix(&gtk::Image::from_icon_name(icon));
-            row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
-            let c = ctx.clone();
-            row.connect_activated(move |_| c.navigate_to(target));
-            quick_group.add(&row);
-        }
-        page.add(&quick_group);
+        let metrics = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        metrics.set_homogeneous(true);
+        let coverage = metric(&metrics, "Cobertura", "accent");
+        let warnings = metric(&metrics, "Avisos", "warning");
+        let critical = metric(&metrics, "Críticos", "error");
+        score_group.add(&metrics);
 
         // 2. Modular Shields group (dynamic ListBox inside PreferencesGroup)
         let shields_group = adw::PreferencesGroup::new();
-        shields_group.set_title("Escudos de seguridad");
+        shields_group.set_title("Protección por área");
         shields_group.set_description(Some(
-            "Despliega cualquier escudo para ver el detalle de cada comprobación y ejecutar acciones",
+            "Primero se muestran las áreas que requieren atención. Despliega una para ver los detalles.",
         ));
         let shields_list = gtk::ListBox::new();
         shields_list.add_css_class("boxed-list");
@@ -118,6 +140,9 @@ impl OverviewPage {
 
         let refresh_fn: Rc<dyn Fn()> = Rc::new(move || {
             let c = ctx.clone();
+            let coverage = coverage.clone();
+            let warnings = warnings.clone();
+            let critical = critical.clone();
             let score_row = score_row.clone();
             let score_label = score_label.clone();
             let badge_box = badge_box.clone();
@@ -125,93 +150,121 @@ impl OverviewPage {
             let r_holder = Rc::clone(&refresh_holder_inner);
 
             let c_inner = c.clone();
-            c.inspect(
-                crate::audit_cache::View::Overview,
-                move |snap| {
-                    score_label.set_text(&aegis_core::model::score_label(snap.overall_score));
-                    score_row.set_title(&format!(
-                        "{} · {}",
-                        snap.platform.hostname, snap.platform.distro_kind.label()
-                    ));
-                    score_row.set_subtitle(&format!(
-                        "{} · Kernel {} · FW: {} · MAC: {} · Cobertura: {}/{} · Sin datos: {} · Errores: {}",
-                        snap.platform.os_pretty,
-                        snap.platform.kernel,
-                        snap.platform.inbound_firewall.label(),
-                        snap.platform.mac_system.label(),
-                        snap.coverage.evaluated, snap.coverage.applicable(),
-                        snap.coverage.unknown, snap.coverage.errors
-                    ));
+            c.inspect(crate::audit_cache::View::Overview, move |snap| {
+                score_label.set_text(&aegis_core::model::score_label(snap.overall_score));
+                score_row.set_title(&format!(
+                    "{} · {}",
+                    snap.platform.hostname,
+                    snap.platform.distro_kind.label()
+                ));
+                score_row.set_subtitle(&format!(
+                    "Kernel {} · {} · {}",
+                    snap.platform.kernel,
+                    snap.platform.inbound_firewall.label(),
+                    snap.platform.mac_system.label()
+                ));
+                coverage.set_text(&format!(
+                    "{}/{}",
+                    snap.coverage.evaluated,
+                    snap.coverage.applicable()
+                ));
+                coverage.set_tooltip_text(Some(&format!(
+                    "{} sin datos · {} errores · {} no aplicables",
+                    snap.coverage.unknown, snap.coverage.errors, snap.coverage.not_applicable
+                )));
+                let counts = |severity| {
+                    snap.shields
+                        .iter()
+                        .flat_map(|s| &s.checks)
+                        .filter(|check| check.status == severity)
+                        .count()
+                        .to_string()
+                };
+                warnings.set_text(&counts(Severity::Warn));
+                critical.set_text(&counts(Severity::Critical));
 
-                    while let Some(ch) = badge_box.first_child() {
-                        badge_box.remove(&ch);
+                while let Some(ch) = badge_box.first_child() {
+                    badge_box.remove(&ch);
+                }
+                let (lbl, css) = severity_pill(snap.overall_status);
+                badge_box.append(&status_pill(lbl, css));
+
+                clear_listbox(&shields_list);
+                let mut shields = snap.shields;
+                shields.sort_by_key(|s| priority(s.status));
+                for shield in shields {
+                    let exp = adw::ExpanderRow::builder().use_markup(false).build();
+                    let (name, icon, target) = area(&shield.id, &shield.name);
+                    exp.set_title(name);
+                    exp.add_prefix(&gtk::Image::from_icon_name(icon));
+                    if let Some(target) = target {
+                        let link = adw::ActionRow::builder()
+                            .title("Abrir configuración")
+                            .activatable(true)
+                            .build();
+                        link.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+                        let context = c_inner.clone();
+                        link.connect_activated(move |_| context.navigate_to(target));
+                        exp.add_row(&link);
                     }
-                    let (lbl, css) = severity_pill(snap.overall_status);
-                    badge_box.append(&status_pill(lbl, css));
 
-                    clear_listbox(&shields_list);
-                    for shield in snap.shields {
-                        let exp = adw::ExpanderRow::builder().use_markup(false).build();
-                        exp.set_title(&shield.name);
-                        exp.set_subtitle(&shield.tagline);
+                    let (s_lbl, s_css) = severity_pill(shield.status);
+                    let pill = status_pill(
+                        &format!("{} · {s_lbl}", aegis_core::model::score_label(shield.score)),
+                        s_css,
+                    );
+                    exp.add_suffix(&pill);
 
-                        let (s_lbl, s_css) = severity_pill(shield.status);
-                        let pill = status_pill(&format!("{} · {s_lbl}", aegis_core::model::score_label(shield.score)), s_css);
-                        exp.add_suffix(&pill);
-
-                        for check in shield.checks {
-                            let crow = adw::ActionRow::builder().use_markup(false).build();
-                            crow.set_title(&check.title);
-                            let subtitle = match check.remediation {
-                                Some(rem) => format!("{} — Sugerencia: {rem}", check.detail),
-                                None => check.detail,
-                            };
-                            crow.set_subtitle(&subtitle);
-                            let (c_lbl, c_css) = severity_pill(check.status);
-                            crow.add_suffix(&status_pill(c_lbl, c_css));
-                            exp.add_row(&crow);
-                        }
-
-                        if !shield.actions.is_empty() {
-                            let act_row = adw::ActionRow::builder().use_markup(false).build();
-                            act_row.set_title("Acciones rápidas");
-                            let btn_box = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-                            btn_box.set_valign(gtk::Align::Center);
-                            for action in shield.actions {
-                                let btn = gtk::Button::with_label(&action.label);
-                                btn.set_tooltip_text(Some(&action.description));
-                                let act_id = action.id.clone();
-                                let c2 = c_inner.clone();
-                                let rh = Rc::clone(&r_holder);
-                                btn.connect_clicked(move |b| {
-                                    b.set_sensitive(false);
-                                    c2.toast(&format!("Ejecutando {}...", act_id));
-                                    let eng2 = Arc::clone(&c2.engine);
-                                    let id = act_id.clone();
-                                    let c3 = c2.clone();
-                                    let b2 = b.clone();
-                                    let rh2 = Rc::clone(&rh);
-                                    c2.spawn_action(
-                                        move || eng2.execute_action(&id, true),
-                                        move |out| {
-                                            b2.set_sensitive(true);
-                                            c3.toast(&out.message);
-                                            if let Some(ref f) = *rh2.borrow() {
-                                                f();
-                                            }
-                                        },
-                                    );
-                                });
-                                btn_box.append(&btn);
-                            }
-                            act_row.add_suffix(&btn_box);
-                            exp.add_row(&act_row);
-                        }
-
-                        shields_list.append(&exp);
+                    for check in shield.checks {
+                        let crow = adw::ActionRow::builder().use_markup(false).build();
+                        crow.set_title(&check.title);
+                        let subtitle = match check.remediation {
+                            Some(rem) => format!("{} — Sugerencia: {rem}", check.detail),
+                            None => check.detail,
+                        };
+                        crow.set_subtitle(&subtitle);
+                        let (c_lbl, c_css) = severity_pill(check.status);
+                        crow.add_suffix(&status_pill(c_lbl, c_css));
+                        exp.add_row(&crow);
                     }
-                },
-            );
+
+                    if !shield.actions.is_empty() {
+                        for action in shield.actions {
+                            let btn = gtk::Button::with_label(&action.label);
+                            btn.set_tooltip_text(Some(&action.description));
+                            let act_id = action.id.clone();
+                            let c2 = c_inner.clone();
+                            let rh = Rc::clone(&r_holder);
+                            btn.connect_clicked(move |b| {
+                                b.set_sensitive(false);
+                                c2.toast(&format!("Ejecutando {}...", act_id));
+                                let eng2 = Arc::clone(&c2.engine);
+                                let id = act_id.clone();
+                                let c3 = c2.clone();
+                                let b2 = b.clone();
+                                let rh2 = Rc::clone(&rh);
+                                c2.spawn_action(
+                                    move || eng2.execute_action(&id, true),
+                                    move |out| {
+                                        b2.set_sensitive(true);
+                                        c3.toast(&out.message);
+                                        if let Some(ref f) = *rh2.borrow() {
+                                            f();
+                                        }
+                                    },
+                                );
+                            });
+                            let row = adw::ActionRow::builder().use_markup(false).build();
+                            row.set_title(&action.description);
+                            btn.set_valign(gtk::Align::Center);
+                            row.add_suffix(&btn);
+                            exp.add_row(&row);
+                        }
+                    }
+
+                    shields_list.append(&exp);
+                }
+            });
         });
 
         *refresh_holder.borrow_mut() = Some(Rc::clone(&refresh_fn));
@@ -330,7 +383,6 @@ impl ActivityPage {
         wire_filter(&b_blocky, Some(ActivitySource::Blocky));
         wire_filter(&b_os, Some(ActivitySource::OpenSnitch));
         wire_filter(&b_vault, Some(ActivitySource::Vault));
-
 
         Self {
             widget: page,

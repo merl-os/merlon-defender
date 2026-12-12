@@ -316,16 +316,20 @@ pub const AEGIS_GTK_CSS: &str = r#"
     color: alpha(@window_fg_color, 0.72);
 }
 .aegis-score {
-    font-size: 36px;
+    font-size: 30px;
     font-weight: 800;
+}
+.aegis-metric {
+    padding: 12px 4px;
+    margin-top: 12px;
 }
 .sidebar-section-label {
     font-size: 11px;
     font-weight: 700;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.02em;
     opacity: 0.62;
     margin-top: 12px;
     margin-bottom: 4px;
-    margin-left: 16px;
+
 }
 "#;
