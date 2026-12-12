@@ -2,6 +2,7 @@
 //! - Clipboard auto-clear timer (e.g. 30s) via KDE Klipper D-Bus (`qdbus6`) + Wayland `wl-copy`.
 //! - Bluetooth on-demand power toggle & idle auto-off via `bluetoothctl`.
 
+pub mod recovery;
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;
 use anyhow::Result;

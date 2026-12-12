@@ -2,9 +2,9 @@
 use crate::model::ActionOutcome;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use std::fs::{self, File, OpenOptions};
-use std::io::{self, Write};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::fs::{self, File};
+use std::io;
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 
 const LIMIT: usize = 200;
@@ -97,15 +97,7 @@ fn append(dir: &Path, entry: Entry) -> io::Result<()> {
     entries.insert(0, entry);
     entries.truncate(LIMIT);
     let bytes = serde_json::to_vec(&entries)?;
-    let tmp = dir.join(format!(".history-{}.tmp", std::process::id()));
-    let mut file = OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp)?;
-    let result = file.write_all(&bytes)
-        .and_then(|_| file.sync_all())
-        .and_then(|_| fs::rename(&tmp, dir.join("history.json")));
-    if result.is_err() {
-        let _ = fs::remove_file(tmp);
-    }
-    result
+    crate::local_file::replace(&dir.join("history.json"), &bytes)
 }
 
 pub fn record(origin: Origin, operation: Operation, success: bool) {

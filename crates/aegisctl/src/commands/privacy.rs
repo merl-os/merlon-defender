@@ -1,9 +1,13 @@
 use crate::output::{BOLD, RESET};
+use aegis_core::history::{self, Operation, Origin};
+use aegis_core::privacy::recovery::{self, Change};
 use clap::Subcommand;
 use std::process::ExitCode;
 
 #[derive(Subcommand)]
 pub(crate) enum PrivacyCommands {
+    /// Undo the last CLI change to the clipboard or Bluetooth timer
+    Undo,
     /// Show clipboard auto-clear and Bluetooth on-demand / auto-off settings and live state
     Status {
         #[arg(long)]
@@ -28,6 +32,16 @@ pub(crate) enum PrivacyCommands {
 pub(super) fn privacy(action: PrivacyCommands) -> ExitCode {
     use aegis_core::privacy;
     match action {
+        PrivacyCommands::Undo => match change_timer(Change::Undo) {
+            Ok(()) => {
+                println!("Preferencias de privacidad restauradas.");
+                ExitCode::SUCCESS
+            }
+            Err(err) => {
+                eprintln!("{err}");
+                ExitCode::FAILURE
+            }
+        },
         PrivacyCommands::Status { json } => {
             let st = privacy::inspect_privacy_status();
             if json {
@@ -71,9 +85,7 @@ pub(super) fn privacy(action: PrivacyCommands) -> ExitCode {
             ExitCode::SUCCESS
         }
         PrivacyCommands::Clipboard { seconds } => {
-            let mut cfg = privacy::load_privacy_config();
-            cfg.clipboard_autoclear_secs = seconds;
-            match privacy::save_privacy_config(&cfg) {
+            match change_timer(Change::Clipboard(seconds)) {
                 Ok(()) => {
                     if seconds > 0 {
                         println!("\x1b[32m[OK]\x1b[0m Auto-limpieza de portapapeles configurada en {seconds} s (gestionada por aegis-watchd).");
@@ -119,9 +131,7 @@ pub(super) fn privacy(action: PrivacyCommands) -> ExitCode {
             }
         }
         PrivacyCommands::BluetoothAutoOff { minutes } => {
-            let mut cfg = privacy::load_privacy_config();
-            cfg.bluetooth_auto_off_mins = minutes;
-            match privacy::save_privacy_config(&cfg) {
+            match change_timer(Change::Bluetooth(minutes)) {
                 Ok(()) => {
                     if minutes > 0 {
                         println!("\x1b[32m[OK]\x1b[0m Auto-apagado de Bluetooth configurado tras {minutes} min sin dispositivos.");
@@ -137,4 +147,14 @@ pub(super) fn privacy(action: PrivacyCommands) -> ExitCode {
             }
         }
     }
+}
+
+fn change_timer(change: Change) -> anyhow::Result<()> {
+    let result = recovery::apply(change);
+    let operation = match change {
+        Change::Undo => Operation::PrivacyRestore,
+        _ => Operation::Privacy,
+    };
+    history::record(Origin::Cli, operation, result.is_ok());
+    result
 }
