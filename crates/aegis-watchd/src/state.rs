@@ -19,6 +19,8 @@ pub(super) struct WatchState {
     #[serde(default)]
     pub(super) notified_edr_alerts: BTreeSet<String>,
     #[serde(default)]
+    pub(super) tetragon_log: aegis_core::edr::EventLogStatus,
+    #[serde(default)]
     pub(super) persistence_fingerprints: BTreeMap<String, String>,
 }
 

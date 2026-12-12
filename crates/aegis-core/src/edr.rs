@@ -25,8 +25,8 @@ pub use integration::{
 pub use response::{kill_suspicious_pid, run_edr_purple_self_test};
 pub use scan::scan_live_heuristics_with_env;
 pub use status::{
-    collect_edr_alerts, collect_edr_alerts_with_env, edr_alerts_as_activity, inspect_edr_status,
-    inspect_edr_status_with_env,
+    collect_edr_alerts, collect_edr_alerts_with_env, collect_with_log_status,
+    edr_alerts_as_activity, inspect_edr_status, inspect_edr_status_with_env,
 };
 pub use templates::{render_auditd_rules, render_tetragon_policy, render_tetragon_quadlet};
 
@@ -152,6 +152,17 @@ impl EdrConfig {
     }
 }
 
+/// Reading the event stream and running the sensor are independent checks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum EventLogStatus {
+    #[default]
+    Unknown,
+    Missing,
+    Unreadable,
+    Readable,
+}
+
 /// Complete live posture of the layered EDR subsystem (Live Heuristics + auditd + Tetragon eBPF).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EdrStatus {
@@ -164,6 +175,8 @@ pub struct EdrStatus {
     #[serde(default)]
     pub auditd_rules_verifiable: bool,
     pub tetragon_active: bool,
+    #[serde(default)]
+    pub tetragon_log: EventLogStatus,
     pub tetragon_policy_installed: bool,
     pub tetragon_enforce_sigkill: bool,
     pub selinux_enforcing: bool,

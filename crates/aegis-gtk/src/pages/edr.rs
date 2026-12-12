@@ -226,7 +226,13 @@ impl EdrPage {
                 } else {
                     "Falta el archivo de reglas de Aegis"
                 });
-                tetra_row.set_subtitle(if !st.tetragon_policy_installed {
+                let log_warning =
+                    st.tetragon_active && st.tetragon_log != edr::EventLogStatus::Readable;
+                tetra_row.set_subtitle(if log_warning && st.tetragon_log==edr::EventLogStatus::Missing {
+                    "Servicio activo. Aún no hay un archivo de eventos."
+                } else if log_warning {
+                    "Servicio activo. Aegis no puede leer los eventos. Revisa los permisos del registro."
+                } else if !st.tetragon_policy_installed {
                     "Falta la política de Aegis"
                 } else if st.tetragon_enforce_sigkill {
                     "Política configurada para bloquear procesos"
@@ -309,7 +315,12 @@ impl EdrPage {
                     tetra_badge_box.remove(&ch);
                 }
                 if st.tetragon_active {
-                    tetra_badge_box.append(&status_pill("Activo", "aegis-pill-ok"));
+                    let badge = if log_warning || !st.tetragon_policy_installed {
+                        status_pill("Revisar", "aegis-pill-warn")
+                    } else {
+                        status_pill("Activo", "aegis-pill-ok")
+                    };
+                    tetra_badge_box.append(&badge);
                     btn_tetra_svc.set_label("Detener sensor");
                     btn_tetra_svc.set_visible(true);
                 } else if st.tetragon_policy_installed {

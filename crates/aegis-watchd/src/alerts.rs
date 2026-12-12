@@ -12,7 +12,19 @@ pub(super) fn check_edr_alerts(
     state: &mut WatchState,
     interactive: bool,
 ) -> (usize, Option<String>) {
-    let alerts = edr::collect_edr_alerts(10);
+    let (alerts, log) = edr::collect_with_log_status(10, &aegis_core::env::RealEnv);
+    if lost_log_access(state.tetragon_log, log) {
+        notify_page(
+            "normal",
+            "dialog-warning",
+            "Aegis · Registro de Tetragon",
+            "Aegis no puede leer los eventos de Tetragon. Revisa el servicio y los permisos del registro.",
+            "edr",
+            "Revisar sensores",
+            interactive,
+        );
+    }
+    state.tetragon_log = log;
     let count = alerts.len();
     let first_summary = alerts
         .first()
@@ -127,4 +139,28 @@ pub(super) fn check_persistence_fim(state: &mut WatchState, interactive: bool) {
     }
 
     state.persistence_fingerprints = current;
+}
+
+fn lost_log_access(previous: edr::EventLogStatus, current: edr::EventLogStatus) -> bool {
+    use edr::EventLogStatus::*;
+    matches!(
+        (previous, current),
+        (Readable, Missing | Unreadable) | (Unknown | Missing, Unreadable)
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn report_log_loss_once_and_rearm_on_recovery() {
+        use edr::EventLogStatus::*;
+        assert!(!lost_log_access(Unknown, Missing));
+        assert!(lost_log_access(Unknown, Unreadable));
+        assert!(lost_log_access(Readable, Missing));
+        assert!(!lost_log_access(Missing, Missing));
+        assert!(!lost_log_access(Unreadable, Unreadable));
+        assert!(!lost_log_access(Unreadable, Readable));
+        assert!(lost_log_access(Readable, Unreadable));
+    }
 }

@@ -1,3 +1,4 @@
+use super::EventLogStatus;
 use super::config::load_edr_config_with_env;
 use super::events::parse_tetragon_events;
 use super::scan::scan_live_heuristics_with_env;
@@ -12,14 +13,52 @@ pub fn collect_edr_alerts(limit: usize) -> Vec<EdrAlert> {
 }
 
 pub fn collect_edr_alerts_with_env(limit: usize, env: &dyn SystemEnv) -> Vec<EdrAlert> {
+    collect_with_log_status(limit, env).0
+}
+
+pub fn collect_with_log_status(
+    limit: usize,
+    env: &dyn SystemEnv,
+) -> (Vec<EdrAlert>, EventLogStatus) {
     let mut alerts = scan_live_heuristics_with_env(env);
-
-    if let Ok(tetra_log) = env.read_file(Path::new(TETRAGON_EVENTS_LOG)) {
-        alerts.extend(parse_tetragon_events(&tetra_log, limit));
-    }
-
+    let path = Path::new(TETRAGON_EVENTS_LOG);
+    let log = if env.is_live_desktop() {
+        std::fs::File::open(path).and_then(|file| read_tail(file, 2 * 1024 * 1024))
+    } else {
+        env.read_file(path).map_err(|e| {
+            e.downcast::<std::io::Error>()
+                .unwrap_or_else(std::io::Error::other)
+        })
+    };
+    let status = match log {
+        Ok(text) => {
+            alerts.extend(parse_tetragon_events(&text, limit));
+            EventLogStatus::Readable
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => EventLogStatus::Missing,
+        Err(_) => EventLogStatus::Unreadable,
+    };
     alerts.truncate(limit);
-    alerts
+    (alerts, status)
+}
+
+// Limit periodic scans to the most recent records, even before log rotation.
+fn read_tail(mut input: impl std::io::Read + std::io::Seek, cap: u64) -> std::io::Result<String> {
+    use std::io::{Read, SeekFrom};
+    let size = input.seek(SeekFrom::End(0))?;
+    let start = size.saturating_sub(cap);
+    input.seek(SeekFrom::Start(start.saturating_sub(1)))?;
+    let mut bytes = Vec::new();
+    input.take(cap + 1).read_to_end(&mut bytes)?;
+    let skip = if start > 0 {
+        bytes
+            .iter()
+            .position(|b| *b == b'\n')
+            .map_or(bytes.len(), |i| i + 1)
+    } else {
+        0
+    };
+    Ok(String::from_utf8_lossy(&bytes[skip..]).into_owned())
 }
 
 /// Converts EDR alerts into `ActivityEvent`s so they appear natively in Aegis Live Activity.
@@ -75,7 +114,7 @@ pub fn inspect_edr_status_with_env(env: &dyn SystemEnv) -> EdrStatus {
 
     let watchd_active = env.service_is_active("aegis-watchd.service", true);
     let config = load_edr_config_with_env(env);
-    let recent_alerts = collect_edr_alerts_with_env(25, env);
+    let (recent_alerts, tetragon_log) = collect_with_log_status(25, env);
 
     EdrStatus {
         live_heuristics_active: true,
@@ -84,6 +123,7 @@ pub fn inspect_edr_status_with_env(env: &dyn SystemEnv) -> EdrStatus {
         auditd_rules_installed,
         auditd_rules_verifiable,
         tetragon_active,
+        tetragon_log,
         tetragon_policy_installed,
         tetragon_enforce_sigkill,
         selinux_enforcing,
@@ -93,5 +133,24 @@ pub fn inspect_edr_status_with_env(env: &dyn SystemEnv) -> EdrStatus {
         lsm_boot,
         config,
         recent_alerts,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+    #[test]
+    fn short_reads_keep_whole_lines_and_skip_split_utf8() {
+        let text = "uno\nárbol\nfin\n";
+        for (limit, expected) in [
+            (100, text),
+            (11, "árbol\nfin\n"),
+            (10, "fin\n"),
+            (4, "fin\n"),
+            (2, ""),
+        ] {
+            assert_eq!(read_tail(Cursor::new(text), limit).unwrap(), expected);
+        }
     }
 }

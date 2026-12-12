@@ -80,14 +80,17 @@ pub(super) fn edr(engine: &AegisEngine, action: EdrCommands) -> ExitCode {
                 }
             );
             println!(
-                "  Layer 2 (Tetragon eBPF):   {} (policy: {}, sigkill: {})",
+                "  Layer 2 (Tetragon eBPF):   {} (policy: {}, sigkill: {}, event log: {:?})",
                 if st.tetragon_active {
                     "\x1b[32m[ACTIVE]\x1b[0m"
+                } else if st.tetragon_policy_installed {
+                    "\x1b[33m[STOPPED]\x1b[0m"
                 } else {
                     "\x1b[90m[NOT DEPLOYED]\x1b[0m"
                 },
                 st.tetragon_policy_installed,
-                st.tetragon_enforce_sigkill
+                st.tetragon_enforce_sigkill,
+                st.tetragon_log
             );
             println!(
                 "  Kernel LSMs:               SELinux={} · yama/ptrace_scope={} · bpf_lsm={} · landlock={}",
