@@ -1,0 +1,147 @@
+use crate::output::{BOLD, DIM, RESET};
+use clap::Subcommand;
+use std::process::ExitCode;
+
+#[derive(Subcommand)]
+pub(crate) enum HardenCommands {
+    /// Inspect managed kernel sysctl profile, IPv6 VPN leak state, and MAC randomization
+    Status {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Print the generated /etc/sysctl.d/99-aegis-hardening.conf without modifying the system
+    RenderSysctl,
+    /// Install and apply /etc/sysctl.d/99-aegis-hardening.conf via sudo or Polkit
+    Apply {
+        #[arg(long)]
+        pkexec: bool,
+    },
+    /// Check for IPv6 routes leaking outside the active VPN tunnel
+    Ipv6Check {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Enable or disable NetworkManager Wi-Fi MAC randomization (preserves Ethernet LAN MAC)
+    MacRandomization {
+        /// Target state: on or off
+        state: String,
+        #[arg(long)]
+        pkexec: bool,
+    },
+}
+
+pub(super) fn harden(action: HardenCommands) -> ExitCode {
+    use aegis_core::hardening;
+    match action {
+        HardenCommands::Status { json } => {
+            let st = hardening::inspect_hardening();
+            if json {
+                println!("{}", serde_json::to_string_pretty(&st).unwrap());
+                return ExitCode::SUCCESS;
+            }
+            println!(
+                "{BOLD}Aegis Kernel Hardening ({}/{} sysctls conformes){RESET}",
+                st.sysctl_compliant_count, st.sysctl_total_count
+            );
+            println!(
+                "  Archivo gestionado : {} ({})",
+                st.sysctl_config_path,
+                if st.sysctl_config_present { "presente" } else { "no instalado" }
+            );
+            for item in &st.sysctls {
+                let tag = if item.compliant {
+                    "\x1b[32m[OK]\x1b[0m"
+                } else {
+                    "\x1b[33m[WARN]\x1b[0m"
+                };
+                println!(
+                    "  {tag} {:<36} actual={:<6} objetivo={}  {DIM}{}{RESET}",
+                    item.key,
+                    item.current.as_deref().unwrap_or("n/a"),
+                    item.recommended,
+                    item.description
+                );
+            }
+            println!();
+            let v6_tag = if st.ipv6.leaking {
+                "\x1b[31m[LEAK]\x1b[0m"
+            } else {
+                "\x1b[32m[OK]\x1b[0m"
+            };
+            println!("{BOLD}Comprobación anti-fugas IPv6:{RESET} {v6_tag} {}", st.ipv6.summary);
+            let mac_tag = if st.mac_randomization.enabled {
+                "\x1b[32m[ACTIVO]\x1b[0m"
+            } else {
+                "\x1b[33m[INACTIVO]\x1b[0m"
+            };
+            println!(
+                "{BOLD}MAC Randomization (NetworkManager):{RESET} {mac_tag} {}",
+                st.mac_randomization.config_path
+            );
+            if st.ipv6.leaking {
+                ExitCode::from(2)
+            } else if st.sysctl_compliant_count < st.sysctl_total_count {
+                ExitCode::from(1)
+            } else {
+                ExitCode::SUCCESS
+            }
+        }
+        HardenCommands::RenderSysctl => {
+            print!("{}", hardening::render_hardening_sysctl_conf());
+            ExitCode::SUCCESS
+        }
+        HardenCommands::Apply { pkexec } => {
+            match hardening::apply_sysctl_hardening(pkexec) {
+                Ok(out) if out.success => {
+                    println!("\x1b[32m[OK]\x1b[0m {}", out.message);
+                    ExitCode::SUCCESS
+                }
+                Ok(out) => {
+                    eprintln!("\x1b[31m[ERR]\x1b[0m {}", out.message);
+                    ExitCode::from(1)
+                }
+                Err(e) => {
+                    eprintln!("\x1b[31m[ERR]\x1b[0m {e}");
+                    ExitCode::from(1)
+                }
+            }
+        }
+        HardenCommands::Ipv6Check { json } => {
+            let v6 = hardening::inspect_ipv6_leak();
+            if json {
+                println!("{}", serde_json::to_string_pretty(&v6).unwrap());
+            } else {
+                let tag = if v6.leaking { "\x1b[31m[LEAK]\x1b[0m" } else { "\x1b[32m[OK]\x1b[0m" };
+                println!("{tag} {}", v6.summary);
+                for r in &v6.non_vpn_v6_routes {
+                    println!("  \x1b[33m-> {}\x1b[0m", r);
+                }
+            }
+            if v6.leaking { ExitCode::from(2) } else { ExitCode::SUCCESS }
+        }
+        HardenCommands::MacRandomization { state, pkexec } => {
+            let enabled = match state.to_lowercase().as_str() {
+                "on" | "enable" | "true" | "1" => true,
+                "off" | "disable" | "false" | "0" => false,
+                _ => {
+                    eprintln!("Estado inválido `{state}` (usa `on` o `off`).");
+                    return ExitCode::from(1);
+                }
+            };
+            match hardening::set_mac_randomization(enabled, pkexec) {
+                Ok(out) if out.success => {
+                    println!("\x1b[32m[OK]\x1b[0m {}", out.message);
+                    ExitCode::SUCCESS
+                }
+                Ok(out) => {
+                    eprintln!("\x1b[31m[ERR]\x1b[0m {}", out.message);
+                    ExitCode::from(1)
+                }
+                Err(e) => {
+                    eprintln!("\x1b[31m[ERR]\x1b[0m {e}");
+                    ExitCode::from(1)
+                }
+            }
+        }
+    }
+}
