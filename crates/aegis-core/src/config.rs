@@ -1,3 +1,6 @@
+mod loading;
+pub use loading::{ConfigDiagnostic, ConfigReport};
+
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -78,16 +81,11 @@ impl AegisConfig {
     }
 
     pub fn load_with_env(env: &dyn crate::env::SystemEnv) -> Self {
-        let mut cfg = Self::default();
-
-        for path in Self::config_paths_with_env(env) {
-            if let Ok(content) = env.read_file(&path) {
-                if let Ok(parsed) = toml::from_str::<AegisConfig>(&content) {
-                    cfg = parsed;
-                }
-            }
+        let report = Self::load_report(env);
+        for issue in &report.diagnostics {
+            eprintln!("Aegis: {issue}");
         }
-        cfg
+        report.config
     }
 
     pub fn config_paths() -> Vec<PathBuf> {
