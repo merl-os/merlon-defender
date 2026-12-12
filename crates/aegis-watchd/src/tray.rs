@@ -88,7 +88,10 @@ impl TraySnapshot {
     }
 
     pub fn tooltip_title(&self) -> String {
-        format!("Aegis Security Center · {}", aegis_core::model::score_label(self.score))
+        format!(
+            "Aegis Security Center · {}",
+            aegis_core::model::score_label(self.score)
+        )
     }
 
     pub fn tooltip_subtitle(&self) -> String {
@@ -119,7 +122,9 @@ impl TraySnapshot {
             match self.status {
                 Severity::Critical => format!("Atención crítica requerida · {vault_note}"),
                 Severity::Warn => format!("Avisos pendientes · {vault_note}"),
-                Severity::Unknown | Severity::Error | Severity::NotApplicable => format!("Auditoría incompleta · {vault_note}"),
+                Severity::Unknown | Severity::Error | Severity::NotApplicable => {
+                    format!("Auditoría incompleta · {vault_note}")
+                }
                 Severity::Ok => {
                     format!("Sistema protegido · {vault_note}")
                 }
@@ -131,7 +136,8 @@ impl TraySnapshot {
         if self.edr_alert_count > 0 {
             format!(
                 "Aegis · {} · ⚠ {} alerta(s) EDR",
-                aegis_core::model::score_label(self.score), self.edr_alert_count
+                aegis_core::model::score_label(self.score),
+                self.edr_alert_count
             )
         } else if let Some(ref trans) = self.transient_status {
             format!("Aegis · {trans}")
@@ -139,21 +145,26 @@ impl TraySnapshot {
             let tag = match self.status {
                 Severity::Critical => "Crítico",
                 Severity::Warn => "Con avisos",
-                Severity::Unknown | Severity::Error | Severity::NotApplicable => "Sin evaluación completa",
+                Severity::Unknown | Severity::Error | Severity::NotApplicable => {
+                    "Sin evaluación completa"
+                }
                 Severity::Ok => "Protegido",
             };
-            format!("Aegis · {} · {tag}", aegis_core::model::score_label(self.score))
+            format!(
+                "Aegis · {} · {tag}",
+                aegis_core::model::score_label(self.score)
+            )
         }
     }
 }
 
 fn resolve_bin(name: &str) -> PathBuf {
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            let sibling = dir.join(name);
-            if sibling.is_file() {
-                return sibling;
-            }
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        let sibling = dir.join(name);
+        if sibling.is_file() {
+            return sibling;
         }
     }
     if let Ok(home) = std::env::var("HOME") {
@@ -177,20 +188,22 @@ fn spawn_gui_bin(bin: PathBuf, args: &[&str], activation_token: Option<&str>) {
         .stdout(Stdio::null())
         .stderr(Stdio::null());
 
-    if let Some(tok) = activation_token {
-        if !tok.is_empty() {
-            cmd.env("XDG_ACTIVATION_TOKEN", tok);
-        }
+    if let Some(tok) = activation_token
+        && !tok.is_empty()
+    {
+        cmd.env("XDG_ACTIVATION_TOKEN", tok);
     }
 
     // Ensure WAYLAND_DISPLAY is present even if `aegis-watchd` started early in graphical-session boot
-    if std::env::var("WAYLAND_DISPLAY").unwrap_or_default().is_empty() {
-        if let Ok(rt) = std::env::var("XDG_RUNTIME_DIR") {
-            for cand in ["wayland-0", "wayland-1"] {
-                if PathBuf::from(&rt).join(cand).exists() {
-                    cmd.env("WAYLAND_DISPLAY", cand);
-                    break;
-                }
+    if std::env::var("WAYLAND_DISPLAY")
+        .unwrap_or_default()
+        .is_empty()
+        && let Ok(rt) = std::env::var("XDG_RUNTIME_DIR")
+    {
+        for cand in ["wayland-0", "wayland-1"] {
+            if PathBuf::from(&rt).join(cand).exists() {
+                cmd.env("WAYLAND_DISPLAY", cand);
+                break;
             }
         }
     }
@@ -235,14 +248,13 @@ impl TrayHandle {
 
     pub fn update_vaults(&self, open_vault_names: Vec<String>, autolock_enabled: bool) {
         let mut changed = false;
-        if let Ok(mut guard) = self.state.lock() {
-            if guard.open_vault_names != open_vault_names
-                || guard.vault_autolock_enabled != autolock_enabled
-            {
-                guard.open_vault_names = open_vault_names;
-                guard.vault_autolock_enabled = autolock_enabled;
-                changed = true;
-            }
+        if let Ok(mut guard) = self.state.lock()
+            && (guard.open_vault_names != open_vault_names
+                || guard.vault_autolock_enabled != autolock_enabled)
+        {
+            guard.open_vault_names = open_vault_names;
+            guard.vault_autolock_enabled = autolock_enabled;
+            changed = true;
         }
         if changed {
             self.revision.fetch_add(1, Ordering::SeqCst);
@@ -339,7 +351,7 @@ impl AegisStatusNotifier {
     }
 
     #[zbus(property)]
-    fn tool_tip(&self) -> (String, Vec<(i32, i32, Vec<u8>)>, String, String) {
+    fn tool_tip(&self) -> TrayTooltip {
         let snap = self.state.lock().map(|s| s.clone()).unwrap_or_default();
         (
             snap.icon_name().to_string(),
@@ -356,11 +368,7 @@ impl AegisStatusNotifier {
     }
 
     fn activate(&self, _x: i32, _y: i32) {
-        let token = self
-            .activation_token
-            .lock()
-            .ok()
-            .and_then(|mut g| g.take());
+        let token = self.activation_token.lock().ok().and_then(|mut g| g.take());
         let page = self
             .state
             .lock()
@@ -387,6 +395,7 @@ impl AegisStatusNotifier {
     async fn new_status(emitter: &SignalEmitter<'_>, status: &str) -> zbus::Result<()>;
 }
 
+type TrayTooltip = (String, Vec<(i32, i32, Vec<u8>)>, String, String);
 type MenuItemTuple = (i32, HashMap<String, OwnedValue>, Vec<OwnedValue>);
 
 fn str_val(s: &str) -> OwnedValue {
@@ -452,7 +461,12 @@ impl AegisDBusMenu {
         let mut children = vec![
             menu_item(1, &snap.header_label(), Some(snap.icon_name()), false),
             menu_separator(2),
-            menu_item(10, "Abrir Aegis Security Center", Some("security-high"), true),
+            menu_item(
+                10,
+                "Abrir Aegis Security Center",
+                Some("security-high"),
+                true,
+            ),
             menu_item(11, "Monitor EDR y Amenazas", Some("security-low"), true),
             menu_item(12, "Actividad en Vivo", Some("view-history"), true),
             menu_separator(19),
@@ -748,8 +762,9 @@ pub fn spawn_tray() -> TrayHandle {
                         .interface::<_, AegisDBusMenu>("/MenuBar")
                         .await
                     {
-                        let _ = AegisDBusMenu::layout_updated(menu_ref.signal_emitter(), cur_rev, 0)
-                            .await;
+                        let _ =
+                            AegisDBusMenu::layout_updated(menu_ref.signal_emitter(), cur_rev, 0)
+                                .await;
                     }
                 }
             }

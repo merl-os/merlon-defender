@@ -197,10 +197,7 @@ fn check_ostree_staged(state: &mut WatchState, interactive: bool) {
 
 /// 2. Detect Flatpak apps & runtimes updated in the background.
 fn check_flatpak_updates(state: &mut WatchState) {
-    let Ok(out) = run_cmd(
-        "flatpak",
-        &["list", "--columns=application,branch,active"],
-    ) else {
+    let Ok(out) = run_cmd("flatpak", &["list", "--columns=application,branch,active"]) else {
         return;
     };
     if !out.success {
@@ -231,11 +228,9 @@ fn check_flatpak_updates(state: &mut WatchState) {
                         nvidia_gl_updated = true;
                     }
                 }
-                None => {
-                    if k.contains("Platform.GL.nvidia-") {
-                        changed.push(k.clone());
-                        nvidia_gl_updated = true;
-                    }
+                None if k.contains("Platform.GL.nvidia-") => {
+                    changed.push(k.clone());
+                    nvidia_gl_updated = true;
                 }
                 _ => {}
             }
@@ -274,7 +269,10 @@ fn check_nvidia_flatpak_sync(state: &mut WatchState) {
     let Some(host_ver) = read_file_trimmed("/sys/module/nvidia/version") else {
         return;
     };
-    let expected_rt = format!("org.freedesktop.Platform.GL.nvidia-{}", host_ver.replace('.', "-"));
+    let expected_rt = format!(
+        "org.freedesktop.Platform.GL.nvidia-{}",
+        host_ver.replace('.', "-")
+    );
     let Ok(out) = run_cmd("flatpak", &["list", "--runtime", "--columns=application"]) else {
         return;
     };
@@ -315,7 +313,15 @@ fn check_blocky_container_update(state: &mut WatchState) {
     // Check image digest via Blocky systemd journal or podman ps (works if readable)
     let Ok(out) = run_cmd(
         "journalctl",
-        &["-u", "podman-auto-update.service", "-n", "15", "--no-pager", "-o", "short"],
+        &[
+            "-u",
+            "podman-auto-update.service",
+            "-n",
+            "15",
+            "--no-pager",
+            "-o",
+            "short",
+        ],
     ) else {
         return;
     };
@@ -397,14 +403,17 @@ fn check_shield_transitions(
 
         let is_degradation = matches!(
             (prev, shield.status),
-            (Severity::Ok | Severity::Error | Severity::Unknown | Severity::NotApplicable, Severity::Warn | Severity::Critical)
-                | (Severity::Warn, Severity::Critical)
+            (
+                Severity::Ok | Severity::Error | Severity::Unknown | Severity::NotApplicable,
+                Severity::Warn | Severity::Critical
+            ) | (Severity::Warn, Severity::Critical)
         );
 
         if is_degradation {
             let confirmed = match pending_degradations.get(&shield.id) {
                 Some(&(pending_sev, since))
-                    if pending_sev == shield.status && now.duration_since(since) >= debounce_secs =>
+                    if pending_sev == shield.status
+                        && now.duration_since(since) >= debounce_secs =>
                 {
                     true
                 }
@@ -475,7 +484,8 @@ fn check_shield_transitions(
                     &format!("Aegis Recuperado: {}", shield.name),
                     &format!(
                         "{} volvió a estado saludable ({}).",
-                        shield.name, aegis_core::model::score_label(shield.score)
+                        shield.name,
+                        aegis_core::model::score_label(shield.score)
                     ),
                     target_page,
                     "Abrir Aegis",
@@ -490,7 +500,11 @@ fn check_shield_transitions(
 }
 
 /// 6. Suggest encrypting newly detected sensitive Flatpak apps (respecting permanent dismissals).
-fn check_flatpak_vault_suggestions(engine: &AegisEngine, state: &mut WatchState, interactive: bool) {
+fn check_flatpak_vault_suggestions(
+    engine: &AegisEngine,
+    state: &mut WatchState,
+    interactive: bool,
+) {
     let suggestions = engine.pending_vault_suggestions();
     let pending_ids: BTreeSet<String> = suggestions.iter().map(|s| s.app_id.clone()).collect();
 
@@ -516,7 +530,9 @@ fn check_flatpak_vault_suggestions(engine: &AegisEngine, state: &mut WatchState,
                 "normal",
                 "plasmavault",
                 &title,
-                &format!("{body}\nRun `aegisctl vault encrypt {app_id}` or `aegisctl vault dismiss {app_id}`."),
+                &format!(
+                    "{body}\nRun `aegisctl vault encrypt {app_id}` or `aegisctl vault dismiss {app_id}`."
+                ),
             );
             continue;
         }
@@ -584,14 +600,18 @@ fn check_flatpak_vault_suggestions(engine: &AegisEngine, state: &mut WatchState,
 }
 
 /// 7. Real-time EDR suspicious activity alerts (cross-vault snooping, unauthorized oo7 wallet access,
-/// fileless execution, and Tetragon eBPF alerts).
+///    fileless execution, and Tetragon eBPF alerts).
 fn check_edr_alerts(state: &mut WatchState, interactive: bool) -> (usize, Option<String>) {
     let alerts = edr::collect_edr_alerts(10);
     let count = alerts.len();
-    let first_summary = alerts.first().map(|a| format!("[{}] {}", a.rule_id, a.summary));
+    let first_summary = alerts
+        .first()
+        .map(|a| format!("[{}] {}", a.rule_id, a.summary));
     let current_ids: BTreeSet<String> = alerts.iter().map(|a| a.id.clone()).collect();
     // Clear resolved alerts so future re-occurrences notify again
-    state.notified_edr_alerts.retain(|id| current_ids.contains(id));
+    state
+        .notified_edr_alerts
+        .retain(|id| current_ids.contains(id));
 
     for alert in alerts {
         if state.notified_edr_alerts.insert(alert.id.clone()) {
@@ -610,7 +630,7 @@ fn check_edr_alerts(state: &mut WatchState, interactive: bool) -> (usize, Option
 }
 
 /// 8. Lightweight File Integrity Monitoring (FIM) for user persistence locations:
-/// shell dotfiles, `~/.config/autostart/`, `~/.config/systemd/user/`, and `~/.local/bin/`.
+///    shell dotfiles, `~/.config/autostart/`, `~/.config/systemd/user/`, and `~/.local/bin/`.
 fn file_fingerprint(path: &std::path::Path) -> Option<String> {
     let meta = fs::metadata(path).ok()?;
     if !meta.is_file() {
@@ -763,7 +783,7 @@ fn spawn_clipboard_autoclear_loop() {
 }
 
 /// 11. Integrated native Vault Monitor & Auto-Lock background loop (replaces legacy external
-/// `vault-autolockd` Python script and standalone KDE widget).
+///     `vault-autolockd` Python script and standalone KDE widget).
 fn spawn_vault_monitor_loop(config: AegisConfig, tray: TrayHandle) {
     thread::spawn(move || {
         let mut monitor = VaultMonitorEngine::new();
