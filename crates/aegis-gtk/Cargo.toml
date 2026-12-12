@@ -11,4 +11,4 @@ aegis-core = { path = "../aegis-core" }
 chrono = { version = "0.4", features = ["serde"] }
 serde_json = "1"
 gtk4 = { version = "0.9", features = ["v4_14"] }
-libadwaita = { version = "0.7", features = ["v1_6"] }
+libadwaita = { version = "0.7", features = ["v1_5"] }
