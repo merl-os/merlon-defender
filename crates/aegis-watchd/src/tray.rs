@@ -31,6 +31,7 @@ pub struct TraySnapshot {
     pub last_alert_summary: Option<String>,
     pub open_vault_names: Vec<String>,
     pub vault_autolock_enabled: bool,
+    pub transient_status: Option<String>,
     pub bluetooth_available: bool,
     pub bluetooth_powered: bool,
     pub clipboard_autoclear_secs: u64,
@@ -45,6 +46,7 @@ impl Default for TraySnapshot {
             last_alert_summary: None,
             open_vault_names: Vec::new(),
             vault_autolock_enabled: true,
+            transient_status: None,
             bluetooth_available: false,
             bluetooth_powered: false,
             clipboard_autoclear_secs: 0,
@@ -54,7 +56,11 @@ impl Default for TraySnapshot {
 
 impl TraySnapshot {
     pub fn icon_name(&self) -> &'static str {
-        if self.edr_alert_count > 0 || self.status == Severity::Critical {
+        if self.edr_alert_count > 0 {
+            "security-low"
+        } else if self.transient_status.is_some() {
+            "security-high"
+        } else if self.status == Severity::Critical {
             "security-low"
         } else if self.status == Severity::Warn {
             "security-medium"
@@ -64,7 +70,9 @@ impl TraySnapshot {
     }
 
     pub fn sni_status(&self) -> &'static str {
-        if self.edr_alert_count > 0 || self.status == Severity::Critical {
+        if self.edr_alert_count > 0
+            || (self.transient_status.is_none() && self.status == Severity::Critical)
+        {
             "NeedsAttention"
         } else {
             "Active"
@@ -105,6 +113,8 @@ impl TraySnapshot {
                     self.edr_alert_count
                 )
             }
+        } else if let Some(ref trans) = self.transient_status {
+            format!("{trans} · {vault_note}")
         } else {
             match self.status {
                 Severity::Critical => format!("Atención crítica requerida · {vault_note}"),
@@ -122,6 +132,8 @@ impl TraySnapshot {
                 "Aegis · {}/100 · ⚠ {} alerta(s) EDR",
                 self.score, self.edr_alert_count
             )
+        } else if let Some(ref trans) = self.transient_status {
+            format!("Aegis · {trans}")
         } else {
             let tag = match self.status {
                 Severity::Critical => "Crítico",
@@ -776,6 +788,7 @@ mod tests {
             last_alert_summary: None,
             open_vault_names: vec!["Chromium".into()],
             vault_autolock_enabled: true,
+            transient_status: None,
             bluetooth_available: true,
             bluetooth_powered: true,
             clipboard_autoclear_secs: 30,

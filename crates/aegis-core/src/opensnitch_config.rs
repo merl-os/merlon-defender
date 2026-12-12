@@ -652,6 +652,11 @@ pub fn control_opensnitch_service_with_env(
     prefer_pkexec: bool,
     env: &dyn SystemEnv,
 ) -> ActionOutcome {
+    crate::watch_guard::begin_maintenance_window_with_env(
+        25,
+        &format!("Control de OpenSnitch ({verb})"),
+        env,
+    );
     let unit = detect_opensnitch_unit(env);
     let action_id = format!("opensnitch-{verb}");
     let args: Vec<&str> = match verb {
@@ -710,6 +715,11 @@ pub fn apply_opensnitch_settings_with_env(
     prefer_pkexec: bool,
     env: &dyn SystemEnv,
 ) -> ActionOutcome {
+    crate::watch_guard::begin_maintenance_window_with_env(
+        25,
+        "Aplicando configuración de OpenSnitch",
+        env,
+    );
     let action_id = "opensnitch-apply-settings".to_string();
     let existing = env.read_file(Path::new(OPENSNITCH_CONFIG_PATH)).ok();
     let merged = match merge_opensnitch_config(existing.as_deref(), settings) {

@@ -219,3 +219,38 @@ fn privacy_config_and_parsers_work() {
 
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn watch_guard_boot_grace_and_maintenance_lease_work() {
+    use aegis_core::watch_guard;
+
+    // 1. Boot evaluation: starting or uptime < 90s => booting = true
+    let b1 = watch_guard::evaluate_boot_state("starting", 120, 90);
+    assert!(b1.booting);
+    assert_eq!(b1.grace_remaining_secs, 0);
+
+    let b2 = watch_guard::evaluate_boot_state("running", 25, 90);
+    assert!(b2.booting);
+    assert_eq!(b2.grace_remaining_secs, 65);
+
+    let b3 = watch_guard::evaluate_boot_state("running", 120, 90);
+    assert!(!b3.booting);
+    assert_eq!(b3.grace_remaining_secs, 0);
+
+    // 2. Maintenance lease in a non-container sysroot
+    let root = unique_temp_dir("aegis-maint-test");
+    let env = ChrootFsEnv::new(root.clone(), false, Some("tester"));
+    assert!(watch_guard::active_maintenance_window_with_env(&env).is_none());
+
+    watch_guard::begin_maintenance_window_with_env(30, "Aplicando DNS", &env);
+    let active = watch_guard::active_maintenance_window_with_env(&env)
+        .expect("maintenance window should be active");
+    assert_eq!(active.reason, "Aplicando DNS");
+
+    // Overlapping shorter lease must NOT shorten the existing window
+    watch_guard::begin_maintenance_window_with_env(10, "Acción corta", &env);
+    let extended = watch_guard::active_maintenance_window_with_env(&env).unwrap();
+    assert!(extended.until_unix >= active.until_unix);
+
+    let _ = fs::remove_dir_all(&root);
+}

@@ -20,6 +20,7 @@ use aegis_core::shields::vaults::load_vault_state;
 use aegis_core::sys::{read_file_trimmed, run_cmd};
 use aegis_core::vault_manager;
 use aegis_core::vault_monitor::VaultMonitorEngine;
+use aegis_core::watch_guard;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -343,22 +344,42 @@ fn check_blocky_container_update(state: &mut WatchState) {
     }
 }
 
-/// 5. Watch Aegis security shields for live degradations or recoveries.
+/// 5. Watch Aegis security shields for live degradations or recoveries with:
+/// - Boot warm-up suppression (while systemd is `starting`/`initializing` or uptime < 90s)
+/// - Maintenance-window suppression (while Aegis GUI/CLI is applying DNS/VPN/OpenSnitch/service changes)
+/// - 2-cycle debouncing (degradations must persist >= 12s before firing a notification)
 fn check_shield_transitions(
     engine: &AegisEngine,
     state: &mut WatchState,
+    pending_degradations: &mut BTreeMap<String, (Severity, Instant)>,
+    suppress_alerts: bool,
     interactive: bool,
-) -> (u8, Severity) {
+) -> (u8, Severity, bool) {
     let snap = engine.inspect();
     let mut next_map = BTreeMap::new();
+    let mut has_pending = false;
+
+    if suppress_alerts {
+        pending_degradations.clear();
+        for shield in &snap.shields {
+            if shield.applicable {
+                next_map.insert(shield.id.clone(), shield.status);
+            }
+        }
+        state.last_shield_statuses = next_map;
+        return (snap.overall_score, snap.overall_status, false);
+    }
+
+    let now = Instant::now();
+    let debounce_secs = Duration::from_secs(12);
 
     for shield in &snap.shields {
         if !shield.applicable {
             continue;
         }
-        next_map.insert(shield.id.clone(), shield.status);
 
         if !state.initialized {
+            next_map.insert(shield.id.clone(), shield.status);
             continue;
         }
 
@@ -368,7 +389,41 @@ fn check_shield_transitions(
             .copied()
             .unwrap_or(Severity::Ok);
 
-        if shield.status != prev {
+        if shield.status == prev {
+            pending_degradations.remove(&shield.id);
+            next_map.insert(shield.id.clone(), shield.status);
+            continue;
+        }
+
+        let is_degradation = matches!(
+            (prev, shield.status),
+            (Severity::Ok, Severity::Warn | Severity::Critical)
+                | (Severity::Warn, Severity::Critical)
+        );
+
+        if is_degradation {
+            let confirmed = match pending_degradations.get(&shield.id) {
+                Some(&(pending_sev, since))
+                    if pending_sev == shield.status && now.duration_since(since) >= debounce_secs =>
+                {
+                    true
+                }
+                _ => {
+                    pending_degradations.insert(shield.id.clone(), (shield.status, now));
+                    false
+                }
+            };
+
+            if !confirmed {
+                // Keep previous baseline until confirmed on the next rapid re-check (15s)
+                next_map.insert(shield.id.clone(), prev);
+                has_pending = true;
+                continue;
+            }
+
+            pending_degradations.remove(&shield.id);
+            next_map.insert(shield.id.clone(), shield.status);
+
             let target_page = shield_to_page(&shield.id);
             match shield.status {
                 Severity::Critical => {
@@ -388,7 +443,7 @@ fn check_shield_transitions(
                         interactive,
                     );
                 }
-                Severity::Warn if prev == Severity::Ok => {
+                Severity::Warn => {
                     let warns: Vec<String> = shield
                         .checks
                         .iter()
@@ -405,24 +460,33 @@ fn check_shield_transitions(
                         interactive,
                     );
                 }
-                Severity::Ok if prev == Severity::Critical || prev == Severity::Warn => {
-                    notify_page(
-                        "low",
-                        "security-high",
-                        &format!("Aegis Recuperado: {}", shield.name),
-                        &format!("{} volvió a estado saludable ({}/100).", shield.name, shield.score),
-                        target_page,
-                        "Abrir Aegis",
-                        interactive,
-                    );
-                }
                 _ => {}
+            }
+        } else {
+            // Recovery (only notifies if prev was already a confirmed Warn/Critical state)
+            pending_degradations.remove(&shield.id);
+            next_map.insert(shield.id.clone(), shield.status);
+            if shield.status == Severity::Ok && matches!(prev, Severity::Critical | Severity::Warn)
+            {
+                let target_page = shield_to_page(&shield.id);
+                notify_page(
+                    "low",
+                    "security-high",
+                    &format!("Aegis Recuperado: {}", shield.name),
+                    &format!(
+                        "{} volvió a estado saludable ({}/100).",
+                        shield.name, shield.score
+                    ),
+                    target_page,
+                    "Abrir Aegis",
+                    interactive,
+                );
             }
         }
     }
 
     state.last_shield_statuses = next_map;
-    (snap.overall_score, snap.overall_status)
+    (snap.overall_score, snap.overall_status, has_pending)
 }
 
 /// 6. Suggest encrypting newly detected sensitive Flatpak apps (respecting permanent dismissals).
@@ -735,16 +799,43 @@ fn run_once(
     engine: &AegisEngine,
     state: &mut WatchState,
     bt_idle_since: &mut Option<Instant>,
+    pending_degradations: &mut BTreeMap<String, (Severity, Instant)>,
     tray: Option<&TrayHandle>,
     interactive: bool,
-) {
+) -> Duration {
+    let boot = watch_guard::inspect_boot_state();
+    let maint = watch_guard::active_maintenance_window();
+    let suppress_shield_alerts = boot.booting || maint.is_some();
+
+    let transient_status = if let Some(ref m) = maint {
+        Some(format!("Aplicando cambio: {}…", m.reason))
+    } else if boot.booting {
+        if boot.grace_remaining_secs > 0 {
+            Some(format!(
+                "Iniciando sistema ({}s)…",
+                boot.grace_remaining_secs
+            ))
+        } else {
+            Some("Iniciando servicios del sistema…".into())
+        }
+    } else {
+        None
+    };
+
+    // EDR real-time threat alerts are NEVER suppressed during boot or maintenance
     let (edr_alert_count, last_alert_summary) = check_edr_alerts(state, interactive);
     check_persistence_fim(state, interactive);
     check_ostree_staged(state, interactive);
     check_nvidia_flatpak_sync(state);
     check_flatpak_updates(state);
     check_blocky_container_update(state);
-    let (score, status) = check_shield_transitions(engine, state, interactive);
+    let (score, status, has_pending) = check_shield_transitions(
+        engine,
+        state,
+        pending_degradations,
+        suppress_shield_alerts,
+        interactive,
+    );
     check_flatpak_vault_suggestions(engine, state, interactive);
     check_bluetooth_auto_off(bt_idle_since);
 
@@ -770,14 +861,25 @@ fn run_once(
             last_alert_summary,
             open_vault_names,
             vault_autolock_enabled,
+            transient_status,
             bluetooth_available: bt.available,
             bluetooth_powered: bt.powered,
             clipboard_autoclear_secs: priv_cfg.clipboard_autoclear_secs,
         });
     }
 
-    state.initialized = true;
+    // Only mark baseline initialized once boot warm-up is over
+    if !boot.booting {
+        state.initialized = true;
+    }
     save_state(state);
+
+    // Rapid 15s cadence while booting, applying changes, or confirming a debounced degradation
+    if suppress_shield_alerts || has_pending {
+        Duration::from_secs(15)
+    } else {
+        Duration::from_secs(60)
+    }
 }
 
 fn main() {
@@ -787,9 +889,17 @@ fn main() {
     let engine = AegisEngine::default();
     let mut state = load_state();
     let mut bt_idle_since: Option<Instant> = None;
+    let mut pending_degradations: BTreeMap<String, (Severity, Instant)> = BTreeMap::new();
 
     if once {
-        run_once(&engine, &mut state, &mut bt_idle_since, None, false);
+        let _ = run_once(
+            &engine,
+            &mut state,
+            &mut bt_idle_since,
+            &mut pending_degradations,
+            None,
+            false,
+        );
         return;
     }
 
@@ -804,7 +914,14 @@ fn main() {
     spawn_clipboard_autoclear_loop();
 
     loop {
-        run_once(&engine, &mut state, &mut bt_idle_since, Some(&tray), true);
-        thread::sleep(Duration::from_secs(60));
+        let next_sleep = run_once(
+            &engine,
+            &mut state,
+            &mut bt_idle_since,
+            &mut pending_degradations,
+            Some(&tray),
+            true,
+        );
+        thread::sleep(next_sleep);
     }
 }

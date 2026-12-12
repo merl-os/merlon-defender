@@ -386,6 +386,11 @@ pub fn control_service_with_env(
     prefer_pkexec: bool,
     env: &dyn SystemEnv,
 ) -> ActionOutcome {
+    crate::watch_guard::begin_maintenance_window_with_env(
+        20,
+        &format!("Control de servicio {unit}"),
+        env,
+    );
     let action_id = format!("service-{}-{unit}", action.label().to_lowercase().replace(' ', "-"));
 
     if let Err(msg) = validate_service_unit(unit) {

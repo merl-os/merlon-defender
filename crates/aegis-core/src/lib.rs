@@ -23,6 +23,7 @@ pub mod vault_manager;
 pub mod vault_monitor;
 pub mod vpn_config;
 pub mod wallet;
+pub mod watch_guard;
 
 use chrono::Utc;
 use config::AegisConfig;
@@ -118,6 +119,11 @@ impl AegisEngine {
         prefer_pkexec: bool,
         env: &dyn SystemEnv,
     ) -> ActionOutcome {
+        watch_guard::begin_maintenance_window_with_env(
+            20,
+            &format!("Acción Aegis: {action_id}"),
+            env,
+        );
         for shield in &self.shields {
             if let Some(outcome) = shield.execute_action_with_env(action_id, &self.config, prefer_pkexec, env) {
                 return outcome;

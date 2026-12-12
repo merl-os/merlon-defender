@@ -696,6 +696,11 @@ pub fn apply_dns_settings_with_env(
     prefer_pkexec: bool,
     env: &dyn SystemEnv,
 ) -> ActionOutcome {
+    crate::watch_guard::begin_maintenance_window_with_env(
+        30,
+        &format!("Aplicando configuración DNS ({})", settings.mode.label()),
+        env,
+    );
     let action_id = format!("dns-apply-{}", settings.mode.id());
 
     let blocky_yaml = render_blocky_config(settings, cfg);

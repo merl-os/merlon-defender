@@ -556,6 +556,11 @@ pub fn set_vpn_active_with_env(
     prefer_pkexec: bool,
     env: &dyn SystemEnv,
 ) -> ActionOutcome {
+    crate::watch_guard::begin_maintenance_window_with_env(
+        25,
+        if active { "Conectando VPN" } else { "Desconectando VPN" },
+        env,
+    );
     let unit = format!("wg-quick@{}.service", cfg.warp_interface);
     let verb = if active { "start" } else { "stop" };
     let action_id = if active { "vpn-connect" } else { "vpn-disconnect" }.to_string();
@@ -601,6 +606,11 @@ pub fn apply_vpn_mode_with_env(
     prefer_pkexec: bool,
     env: &dyn SystemEnv,
 ) -> ActionOutcome {
+    crate::watch_guard::begin_maintenance_window_with_env(
+        25,
+        &format!("Cambiando modo VPN ({})", mode.label()),
+        env,
+    );
     let unit = format!("wg-quick@{}.service", cfg.warp_interface);
     let action_id = format!("vpn-mode-{}", mode.id());
 

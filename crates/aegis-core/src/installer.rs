@@ -287,8 +287,8 @@ fn render_watchd_unit(bin_dir: &Path) -> String {
     let watchd_bin = bin_dir.join("aegis-watchd");
     format!(
         "[Unit]\n\
-         Description=Aegis Distro Watchdog (updates, NVIDIA Flatpak sync, EDR/FIM, and privacy hygiene)\n\
-         After=graphical-session.target\n\n\
+         Description=Aegis Distro Watchdog (updates, NVIDIA Flatpak sync, EDR/FIM, vault monitor, and privacy hygiene)\n\
+         After=graphical-session.target plasma-workspace.target\n\n\
          [Service]\n\
          Type=simple\n\
          ExecStart={}\n\
