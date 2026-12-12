@@ -1,0 +1,27 @@
+diff --git a/app/flatpak-main.c b/app/flatpak-main.c
+index d3fbe3b..0e5eeb8 100644
+--- a/app/flatpak-main.c
++++ b/app/flatpak-main.c
+@@ -941,2 +941,8 @@ main (int    argc,
+
++  if (argc == 2 && g_str_equal (argv[1], "--aegis-vault-api"))
++    {
++      g_print ("aegis-vault-v1\n");
++      return 0;
++    }
++
+   /* The child repo shared between the client process and the
+diff --git a/common/flatpak-run.c b/common/flatpak-run.c
+index 0bceca7..1502482 100644
+--- a/common/flatpak-run.c
++++ b/common/flatpak-run.c
+@@ -30,2 +30,3 @@
+ #include <unistd.h>
++#include "aegis-preflight.h"
+ #include <sys/utsname.h>
+@@ -3481,2 +3482,5 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+
++      if (!aegis_prepare (app_id, error))
++        return FALSE;
++
+       real_app_id_dir = flatpak_get_data_dir (app_id);
