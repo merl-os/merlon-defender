@@ -1,10 +1,11 @@
 pub mod access;
+pub(crate) mod closing;
 mod creation;
 mod decrypt;
 mod encrypt;
 mod filesystem;
 mod inventory;
-mod launchers;
+pub(crate) mod launchers;
 mod plasma;
 pub mod private;
 pub mod recovery;
@@ -22,10 +23,10 @@ pub use inventory::{
 };
 pub(crate) use plasma::is_path_mounted_with_env;
 pub use plasma::{
-    close_vault_by_device, close_vault_by_device_with_env, close_vault_by_name_or_app,
-    is_vault_mounted, open_vault_by_device, open_vault_by_device_with_env,
-    open_vault_by_name_or_app, open_vault_by_name_or_app_with_env, parse_plasmavaultrc,
-    resolve_vault_device_with_env, vault_exists,
+    close_after_app_exit, close_vault_by_device, close_vault_by_device_with_env,
+    close_vault_by_name_or_app, is_vault_mounted, open_vault_by_device,
+    open_vault_by_device_with_env, open_vault_by_name_or_app, open_vault_by_name_or_app_with_env,
+    parse_plasmavaultrc, resolve_vault_device_with_env, vault_exists,
 };
 pub use suggestions::{
     dismiss_flatpak_suggestion, dismiss_flatpak_suggestion_with_env,

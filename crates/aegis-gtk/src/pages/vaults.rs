@@ -63,6 +63,9 @@ impl VaultsPage {
         btn_toggle_autolock.add_css_class("flat");
         let btn_close_all = gtk::Button::with_label("Cerrar todas");
         btn_close_all.set_visible(false);
+        btn_close_all.set_tooltip_text(Some(
+            "Las bóvedas con aplicaciones Flatpak activas se mantendrán abiertas.",
+        ));
         mon_header_box.append(&btn_toggle_autolock);
         mon_header_box.append(&btn_close_all);
         open_group.set_header_suffix(Some(&mon_header_box));
@@ -167,6 +170,7 @@ impl VaultsPage {
                         &open_list,
                         &btn_toggle_autolock,
                         &btn_close_all,
+                        &apps,
                         vst,
                     );
                     flatpak::render_suggestions(

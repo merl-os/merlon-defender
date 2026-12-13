@@ -153,6 +153,9 @@ impl VaultMonitorEngine {
         let rc_content = env.read_file(&rc_path).unwrap_or_default();
         let vaults_cfg = vault_manager::parse_plasmavaultrc(&rc_content);
 
+        let running = env
+            .is_live_desktop()
+            .then(|| vault_manager::launchers::checked_running(env));
         let mut vault_states = Vec::with_capacity(vaults_cfg.len());
         let mut open_count = 0usize;
         let mut total_apps = 0usize;
@@ -197,7 +200,12 @@ impl VaultMonitorEngine {
             let mut closing_in: Option<i64> = None;
             let mut still_open = true;
 
-            if !apps.is_empty() {
+            let busy = vault_manager::closing::app_id(&env.home_dir(), &v).is_some_and(|id| {
+                running
+                    .as_ref()
+                    .is_some_and(|ids| ids.as_ref().map_or(true, |ids| ids.contains(id)))
+            });
+            if busy || !apps.is_empty() {
                 st.had_apps = true;
                 st.empty_since = None;
                 st.closing_sent = false;
