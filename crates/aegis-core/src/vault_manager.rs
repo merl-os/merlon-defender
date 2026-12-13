@@ -7,6 +7,7 @@ mod inventory;
 mod launchers;
 mod plasma;
 pub mod private;
+pub mod recovery;
 mod registration;
 pub mod session;
 mod suggestions;
@@ -60,6 +61,8 @@ pub struct FlatpakAppVaultInfo {
     pub vault_name: Option<String>,
     pub mount_point: String,
     pub vault_open: bool,
+    #[serde(default)]
+    pub mount_occupied: bool,
     pub launcher_wrapped: bool,
     pub data_size_bytes: u64,
     pub running: bool,

@@ -39,7 +39,7 @@ fn registered_paths(
     matching.next().is_none().then_some(entry)
 }
 
-pub(super) fn ready(home: &Path, device: &Path, mount: &Path) -> bool {
+pub(super) fn valid_paths(home: &Path, device: &Path, mount: &Path) -> bool {
     let Ok(real_home) = home.canonicalize() else {
         return false;
     };
@@ -49,9 +49,11 @@ pub(super) fn ready(home: &Path, device: &Path, mount: &Path) -> bool {
                 .is_ok_and(|real| real == real_home.join(suffix))
         })
     };
-    exact(device)
-        && exact(mount)
-        && device.join("gocryptfs.conf").is_file()
+    exact(device) && exact(mount) && device.join("gocryptfs.conf").is_file()
+}
+
+pub(super) fn ready(home: &Path, device: &Path, mount: &Path) -> bool {
+    valid_paths(home, device, mount)
         && fs::read_dir(mount).is_ok_and(|mut entries| entries.next().is_none())
 }
 
@@ -175,6 +177,7 @@ pub(super) fn prepare_with_password(id: &str, password: Option<String>) -> Resul
         return Ok(());
     }
     let _guard = lock_device(&device)?;
+    super::recovery::offer(id, &home, &device, &mount, password.is_none())?;
     if is_path_mounted_with_env(&mount, &RealEnv) || !ready(&home, &device, &mount) {
         return Err(format!("Unsafe or occupied mount point for {id}"));
     }

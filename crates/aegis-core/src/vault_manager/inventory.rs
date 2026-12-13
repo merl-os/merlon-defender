@@ -147,6 +147,10 @@ pub fn list_flatpak_apps_for_config_with_env(
         let managed_by_wallet = wallet::is_vault_in_wallet_with_env(app_id, env);
 
         apps.push(FlatpakAppVaultInfo {
+            mount_occupied: managed_by_wallet
+                && !vault_open
+                && vault_device.is_some()
+                && super::recovery::occupied(&env.resolve_path(&mount_dir)),
             app_id: app_id.to_string(),
             name,
             version,

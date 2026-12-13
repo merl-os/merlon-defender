@@ -110,6 +110,34 @@ pub(super) fn render_apps(
             if is_enc && app.managed_by_wallet {
                 row.set_subtitle(&format!("{} · {size_txt}\n{badge_txt}", app.app_id));
                 let launch = gtk::Button::with_label("Abrir en privado");
+                if app.mount_occupied {
+                    row.set_subtitle(&format!("{}\nHay archivos fuera de la bóveda. Cierra la aplicación antes de apartarlos.", app.app_id));
+                    launch.set_label("Revisar…");
+                    launch.set_sensitive(!app.running);
+                    let context = ctx.clone();
+                    let refresh = Rc::clone(rh);
+                    let id = app.app_id.clone();
+                    launch.connect_clicked(move |button| {
+                        button.set_sensitive(false);
+                        let done = context.clone();
+                        let refresh = Rc::clone(&refresh);
+                        let id = id.clone();
+                        context.spawn_bg(
+                            move || vault_manager::recovery::review(&id),
+                            move |result| {
+                                if let Err(message) = result {
+                                    done.toast(&message);
+                                }
+                                if let Some(ref f) = *refresh.borrow() {
+                                    f();
+                                }
+                            },
+                        );
+                    });
+                    row.add_suffix(&launch);
+                    fp_list.append(&row);
+                    continue;
+                }
                 launch.set_valign(gtk::Align::Center);
                 let reason = vault_manager::private::incompatible_reason(&app.app_id);
                 launch.set_sensitive(reason.is_none() && !app.running && !app.vault_open);

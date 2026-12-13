@@ -33,6 +33,7 @@ pub fn launch(id: &str) -> Result<(), String> {
     }
     let (home, device, mount) = session::direct_paths(id)?;
     let _guard = session::lock_device(&device)?;
+    super::recovery::offer(id, &home, &device, &mount, true)?;
     let available = || {
         session::ready(&home, &device, &mount)
             && !is_path_mounted_with_env(&mount, &RealEnv)

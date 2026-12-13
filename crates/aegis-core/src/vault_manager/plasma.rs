@@ -292,9 +292,17 @@ pub fn open_vault_by_name_or_app_with_env(
 ) -> ActionOutcome {
     let (vault_id, enc_dir, mount_dir) = resolve_vault_target_with_env(target, env);
 
-    if env.is_live_desktop()
-        && super::access::for_mount(&mount_dir) != Ok(super::access::Mode::Monitor)
-    {
+    let direct_required = || {
+        env.is_live_desktop()
+            && (super::access::for_mount(&mount_dir) != Ok(super::access::Mode::Monitor)
+                || (mount_dir == env.home_dir().join(".var/app").join(&vault_id)
+                    && enc_dir
+                        == env
+                            .home_dir()
+                            .join(format!(".local/share/plasma-vault/flatpak-{vault_id}.enc"))
+                    && wallet::is_vault_in_wallet_with_env(&vault_id, env)))
+    };
+    if direct_required() {
         let result = super::session::prepare_with_password(
             mount_dir
                 .file_name()
@@ -337,9 +345,7 @@ pub fn open_vault_by_name_or_app_with_env(
         None
     };
 
-    if env.is_live_desktop()
-        && super::access::for_mount(&mount_dir) != Ok(super::access::Mode::Monitor)
-    {
+    if direct_required() {
         return ActionOutcome {
             action_id: format!("vault-open-{vault_id}"),
             success: false,
