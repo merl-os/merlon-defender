@@ -1,7 +1,7 @@
 use crate::ui_helpers::{AppCtx, RefreshSlot, clear_listbox, status_pill};
 use adw::prelude::*;
 use aegis_core::shields::vaults::VaultMonitorState;
-use aegis_core::vault_manager;
+use aegis_core::vault_manager::{self, access::Mode};
 use gtk4 as gtk;
 use libadwaita as adw;
 use std::rc::Rc;
@@ -49,7 +49,13 @@ pub(super) fn render(
                         format!("en uso por: {}", names.join(", "))
                     };
                     row.set_subtitle(&format!("{} · {procs}", v.mount_point));
-                    row.add_suffix(&status_pill("ABIERTA", "aegis-pill-warn"));
+                    let (label, style) = match v.access_mode {
+                        Some(Mode::Strict) => ("ESTRICTO", "aegis-pill-ok"),
+                        Some(Mode::Interactive) => ("INTERACTIVO", "aegis-pill-ok"),
+                        Some(Mode::Monitor) => ("SOLO MONITOR", "aegis-pill-warn"),
+                        None => ("ABIERTA", "aegis-pill-warn"),
+                    };
+                    row.add_suffix(&status_pill(label, style));
 
                     let close_btn = gtk::Button::with_label("Cerrar");
                     close_btn.set_valign(gtk::Align::Center);

@@ -2,6 +2,7 @@ use crate::config::AegisConfig;
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::{ActionOutcome, ActionSpec, CheckResult, PlatformInfo, ShieldReport};
 use crate::shields::Shield;
+use crate::vault_manager::access::{Mode, mounted_mode};
 use crate::vault_monitor;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -23,6 +24,8 @@ pub struct VaultEntry {
     pub mount_point: String,
     pub backend: String,
     pub open: bool,
+    #[serde(default)]
+    pub access_mode: Option<Mode>,
     pub apps: Vec<VaultAppEntry>,
     pub closing_in: Option<i64>,
 }
@@ -208,16 +211,12 @@ impl Shield for VaultsShield {
         let table = env
             .read_file(Path::new("/proc/self/mounts"))
             .or_else(|_| env.read_file(Path::new("/proc/mounts")));
-        let visible = table
+        let counts = table
             .as_ref()
-            .map(|text| visible_flatpak_mounts(text, &base))
+            .map(|text| flatpak_mounts(text, &base))
             .unwrap_or_default();
-        if registered || visible > 0 {
-            checks.push(CheckResult::warn("vault-private-mounts","Flatpak vault isolation",
-                if visible>0 {format!("{visible} decrypted Flatpak mount(s) visible in the desktop namespace")}
-                else if table.is_err() {"Cannot verify desktop mounts".into()}
-                else {"Private launch is optional. Ordinary launches can still expose decrypted data to the desktop.".into()},
-                "Close the app and desktop vault, then use aegisctl vault run-private APP_ID",40));
+        if registered || counts.total() > 0 {
+            checks.push(counts.report(table.is_ok()));
         }
 
         // 3. Coredump protection (prevents RAM secrets leaking outside encrypted vault)
@@ -301,27 +300,83 @@ impl Shield for VaultsShield {
     }
 }
 
-fn visible_flatpak_mounts(table: &str, base: &Path) -> usize {
-    table
-        .lines()
-        .filter(|line| {
-            let mut fields = line.split_whitespace();
-            let Some(path) = fields.nth(1) else {
-                return false;
-            };
-            fields
-                .next()
-                .is_some_and(crate::vault_manager::access::known_filesystem)
-                && Path::new(&path.replace("\\040", " ")).parent() == Some(base)
-        })
-        .count()
+#[derive(Default, Debug, PartialEq)]
+struct MountCounts {
+    monitor: usize,
+    interactive: usize,
+    strict: usize,
+}
+impl MountCounts {
+    fn total(&self) -> usize {
+        self.monitor + self.interactive + self.strict
+    }
+    fn report(&self, readable: bool) -> CheckResult {
+        let id = "vault-private-mounts";
+        let title = "Acceso a bóvedas Flatpak";
+        if !readable {
+            return CheckResult::warn(
+                id,
+                title,
+                "No se pudo verificar el acceso efectivo.",
+                "Comprueba los montajes del escritorio.",
+                40,
+            );
+        }
+        let detail = format!(
+            "En el escritorio: {} · Solo monitorización: {} · Interactivo: {} · Estricto: {}",
+            self.total(),
+            self.monitor,
+            self.interactive,
+            self.strict
+        );
+        if self.monitor > 0 {
+            CheckResult::warn(
+                id,
+                title,
+                detail,
+                "Las bóvedas en monitorización permiten el acceso de otros procesos del usuario. Revisa su modo en Mis bóvedas.",
+                40,
+            )
+        } else {
+            CheckResult::ok(id, title, detail, 40)
+        }
+    }
+}
+
+fn flatpak_mounts(table: &str, base: &Path) -> MountCounts {
+    let mut counts = MountCounts::default();
+    for line in table.lines() {
+        let mut fields = line.split_whitespace();
+        let Some(path) = fields.nth(1) else { continue };
+        if Path::new(&path.replace("\\040", " ")).parent() != Some(base) {
+            continue;
+        }
+        match fields.next().and_then(mounted_mode) {
+            Some(Mode::Monitor) => counts.monitor += 1,
+            Some(Mode::Interactive) => counts.interactive += 1,
+            Some(Mode::Strict) => counts.strict += 1,
+            None => {}
+        }
+    }
+    counts
 }
 
 #[test]
 fn count_only_direct_app_vault_mounts() {
-    let table = "dev /home/a\\040b/.var/app/org.test.App fuse.gocryptfs rw\ndev /home/a\\040b/.var/app/org.test.Other tmpfs rw\ndev /home/a\\040b/Vaults/docs fuse.gocryptfs rw";
+    let table = r"dev /home/a\040b/.var/app/org.test.App fuse.gocryptfs rw
+dev /home/a\040b/.var/app/org.test.Other tmpfs rw
+dev /home/a\040b/Vaults/docs fuse.gocryptfs rw
+dev /home/a\040b/.var/app/org.test.Game fuse.gocryptfs-strict rw
+dev /home/a\040b/.var/app/org.test.Browser fuse.gocryptfs-strict rw
+dev /home/a\040b/.var/app/org.test.Chat fuse.gocryptfs-interactive rw";
+    let counts = flatpak_mounts(table, Path::new("/home/a b/.var/app"));
     assert_eq!(
-        visible_flatpak_mounts(table, Path::new("/home/a b/.var/app")),
-        1
+        counts,
+        MountCounts {
+            monitor: 1,
+            interactive: 1,
+            strict: 2
+        }
     );
+    assert_eq!(counts.total(), 4);
 }

@@ -5,7 +5,8 @@ use crate::env::{RealEnv, SystemEnv};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Mode {
     Monitor,
     Interactive,
@@ -54,9 +55,12 @@ fn read(home: &Path, id: &str) -> Result<Mode, String> {
     }
 }
 pub fn known_filesystem(fs: &str) -> bool {
+    mounted_mode(fs).is_some()
+}
+pub fn mounted_mode(fs: &str) -> Option<Mode> {
     [Mode::Monitor, Mode::Interactive, Mode::Strict]
-        .iter()
-        .any(|mode| mode.fstype() == fs)
+        .into_iter()
+        .find(|mode| mode.fstype() == fs)
 }
 pub fn mode(id: &str) -> Result<Mode, String> {
     read(&RealEnv.home_dir(), id)

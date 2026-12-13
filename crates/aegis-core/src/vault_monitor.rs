@@ -23,7 +23,7 @@ pub use autolock::{
     toggle_autolock, toggle_autolock_with_env,
 };
 pub use scan::scan_vault_apps;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -45,7 +45,7 @@ pub fn close_all_open_vaults_with_env(env: &dyn SystemEnv) -> ActionOutcome {
     for rec in records {
         let mp = expand_tilde(&rec.mount_point, &env.home_dir());
         let mp_canon = fs::canonicalize(env.resolve_path(&mp)).unwrap_or_else(|_| mp.clone());
-        if mounted.contains(&mp_canon) || mounted.contains(&mp) {
+        if mounted.contains_key(&mp_canon) || mounted.contains_key(&mp) {
             let res = vault_manager::close_vault_by_device_with_env(&rec.device, env);
             if res.success {
                 closed.push(rec.name);
@@ -94,20 +94,23 @@ fn expand_tilde(path: &str, home: &Path) -> PathBuf {
     }
 }
 
-fn mounted_fuse_paths_with_env(env: &dyn SystemEnv) -> BTreeSet<PathBuf> {
-    let mut set = BTreeSet::new();
+fn mounted_fuse_paths_with_env(
+    env: &dyn SystemEnv,
+) -> BTreeMap<PathBuf, Option<crate::vault_manager::access::Mode>> {
+    let mut set = BTreeMap::new();
     let Ok(mounts) = env.read_file(Path::new("/proc/mounts")) else {
         return set;
     };
     for line in mounts.lines() {
         let parts: Vec<&str> = line.split_whitespace().collect();
         if parts.len() >= 3 && parts[2].starts_with("fuse.") {
+            let mode = crate::vault_manager::access::mounted_mode(parts[2]);
             let mp = parts[1].replace("\\040", " ");
             let p = PathBuf::from(&mp);
             if let Ok(canon) = fs::canonicalize(&p) {
-                set.insert(canon);
+                set.insert(canon, mode);
             }
-            set.insert(p);
+            set.insert(p, mode);
         }
     }
     set
@@ -158,9 +161,9 @@ impl VaultMonitorEngine {
         for v in vaults_cfg {
             let mp = expand_tilde(&v.mount_point, &env.home_dir());
             let mp_canon = fs::canonicalize(env.resolve_path(&mp)).unwrap_or_else(|_| mp.clone());
-            let is_open = mounts.contains(&mp_canon) || mounts.contains(&mp);
+            let mounted = mounts.get(&mp_canon).or_else(|| mounts.get(&mp));
 
-            if !is_open {
+            if mounted.is_none() {
                 self.trackers.remove(&v.device);
                 vault_states.push(VaultEntry {
                     name: v.name,
@@ -168,6 +171,7 @@ impl VaultMonitorEngine {
                     mount_point: mp.to_string_lossy().to_string(),
                     backend: v.backend,
                     open: false,
+                    access_mode: None,
                     apps: Vec::new(),
                     closing_in: None,
                 });
@@ -236,6 +240,7 @@ impl VaultMonitorEngine {
                 mount_point: mp.to_string_lossy().to_string(),
                 backend: v.backend,
                 open: still_open,
+                access_mode: mounted.copied().flatten().filter(|_| still_open),
                 apps: if still_open { apps } else { Vec::new() },
                 closing_in: if still_open { closing_in } else { None },
             });
