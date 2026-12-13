@@ -64,7 +64,9 @@ fn run(device: &Path, mount: &Path, key: String, args: &[&str]) -> std::io::Resu
     };
     let uid = identity("Uid:")?;
     let gid = identity("Gid:")?;
+    let mode = super::access::for_mount(mount).map_err(std::io::Error::other)?;
     let mut child = Command::new("/usr/bin/unshare")
+        .env("AEGIS_MOUNT_MODE", mode.label())
         .args([
             "--map-root-user",
             "--mount",

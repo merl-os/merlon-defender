@@ -14,6 +14,8 @@ pub(super) struct Controls {
     linked: Rc<Cell<bool>>,
     choices: adw::ExpanderRow,
     list: gtk::ListBox,
+    access: adw::ExpanderRow,
+    policies: gtk::ListBox,
 }
 
 impl Controls {
@@ -34,6 +36,12 @@ impl Controls {
         list.set_selection_mode(gtk::SelectionMode::None);
         choices.add_row(&list);
         group.add(&choices);
+        let access=adw::ExpanderRow::builder().title("Acceso a los datos de Flatpak").subtitle("Monitorización avisa. Interactivo pide permiso durante 30 s. Estricto limita el acceso a la aplicación. Cambia el modo con la bóveda cerrada.").build();
+        let policies = gtk::ListBox::new();
+        policies.set_selection_mode(gtk::SelectionMode::None);
+        access.add_row(&policies);
+        group.add(&access);
+
         let linked = Rc::new(Cell::new(false));
         let state = linked.clone();
         let ctx = ctx.clone();
@@ -82,10 +90,88 @@ impl Controls {
             linked,
             choices,
             list,
+            access,
+            policies,
         }
     }
 
-    pub(super) fn render(&self, ctx: &AppCtx, ws: &WalletStatus, linked: Option<bool>) {
+    pub(super) fn render(
+        &self,
+        ctx: &AppCtx,
+        ws: &WalletStatus,
+        linked: Option<bool>,
+        apps: &[aegis_core::vault_manager::FlatpakAppVaultInfo],
+    ) {
+        use access::Mode::*;
+        use aegis_core::vault_manager::{FlatpakVaultMode, access};
+        while let Some(row) = self.policies.first_child() {
+            self.policies.remove(&row);
+        }
+        for app in apps
+            .iter()
+            .filter(|a| a.managed_by_wallet && a.mode == FlatpakVaultMode::DirectVault)
+        {
+            let modes = [Monitor, Interactive, Strict];
+            let current = access::mode(&app.app_id).ok();
+            let index = modes
+                .iter()
+                .position(|m| Some(*m) == current)
+                .map_or(gtk::INVALID_LIST_POSITION, |i| i as u32);
+            let row = adw::ComboRow::builder()
+                .use_markup(false)
+                .title(&app.name)
+                .subtitle(if app.running || app.vault_open {
+                    "Cierra la aplicación y la bóveda para cambiar el acceso."
+                } else if current.is_none() {
+                    "Configuración dañada. Selecciona un modo."
+                } else {
+                    &app.app_id
+                })
+                .model(&gtk::StringList::new(&[
+                    "Monitorización",
+                    "Interactivo",
+                    "Estricto",
+                ]))
+                .selected(index)
+                .sensitive(!app.running && !app.vault_open)
+                .build();
+            let previous = Rc::new(Cell::new(index));
+            let id = app.app_id.clone();
+            let context = ctx.clone();
+            row.connect_selected_notify(move |s| {
+                let index = s.selected();
+                if previous.get() == index {
+                    return;
+                }
+                let Some(&next) = modes.get(index as usize) else {
+                    return;
+                };
+                let id = id.clone();
+                let weak = s.downgrade();
+                let old = previous.replace(index);
+                let restore = previous.clone();
+                let done = context.clone();
+                s.set_sensitive(false);
+                context.spawn_bg(
+                    move || access::set_mode(&id, next),
+                    move |result| {
+                        if let Some(row) = weak.upgrade() {
+                            if let Err(message) = result {
+                                restore.set(old);
+                                row.set_selected(old);
+                                done.toast(&message);
+                            } else {
+                                done.toast("Política guardada para la próxima apertura con Aegis.");
+                            }
+                            row.set_sensitive(true);
+                        }
+                    },
+                );
+            });
+            self.policies.append(&row);
+        }
+        self.access
+            .set_visible(self.policies.first_child().is_some());
         self.row.set_visible(ws.initialized);
         self.linked.set(linked == Some(true));
         self.button.set_sensitive(linked.is_some());

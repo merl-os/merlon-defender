@@ -82,6 +82,14 @@ pub fn decrypt_flatpak_app_with_env(
         None
     };
 
+    if env.is_live_desktop() && super::access::mode(app_id) != Ok(super::access::Mode::Monitor) {
+        return ActionOutcome {
+            action_id,
+            success: false,
+            message: "Cierra la bóveda y selecciona Monitorización antes de quitar el cifrado."
+                .into(),
+        };
+    }
     // 1. Ensure vault is mounted so we can copy decrypted files out
     let in_wallet = wallet::is_vault_in_wallet_with_env(app_id, env);
     let mut master_pw_for_cleanup: Option<String> = None;

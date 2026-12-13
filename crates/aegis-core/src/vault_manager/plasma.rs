@@ -292,6 +292,25 @@ pub fn open_vault_by_name_or_app_with_env(
 ) -> ActionOutcome {
     let (vault_id, enc_dir, mount_dir) = resolve_vault_target_with_env(target, env);
 
+    if env.is_live_desktop()
+        && super::access::for_mount(&mount_dir) != Ok(super::access::Mode::Monitor)
+    {
+        let result = super::session::prepare_with_password(
+            mount_dir
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or_default(),
+            master_password_override,
+        );
+        return ActionOutcome {
+            action_id: format!("vault-open-{vault_id}"),
+            success: result.is_ok(),
+            message: result
+                .err()
+                .unwrap_or_else(|| "Bóveda protegida abierta.".into()),
+        };
+    }
+
     if is_path_mounted_with_env(&mount_dir, env) {
         return ActionOutcome {
             action_id: format!("vault-open-{vault_id}"),
@@ -318,6 +337,15 @@ pub fn open_vault_by_name_or_app_with_env(
         None
     };
 
+    if env.is_live_desktop()
+        && super::access::for_mount(&mount_dir) != Ok(super::access::Mode::Monitor)
+    {
+        return ActionOutcome {
+            action_id: format!("vault-open-{vault_id}"),
+            success: false,
+            message: "La política ha cambiado. Vuelve a abrir la bóveda.".into(),
+        };
+    }
     // 1) If managed by Aegis `oo7` Master Wallet -> unlock with ONE Master Password!
     if wallet::is_vault_in_wallet_with_env(&vault_id, env) {
         let automatic = (master_password_override.is_none()

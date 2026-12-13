@@ -151,19 +151,16 @@ fn open_ids(ids: std::collections::BTreeSet<String>) -> (usize, usize) {
 fn mount_empty(device: &Path, mount: &Path, key: &str) -> bool {
     // Omit -nonempty so a concurrently started application cannot have
     // new files hidden by a mount.
-    RealEnv
-        .run_cmd_with_stdin(
-            "/usr/bin/gocryptfs",
-            &["-q", &device.to_string_lossy(), &mount.to_string_lossy()],
-            &format!("{key}\n"),
-        )
-        .is_ok_and(|out| out.success)
-        && is_path_mounted_with_env(mount, &RealEnv)
+    super::access::for_mount(mount).is_ok_and(|mode| super::access::mount(mode, device, mount, key))
 }
 
 /// Host-side preflight. Never resolve a display name or fall back to another vault.
 pub fn prepare_flatpak(id: &str) -> Result<(), String> {
+    prepare_with_password(id, None)
+}
+pub(super) fn prepare_with_password(id: &str, password: Option<String>) -> Result<(), String> {
     let (home, device, mount) = direct_paths(id)?;
+    let policy = super::access::mode(id)?;
     let mounted = || {
         let Ok(device) = device.canonicalize() else {
             return false;
@@ -171,7 +168,8 @@ pub fn prepare_flatpak(id: &str) -> Result<(), String> {
         let Ok(mount) = mount.canonicalize() else {
             return false;
         };
-        fs::read_to_string("/proc/self/mounts").is_ok_and(|s| matching_mount(&s, &device, &mount))
+        fs::read_to_string("/proc/self/mounts")
+            .is_ok_and(|s| matching_mount_as(&s, &device, &mount, policy.fstype()))
     };
     if mounted() {
         return Ok(());
@@ -180,7 +178,12 @@ pub fn prepare_flatpak(id: &str) -> Result<(), String> {
     if is_path_mounted_with_env(&mount, &RealEnv) || !ready(&home, &device, &mount) {
         return Err(format!("Unsafe or occupied mount point for {id}"));
     }
-    let key = direct_key(id)?;
+    let key = match password {
+        Some(p) => wallet::get_vault_key_with_env(id, &p, &RealEnv)
+            .map_err(|e| e.to_string())?
+            .ok_or("Missing vault key")?,
+        None => direct_key(id)?,
+    };
     if ready(&home, &device, &mount) && mount_empty(&device, &mount, &key) {
         registration::notify_kde_vault_daemon(&RealEnv);
     }
@@ -239,7 +242,11 @@ pub(super) fn direct_key(id: &str) -> Result<String, String> {
     Ok(key)
 }
 
+#[cfg(test)]
 fn matching_mount(table: &str, device: &Path, mount: &Path) -> bool {
+    matching_mount_as(table, device, mount, "fuse.gocryptfs")
+}
+fn matching_mount_as(table: &str, device: &Path, mount: &Path, expected: &str) -> bool {
     let matches = |field: Option<&str>, path: &Path| {
         field.is_some_and(|s| {
             let decoded = s
@@ -254,7 +261,7 @@ fn matching_mount(table: &str, device: &Path, mount: &Path) -> bool {
         let mut fields = line.split_whitespace();
         matches(fields.next(), device)
             && matches(fields.next(), mount)
-            && fields.next() == Some("fuse.gocryptfs")
+            && fields.next() == Some(expected)
     })
 }
 
@@ -264,6 +271,12 @@ fn requires_expected_ciphertext_and_filesystem() {
     assert!(valid("/cipher /plain fuse.gocryptfs rw"));
     assert!(!valid("/another /plain fuse.gocryptfs rw"));
     assert!(!valid("/cipher /plain tmpfs rw"));
+    assert!(!matching_mount_as(
+        "/cipher /plain fuse.gocryptfs rw",
+        Path::new("/cipher"),
+        Path::new("/plain"),
+        "fuse.gocryptfs-strict"
+    ));
     assert!(!valid("/cipher /other fuse.gocryptfs rw"));
 }
 

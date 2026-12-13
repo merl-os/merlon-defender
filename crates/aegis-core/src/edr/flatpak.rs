@@ -71,7 +71,9 @@ pub(super) fn private_owner(env: &dyn SystemEnv, proc_dir: &Path) -> Option<Stri
             && fields
                 .next()
                 .is_some_and(|p| Path::new(&p.replace("\\040", " ")) == mount)
-            && fs.next() == Some("fuse.gocryptfs")
+            && fs
+                .next()
+                .is_some_and(crate::vault_manager::access::known_filesystem)
             && fs
                 .next()
                 .is_some_and(|p| Path::new(&p.replace("\\040", " ")) == device)

@@ -97,7 +97,10 @@ pub fn list_flatpak_apps_for_config_with_env(
         let (mode, vault_device, vault_name, vault_open, data_size_bytes) =
             if let Some(rec) = direct_rec {
                 let open = is_path_mounted_with_env(&mount_dir, env);
-                let size_path = if open {
+                let size_path = if open
+                    && (!env.is_live_desktop()
+                        || super::access::mode(app_id) == Ok(super::access::Mode::Monitor))
+                {
                     env.resolve_path(&mount_dir)
                 } else {
                     env.resolve_path(Path::new(&rec.device))
@@ -111,7 +114,10 @@ pub fn list_flatpak_apps_for_config_with_env(
                 )
             } else if env.path_exists(&default_enc.join("gocryptfs.conf")) {
                 let open = is_path_mounted_with_env(&mount_dir, env);
-                let size_path = if open {
+                let size_path = if open
+                    && (!env.is_live_desktop()
+                        || super::access::mode(app_id) == Ok(super::access::Mode::Monitor))
+                {
                     env.resolve_path(&mount_dir)
                 } else {
                     env.resolve_path(&default_enc)

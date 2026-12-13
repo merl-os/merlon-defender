@@ -143,7 +143,7 @@ impl VaultsPage {
                     while let Some(ch) = wallet_badge_box.first_child() {
                         wallet_badge_box.remove(&ch);
                     }
-                    desktop_controls.render(&ctx, &ws, linked);
+                    desktop_controls.render(&ctx, &ws, linked, &apps);
                     if ws.initialized {
                         wallet_badge_box.append(&status_pill("ACTIVA · oo7", "aegis-pill-ok"));
                         wallet_row.set_title("Cartera de Aegis");

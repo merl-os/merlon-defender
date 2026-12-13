@@ -51,6 +51,12 @@ pub(crate) enum VaultCommands {
         /// Vault name (e.g. Documents, Work)
         name: String,
     },
+    /// Read or change the next Aegis mount policy for a managed Flatpak
+    Access {
+        id: String,
+        #[arg(value_parser=["monitor","interactive","strict"])]
+        mode: Option<String>,
+    },
     /// Launch a closed Flatpak vault inside a private mount namespace (experimental)
     RunPrivate { id: String },
     /// Verify a direct encrypted data mount before Flatpak launches an app
@@ -299,6 +305,26 @@ pub(super) fn vault(engine: &AegisEngine, action: VaultCommands) -> ExitCode {
             } else {
                 eprintln!("\x1b[31m[ERR]\x1b[0m {}", res.message);
                 ExitCode::from(1)
+            }
+        }
+        VaultCommands::Access { id, mode } => {
+            use aegis_core::vault_manager::access;
+            let result = if let Some(mode) = mode {
+                access::Mode::parse(&mode)
+                    .and_then(|m| access::set_mode(&id, m))
+                    .and_then(|_| access::mode(&id))
+            } else {
+                access::mode(&id)
+            };
+            match result {
+                Ok(m) => {
+                    println!("{}", m.label());
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("Aegis: {e}");
+                    ExitCode::FAILURE
+                }
             }
         }
         VaultCommands::RunPrivate { id } => match aegis_core::vault_manager::private::launch(&id) {

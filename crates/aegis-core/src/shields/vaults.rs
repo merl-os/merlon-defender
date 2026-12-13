@@ -309,7 +309,9 @@ fn visible_flatpak_mounts(table: &str, base: &Path) -> usize {
             let Some(path) = fields.nth(1) else {
                 return false;
             };
-            fields.next() == Some("fuse.gocryptfs")
+            fields
+                .next()
+                .is_some_and(crate::vault_manager::access::known_filesystem)
                 && Path::new(&path.replace("\\040", " ")).parent() == Some(base)
         })
         .count()

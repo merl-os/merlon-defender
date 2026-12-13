@@ -12,9 +12,17 @@ test "$uid" -gt 0
 test "$gid" -gt 0
 test "$(/usr/bin/findmnt -rn -M / -o PROPAGATION)" = private
 if /usr/bin/mountpoint -q "$mount"; then exit 1; fi
-/usr/bin/gocryptfs -q "$device" "$mount"
+case "${AEGIS_MOUNT_MODE:-monitor}" in
+    monitor) fstype=fuse.gocryptfs; /usr/bin/gocryptfs -q "$device" "$mount" ;;
+    strict|interactive)
+        # Host requesters have no PID in this namespace. Never prompt for them.
+        fstype=fuse.gocryptfs-strict
+        AEGIS_VAULT_ACCESS=strict AEGIS_OUTER_UID="$uid" "$HOME/.local/lib/aegis/aegis-gocryptfs" -q "$device" "$mount" ;;
+    *) exit 1 ;;
+esac
+unset AEGIS_MOUNT_MODE
 exec </dev/null
-/usr/bin/findmnt -rn -M "$mount" -S "$device" -t fuse.gocryptfs >/dev/null
+/usr/bin/findmnt -rn -M "$mount" -S "$device" -t "$fstype" >/dev/null
 if [ "${mount##*/}" = com.valvesoftware.Steam ]; then
     # Hide the private bus socket from the desktop mount namespace.
     dir=$(/usr/bin/mktemp -d /tmp/aegis-portal.XXXXXXXX)
