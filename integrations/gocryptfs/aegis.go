@@ -203,7 +203,7 @@ func (n *Node) permits(ctx context.Context, op, name string) bool {
 	if op == "Mkdir" && systemBinary(caller.Pid, "/usr/libexec/flatpak-portal") {
 		return true
 	}
-	if op == "Mkdir" && systemBinary(caller.Pid, "/usr/bin/bwrap") {
+	if (op == "Mkdir" || (op == "Readlink" && steamProfileLink(active.app, path))) && systemBinary(caller.Pid, "/usr/bin/bwrap") {
 		return true
 	}
 	if systemBinary(caller.Pid, "/usr/bin/flatpak") {
@@ -215,8 +215,30 @@ func (n *Node) permits(ctx context.Context, op, name string) bool {
 		case "Open":
 			return filepath.Dir(path) == ".ld.so" && cacheName.MatchString(filepath.Base(path))
 		case "Readlink":
-			return path == ".ld.so/active"
+			return path == ".ld.so/active" || steamProfileLink(active.app, path) || steamRuntimeLink(active.app, path)
 		}
 	}
 	return active.allow(caller.Pid)
+}
+
+// Steam persists its home directory. Flatpak resolves these top-level XDG
+// symlinks before the sandbox has its own .flatpak-info.
+func steamProfileLink(app, path string) bool {
+	return app == "com.valvesoftware.Steam" && (path == "data" || path == "cache" || path == "config")
+}
+
+// Flatpak reproduces the selected Steam Linux Runtime's /etc symlinks in
+// the nested sandbox. Restrict this to direct children of the runtime etc.
+const runtimeRoot = `^\.local/share/Steam/(steamapps/common/SteamLinuxRuntime_[A-Za-z0-9_-]+|steamrt64/pv-runtime/steam-runtime-steamrt)/var/tmp-[A-Za-z0-9_-]+/usr/`
+
+var steamEtc = regexp.MustCompile(runtimeRoot + `etc/[^/]+$`)
+var steamRef = regexp.MustCompile(runtimeRoot + `\.ref$`)
+
+func (n *Node) steamLock(ctx context.Context, flags uint32) bool {
+	caller, ok := fuse.FromContext(ctx)
+	return ok && caller.Pid != 0 && active != nil && active.app == "com.valvesoftware.Steam" && flags&3 == 0 && steamRef.MatchString(n.Path()) && systemBinary(caller.Pid, "/usr/bin/bwrap")
+}
+
+func steamRuntimeLink(app, path string) bool {
+	return app == "com.valvesoftware.Steam" && steamEtc.MatchString(path)
 }

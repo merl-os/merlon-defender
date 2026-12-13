@@ -15,3 +15,39 @@ func TestAegisOwner(t *testing.T) {
 		t.Fatal("unidentified requester accepted")
 	}
 }
+
+func TestAegisSteamProfileLinks(t *testing.T) {
+	const steam = "com.valvesoftware.Steam"
+	for _, path := range []string{"config", "data", "cache"} {
+		if !steamProfileLink(steam, path) || steamProfileLink("org.example.Other", path) || steamProfileLink(steam, "nested/"+path) {
+			t.Fatal(path)
+		}
+	}
+	for _, path := range []string{"", "config/other", "data2", ".local/share"} {
+		if steamProfileLink(steam, path) {
+			t.Fatal(path)
+		}
+	}
+}
+
+func TestAegisSteamRuntimeLinks(t *testing.T) {
+	const steam = "com.valvesoftware.Steam"
+	const base = ".local/share/Steam/steamapps/common/SteamLinuxRuntime_4/var/tmp-8FVUZ3/usr/"
+	if !steamRuntimeLink(steam, ".local/share/Steam/steamrt64/pv-runtime/steam-runtime-steamrt/var/tmp-O4DQZ3/usr/etc/ld.so.conf") {
+		t.Fatal("missing Steam client runtime link")
+	}
+	if !steamRef.MatchString(base+".ref") || steamRef.MatchString(base+"etc/.ref") || steamRef.MatchString("data/.ref") {
+		t.Fatal("unexpected lock path")
+	}
+	if !steamRuntimeLink(steam, base+"etc/os-release") {
+		t.Fatal("missing SteamRT link")
+	}
+	for _, p := range []string{base + "etc/subdir/file", base + "bin/tool", "etc/os-release", "config/settings", base + "etc/"} {
+		if steamRuntimeLink(steam, p) {
+			t.Fatal(p)
+		}
+	}
+	if steamRuntimeLink("org.example.Other", base+"etc/os-release") {
+		t.Fatal("wrong owner")
+	}
+}

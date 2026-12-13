@@ -24,6 +24,8 @@ for filename, methods in {
         deny = "return " + result if result else "errno=syscall.EACCES; return"
         arg = "name" if method in {"Create", "Unlink", "Symlink", "Mkdir", "Rename"} else '""'
         check = f'n.permits(ctx, "{method}", {arg})'
+        if method == "Open":
+            check = f'(n.steamLock(ctx,flags) || {check})'
         if method == "Rename":
             check = f'  ({check} && (newParent.EmbeddedInode() == &n.Inode || n.permits(ctx,"move","")))'
         regex = rf"^func \(n \*Node\) {method}\(ctx context.Context.*\{{\n"

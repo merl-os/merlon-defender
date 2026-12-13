@@ -17,6 +17,18 @@ trap cleanup EXIT
 echo test | gocryptfs -q -init "$HOME/cipher"
 echo test | gocryptfs -q "$HOME/cipher" "$mp"
 echo check >"$mp/marker"
+if [[ $id == com.valvesoftware.Steam ]]; then
+    # Steam's persistent home differs from a newly created Flatpak profile.
+    mkdir -p "$mp/.local/share" "$mp/.config" "$mp/.cache" "$XDG_CONFIG_HOME"
+    ln -s .local/share "$mp/data"
+    ln -s .config "$mp/config"
+    ln -s .cache "$mp/cache"
+    runtime=.local/share/Steam/steamrt64/pv-runtime/steam-runtime-steamrt/var/tmp-test/usr/etc
+    mkdir -p "$mp/$runtime"
+    touch "$mp/$runtime/../.ref"
+    ln -s ../lib/os-release "$mp/$runtime/os-release"
+    echo 'XDG_DOWNLOAD_DIR="$HOME/Downloads"' >"$XDG_CONFIG_HOME/user-dirs.dirs"
+fi
 fusermount3 -u "$mp"
 echo test | AEGIS_VAULT_ACCESS=strict "$guard" -q "$HOME/cipher" "$mp"
 findmnt -rn -M "$mp" -t fuse.gocryptfs-strict >/dev/null
@@ -25,6 +37,10 @@ deny(){
 }
 deny cat "$mp/marker"
 deny ls "$mp"
+if [[ $id == com.valvesoftware.Steam ]]; then
+    deny cat "$mp/$runtime/../.ref"
+    for link in data config cache "$runtime/os-release"; do deny readlink "$mp/$link"; done
+fi
 deny rm "$mp/marker"
 flatpak run --command=/bin/sh "$id" -ec 'grep -qx check "$1/marker"; echo owner > "$1/created"; ls "$1" >/dev/null' -- "$mp"
 deny cat "$mp/created"
