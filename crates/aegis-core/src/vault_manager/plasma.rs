@@ -1,5 +1,4 @@
 use super::creation::prompt_password_with_env;
-use super::filesystem::unmount_fuse_path_with_env;
 use super::registration::notify_kde_vault_daemon;
 use super::{PlasmaVaultRecord, home_dir};
 use crate::env::{RealEnv, SystemEnv};
@@ -17,24 +16,36 @@ pub fn is_vault_mounted(vault_name: &str) -> bool {
 }
 
 pub(crate) fn is_path_mounted_with_env(mount_point: &Path, env: &dyn SystemEnv) -> bool {
-    if let Ok(mounts) = env.read_file(Path::new("/proc/mounts")) {
-        let target = mount_point.to_string_lossy();
-        let target_real = fs::canonicalize(env.resolve_path(mount_point))
-            .ok()
-            .map(|p| p.to_string_lossy().to_string());
-        for line in mounts.lines() {
-            let parts: Vec<&str> = line.split_whitespace().collect();
-            if parts.len() >= 3 {
-                let mp = parts[1].replace("\\040", " ");
-                if mp == target || target_real.as_deref() == Some(mp.as_str()) {
-                    return true;
-                }
-            }
-        }
+    if mounted_in_table(mount_point, env) == Ok(true) {
+        return true;
     }
     env.run_cmd("mountpoint", &["-q", &mount_point.to_string_lossy()])
         .map(|o| o.success)
         .unwrap_or(false)
+}
+
+// A failed read cannot establish that a mount has gone away.
+pub(super) fn mounted_in_table(mount: &Path, env: &dyn SystemEnv) -> Result<bool, String> {
+    let table = env
+        .read_file(Path::new("/proc/mounts"))
+        .map_err(|_| "No se pudo consultar la tabla de montajes.")?;
+    let real = fs::canonicalize(env.resolve_path(mount)).ok();
+    Ok(table.lines().any(|line| {
+        let mut fields = line.split_whitespace();
+        let Some(target) = fields.nth(1) else {
+            return false;
+        };
+        if fields.next().is_none() {
+            return false;
+        }
+        let decoded = target
+            .replace("\\040", " ")
+            .replace("\\011", "\t")
+            .replace("\\012", "\n")
+            .replace("\\134", "\\");
+        let path = Path::new(&decoded);
+        path == mount || real.as_deref() == Some(path)
+    }))
 }
 
 pub fn parse_plasmavaultrc(content: &str) -> Vec<PlasmaVaultRecord> {
@@ -126,88 +137,8 @@ pub fn open_vault_by_device(device: &str) -> ActionOutcome {
     open_vault_by_device_with_env(device, &RealEnv)
 }
 
-pub fn close_vault_by_device(device: &str) -> ActionOutcome {
-    close_vault_by_device_with_env(device, &RealEnv)
-}
-
 pub fn open_vault_by_device_with_env(device: &str, env: &dyn SystemEnv) -> ActionOutcome {
     open_vault_by_name_or_app_with_env(device, None, env)
-}
-
-pub fn close_vault_by_device_with_env(device: &str, env: &dyn SystemEnv) -> ActionOutcome {
-    close_checked(device, env, None)
-}
-
-/// Called only after GTK confirms the specific application.
-pub fn close_after_app_exit(device: &str, id: &str) -> ActionOutcome {
-    close_checked(device, &RealEnv, Some(id))
-}
-
-fn close_checked(device: &str, env: &dyn SystemEnv, confirmed: Option<&str>) -> ActionOutcome {
-    let outcome = |success, message: String| ActionOutcome {
-        action_id: "vault-closeVault".into(),
-        success,
-        message,
-    };
-    let home = env.home_dir();
-    let Some(r) = env
-        .read_file(&home.join(".config/plasmavaultrc"))
-        .ok()
-        .and_then(|txt| {
-            parse_plasmavaultrc(&txt)
-                .into_iter()
-                .find(|r| r.device == device)
-        })
-    else {
-        return outcome(
-            false,
-            "No se pudo verificar el registro de la bóveda.".into(),
-        );
-    };
-    let id = super::runtime::app_id(&home, &r);
-    if confirmed.is_some() && confirmed != id {
-        return outcome(false, "La aplicación asociada ha cambiado.".into());
-    }
-    let mp = Path::new(&r.mount_point);
-    if let Some(id) = id
-        && let Err(msg) = super::closing::ensure_stopped(env, id, confirmed.is_some())
-    {
-        return outcome(false, msg);
-    }
-    let _guard = if env.is_live_desktop() && id.is_some() {
-        match super::session::lock_device(Path::new(device)) {
-            Ok(guard) => Some(guard),
-            Err(msg) => return outcome(false, msg),
-        }
-    } else {
-        None
-    };
-    if let Some(id) = id
-        && let Err(msg) = super::closing::ensure_stopped(env, id, false)
-    {
-        return outcome(false, msg);
-    }
-    if is_path_mounted_with_env(mp, env) {
-        let _ = dbus_vault_cmd_with_env("closeVault", device, env);
-        if is_path_mounted_with_env(mp, env) && unmount_fuse_path_with_env(mp, env) {
-            notify_kde_vault_daemon(env);
-        }
-    }
-    if env.read_file(Path::new("/proc/mounts")).is_err() || is_path_mounted_with_env(mp, env) {
-        return outcome(
-            false,
-            format!(
-                "No se pudo confirmar el cierre de {}. Comprueba si hay archivos en uso.",
-                r.name
-            ),
-        );
-    }
-    if let Some(id) = id
-        && let Err(msg) = super::closing::ensure_stopped(env, id, false)
-    {
-        return outcome(false, msg);
-    }
-    outcome(true, format!("Bóveda cerrada · {}", r.name))
 }
 
 /// Resolves a vault name (`Work`), Flatpak app ID (`org.telegram.desktop`),
@@ -489,11 +420,6 @@ pub fn open_vault_by_name_or_app_with_env(
 
     // 2) Fallback for non-wallet vaults: KDE Plasma Vault D-Bus
     dbus_vault_cmd_with_env("openVault", &enc_dir.to_string_lossy(), env)
-}
-
-pub fn close_vault_by_name_or_app(target: &str) -> ActionOutcome {
-    let dev = resolve_vault_device_with_env(target, &RealEnv);
-    close_vault_by_device_with_env(&dev, &RealEnv)
 }
 
 pub(super) fn dbus_vault_cmd_with_env(

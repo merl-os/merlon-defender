@@ -1,5 +1,5 @@
 pub mod access;
-pub(crate) mod closing;
+mod closing;
 mod creation;
 mod decrypt;
 mod encrypt;
@@ -15,6 +15,10 @@ pub mod session;
 mod suggestions;
 mod validation;
 
+pub use closing::{
+    close_after_app_exit, close_vault_by_device, close_vault_by_device_with_env,
+    close_vault_by_name_or_app,
+};
 pub use creation::{create_custom_vault_interactive, create_vault};
 pub use decrypt::{decrypt_flatpak_app, decrypt_flatpak_app_with_env};
 pub use encrypt::{encrypt_flatpak_app, encrypt_flatpak_app_with_env};
@@ -24,10 +28,9 @@ pub use inventory::{
 };
 pub(crate) use plasma::is_path_mounted_with_env;
 pub use plasma::{
-    close_after_app_exit, close_vault_by_device, close_vault_by_device_with_env,
-    close_vault_by_name_or_app, is_vault_mounted, open_vault_by_device,
-    open_vault_by_device_with_env, open_vault_by_name_or_app, open_vault_by_name_or_app_with_env,
-    parse_plasmavaultrc, resolve_vault_device_with_env, vault_exists,
+    is_vault_mounted, open_vault_by_device, open_vault_by_device_with_env,
+    open_vault_by_name_or_app, open_vault_by_name_or_app_with_env, parse_plasmavaultrc,
+    resolve_vault_device_with_env, vault_exists,
 };
 pub use suggestions::{
     dismiss_flatpak_suggestion, dismiss_flatpak_suggestion_with_env,
