@@ -164,7 +164,7 @@ fn close_checked(device: &str, env: &dyn SystemEnv, confirmed: Option<&str>) -> 
             "No se pudo verificar el registro de la bóveda.".into(),
         );
     };
-    let id = super::closing::app_id(&home, &r);
+    let id = super::runtime::app_id(&home, &r);
     if confirmed.is_some() && confirmed != id {
         return outcome(false, "La aplicación asociada ha cambiado.".into());
     }

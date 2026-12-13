@@ -36,8 +36,7 @@ fn check(id: &str, home: &Path, device: &Path, mount: &Path) -> io::Result<(u64,
             &mount.canonicalize()?,
         )
         || !occupied(mount)
-        || !crate::sys::run_cmd("/usr/bin/flatpak", &["ps", "--columns=application"])
-            .is_ok_and(|o| o.success && !o.stdout.lines().any(|line| line.trim() == id))
+        || !super::runtime::stopped(&crate::env::RealEnv, id).map_err(io::Error::other)?
     {
         return Err(io::Error::other(
             "Cierra la aplicación y comprueba que la carpeta esté desmontada.",

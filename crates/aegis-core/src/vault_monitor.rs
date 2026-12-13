@@ -155,7 +155,7 @@ impl VaultMonitorEngine {
 
         let running = env
             .is_live_desktop()
-            .then(|| vault_manager::launchers::checked_running(env));
+            .then(|| vault_manager::runtime::RunningApps::query(env));
         let mut vault_states = Vec::with_capacity(vaults_cfg.len());
         let mut open_count = 0usize;
         let mut total_apps = 0usize;
@@ -200,7 +200,7 @@ impl VaultMonitorEngine {
             let mut closing_in: Option<i64> = None;
             let mut still_open = true;
 
-            let busy = vault_manager::closing::app_id(&env.home_dir(), &v).is_some_and(|id| {
+            let busy = vault_manager::runtime::app_id(&env.home_dir(), &v).is_some_and(|id| {
                 running
                     .as_ref()
                     .is_some_and(|ids| ids.as_ref().map_or(true, |ids| ids.contains(id)))

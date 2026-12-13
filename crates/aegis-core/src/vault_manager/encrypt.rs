@@ -4,7 +4,7 @@ use super::filesystem::{
     strip_vault_entries_from_flatpak_override, unmount_fuse_path_with_env,
 };
 use super::inventory::list_flatpak_apps_with_env;
-use super::launchers::{configure_launch, running_flatpak_ids_with_env};
+use super::launchers::configure_launch;
 use super::plasma::is_path_mounted_with_env;
 use super::registration::{notify_kde_vault_daemon, register_in_plasmavaultrc_with_env};
 use super::validation::validate_flatpak_id;
@@ -57,13 +57,13 @@ pub fn encrypt_flatpak_app_with_env(
         .unwrap_or_else(|| app_id.rsplit('.').next().unwrap_or(app_id).to_string());
 
     // 2. Refuse if the Flatpak is currently running
-    if running_flatpak_ids_with_env(env).contains(app_id) {
+    if let Err(message) = super::runtime::require_stopped(env, app_id, || {
+        format!("Close {friendly_name} ({app_id}) before encrypting its Flatpak vault.")
+    }) {
         return ActionOutcome {
             action_id,
             success: false,
-            message: format!(
-                "Close {friendly_name} ({app_id}) before encrypting its Flatpak vault."
-            ),
+            message,
         };
     }
 

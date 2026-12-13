@@ -1,6 +1,6 @@
 use super::creation::prompt_password_with_env;
 use super::filesystem::{dir_is_non_empty, unmount_fuse_path_with_env};
-use super::launchers::{running_flatpak_ids_with_env, unwrap_flatpak_launcher_with_env};
+use super::launchers::unwrap_flatpak_launcher_with_env;
 use super::plasma::{dbus_vault_cmd_with_env, is_path_mounted_with_env, parse_plasmavaultrc};
 use super::registration::{notify_kde_vault_daemon, unregister_from_plasmavaultrc_with_env};
 use super::validation::validate_flatpak_id;
@@ -31,11 +31,13 @@ pub fn decrypt_flatpak_app_with_env(
         };
     }
 
-    if running_flatpak_ids_with_env(env).contains(app_id) {
+    if let Err(message) = super::runtime::require_stopped(env, app_id, || {
+        format!("Close {app_id} before decrypting and removing its vault.")
+    }) {
         return ActionOutcome {
             action_id,
             success: false,
-            message: format!("Close {app_id} before decrypting and removing its vault."),
+            message,
         };
     }
 

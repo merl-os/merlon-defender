@@ -72,7 +72,7 @@ pub fn guard_path() -> PathBuf {
 pub fn set_mode(id: &str, mode: Mode) -> Result<(), String> {
     let (home, device, mount) = session::direct_paths(id)?;
     let _guard = session::lock_device(&device)?;
-    if is_path_mounted_with_env(&mount, &RealEnv) || !super::closing::stopped(&RealEnv, id)? {
+    if is_path_mounted_with_env(&mount, &RealEnv) || !super::runtime::stopped(&RealEnv, id)? {
         return Err("Cierra la aplicación y la bóveda antes de cambiar el acceso.".into());
     }
     if mode != Mode::Monitor && !guard_path().is_file() {

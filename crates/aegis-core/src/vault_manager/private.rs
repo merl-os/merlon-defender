@@ -37,8 +37,7 @@ pub fn launch(id: &str) -> Result<(), String> {
     let available = || {
         session::ready(&home, &device, &mount)
             && !is_path_mounted_with_env(&mount, &RealEnv)
-            && crate::sys::run_cmd("/usr/bin/flatpak", &["ps", "--columns=application"])
-                .is_ok_and(|out| out.success && !out.stdout.lines().any(|line| line.trim() == id))
+            && super::runtime::stopped(&RealEnv, id) == Ok(true)
     };
     if !available() {
         return Err(

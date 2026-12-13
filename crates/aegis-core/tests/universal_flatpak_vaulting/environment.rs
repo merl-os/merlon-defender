@@ -17,6 +17,7 @@ pub(super) struct MockVaultEnv {
 
 struct MockState {
     installed_flatpaks: Vec<(String, String, String, String)>, // (id, name, ver, install)
+    ps_failed: bool,
     running_flatpaks: HashSet<String>,
     /// Active simulated FUSE mounts: mount_point -> enc_dir
     mounts: HashMap<PathBuf, PathBuf>,
@@ -60,6 +61,7 @@ impl MockVaultEnv {
             home,
             state: Mutex::new(MockState {
                 installed_flatpaks: Vec::new(),
+                ps_failed: false,
                 running_flatpaks: HashSet::new(),
                 mounts: HashMap::new(),
                 passwords: HashMap::new(),
@@ -86,6 +88,10 @@ impl MockVaultEnv {
             ),
         )
         .unwrap();
+    }
+
+    pub(super) fn fail_ps(&self) {
+        self.state.lock().unwrap().ps_failed = true;
     }
 
     pub(super) fn set_running(&self, app_id: &str, running: bool) {
@@ -227,6 +233,7 @@ impl SystemEnv for MockVaultEnv {
                             err("not installed")
                         }
                     }
+                    Some("ps") if st.ps_failed => err("unavailable"),
                     Some("ps") => {
                         let out: Vec<String> = st.running_flatpaks.iter().cloned().collect();
                         ok(out.join("\n"))

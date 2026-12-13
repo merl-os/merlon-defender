@@ -1,26 +1,5 @@
-use super::validation::validate_flatpak_id;
 use crate::env::SystemEnv;
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-
-pub(super) fn running_flatpak_ids_with_env(env: &dyn SystemEnv) -> HashSet<String> {
-    checked_running(env).unwrap_or_default()
-}
-
-pub(crate) fn checked_running(env: &dyn SystemEnv) -> Result<HashSet<String>, String> {
-    let out = env
-        .run_cmd("flatpak", &["ps", "--columns=application"])
-        .ok()
-        .filter(|o| o.success)
-        .ok_or("No se pudo comprobar si Flatpak sigue en ejecución.")?;
-    Ok(out
-        .stdout
-        .lines()
-        .map(str::trim)
-        .filter(|id| validate_flatpak_id(id).is_ok())
-        .map(str::to_owned)
-        .collect())
-}
 
 pub(super) fn is_launcher_wrapped_with_env(app_id: &str, env: &dyn SystemEnv) -> bool {
     let desktop = env

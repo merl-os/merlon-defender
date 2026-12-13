@@ -1,18 +1,6 @@
 //! A Flatpak can retain its own mount after the desktop mount disappears.
-use super::{PlasmaVaultRecord, validate_flatpak_id};
+use super::runtime::stopped;
 use crate::env::SystemEnv;
-use std::path::Path;
-
-pub(crate) fn app_id<'a>(home: &Path, record: &'a PlasmaVaultRecord) -> Option<&'a str> {
-    let mount = Path::new(&record.mount_point);
-    let id = mount.file_name()?.to_str()?;
-    (mount.parent() == Some(home.join(".var/app").as_path()) && validate_flatpak_id(id).is_ok())
-        .then_some(id)
-}
-
-pub(super) fn stopped(env: &dyn SystemEnv, id: &str) -> Result<bool, String> {
-    Ok(!super::launchers::checked_running(env)?.contains(id))
-}
 
 fn quit_path(id: &str) -> String {
     format!("/{}", id.replace('.', "/").replace('-', "_"))

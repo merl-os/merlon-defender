@@ -1,5 +1,7 @@
 #[path = "universal_flatpak_vaulting/environment.rs"]
 mod environment;
+#[path = "universal_flatpak_vaulting/lifecycle.rs"]
+mod lifecycle;
 
 use aegis_core::config::AegisConfig;
 use aegis_core::vault_manager::{

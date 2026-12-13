@@ -1,5 +1,5 @@
 use super::filesystem::dir_size_bounded;
-use super::launchers::{is_launcher_wrapped_with_env, running_flatpak_ids_with_env};
+use super::launchers::is_launcher_wrapped_with_env;
 use super::plasma::{is_path_mounted_with_env, parse_plasmavaultrc};
 use super::suggestions::load_dismissed_vault_suggestions_with_env;
 use super::validation::validate_flatpak_id;
@@ -48,7 +48,7 @@ pub fn list_flatpak_apps_for_config_with_env(
         .read_file(&home.join(".config/plasmavaultrc"))
         .unwrap_or_default();
     let vault_records = parse_plasmavaultrc(&rc_content);
-    let running_apps = running_flatpak_ids_with_env(env);
+    let running_apps = super::runtime::RunningApps::query(env);
     let recommended_set: HashSet<&str> = cfg
         .recommended_vault_flatpaks
         .iter()
@@ -141,7 +141,9 @@ pub fn list_flatpak_apps_for_config_with_env(
             };
 
         let launcher_wrapped = is_launcher_wrapped_with_env(app_id, env);
-        let running = running_apps.contains(app_id);
+        let running = running_apps
+            .as_ref()
+            .is_ok_and(|apps| apps.contains(app_id));
         let recommended_to_encrypt = recommended_set.contains(app_id);
         let suggestion_dismissed = dismissed_set.contains(app_id);
         let managed_by_wallet = wallet::is_vault_in_wallet_with_env(app_id, env);
