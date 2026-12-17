@@ -51,8 +51,7 @@ fn resolve_aegis_bin(bin: &str, env: &dyn SystemEnv) -> String {
 pub fn render_dolphin_menus(env: &dyn SystemEnv) -> Vec<(&'static str, String)> {
     let aegis_run = resolve_aegis_bin("aegis-run", env);
     let aegisctl = resolve_aegis_bin("aegisctl", env);
-    let aegis_ui = resolve_aegis_bin("aegis-ui", env);
-    let aegis_vaults = resolve_aegis_bin("aegis-vaults", env);
+    let aegis_gtk = resolve_aegis_bin("aegis-gtk", env);
 
     let run_sandbox = format!(
         r#"[Desktop Entry]
@@ -105,7 +104,7 @@ Icon=folder-locked
 [Desktop Action OpenVaults]
 Name=Proteger / gestionar en bóvedas cifradas Aegis
 Icon=folder-locked
-Exec={aegis_vaults}
+Exec={aegis_gtk} --page vaults
 "#
     );
 
@@ -120,12 +119,12 @@ Icon=security-high
 [Desktop Action OpenVpnSplit]
 Name=Configurar exclusión VPN (vpnbypass) en Aegis
 Icon=network-vpn
-Exec={aegis_ui} --page vpn
+Exec={aegis_gtk} --page vpn
 
 [Desktop Action OpenVaults]
 Name=Cifrar datos de aplicaciones en Aegis
 Icon=folder-locked
-Exec={aegis_ui} --page vaults
+Exec={aegis_gtk} --page vaults
 "#
     );
 

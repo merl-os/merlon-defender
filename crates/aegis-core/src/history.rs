@@ -102,6 +102,17 @@ pub fn recent(limit: usize) -> io::Result<Vec<Entry>> {
     Ok(entries)
 }
 
+pub fn clear() -> io::Result<()> {
+    let dir = directory()?;
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&dir)?;
+    let lock = File::open(&dir)?;
+    lock.lock()?;
+    crate::local_file::replace(&dir.join("history.json"), b"[]")
+}
+
 fn append(dir: &Path, entry: Entry) -> io::Result<()> {
     fs::DirBuilder::new()
         .recursive(true)

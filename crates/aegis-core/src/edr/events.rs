@@ -42,14 +42,8 @@ pub fn parse_tetragon_events(jsonl: &str, limit: usize) -> Vec<EdrAlert> {
             .and_then(|p| p.get("pid"))
             .and_then(|v| v.as_u64())
             .map(|p| p as u32);
-        let ts = val
-            .get("time")
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .chars()
-            .skip(11)
-            .take(8)
-            .collect::<String>();
+        let event_time = val.get("time").and_then(|v| v.as_str()).unwrap_or("");
+        let ts = event_time.chars().skip(11).take(8).collect::<String>();
 
         let target_path = kp
             .get("args")
@@ -71,7 +65,10 @@ pub fn parse_tetragon_events(jsonl: &str, limit: usize) -> Vec<EdrAlert> {
             .unwrap_or(binary);
 
         alerts.push(EdrAlert {
-            id: format!("edr-tetra-{policy}-{}-{target_path}", pid.unwrap_or(0)),
+            id: format!(
+                "edr-tetra-{policy}-{}-{target_path}-{event_time}",
+                pid.unwrap_or(0)
+            ),
             timestamp: if ts.is_empty() {
                 Local::now().format("%H:%M:%S").to_string()
             } else {

@@ -3,10 +3,16 @@ use std::time::{Duration, Instant};
 
 const TTL: Duration = Duration::from_secs(5);
 
-#[derive(Hash, Eq, PartialEq)]
+#[derive(Hash, Eq, PartialEq, Clone, Copy)]
 pub enum View {
     Overview,
     Plan,
+    Dns,
+    Vpn,
+    OpenSnitch,
+    Vaults,
+    System,
+    Badges,
 }
 
 type Render<T> = Box<dyn FnOnce(T)>;

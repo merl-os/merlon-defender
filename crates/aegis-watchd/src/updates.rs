@@ -44,7 +44,6 @@ pub(super) fn check_ostree_staged(state: &mut WatchState, interactive: bool) {
                         "Fedora Atomic dejó preparada la versión {version}. Reinicia cuando quieras para aplicarla."
                     ),
                     "overview",
-                    "Abrir Aegis",
                     interactive,
                 );
             }
@@ -101,20 +100,20 @@ pub(super) fn check_flatpak_updates(state: &mut WatchState) {
                 .map(|s| s.split('/').next().unwrap_or(s).to_string())
                 .collect();
             let extra = if changed.len() > 4 {
-                format!(" (+{} more)", changed.len() - 4)
+                format!(" (+{} más)", changed.len() - 4)
             } else {
                 String::new()
             };
             let hint = if nvidia_gl_updated {
-                "NVIDIA Flatpak GL driver synced — restart open Flatpak browsers/games to restore full GPU acceleration."
+                "Reinicia tus aplicaciones para usar el nuevo controlador NVIDIA."
             } else {
-                "Restart any running updated Flatpak apps to use the new version."
+                "Reinicia las aplicaciones abiertas para usar la nueva versión."
             };
             notify(
                 "normal",
                 "system-software-update",
-                "Flatpak background update completed",
-                &format!("Updated: {}{extra}.\n{hint}", shown.join(", ")),
+                "Aplicaciones Flatpak actualizadas",
+                &format!("{}{extra}.\n{hint}", shown.join(", ")),
             );
         }
     }
@@ -145,9 +144,9 @@ pub(super) fn check_nvidia_flatpak_sync(state: &mut WatchState) {
             notify(
                 "normal",
                 "video-display",
-                "NVIDIA Flatpak GPU runtime synced",
+                "Controlador NVIDIA actualizado",
                 &format!(
-                    "`{expected_rt}` is now installed. Restart open Flatpak apps (Firefox, Chromium) to enable hardware acceleration."
+                    "Reinicia tus aplicaciones Flatpak para activar la aceleración gráfica.\n{expected_rt}"
                 ),
             );
         }
@@ -156,9 +155,9 @@ pub(super) fn check_nvidia_flatpak_sync(state: &mut WatchState) {
         notify(
             "critical",
             "dialog-warning",
-            "NVIDIA Flatpak GPU driver mismatch",
+            "El controlador NVIDIA de Flatpak no coincide",
             &format!(
-                "Host NVIDIA driver is {host_ver}, but `{expected_rt}` is missing. Triggering background `flatpak update`..."
+                "Aegis intentará actualizar el controlador de Flatpak.\nSistema: {host_ver} · Falta {expected_rt}"
             ),
         );
         // Proactively pull matching NVIDIA Flatpak runtime immediately!
@@ -197,10 +196,9 @@ pub(super) fn check_blocky_container_update(state: &mut WatchState) {
             notify_page(
                 "normal",
                 "security-high",
-                "Blocky DNS container updated",
-                "podman-auto-update updated Blocky to the latest image in the background.",
+                "Blocky se ha actualizado",
+                "Podman actualizó el servicio de filtrado DNS.",
                 "dns",
-                "Abrir DNS",
                 true,
             );
         }

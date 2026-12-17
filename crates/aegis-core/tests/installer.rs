@@ -24,13 +24,7 @@ fn unique_temp_dir(prefix: &str) -> PathBuf {
 fn create_mock_release_dir(base: &std::path::Path) -> PathBuf {
     let rel = base.join("mock-release");
     fs::create_dir_all(&rel).unwrap();
-    for bin in [
-        "aegisctl",
-        "aegis-run",
-        "aegis-watchd",
-        "aegis-ui",
-        "aegis-edr",
-    ] {
+    for bin in ["aegisctl", "aegis-run", "aegis-watchd", "aegis-gtk"] {
         let p = rel.join(bin);
         fs::write(&p, "#!/bin/sh\necho ok\n").unwrap();
         fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
@@ -74,12 +68,9 @@ fn installer_dry_run_recommended_idempotency_and_safe_uninstall() {
     assert!(root.join("home/tester/.local/bin/aegisctl").is_file());
     assert!(root.join("home/tester/.local/bin/aegis-run").is_file());
     assert!(root.join("home/tester/.local/bin/aegis-watchd").is_file());
+    assert!(root.join("home/tester/.local/bin/aegis-gtk").is_file());
     assert!(
-        root.join("home/tester/.local/share/applications/aegis-ui.desktop")
-            .is_file()
-    );
-    assert!(
-        root.join("home/tester/.local/share/applications/aegis-edr.desktop")
+        root.join("home/tester/.local/share/applications/aegis-gtk.desktop")
             .is_file()
     );
     assert!(
@@ -125,9 +116,10 @@ fn installer_dry_run_recommended_idempotency_and_safe_uninstall() {
     let un_report = uninstall_aegis_with_env(&un_opts, &env).unwrap();
     assert!(un_report.success);
     assert!(!root.join("home/tester/.local/bin/aegisctl").exists());
+    assert!(!root.join("home/tester/.local/bin/aegis-gtk").exists());
     assert!(
         !root
-            .join("home/tester/.local/share/applications/aegis-ui.desktop")
+            .join("home/tester/.local/share/applications/aegis-gtk.desktop")
             .exists()
     );
     assert!(

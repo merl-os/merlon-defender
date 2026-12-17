@@ -93,9 +93,9 @@ case "${CMD}" in
     ;;
   gtk)
     if [[ "${OFFLINE}" -eq 1 ]]; then
-      run_in_container 0 cargo build --offline --manifest-path /workspace/crates/aegis-gtk/Cargo.toml --release
+      run_in_container 0 cargo build --offline -p aegis-gtk --release
     else
-      run_in_container 0 cargo build --manifest-path /workspace/crates/aegis-gtk/Cargo.toml --release
+      run_in_container 0 cargo build -p aegis-gtk --release
     fi
     ;;
   exec)

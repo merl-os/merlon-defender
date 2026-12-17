@@ -11,6 +11,8 @@ use std::time::Instant;
 
 pub type RefreshSlot = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
 type Navigator = Box<dyn Fn(&str)>;
+type NoticeOpener = Box<dyn Fn(i64)>;
+type BadgeRefresher = Box<dyn Fn()>;
 
 /// Shared UI context passed to every GTK4 / Libadwaita page.
 #[derive(Clone)]
@@ -20,6 +22,8 @@ pub struct AppCtx {
     pub toast_overlay: adw::ToastOverlay,
     audit: Rc<RefCell<AuditCache<SystemSnapshot>>>,
     navigate_cb: Rc<RefCell<Option<Navigator>>>,
+    notice_opener_cb: Rc<RefCell<Option<NoticeOpener>>>,
+    badge_refresh_cb: Rc<RefCell<Option<BadgeRefresher>>>,
 }
 
 impl AppCtx {
@@ -34,6 +38,8 @@ impl AppCtx {
             toast_overlay,
             audit: Rc::new(RefCell::new(AuditCache::new())),
             navigate_cb: Rc::new(RefCell::new(None)),
+            notice_opener_cb: Rc::new(RefCell::new(None)),
+            badge_refresh_cb: Rc::new(RefCell::new(None)),
         }
     }
 
@@ -44,6 +50,26 @@ impl AppCtx {
     pub fn navigate_to(&self, page_id: &str) {
         if let Some(ref cb) = *self.navigate_cb.borrow() {
             cb(page_id);
+        }
+    }
+
+    pub fn set_notice_opener(&self, cb: impl Fn(i64) + 'static) {
+        *self.notice_opener_cb.borrow_mut() = Some(Box::new(cb));
+    }
+
+    pub fn open_notice(&self, time: i64) {
+        if let Some(ref cb) = *self.notice_opener_cb.borrow() {
+            cb(time);
+        }
+    }
+
+    pub fn set_badge_refresher(&self, cb: impl Fn() + 'static) {
+        *self.badge_refresh_cb.borrow_mut() = Some(Box::new(cb));
+    }
+
+    pub fn refresh_badges(&self) {
+        if let Some(ref cb) = *self.badge_refresh_cb.borrow() {
+            cb();
         }
     }
 
@@ -324,13 +350,126 @@ pub const AEGIS_GTK_CSS: &str = r#"
     background-color: alpha(@window_fg_color, 0.10);
     color: alpha(@window_fg_color, 0.72);
 }
-.aegis-score {
-    font-size: 30px;
-    font-weight: 800;
-}
 .aegis-metric {
     padding: 12px 4px;
     margin-top: 12px;
+}
+.aegis-metric-btn {
+    padding: 0;
+    border-radius: 12px;
+}
+.aegis-sidebar-badge {
+    font-size: 10px;
+    padding: 2px 7px;
+    min-width: 18px;
+}
+.aegis-filter-bar {
+    margin-bottom: 12px;
+}
+.aegis-raw-log {
+    font-family: monospace;
+    font-size: 12px;
+    opacity: 0.88;
+}
+.aegis-log-toolbar {
+    padding: 10px 14px 8px 14px;
+    border-bottom: 1px solid alpha(@window_fg_color, 0.08);
+}
+.aegis-chip {
+    font-size: 12px;
+    padding: 3px 10px;
+    min-height: 26px;
+    border-radius: 6px;
+}
+.aegis-log-list {
+    background-color: transparent;
+}
+.aegis-log-list > row {
+    padding: 0;
+    border-bottom: 1px solid alpha(@window_fg_color, 0.06);
+}
+.aegis-log-row {
+    padding: 6px 14px;
+}
+.aegis-log-dot {
+    min-width: 6px;
+    min-height: 6px;
+    border-radius: 999px;
+}
+.aegis-log-dot-crit {
+    background-color: @error_color;
+}
+.aegis-log-dot-warn {
+    background-color: @warning_color;
+}
+.aegis-log-dot-accent {
+    background-color: @accent_bg_color;
+}
+.aegis-log-dot-empty {
+    background-color: transparent;
+}
+.aegis-log-time {
+    font-family: monospace;
+    font-size: 12px;
+    opacity: 0.65;
+}
+.aegis-log-sev {
+    font-family: monospace;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 4px;
+}
+.aegis-log-sev-crit {
+    background-color: alpha(@error_color, 0.18);
+    color: @error_color;
+}
+.aegis-log-sev-warn {
+    background-color: alpha(@warning_color, 0.18);
+    color: @warning_color;
+}
+.aegis-log-sev-ok {
+    background-color: alpha(@success_color, 0.16);
+    color: @success_color;
+}
+.aegis-log-sev-info {
+    background-color: alpha(@window_fg_color, 0.09);
+    color: alpha(@window_fg_color, 0.72);
+}
+.aegis-log-src {
+    font-family: monospace;
+    font-size: 11px;
+    font-weight: 600;
+    opacity: 0.70;
+}
+.aegis-log-msg {
+    font-size: 13px;
+}
+.aegis-log-msg-unread {
+    font-weight: 700;
+}
+.aegis-log-sub {
+    font-size: 12px;
+    opacity: 0.62;
+}
+.aegis-log-detail {
+    border-top: 1px solid alpha(@window_fg_color, 0.14);
+    background-color: alpha(@window_fg_color, 0.03);
+}
+.aegis-log-detail-header {
+    padding: 8px 14px;
+    border-bottom: 1px solid alpha(@window_fg_color, 0.08);
+}
+.aegis-log-detail-body {
+    padding: 10px 14px;
+}
+.aegis-flat-summary {
+    background-color: transparent;
+    border-top: 1px solid alpha(@window_fg_color, 0.08);
+}
+.aegis-flat-summary > row {
+    padding: 0;
+    border-bottom: 1px solid alpha(@window_fg_color, 0.06);
 }
 .sidebar-section-label {
     font-size: 11px;
@@ -339,6 +478,5 @@ pub const AEGIS_GTK_CSS: &str = r#"
     opacity: 0.62;
     margin-top: 12px;
     margin-bottom: 4px;
-
 }
 "#;

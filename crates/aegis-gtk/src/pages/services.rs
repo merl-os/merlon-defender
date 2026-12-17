@@ -22,6 +22,12 @@ impl ServicesPage {
         let state_filter = Rc::new(RefCell::new(StateFilter::Active));
         let scope_filter = Rc::new(RefCell::new(None));
         let search_query = Rc::new(RefCell::new(String::new()));
+        let health = crate::diagnostics::HealthBanner::attach(
+            &page,
+            ctx.clone(),
+            "system",
+            crate::audit_cache::View::System,
+        );
 
         // Filter controls group
         let filter_group = adw::PreferencesGroup::new();
@@ -198,7 +204,10 @@ impl ServicesPage {
             let ctx = ctx.clone();
             let cached_report = Rc::clone(&cached_report);
             let render_filtered = Rc::clone(&render_filtered);
+            let health = health.clone();
+            let rh = Rc::clone(&refresh_holder);
             Rc::new(move || {
+                health.refresh(&ctx, rh.borrow().clone());
                 let eng = Arc::clone(&ctx.engine);
                 let cr = Rc::clone(&cached_report);
                 let rf = Rc::clone(&render_filtered);

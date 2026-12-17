@@ -1,8 +1,8 @@
 use crate::ui_helpers::{AppCtx, clear_listbox, prompt_single_input, status_pill};
 use adw::prelude::*;
 use aegis_core::edr::{self, EdrConfig, EdrStatus};
-mod alerts;
 mod lsm;
+pub(crate) mod read_state;
 use aegis_core::services::{self, ServiceAction, ServiceScope};
 use gtk4 as gtk;
 use libadwaita as adw;
@@ -19,8 +19,35 @@ pub struct EdrPage {
 impl EdrPage {
     pub fn build(ctx: AppCtx) -> Self {
         let page = adw::PreferencesPage::new();
-        page.set_title("EDR y Amenazas");
-        page.set_icon_name(Some("security-low-symbolic"));
+        page.set_title("Sensores y EDR");
+        page.set_icon_name(Some("security-high-symbolic"));
+
+        // Contextual EDR Alerts Banner (shown only when alerts exist; triage lives in Actividad y alertas)
+        let alert_banner_group = adw::PreferencesGroup::new();
+        alert_banner_group.set_title("Alertas activas");
+        alert_banner_group.set_visible(false);
+        let alert_banner_row = adw::ActionRow::builder()
+            .use_markup(false)
+            .title("Alertas del detector de amenazas")
+            .activatable(true)
+            .build();
+        let alert_banner_icon = gtk::Image::from_icon_name("dialog-error-symbolic");
+        alert_banner_icon.add_css_class("error");
+        alert_banner_row.add_prefix(&alert_banner_icon);
+        let btn_open_alerts = gtk::Button::with_label("Revisar en Actividad");
+        btn_open_alerts.add_css_class("suggested-action");
+        btn_open_alerts.set_valign(gtk::Align::Center);
+        {
+            let c = ctx.clone();
+            btn_open_alerts.connect_clicked(move |_| c.navigate_to("activity"));
+        }
+        {
+            let c = ctx.clone();
+            alert_banner_row.connect_activated(move |_| c.navigate_to("activity"));
+        }
+        alert_banner_row.add_suffix(&btn_open_alerts);
+        alert_banner_group.add(&alert_banner_row);
+        page.add(&alert_banner_group);
 
         let live_state: Rc<RefCell<Option<EdrStatus>>> = Rc::new(RefCell::new(None));
         let syncing = Rc::new(Cell::new(false));
@@ -47,15 +74,7 @@ impl EdrPage {
         let lsm = LsmControls::new(&kernel_group);
         page.add(&posture_group);
 
-        // 2. Active Threat Alerts
-        let alerts_group = adw::PreferencesGroup::new();
-        alerts_group.set_title("Alertas recientes");
-        let alerts_list = gtk::ListBox::new();
-        alerts_list.add_css_class("boxed-list");
-        alerts_list.set_selection_mode(gtk::SelectionMode::None);
-        alerts_group.add(&alerts_list);
-
-        // 3. Configurable Detection Rules (7 toggles — instant, no root)
+        // 2. Configurable Detection Rules (7 toggles — instant, no root)
         let rules_group = adw::PreferencesGroup::new();
         rules_group.set_title("Configuración de detección");
         let rules = adw::ExpanderRow::builder()
@@ -166,7 +185,6 @@ impl EdrPage {
         tetra_row.add_row(&sw_tetra_sigkill);
         tetra_row.add_row(&policy);
         page.add(&sensors_group);
-        page.add(&alerts_group);
         rules_group.add(&rules);
         page.add(&rules_group);
         page.add(&allow_group);
@@ -179,7 +197,8 @@ impl EdrPage {
             let posture_row = posture_row.clone();
             let posture_badges = posture_badges.clone();
             let lsm = lsm.clone();
-            let alerts_list = alerts_list.clone();
+            let alert_banner_group = alert_banner_group.clone();
+            let alert_banner_row = alert_banner_row.clone();
             let allow_list = allow_list.clone();
             let sw_r1 = sw_r1.clone();
             let sw_r2 = sw_r2.clone();
@@ -241,7 +260,18 @@ impl EdrPage {
                 });
 
                 lsm.update(st);
-                alerts::render(&alerts_list, st, &ctx, &rh);
+                if st.recent_alerts.is_empty() {
+                    alert_banner_group.set_visible(false);
+                } else {
+                    alert_banner_group.set_visible(true);
+                    alert_banner_row.set_title(&format!(
+                        "{} alerta(s) EDR reciente(s)",
+                        st.recent_alerts.len()
+                    ));
+                    alert_banner_row.set_subtitle(
+                        "Abre Actividad y alertas para inspeccionar detalles, finalizar procesos o añadir excepciones",
+                    );
+                }
 
                 // Rule switches
                 sw_r1.set_active(st.config.rule_cross_vault);

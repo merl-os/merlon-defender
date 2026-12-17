@@ -2,20 +2,11 @@
 resolver = "2"
 members = [
     "crates/aegis-core",
-    "crates/aegis-ui-kit",
     "crates/aegisctl",
-    "crates/aegis-ui",
-    "crates/aegis-dns",
-    "crates/aegis-vpn",
-    "crates/aegis-opensnitch",
-    "crates/aegis-edr",
-    "crates/aegis-services",
-    "crates/aegis-vaults",
-    "crates/aegis-firmware",
-    "crates/aegis-watchd",
     "crates/aegis-run",
+    "crates/aegis-watchd",
+    "crates/aegis-gtk",
 ]
-exclude = ["crates/aegis-gtk"]
 
 [workspace.package]
 version = "0.1.0"
@@ -29,10 +20,5 @@ toml = "0.8"
 chrono = { version = "0.4", features = ["serde"] }
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
-gpui = "0.2.2"
 oo7 = { version = "0.7", default-features = false, features = ["async-std", "native_crypto"] }
 futures-lite = "2"
-
-[patch.crates-io]
-# xattr 0.2.3 (pulled by gpui -> zed-async-tar) references libc::ENOATTR removed on Linux in libc >= 0.2.186
-xattr = { path = "patches/xattr" }

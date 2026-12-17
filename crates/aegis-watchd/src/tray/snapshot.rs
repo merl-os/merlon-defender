@@ -2,7 +2,7 @@ use aegis_core::model::Severity;
 
 #[derive(Debug, Clone)]
 pub struct TraySnapshot {
-    pub score: Option<u8>,
+    pub reviews: aegis_core::model::ReviewCounts,
     pub status: Severity,
     pub edr_alert_count: usize,
     pub last_alert_summary: Option<String>,
@@ -17,7 +17,7 @@ pub struct TraySnapshot {
 impl Default for TraySnapshot {
     fn default() -> Self {
         Self {
-            score: None,
+            reviews: Default::default(),
             status: Severity::Unknown,
             edr_alert_count: 0,
             last_alert_summary: None,
@@ -56,19 +56,22 @@ impl TraySnapshot {
         }
     }
 
-    pub fn default_click_page(&self) -> &'static str {
-        if self.edr_alert_count > 0 {
-            "edr"
-        } else {
-            "overview"
-        }
-    }
-
     pub fn tooltip_title(&self) -> String {
-        format!(
-            "Aegis Security Center · {}",
-            aegis_core::model::score_label(self.score)
-        )
+        let label = if self.status == Severity::NotApplicable
+            || (self.status == Severity::Unknown && self.reviews.pending() == 0)
+        {
+            "Sin evaluación completa".to_string()
+        } else {
+            self.reviews.label()
+        };
+        if self.reviews.incomplete > 0 {
+            format!(
+                "Aegis · {label} · Sin verificar: {}",
+                self.reviews.incomplete
+            )
+        } else {
+            format!("Aegis · {label}")
+        }
     }
 
     pub fn tooltip_subtitle(&self) -> String {
@@ -112,25 +115,14 @@ impl TraySnapshot {
     pub fn header_label(&self) -> String {
         if self.edr_alert_count > 0 {
             format!(
-                "Aegis · {} · ⚠ {} alerta(s) EDR",
-                aegis_core::model::score_label(self.score),
+                "{} · Alertas EDR: {}",
+                self.tooltip_title(),
                 self.edr_alert_count
             )
         } else if let Some(ref trans) = self.transient_status {
             format!("Aegis · {trans}")
         } else {
-            let tag = match self.status {
-                Severity::Critical => "Crítico",
-                Severity::Warn => "Con avisos",
-                Severity::Unknown | Severity::Error | Severity::NotApplicable => {
-                    "Sin evaluación completa"
-                }
-                Severity::Ok => "Protegido",
-            };
-            format!(
-                "Aegis · {} · {tag}",
-                aegis_core::model::score_label(self.score)
-            )
+            self.tooltip_title()
         }
     }
 }

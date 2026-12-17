@@ -132,24 +132,97 @@ pub(super) fn bios(engine: &AegisEngine, json: bool) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+struct UnifiedActivityItem {
+    timestamp: String,
+    source: String,
+    severity: aegis_core::model::Severity,
+    summary: String,
+    detail: String,
+    raw: Option<String>,
+    technical: bool,
+    sort_key: i64,
+}
+
+fn notice_source_label(page: &str) -> &'static str {
+    match page {
+        "edr" => "EDR",
+        "dns" => "DNS",
+        "vpn" => "VPN",
+        "opensnitch" => "Firewall",
+        "vaults" => "Vault",
+        _ => "System",
+    }
+}
+
 pub(super) fn activity(engine: &AegisEngine, limit: usize, json: bool) -> ExitCode {
-    let events = engine.collect_activity(limit);
+    let mut items: Vec<UnifiedActivityItem> = Vec::new();
+
+    for n in aegis_core::notices::recent(limit) {
+        let severity = if n.critical {
+            aegis_core::model::Severity::Critical
+        } else if n.review {
+            aegis_core::model::Severity::Warn
+        } else {
+            aegis_core::model::Severity::Ok
+        };
+        items.push(UnifiedActivityItem {
+            timestamp: aegis_core::notices::format_short_local(n.time),
+            source: notice_source_label(&n.page).into(),
+            severity,
+            summary: n.title,
+            detail: n.body,
+            raw: (!n.details.is_empty()).then_some(n.details),
+            technical: false,
+            sort_key: n.time / 1_000_000,
+        });
+    }
+
+    for ev in engine.collect_activity(limit) {
+        items.push(UnifiedActivityItem {
+            timestamp: ev.timestamp,
+            source: ev.source.label().into(),
+            severity: ev.severity,
+            summary: ev.summary,
+            detail: ev.detail,
+            raw: ev.raw,
+            technical: ev.technical,
+            sort_key: ev.sort_key,
+        });
+    }
+
+    items.sort_by(|a, b| b.sort_key.cmp(&a.sort_key));
+    if limit > 0 {
+        items.truncate(limit);
+    }
+
     if json {
-        println!("{}", serde_json::to_string_pretty(&events).unwrap());
+        let json_items: Vec<serde_json::Value> = items
+            .into_iter()
+            .map(|ev| {
+                serde_json::json!({
+                    "timestamp": ev.timestamp,
+                    "source": ev.source,
+                    "severity": ev.severity,
+                    "summary": ev.summary,
+                    "detail": ev.detail,
+                    "raw": ev.raw,
+                    "technical": ev.technical,
+                    "sort_key": ev.sort_key,
+                })
+            })
+            .collect();
+        println!("{}", serde_json::to_string_pretty(&json_items).unwrap());
         return ExitCode::SUCCESS;
     }
     println!(
-        "{BOLD}Live Security Activity ({} events):{RESET}\n",
-        events.len()
+        "{BOLD}Unified Security Activity ({} events):{RESET}\n",
+        items.len()
     );
-    for ev in events {
+    for ev in items {
         let c = color_for(ev.severity);
         println!(
-            "  {DIM}{:<8}{RESET} {c}[{:^10}]{RESET} {} {DIM}— {}{RESET}",
-            ev.timestamp,
-            ev.source.label(),
-            ev.summary,
-            ev.detail
+            "  {DIM}{:<11}{RESET} {c}[{:^10}]{RESET} {} {DIM}— {}{RESET}",
+            ev.timestamp, ev.source, ev.summary, ev.detail
         );
     }
     ExitCode::SUCCESS

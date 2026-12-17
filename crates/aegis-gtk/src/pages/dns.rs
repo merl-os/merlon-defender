@@ -22,6 +22,12 @@ impl DnsPage {
 
         let live_state: Rc<RefCell<Option<DnsLiveState>>> = Rc::new(RefCell::new(None));
         let syncing = Rc::new(Cell::new(false));
+        let health = crate::diagnostics::HealthBanner::attach(
+            &page,
+            ctx.clone(),
+            "dns",
+            crate::audit_cache::View::Dns,
+        );
 
         // 1. Live Status & Quick Controls
         let status_group = adw::PreferencesGroup::new();
@@ -249,13 +255,17 @@ impl DnsPage {
             });
         }
 
+        let refresh_holder: crate::ui_helpers::RefreshSlot = Rc::new(RefCell::new(None));
         // Refresh closure
         let refresh_fn: Rc<dyn Fn()> = {
             let loader = crate::ui_helpers::PageLoader::new(&page);
             let ctx = ctx.clone();
             let live_state = Rc::clone(&live_state);
             let apply_ui = Rc::clone(&apply_state_to_ui);
+            let health = health.clone();
+            let rh = Rc::clone(&refresh_holder);
             Rc::new(move || {
+                health.refresh(&ctx, rh.borrow().clone());
                 let eng = Arc::clone(&ctx.engine);
                 let ls = Rc::clone(&live_state);
                 let ui = Rc::clone(&apply_ui);
@@ -269,6 +279,7 @@ impl DnsPage {
                 );
             })
         };
+        *refresh_holder.borrow_mut() = Some(Rc::clone(&refresh_fn));
 
         // Quick toggle Blocky (enable/disable safely)
         {

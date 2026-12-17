@@ -41,7 +41,6 @@ fn open_vaults() {
                 "Abiertas: {opened}. Pendientes: {skipped}. Revisa la vinculación y el punto de montaje."
             ),
             "vaults",
-            "Ver bóvedas",
             true,
         );
     }

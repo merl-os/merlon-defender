@@ -28,6 +28,10 @@ const DNS_EXFIL_ALLOWLIST_SUFFIXES: &[&str] = &[
     "in-addr.arpa",
     "ip6.arpa",
     "amazonaws.com",
+    "a2z.com",
+    "amazon.com",
+    "amazonvideo.com",
+    "awsstatic.com",
     "cloudfront.net",
     "akamaiedge.net",
     "akamai.net",
@@ -128,4 +132,20 @@ pub fn analyze_dns_exfiltration(blocky_log: &str) -> Vec<EdrAlert> {
     }
 
     alerts
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn allowlists_amazon_a2z_minerva_subdomains() {
+        let log = "question_name=fb788ee3e13c37e386c4fc5c50068dbd4f2d37ac192335d0d1dfd07cb52635b.us-east-1.prod.service.minerva.devices.a2z.com.";
+        assert!(analyze_dns_exfiltration(log).is_empty());
+
+        let suspicious = "question_name=fb788ee3e13c37e386c4fc5c50068dbd4f2d37ac192335d0d1dfd07cb52635b.evil-exfil.example.";
+        let alerts = analyze_dns_exfiltration(suspicious);
+        assert_eq!(alerts.len(), 1);
+        assert_eq!(alerts[0].rule_id, "AEGIS-EDR-007");
+    }
 }

@@ -16,6 +16,12 @@ impl FirmwarePage {
         let page = adw::PreferencesPage::new();
         page.set_title("BIOS y Firmware");
         page.set_icon_name(Some("computer-symbolic"));
+        let health = crate::diagnostics::HealthBanner::attach(
+            &page,
+            ctx.clone(),
+            "system",
+            crate::audit_cache::View::System,
+        );
 
         let dmi_group = adw::PreferencesGroup::new();
         dmi_group.set_title("Hardware, Placa Base y Secure Boot");
@@ -34,6 +40,7 @@ impl FirmwarePage {
         page.add(&hsi_group);
 
         let refresh_fn: Rc<dyn Fn()> = Rc::new(move || {
+            health.refresh(&ctx, None);
             let eng = Arc::clone(&ctx.engine);
             let dmi_list = dmi_list.clone();
             let hsi_list = hsi_list.clone();

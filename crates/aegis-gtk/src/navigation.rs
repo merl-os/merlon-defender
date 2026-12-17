@@ -1,20 +1,73 @@
-pub(crate) fn normalize_page_id(raw: &str) -> &'static str {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Route {
+    pub page: &'static str,
+    pub subtab: Option<&'static str>,
+}
+
+pub(crate) fn resolve_route(raw: &str) -> Route {
     match raw.trim().to_lowercase().as_str() {
-        "activity" | "live" | "actividad" => "activity",
-        "dns" | "blocky" => "dns",
-        "vpn" | "warp" => "vpn",
-        "opensnitch" | "firewall" => "opensnitch",
-        "edr" | "amenazas" | "threats" => "edr",
-        "vaults" | "vault" | "bovedas" => "vaults",
-        "services" | "daemons" | "servicios" => "services",
-        "firmware" | "bios" => "firmware",
-        "plan" | "provision" => "plan",
-        _ => "overview",
+        "activity" | "live" | "actividad" | "alerts" | "alertas" | "notices" => Route {
+            page: "activity",
+            subtab: Some("alerts"),
+        },
+        "events" | "eventos" => Route {
+            page: "activity",
+            subtab: Some("events"),
+        },
+        "history" | "historial" => Route {
+            page: "activity",
+            subtab: Some("history"),
+        },
+        "dns" | "blocky" => Route {
+            page: "dns",
+            subtab: None,
+        },
+        "vpn" | "warp" => Route {
+            page: "vpn",
+            subtab: None,
+        },
+        "opensnitch" | "firewall" | "cortafuegos" => Route {
+            page: "opensnitch",
+            subtab: None,
+        },
+        "edr" | "amenazas" | "threats" | "sensores" => Route {
+            page: "edr",
+            subtab: None,
+        },
+        "vaults" | "vault" | "bovedas" => Route {
+            page: "vaults",
+            subtab: None,
+        },
+        "system" | "sistema" => Route {
+            page: "system",
+            subtab: None,
+        },
+        "services" | "daemons" | "servicios" => Route {
+            page: "system",
+            subtab: Some("services"),
+        },
+        "firmware" | "bios" => Route {
+            page: "system",
+            subtab: Some("firmware"),
+        },
+        "plan" | "provision" => Route {
+            page: "system",
+            subtab: Some("plan"),
+        },
+        _ => Route {
+            page: "overview",
+            subtab: None,
+        },
     }
 }
 
-pub(crate) fn parse_cli_from_args(args: &[std::ffi::OsString]) -> (Option<&'static str>, bool) {
-    let mut page = None;
+#[cfg(test)]
+pub(crate) fn normalize_page_id(raw: &str) -> &'static str {
+    resolve_route(raw).page
+}
+
+pub(crate) fn parse_cli_from_args(args: &[std::ffi::OsString]) -> (Option<Route>, bool) {
+    let mut route = None;
     let mut toggle = false;
     let mut iter = args.iter().skip(1).peekable();
     while let Some(arg) = iter.next() {
@@ -23,42 +76,105 @@ pub(crate) fn parse_cli_from_args(args: &[std::ffi::OsString]) -> (Option<&'stat
             toggle = true;
         } else if s == "--page" {
             if let Some(next) = iter.next_if(|arg| !arg.to_string_lossy().starts_with("--")) {
-                page = Some(normalize_page_id(&next.to_string_lossy()));
+                route = Some(resolve_route(&next.to_string_lossy()));
             }
         } else if let Some(rest) = s.strip_prefix("--page=") {
-            page = Some(normalize_page_id(rest));
+            route = Some(resolve_route(rest));
         }
     }
-    (page, toggle)
+    (route, toggle)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn parse(args: &[&str]) -> (Option<&'static str>, bool) {
+    fn parse(args: &[&str]) -> (Option<Route>, bool) {
         let args: Vec<_> = args.iter().map(std::ffi::OsString::from).collect();
         parse_cli_from_args(&args)
     }
 
     #[test]
     fn tray_routes_and_plan_accept_both_page_formats() {
-        for page in [
-            "overview",
-            "activity",
-            "dns",
-            "vpn",
-            "opensnitch",
-            "edr",
-            "vaults",
-            "services",
-            "firmware",
-            "plan",
+        for (raw, expected) in [
+            (
+                "overview",
+                Route {
+                    page: "overview",
+                    subtab: None,
+                },
+            ),
+            (
+                "activity",
+                Route {
+                    page: "activity",
+                    subtab: Some("alerts"),
+                },
+            ),
+            (
+                "dns",
+                Route {
+                    page: "dns",
+                    subtab: None,
+                },
+            ),
+            (
+                "vpn",
+                Route {
+                    page: "vpn",
+                    subtab: None,
+                },
+            ),
+            (
+                "opensnitch",
+                Route {
+                    page: "opensnitch",
+                    subtab: None,
+                },
+            ),
+            (
+                "edr",
+                Route {
+                    page: "edr",
+                    subtab: None,
+                },
+            ),
+            (
+                "vaults",
+                Route {
+                    page: "vaults",
+                    subtab: None,
+                },
+            ),
+            (
+                "services",
+                Route {
+                    page: "system",
+                    subtab: Some("services"),
+                },
+            ),
+            (
+                "firmware",
+                Route {
+                    page: "system",
+                    subtab: Some("firmware"),
+                },
+            ),
+            (
+                "plan",
+                Route {
+                    page: "system",
+                    subtab: Some("plan"),
+                },
+            ),
         ] {
-            assert_eq!(parse(&["aegis-gtk", "--page", page]), (Some(page), false));
             assert_eq!(
-                parse(&["aegis-gtk", "--toggle", &format!("--page={page}")]),
-                (Some(page), true)
+                parse(&["aegis-gtk", "--page", raw]),
+                (Some(expected), false)
+            );
+            assert_eq!(
+                parse(&["aegis-gtk", "--toggle", &format!("--page={raw}")]),
+                (Some(expected), true)
             );
         }
     }
@@ -73,6 +189,7 @@ mod tests {
     fn aliases_and_unknown_pages_are_normalized() {
         assert_eq!(normalize_page_id(" Amenazas "), "edr");
         assert_eq!(normalize_page_id("firewall"), "opensnitch");
+        assert_eq!(normalize_page_id("bios"), "system");
         assert_eq!(normalize_page_id("unknown"), "overview");
     }
 }

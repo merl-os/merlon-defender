@@ -28,23 +28,31 @@ pub(super) fn check_flatpak_vault_suggestions(
 
         let app_id = app.app_id.clone();
         let app_name = app.name.clone();
-        let title = format!("Encrypt {app_name} with Aegis Vault?");
-        let body = format!(
-            "{app_name} ({app_id}) stores sensitive sessions/data unencrypted in ~/.var/app/{app_id}."
-        );
-
+        let title = format!("¿Proteger {app_name}?");
+        let body =
+            format!("{app_name} guarda sus datos sin cifrar. Puedes crear una bóveda.\n{app_id}");
         if !interactive {
-            notify(
+            crate::notifications::notify_page(
                 "normal",
                 "plasmavault",
                 &title,
-                &format!(
-                    "{body}\nRun `aegisctl vault encrypt {app_id}` or `aegisctl vault dismiss {app_id}`."
-                ),
+                &body,
+                "vaults",
+                false,
             );
             continue;
         }
-
+        let (notice, delivered) = crate::notifications::record(
+            &title,
+            &body,
+            "vaults",
+            "normal",
+            "plasmavault",
+            Vec::new(),
+        );
+        if delivered {
+            continue;
+        }
         // Detached thread so interactive `notify-send -A ...` never blocks the 60s watchdog loop
         thread::spawn(move || {
             let Ok(out) = run_cmd(
@@ -57,13 +65,14 @@ pub(super) fn check_flatpak_vault_suggestions(
                     "-i",
                     "plasmavault",
                     "-A",
-                    "default=Abrir Bóvedas",
+                    "default=Ver detalles",
                     "-A",
                     "encrypt=Cifrar app",
                     "-A",
                     "dismiss=No volver a recordar",
-                    &title,
-                    &body,
+                    "--",
+                    &notice.title,
+                    &notice.body,
                 ],
             ) else {
                 return;
@@ -71,7 +80,7 @@ pub(super) fn check_flatpak_vault_suggestions(
 
             match out.stdout.trim() {
                 "default" => {
-                    tray::open_aegis_page("vaults");
+                    tray::open_notice(notice.time, "vaults");
                 }
                 "encrypt" => {
                     let res = vault_manager::encrypt_flatpak_app(&app_id, None);
@@ -83,9 +92,9 @@ pub(super) fn check_flatpak_vault_suggestions(
                             "dialog-warning"
                         },
                         if res.success {
-                            "Flatpak Vault Created"
+                            "Bóveda creada"
                         } else {
-                            "Flatpak Encryption Notice"
+                            "No se pudo crear la bóveda"
                         },
                         &res.message,
                     );
@@ -96,8 +105,8 @@ pub(super) fn check_flatpak_vault_suggestions(
                         notify(
                             "low",
                             "plasmavault",
-                            "Vault reminder muted",
-                            &format!("Aegis will no longer remind you to encrypt {app_name}."),
+                            "Recordatorio desactivado",
+                            &format!("No volveremos a sugerir el cifrado de {app_name}."),
                         );
                     }
                 }

@@ -97,7 +97,6 @@ pub(super) fn spawn_vault_monitor_loop(config: AegisConfig, tray: TrayHandle) {
                     &format!("Bóveda '{vault_name}' cerrada automáticamente"),
                     "Se cerraron todas las aplicaciones que accedían a la bóveda.",
                     "vaults",
-                    "Abrir Bóvedas",
                     true,
                 );
             }

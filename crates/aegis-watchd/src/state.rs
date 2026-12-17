@@ -15,6 +15,8 @@ pub(super) struct WatchState {
     pub(super) last_blocky_image_id: Option<String>,
     pub(super) last_shield_statuses: BTreeMap<String, Severity>,
     #[serde(default)]
+    pub(super) last_check_statuses: BTreeMap<String, Severity>,
+    #[serde(default)]
     pub(super) notified_vault_suggestions: BTreeSet<String>,
     #[serde(default)]
     pub(super) notified_edr_alerts: BTreeSet<String>,

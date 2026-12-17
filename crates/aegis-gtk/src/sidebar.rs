@@ -1,3 +1,4 @@
+use aegis_core::model::Severity;
 use gtk::prelude::*;
 use gtk4 as gtk;
 use std::collections::HashMap;
@@ -6,38 +7,31 @@ type Section = (
     &'static str,
     &'static [(&'static str, &'static str, &'static str, &'static str)],
 );
+
 const SECTIONS: &[Section] = &[
     (
         "Inicio",
-        &[
-            (
-                "overview",
-                "Resumen",
-                "view-grid-symbolic",
-                "estado equipo puntuación informe exportar",
-            ),
-            (
-                "plan",
-                "Plan de protección",
-                "view-list-bullet-symbolic",
-                "recomendaciones configuración hardening",
-            ),
-        ],
+        &[(
+            "overview",
+            "Resumen",
+            "view-grid-symbolic",
+            "estado equipo revisar pendientes informe exportar",
+        )],
     ),
     (
         "Protección",
         &[
             (
-                "edr",
-                "Amenazas y sensores",
-                "security-high-symbolic",
-                "edr alertas auditd tetragon ebpf bpf landlock kernel selinux reglas",
+                "activity",
+                "Actividad y alertas",
+                "view-list-symbolic",
+                "eventos alertas avisos notificaciones historial registro incidentes",
             ),
             (
-                "activity",
-                "Actividad",
-                "view-list-symbolic",
-                "eventos historial registro",
+                "edr",
+                "Sensores y EDR",
+                "security-high-symbolic",
+                "edr amenazas auditd tetragon ebpf bpf landlock kernel selinux reglas",
             ),
             (
                 "vaults",
@@ -54,33 +48,25 @@ const SECTIONS: &[Section] = &[
                 "dns",
                 "DNS y filtrado",
                 "network-server-symbolic",
-                "blocky dominios anuncios",
+                "blocky dominios anuncios fugas",
             ),
             ("vpn", "VPN", "network-vpn-symbolic", "warp wireguard túnel"),
             (
                 "opensnitch",
                 "Cortafuegos",
                 "security-medium-symbolic",
-                "firewall opensnitch conexiones",
+                "firewall opensnitch conexiones reglas",
             ),
         ],
     ),
     (
         "Sistema",
-        &[
-            (
-                "services",
-                "Servicios",
-                "system-run-symbolic",
-                "systemd inicio arranque",
-            ),
-            (
-                "firmware",
-                "Firmware y BIOS",
-                "computer-symbolic",
-                "hardware uefi secure boot",
-            ),
-        ],
+        &[(
+            "system",
+            "Sistema",
+            "computer-symbolic",
+            "servicios systemd arranque firmware bios hardware uefi secure boot plan endurecimiento recomendaciones",
+        )],
     ),
 ];
 
@@ -103,6 +89,40 @@ pub(super) struct Sidebar {
     pub rows: HashMap<&'static str, gtk::ListBoxRow>,
     pub titles: HashMap<&'static str, &'static str>,
     pub lists: Vec<gtk::ListBox>,
+    badges: HashMap<&'static str, gtk::Label>,
+}
+
+impl Sidebar {
+    pub fn set_badge(&self, id: &str, count: usize, severity: Severity) {
+        let Some(badge) = self.badges.get(id) else {
+            return;
+        };
+        for cls in [
+            "aegis-pill-ok",
+            "aegis-pill-warn",
+            "aegis-pill-err",
+            "aegis-pill-accent",
+            "aegis-pill-muted",
+        ] {
+            badge.remove_css_class(cls);
+        }
+        if count == 0 {
+            badge.set_visible(false);
+            return;
+        }
+        let css = match severity {
+            Severity::Critical => "aegis-pill-err",
+            Severity::Warn => "aegis-pill-warn",
+            _ => "aegis-pill-accent",
+        };
+        badge.add_css_class(css);
+        badge.set_text(&if count > 99 {
+            "99+".into()
+        } else {
+            count.to_string()
+        });
+        badge.set_visible(true);
+    }
 }
 
 pub(super) fn build(container: &gtk::Box, search: &gtk::SearchEntry) -> Sidebar {
@@ -127,7 +147,18 @@ pub(super) fn build(container: &gtk::Box, search: &gtk::SearchEntry) -> Sidebar 
             line.set_margin_start(6);
             line.set_margin_end(6);
             line.append(&gtk::Image::from_icon_name(icon));
-            line.append(&gtk::Label::new(Some(label)));
+            let title = gtk::Label::new(Some(label));
+            title.set_halign(gtk::Align::Start);
+            title.set_hexpand(true);
+            line.append(&title);
+
+            let badge = gtk::Label::new(None);
+            badge.add_css_class("aegis-pill");
+            badge.add_css_class("aegis-sidebar-badge");
+            badge.set_valign(gtk::Align::Center);
+            badge.set_visible(false);
+            line.append(&badge);
+
             row.set_child(Some(&line));
             list.append(&row);
             entries.push((
@@ -136,6 +167,7 @@ pub(super) fn build(container: &gtk::Box, search: &gtk::SearchEntry) -> Sidebar 
             ));
             sidebar.rows.insert(id, row);
             sidebar.titles.insert(id, label);
+            sidebar.badges.insert(id, badge);
         }
         container.append(&list);
         sidebar.lists.push(list.clone());
@@ -177,7 +209,7 @@ mod tests {
                 assert_eq!(crate::navigation::normalize_page_id(id), id);
             }
         }
-        assert_eq!(ids.len(), 10);
+        assert_eq!(ids.len(), 8);
         assert_eq!(normalize("BÓVEDAS"), "bovedas");
     }
 }

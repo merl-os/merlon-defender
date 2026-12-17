@@ -41,12 +41,38 @@ fn has_metadata_mount(mounts: &str) -> bool {
     })
 }
 
+// Only borrow unreadable metadata from the same mount namespace. A PPid
+// alone says nothing about which sandbox the child currently runs in.
+fn parent_info(env: &dyn SystemEnv, proc_dir: &Path) -> Option<String> {
+    let status = env.read_file(&proc_dir.join("status")).ok()?;
+    let ppid = status
+        .lines()
+        .find_map(|line| line.strip_prefix("PPid:"))?
+        .trim()
+        .parse::<u32>()
+        .ok()?;
+    if ppid <= 1 {
+        return None;
+    }
+    let parent = Path::new("/proc").join(ppid.to_string());
+    let namespace = env.read_link(&proc_dir.join("ns/mnt")).ok()?;
+    if env.read_link(&parent.join("ns/mnt")).ok()? != namespace {
+        return None;
+    }
+    let info = env.read_file(&parent.join("root/.flatpak-info")).ok()?;
+    // The parent could have exited or switched namespaces during the read.
+    (env.read_link(&parent.join("ns/mnt")).ok()? == namespace).then_some(info)
+}
+
 pub(super) fn private_owner(env: &dyn SystemEnv, proc_dir: &Path) -> Option<String> {
     let mounts = env.read_file(&proc_dir.join("mountinfo")).ok()?;
     if !has_metadata_mount(&mounts) {
         return None;
     }
-    let info = env.read_file(&proc_dir.join("root/.flatpak-info")).ok()?;
+    let info = env
+        .read_file(&proc_dir.join("root/.flatpak-info"))
+        .ok()
+        .or_else(|| parent_info(env, proc_dir))?;
     let (id, instance) = identity(&info)?;
     let record = Path::new("/run/user")
         .join(env.uid().to_string())
@@ -114,6 +140,21 @@ fn private_steam_helpers_only_own_their_confirmed_vault() {
     fs::write(proc.join("mountinfo"), mounts).unwrap();
     fs::write(proc.join("root/.flatpak-info"), info).unwrap();
     fs::write(record.join("info"), info).unwrap();
+    let parent = root.join("proc/44");
+    fs::create_dir_all(parent.join("root")).unwrap();
+    fs::write(parent.join("root/.flatpak-info"), info).unwrap();
+    fs::write(proc.join("status"), "Name: helper\nPPid:\t44\n").unwrap();
+    for dir in [&proc, &parent] {
+        fs::create_dir_all(dir.join("ns")).unwrap();
+        std::os::unix::fs::symlink("mnt:[123]", dir.join("ns/mnt")).unwrap();
+    }
+    assert_eq!(
+        private_owner(&env, proc_dir).as_deref(),
+        Some("com.valvesoftware.Steam")
+    );
+    fs::write(proc.join("root/.flatpak-info"), "invalid").unwrap();
+    assert!(private_owner(&env, proc_dir).is_none());
+    fs::remove_file(proc.join("root/.flatpak-info")).unwrap();
     let owner = private_owner(&env, proc_dir).unwrap();
     for comm in ["xalia.exe", "explorer.exe"] {
         let check = |caller: Option<&str>, path: &str| {
@@ -139,6 +180,10 @@ fn private_steam_helpers_only_own_their_confirmed_vault() {
         mounts.replace("Steam.enc", "Other.enc"),
     )
     .unwrap();
+    assert!(private_owner(&env, proc_dir).is_none());
+    fs::write(proc.join("mountinfo"), mounts).unwrap();
+    fs::remove_file(parent.join("ns/mnt")).unwrap();
+    std::os::unix::fs::symlink("mnt:[456]", parent.join("ns/mnt")).unwrap();
     assert!(private_owner(&env, proc_dir).is_none());
     fs::remove_dir_all(root).unwrap();
 }

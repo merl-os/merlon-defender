@@ -23,10 +23,10 @@ use crate::model::DistroKind;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-pub const AEGIS_BINARIES: &[&str] = &[
-    "aegisctl",
-    "aegis-run",
-    "aegis-watchd",
+pub const AEGIS_BINARIES: &[&str] = &["aegisctl", "aegis-run", "aegis-watchd", "aegis-gtk"];
+
+/// Retired GPUI binaries cleaned up automatically on install/upgrade.
+const LEGACY_GPUI_BINARIES: &[&str] = &[
     "aegis-ui",
     "aegis-dns",
     "aegis-vpn",
@@ -37,6 +37,17 @@ pub const AEGIS_BINARIES: &[&str] = &[
     "aegis-firmware",
 ];
 
+const LEGACY_GPUI_DESKTOPS: &[&str] = &[
+    "aegis-ui.desktop",
+    "aegis-dns.desktop",
+    "aegis-vpn.desktop",
+    "aegis-opensnitch.desktop",
+    "aegis-edr.desktop",
+    "aegis-services.desktop",
+    "aegis-vaults.desktop",
+    "aegis-firmware.desktop",
+];
+
 struct DesktopAppSpec {
     bin: &'static str,
     desktop_file: &'static str,
@@ -45,91 +56,19 @@ struct DesktopAppSpec {
     comment: &'static str,
     icon: &'static str,
     keywords: &'static str,
+    wm_class: &'static str,
 }
 
-const DESKTOP_APPS: &[DesktopAppSpec] = &[
-    DesktopAppSpec {
-        bin: "aegis-ui",
-        desktop_file: "aegis-ui.desktop",
-        name: "Aegis Security Center",
-        generic_name: "Centro de Seguridad",
-        comment: "Panel modular de monitorización y control de seguridad para Linux",
-        icon: "security-high",
-        keywords: "security;firewall;dns;vpn;vault;edr;aegis;defender;",
-    },
-    DesktopAppSpec {
-        bin: "aegis-dns",
-        desktop_file: "aegis-dns.desktop",
-        name: "Aegis DNS & Blocky",
-        generic_name: "DNS Cifrado y Filtrado",
-        comment: "Configura Blocky DNS, DoH/DoT, proveedores seguros y listas HaGeZi",
-        icon: "network-server",
-        keywords: "dns;blocky;doh;dot;adblock;hagezi;aegis;",
-    },
-    DesktopAppSpec {
-        bin: "aegis-vpn",
-        desktop_file: "aegis-vpn.desktop",
-        name: "Aegis VPN & Split-Tunnel",
-        generic_name: "VPN Global y Exclusiones",
-        comment: "Gestiona Cloudflare WARP / WireGuard y exclusiones por app o IP",
-        icon: "network-vpn",
-        keywords: "vpn;warp;wireguard;split-tunnel;vpnbypass;aegis;",
-    },
-    DesktopAppSpec {
-        bin: "aegis-opensnitch",
-        desktop_file: "aegis-opensnitch.desktop",
-        name: "Aegis OpenSnitch Firewall",
-        generic_name: "Cortafuegos de Aplicaciones",
-        comment: "Configura el cortafuegos saliente OpenSnitch, acción por defecto y reglas",
-        icon: "preferences-system-firewall",
-        keywords: "firewall;opensnitch;ebpf;nftables;security;aegis;",
-    },
-    DesktopAppSpec {
-        bin: "aegis-edr",
-        desktop_file: "aegis-edr.desktop",
-        name: "Aegis EDR & Threat Monitor",
-        generic_name: "Monitor EDR por Capas",
-        comment: "Monitoriza amenazas en vivo, reglas heurísticas, auditd y Cilium Tetragon eBPF",
-        icon: "security-low",
-        keywords: "edr;threats;tetragon;auditd;ebpf;security;aegis;",
-    },
-    DesktopAppSpec {
-        bin: "aegis-vaults",
-        desktop_file: "aegis-vaults.desktop",
-        name: "Aegis Vaults",
-        generic_name: "Bóvedas Cifradas de Apps",
-        comment: "Gestiona bóvedas gocryptfs por aplicación Flatpak y la cartera maestra oo7",
-        icon: "folder-locked",
-        keywords: "vault;gocryptfs;flatpak;oo7;encryption;aegis;",
-    },
-    DesktopAppSpec {
-        bin: "aegis-services",
-        desktop_file: "aegis-services.desktop",
-        name: "Aegis Services & Daemons",
-        generic_name: "Visor de Servicios systemd",
-        comment: "Inspecciona y controla daemons de sistema y usuario estilo services.msc",
-        icon: "preferences-system-services",
-        keywords: "services;systemd;daemons;boot;aegis;",
-    },
-    DesktopAppSpec {
-        bin: "aegis-firmware",
-        desktop_file: "aegis-firmware.desktop",
-        name: "Aegis Firmware & BIOS",
-        generic_name: "Seguridad de Hardware y UEFI",
-        comment: "Inspecciona Secure Boot, kernel lockdown, fwupd HSI y atributos de firmware",
-        icon: "computer",
-        keywords: "bios;uefi;firmware;fwupd;secureboot;tpm;aegis;",
-    },
-    DesktopAppSpec {
-        bin: "aegis-gtk",
-        desktop_file: "aegis-gtk.desktop",
-        name: "Aegis Security Center (GTK4)",
-        generic_name: "Centro de Seguridad GTK4 / Libadwaita",
-        comment: "Panel nativo GTK4 + Libadwaita con soporte automático de tema claro/oscuro",
-        icon: "security-high",
-        keywords: "security;gtk;libadwaita;firewall;dns;vpn;vault;edr;aegis;",
-    },
-];
+const DESKTOP_APPS: &[DesktopAppSpec] = &[DesktopAppSpec {
+    bin: "aegis-gtk",
+    desktop_file: "aegis-gtk.desktop",
+    name: "Aegis Security Center",
+    generic_name: "Centro de Seguridad",
+    comment: "Panel nativo GTK4 + Libadwaita de seguridad, DNS, VPN, OpenSnitch, EDR, bóvedas y servicios",
+    icon: "security-high",
+    keywords: "security;gtk;libadwaita;firewall;dns;vpn;vault;edr;aegis;defender;",
+    wm_class: "io.aegis.ControlCenter",
+}];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]

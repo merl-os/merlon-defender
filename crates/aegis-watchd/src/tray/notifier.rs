@@ -1,4 +1,4 @@
-use super::{TraySnapshot, open_aegis_page, toggle_aegis_window};
+use super::{TraySnapshot, open_aegis_page, open_summary};
 use std::sync::{Arc, Mutex};
 use zbus::{interface, object_server::SignalEmitter, zvariant::OwnedObjectPath};
 
@@ -109,12 +109,7 @@ impl AegisStatusNotifier {
 
     fn activate(&self, _x: i32, _y: i32) {
         let token = self.activation_token.lock().ok().and_then(|mut g| g.take());
-        let page = self
-            .state
-            .lock()
-            .map(|s| s.default_click_page())
-            .unwrap_or("overview");
-        toggle_aegis_window(page, token.as_deref());
+        open_summary(token.as_deref());
     }
 
     fn secondary_activate(&self, _x: i32, _y: i32) {

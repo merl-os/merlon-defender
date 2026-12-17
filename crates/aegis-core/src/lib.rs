@@ -13,6 +13,7 @@ pub mod kernel_lsm;
 pub mod landlock_sandbox;
 mod local_file;
 pub mod model;
+pub mod notices;
 pub mod opensnitch_config;
 pub mod platform;
 pub mod privacy;

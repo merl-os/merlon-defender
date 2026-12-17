@@ -26,6 +26,12 @@ impl VaultsPage {
         page.set_icon_name(Some("changes-prevent-symbolic"));
 
         let wallet_state: Rc<RefCell<Option<WalletStatus>>> = Rc::new(RefCell::new(None));
+        let health = crate::diagnostics::HealthBanner::attach(
+            &page,
+            ctx.clone(),
+            "vaults",
+            crate::audit_cache::View::Vaults,
+        );
 
         // 1. oo7 Master Wallet Group
         let wallet_group = adw::PreferencesGroup::new();
@@ -190,7 +196,10 @@ impl VaultsPage {
             let loader = crate::ui_helpers::PageLoader::new(&page);
             let ctx = ctx.clone();
             let render_all = Rc::clone(&render_all);
+            let health = health.clone();
+            let rh = Rc::clone(&refresh_holder);
             Rc::new(move || {
+                health.refresh(&ctx, rh.borrow().clone());
                 let eng = Arc::clone(&ctx.engine);
                 let ra = Rc::clone(&render_all);
                 loader.load(

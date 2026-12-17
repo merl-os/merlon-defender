@@ -23,6 +23,12 @@ impl OpenSnitchPage {
 
         let live_state: Rc<RefCell<Option<OpenSnitchLiveState>>> = Rc::new(RefCell::new(None));
         let syncing = Rc::new(Cell::new(false));
+        let health = crate::diagnostics::HealthBanner::attach(
+            &page,
+            ctx.clone(),
+            "opensnitch",
+            crate::audit_cache::View::OpenSnitch,
+        );
 
         // 1. Daemon & UI Status
         let status_group = adw::PreferencesGroup::new();
@@ -323,7 +329,10 @@ impl OpenSnitchPage {
             let ctx = ctx.clone();
             let live_state = Rc::clone(&live_state);
             let render_state = Rc::clone(&render_state);
+            let health = health.clone();
+            let rh = Rc::clone(&refresh_holder);
             Rc::new(move || {
+                health.refresh(&ctx, rh.borrow().clone());
                 let eng = Arc::clone(&ctx.engine);
                 let ls = Rc::clone(&live_state);
                 let rs = Rc::clone(&render_state);

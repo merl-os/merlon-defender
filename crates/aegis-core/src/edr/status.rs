@@ -63,14 +63,27 @@ fn read_tail(mut input: impl std::io::Read + std::io::Seek, cap: u64) -> std::io
 
 /// Converts EDR alerts into `ActivityEvent`s so they appear natively in Aegis Live Activity.
 pub fn edr_alerts_as_activity(limit: usize) -> Vec<ActivityEvent> {
+    let now = chrono::Utc::now().timestamp();
     collect_edr_alerts(limit)
         .into_iter()
-        .map(|a| ActivityEvent {
-            timestamp: a.timestamp,
-            source: ActivitySource::Edr,
-            severity: a.severity,
-            summary: format!("[{}] {}", a.rule_id, a.summary),
-            detail: format!("{} · {}", a.source.label(), a.detail),
+        .map(|a| {
+            let raw = format!(
+                "{} · {} · {} · {}",
+                a.rule_id,
+                a.source.label(),
+                a.exe_path,
+                a.detail
+            );
+            ActivityEvent {
+                timestamp: a.timestamp,
+                source: ActivitySource::Edr,
+                severity: a.severity,
+                summary: format!("[{}] {}", a.rule_id, a.summary),
+                detail: format!("{} · {}", a.source.label(), a.detail),
+                raw: Some(raw),
+                technical: false,
+                sort_key: now,
+            }
         })
         .collect()
 }

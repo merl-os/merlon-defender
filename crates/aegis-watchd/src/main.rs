@@ -77,7 +77,7 @@ fn run_once(
     check_nvidia_flatpak_sync(state);
     check_flatpak_updates(state);
     check_blocky_container_update(state);
-    let (score, status, has_pending) = check_shield_transitions(
+    let (reviews, status, has_pending) = check_shield_transitions(
         engine,
         state,
         pending_degradations,
@@ -104,7 +104,7 @@ fn run_once(
             .unwrap_or_default();
         let vault_autolock_enabled = vst.as_ref().map(|v| v.autolock_enabled).unwrap_or(true);
         tray_handle.update(TraySnapshot {
-            score,
+            reviews,
             status,
             edr_alert_count,
             last_alert_summary,

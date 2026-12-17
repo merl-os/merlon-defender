@@ -146,6 +146,41 @@ pub struct ShieldReport {
     pub actions: Vec<ActionSpec>,
 }
 
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct ReviewCounts {
+    pub critical: usize,
+    pub warnings: usize,
+    pub incomplete: usize,
+}
+
+impl ReviewCounts {
+    pub fn from_reports(reports: &[ShieldReport]) -> Self {
+        let mut result = Self::default();
+        for check in reports.iter().flat_map(|report| &report.checks) {
+            match check.status {
+                Severity::Critical => result.critical += 1,
+                Severity::Warn => result.warnings += 1,
+                Severity::Error | Severity::Unknown => result.incomplete += 1,
+                Severity::Ok | Severity::NotApplicable => {}
+            }
+        }
+        result
+    }
+
+    pub fn pending(self) -> usize {
+        self.critical + self.warnings
+    }
+
+    pub fn label(self) -> String {
+        match self.pending() {
+            0 if self.incomplete > 0 => "Evaluación incompleta".into(),
+            0 => "Sin acciones pendientes".into(),
+            1 => "1 elemento por revisar".into(),
+            n => format!("{n} elementos por revisar"),
+        }
+    }
+}
+
 impl ShieldReport {
     pub fn from_checks(
         id: impl Into<String>,
@@ -369,6 +404,12 @@ pub struct ActivityEvent {
     pub severity: Severity,
     pub summary: String,
     pub detail: String,
+    #[serde(default)]
+    pub raw: Option<String>,
+    #[serde(default)]
+    pub technical: bool,
+    #[serde(default)]
+    pub sort_key: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -453,6 +494,26 @@ mod coverage_tests {
             assert_eq!(coverage.applicable(), 0);
             assert_eq!(coverage.not_applicable, reports.len());
         }
+    }
+
+    #[test]
+    fn reviews_separate_risks_from_missing_results() {
+        use Severity::*;
+        let reviews = ReviewCounts::from_reports(&[
+            report(&[Critical, Warn, Ok]),
+            report(&[Unknown, Error, NotApplicable]),
+        ]);
+        assert_eq!(reviews.pending(), 2);
+        assert_eq!(reviews.incomplete, 2);
+        assert_eq!(reviews.label(), "2 elementos por revisar");
+        assert_eq!(
+            ReviewCounts::from_reports(&[report(&[Warn])]).label(),
+            "1 elemento por revisar"
+        );
+        assert_eq!(
+            ReviewCounts::from_reports(&[report(&[Unknown])]).label(),
+            "Evaluación incompleta"
+        );
     }
 
     #[test]

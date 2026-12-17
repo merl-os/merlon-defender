@@ -76,7 +76,7 @@
 - [x] **Montaje privado bajo demanda** para Flatpak desde GTK y CLI.
 - [ ] **Integración general de los montajes privados** con lanzadores, enlaces, activación D-Bus y gestión de instancias.
 - [ ] **Integración de `USBGuard` en Aegis:** notificaciones interactivas contra BadUSB y vista de dispositivos confiables en GPUI y GTK4.
-- [ ] **Compilar y evaluar `aegis-gtk` (GTK4 + Libadwaita)** frente a `aegis-ui` (GPUI) para elegir la base definitiva del Panel de Control de la distro.
+- [x] **Compilar y evaluar `aegis-gtk` (GTK4 + Libadwaita)** frente a `aegis-ui` (GPUI) → **elegida `aegis-gtk` como interfaz oficial por defecto** y retirada la antigua suite GPUI (conservando el nombre `aegis-gtk` para permitir futuros frontends como Qt) *(completado)*.
 
 ### Fase 3 — Distribución Propia Inmutable (`bootc` / OCI basada en Fedora Atomic)
 - [ ] **Imagen OCI `bootc` firmada con `cosign`:** instalar todos los binarios y lanzadores de Aegis en `/usr/bin/` (partición inmutable de solo lectura) y verificar criptográficamente las actualizaciones.

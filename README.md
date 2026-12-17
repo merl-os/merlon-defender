@@ -1,8 +1,8 @@
 # Aegis Security Center
 
-Modular Linux security monitoring, audit, and control suite built in **Rust** (`aegis-core` + `aegisctl` CLI + `aegis-ui` desktop app powered by Zed's **GPUI**).
+Modular Linux security monitoring, audit, and control suite built in **Rust** (`aegis-core` + `aegisctl` CLI + `aegis-run` Landlock sandbox + `aegis-watchd` watchdog/tray + **`aegis-gtk`** native GTK4/Libadwaita desktop app).
 
-Designed to be distro-agnostic and embeddable as the security control center for a custom Linux distribution via layered TOML configuration (`/etc/aegis/aegis.toml` → `~/.config/aegis/aegis.toml`).
+Designed to be distro-agnostic and UI-agnostic (so future frontends such as Qt can plug into `aegis-core`) via layered TOML configuration (`/etc/aegis/aegis.toml` → `~/.config/aegis/aegis.toml`).
 
 ## Workspace Layout
 
@@ -10,22 +10,12 @@ Designed to be distro-agnostic and embeddable as the security control center for
   - `Shield` trait (`network-dns`, `firewalls`, `hardware-firmware`, `vaults`, `isolation`, `system-updates`)
   - Multi-distro profile engine (`distro.rs`): supports **Fedora Kinoite** (`rpm-ostree` + `firewalld` + SELinux), **Fedora Workstation** (`dnf`/`dnf5` + `firewalld` + SELinux), **Ubuntu** (`apt` + `ufw` + AppArmor + `/etc/chrony/chrony.conf`), **CachyOS** (`pacman` + `ufw` + `sdboot-manage`/Limine/GRUB), and **Bluefin Dakota** (`bootc`/`composefs` image-mode + `nftables` + `/etc/aegis/bootc/` staging without `dnf`/`rpm-ostree`)
   - Layered config (`AegisConfig`), `SystemEnv`/`ChrootFsEnv` sysroot & container abstraction (`--root`, `--container-mode`), and platform auto-detection
-  - Clean-slate provisioning engine (`provisioner.rs`): 9-step bootstrap (`packages`, `blocky`, `chrony-nts`, `warp`, `inbound-firewall`, `opensnitch`, `kernel-hardening`, `auto-updates`, `isolation-vaults`) plus `--rollback`
-  - Live activity collector (Blocky blocked DNS, OpenSnitch events, Plasma Vault open file handles)
-  - BIOS/UEFI inspector (`DMI`, `Secure Boot`, `/sys/class/firmware-attributes/` for HP/Dell/Lenovo, and `fwupd` HSI)
-  - Markdown & JSON report exporter
-  - v2 declarative provisioning blueprint (`provision.rs`)
-- `crates/aegisctl`: Command-line tool (`status`, `audit`, `actions`, `action`, `bootstrap`, `dns`, `vpn`, `opensnitch`, `services`, `vault`, `wallet`, `bios`, `activity`, `plan`, `watch`) with exit codes `0` (OK), `1` (Warn), `2` (Critical). Supports `--root <sysroot>` and `--container-mode` for offline sysroot inspection and ephemeral container provisioning.
-- `crates/aegis-watchd`: Lightweight background user watchdog (`aegis-watchd.service`) that sends deduplicated desktop notifications for staged OS updates (`rpm-ostree`), Flatpak background updates, NVIDIA host↔Flatpak GL runtime mismatches (with proactive auto-sync), Blocky container updates, and live shield degradations/recoveries.
-- `crates/aegis-ui-kit`: Shared GNOME Libadwaita Dark GPUI theme, standalone shell (`StandaloneToolShell<V>`), and reusable embeddable views (`DnsView`, `VpnView`, `OpenSnitchView`, `ServicesView`, `VaultsView`, `FirmwareView`) ready to embed inside a custom distro Control Panel.
-- `crates/aegis-ui`: Unified Aegis Control Center (GPUI, Libadwaita Dark theme) embedding Overview, 6 Shields, Live Activity, DNS & Blocky, VPN & Exceptions, OpenSnitch Firewall, Vaults & Flatpaks, Services & Daemons, BIOS & Firmware, and Provision Plan inside one window (supports `--page <section>`).
-- `crates/aegis-gtk`: Native GTK4 + Libadwaita (`gtk4-rs` / `libadwaita`) single-instance Control Center following the desktop Light/Dark scheme via XDG Portal, with Spanish UI, native `AdwAlertDialog` prompts, and `--page <section>` routing.
-- `crates/aegis-dns`: Standalone DNS & Blocky manager (enable/disable Blocky cleanly, DoH/DoT/Direct DoT/DHCP modes, curated encrypted DNS providers, HaGeZi filtering levels, and log privacy).
-- `crates/aegis-vpn`: Standalone Global VPN & Split-Tunnel Exceptions manager (connect/disconnect WARP/WireGuard, boot policy, 1-click Flatpak `vpnbypass.slice` exceptions, native `.desktop` `sin-warp` wrappers, and persistent nftables IPv4/CIDR bypasses).
-- `crates/aegis-opensnitch`: Standalone OpenSnitch outbound application firewall manager (enable/disable daemon & boot startup, launch UI, default action/duration, eBPF/nftables & security toggles, WARP exclusion safety check, and saved rules review/deletion).
-- `crates/aegis-services`: Standalone Windows `services.msc`-style systemd Services & Boot Daemons manager.
-- `crates/aegis-vaults`: Standalone Encrypted Vaults & Universal Flatpak Vaulting manager (with `oo7` Master Wallet & dismissible sensitive-app recommendations).
-- `crates/aegis-firmware`: Standalone BIOS / UEFI / Secure Boot / `fwupd` HSI hardware security inspector.
+  - Clean-slate provisioning engine (`provisioner.rs`) + declarative installer (`installer.rs` / `install.sh`)
+  - Native Linux Landlock sandbox (`landlock_sandbox.rs`), KDE Dolphin ServiceMenus (`desktop_menus.rs`), kernel `sysctl` / IPv6 / MAC hardening (`hardening.rs`), privacy controls (`privacy.rs`), layered EDR (`edr.rs`), native Rust vault monitor (`vault_monitor.rs`), `oo7` Master Wallet (`wallet.rs`), and boot/maintenance coordination (`watch_guard.rs`)
+- `crates/aegisctl`: Command-line tool (`status`, `audit`, `actions`, `action`, `bootstrap`, `install`, `uninstall`, `dns`, `vpn`, `opensnitch`, `edr`, `services`, `vault`, `wallet`, `harden`, `privacy`, `desktop-menus`, `open-isolated`, `bios`, `activity`, `plan`, `watch`).
+- `crates/aegis-run`: Zero-dependency Linux Landlock CLI sandbox (`strict`, `dev`, `media` profiles, `--audit`, `--dry-run`, `--info`).
+- `crates/aegis-watchd`: Lightweight background user watchdog (`aegis-watchd.service`) with native KDE Plasma System Tray icon (`StatusNotifierItem` + `DBusMenu`), clickable desktop notifications, integrated Rust Vault Monitor & Auto-Lock, boot warm-up grace, maintenance-window debouncing, persistence FIM, clipboard auto-clear, and Bluetooth auto-off.
+- `crates/aegis-gtk`: Default native **GTK4 + Libadwaita** single-instance Control Center (`io.aegis.ControlCenter`) following the desktop Light/Dark scheme via XDG Portal, with Spanish UI, native `AdwAlertDialog` prompts, `--page <section>` routing, and `--toggle` minimize/restore for tray clicks.
 
 ## Instalación rápida (1 comando)
 
@@ -84,5 +74,5 @@ aegisctl bios
 aegisctl plan
 aegisctl actions
 aegisctl action blocky-pause-5m
-aegis-ui
+aegis-gtk
 ```

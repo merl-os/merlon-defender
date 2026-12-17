@@ -45,25 +45,14 @@ jobs:
             bash -n "$script"
           done
 
-      - name: Install native system dependencies (GPUI / Wayland / X11 / XCB / Fontconfig)
+      - name: Install native system dependencies (GTK4 / Libadwaita)
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential \
             pkg-config \
-            clang \
-            libclang-dev \
-            libwayland-dev \
-            libx11-dev \
-            libxcb1-dev \
-            libxcb-render0-dev \
-            libxcb-shape0-dev \
-            libxcb-xfixes0-dev \
-            libxcb-xkb-dev \
-            libxkbcommon-dev \
-            libxkbcommon-x11-dev \
-            libfontconfig1-dev \
-            libfreetype-dev
+            libgtk-4-dev \
+            libadwaita-1-dev
 
       - name: Install stable Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -106,7 +95,7 @@ jobs:
         run: |
           test -x target/release/aegisctl
           test -x target/release/aegis-run
-          test -x target/release/aegis-ui
+          test -x target/release/aegis-gtk
           test -x target/release/aegis-watchd
           ./target/release/aegisctl --version
           ./target/release/aegis-run --info

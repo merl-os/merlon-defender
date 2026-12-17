@@ -1,4 +1,6 @@
-use super::{AEGIS_BINARIES, InstallEvent, InstallOptions, InstallStepResult};
+use super::{
+    AEGIS_BINARIES, InstallEvent, InstallOptions, InstallStepResult, LEGACY_GPUI_BINARIES,
+};
 use crate::env::SystemEnv;
 use anyhow::{Context, Result};
 use std::fs;
@@ -93,27 +95,22 @@ pub(super) fn install_binaries_step(
         installed.push(bin);
     }
 
-    // Optional native GTK4/Libadwaita UI binary if compiled in crates/aegis-gtk/target/release
-    if let Some(repo_root) = from_dir.parent().and_then(|p| p.parent()) {
-        let gtk_src = repo_root.join("crates/aegis-gtk/target/release/aegis-gtk");
-        if gtk_src.is_file() {
-            let dest_logical = bin_dir.join("aegis-gtk");
-            let dest_real = env.resolve_path(&dest_logical);
-            if opts.dry_run {
-                on_event(InstallEvent::Verbose(format!(
-                    "[plan] copiar atómicamente {} -> {} (modo 0755)",
-                    gtk_src.display(),
-                    dest_logical.display()
-                )));
-            } else {
-                on_event(InstallEvent::Verbose(format!(
-                    "Instalando {} -> {} (0755)",
-                    gtk_src.display(),
-                    dest_logical.display()
-                )));
-                atomic_install_file(&gtk_src, &dest_real, 0o755)?;
+    // Clean up retired GPUI binaries if upgrading from an older Aegis install
+    for &legacy in LEGACY_GPUI_BINARIES {
+        let p = bin_dir.join(legacy);
+        if env.path_exists(&p) {
+            on_event(InstallEvent::Verbose(format!(
+                "{} binario GPUI obsoleto {}",
+                if opts.dry_run {
+                    "[plan] retirar"
+                } else {
+                    "Retirando"
+                },
+                p.display()
+            )));
+            if !opts.dry_run {
+                let _ = env.remove_path(&p);
             }
-            installed.push("aegis-gtk");
         }
     }
 

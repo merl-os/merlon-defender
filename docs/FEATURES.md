@@ -1,6 +1,6 @@
 # Aegis Security Center — Catálogo de Características Implementadas
 
-> Inventario actualizado de toda la funcionalidad **real y verificada** disponible hoy en Aegis (`aegis-core`, `aegisctl`, `aegis-watchd`, suite modular GPUI Libadwaita Dark y `aegis-gtk`).
+> Inventario actualizado de toda la funcionalidad **real y verificada** disponible hoy en Aegis (`aegis-core`, `aegisctl`, `aegis-run`, `aegis-watchd` y la interfaz nativa **`aegis-gtk`** en GTK4 + Libadwaita).
 
 ---
 
@@ -97,11 +97,9 @@
 * **Visor de Servicios y Daemons (`services.rs` · `aegisctl services` · `aegis-services`):** vista estilo Windows `services.msc` para unidades `systemd` de Sistema y Usuario con filtros (`Activos`, `Boot`, `Seguridad`, `Fallidos`, búsqueda) y control completo (`start`/`stop`/`restart`/`enable`/`disable`) vía Polkit.
 * **Inspector BIOS / UEFI / Hardware (`bios.rs` · `aegisctl bios` · `aegis-firmware`):** DMI de placa y BIOS, Secure Boot, `fwupd` HSI y atributos `/sys/class/firmware-attributes/`.
 * **Watchdog de escritorio e icono de bandeja KDE (`aegis-watchd`):**
-  * **Icono nativo en la barra de tareas / bandeja de KDE Plasma (`StatusNotifierItem` + `DBusMenu` sobre `zbus`):** escudo dinámico según estado (`security-high` / `security-medium` / `security-low`), tooltip con puntuación y alertas EDR activas, clic izquierdo para abrir `aegis-ui` (directo a EDR si hay alertas) y menú contextual con accesos rápidos a cada módulo, limpieza de portapapeles y toggle de Bluetooth.
-  * **Notificaciones clicables:** al pulsar en cualquier aviso (o en su botón de acción), abre automáticamente `aegis-ui --page <sección>` en el panel correspondiente (`edr`, `dns`, `opensnitch`, `vaults`, `firmware`, `overview`).
+  * **Icono nativo en la barra de tareas / bandeja de KDE Plasma (`StatusNotifierItem` + `DBusMenu` sobre `zbus`):** escudo dinámico según estado (`security-high` / `security-medium` / `security-low`), tooltip con elementos por revisar, comprobaciones incompletas y alertas EDR, clic izquierdo para abrir el resumen de seguridad, las alertas del detector y los últimos avisos y menú contextual con accesos rápidos a cada módulo, limpieza de portapapeles y toggle de Bluetooth.
+  * **Notificaciones de sesión.** Aegis muestra avisos Adwaita en primer plano y usa el escritorio en segundo plano. La campana reúne los últimos 30 avisos en `$XDG_RUNTIME_DIR/aegis-notices`. Cada aviso abre una ficha con la hora, el riesgo, los pasos recomendados y un enlace al módulo correspondiente. Los datos del evento pueden incluir rutas y nombres de procesos.
   * Monitoriza actualizaciones `rpm-ostree`/`bootc`, Flatpak, desincronizaciones NVIDIA host↔Flatpak (con auto-sync), Blocky, degradación de escudos, sugerencias de bóvedas, alertas críticas EDR/FIM, auto-limpieza de portapapeles y auto-apagado de Bluetooth.
-* **Interfaces gráficas modulares:**
-  * **`aegis-ui` (GPUI · Libadwaita Dark):** ventana única integrada con sidebar agrupado (`General`, `Network & Privacy`, `Protection & System`), soporte `--page <sección>` y protección `close_range(CLOSE_RANGE_CLOEXEC)` contra fugas de FDs gráficos.
-  * **Herramientas independientes:** `aegis-dns`, `aegis-vpn`, `aegis-opensnitch`, `aegis-edr`, `aegis-vaults`, `aegis-services`, `aegis-firmware` (compartiendo `aegis-ui-kit`).
-  * **`aegis-gtk` (GTK4 + Libadwaita nativo):** Centro de Control single-instance en español que sigue automáticamente el tema claro/oscuro de KDE Plasma vía XDG Portal, con diálogos nativos `AdwAlertDialog` y `--page <sección>`.
+* **Interfaz gráfica por defecto (`aegis-gtk` — GTK4 + Libadwaita nativo):**
+  * Panel de Control unificado single-instance (`io.aegis.ControlCenter`) en español que sigue automáticamente el tema claro/oscuro de KDE Plasma vía XDG Portal, con diálogos nativos `AdwAlertDialog`, navegación `--page <sección>`, minimizar/restaurar con `--toggle` y motor `aegis-core` desacoplado para poder añadir futuros frontends (p. ej. Qt) sin duplicar lógica.
 * **Devcontainer aislado (`.devcontainer/` + `scripts/dev-container.sh`):** entorno de desarrollo Podman que monta **solo el repositorio** (`/workspace`), sin `$HOME`, sin bóvedas, sin D-Bus, con `--cap-drop=ALL`, `no-new-privileges` y modo `--offline` (`--network=none`).

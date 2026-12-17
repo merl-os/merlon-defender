@@ -3,7 +3,7 @@
 //!
 //! Features:
 //! - Dynamic Breeze/Adwaita shield icon (`security-high` / `security-medium` / `security-low`).
-//! - Live tooltip showing overall Aegis score, status, and active EDR alert count.
+//! - Live tooltip showing pending checks, status, and active EDR alert count.
 //! - Left-click (`Activate`) opens `aegis-ui` directly on `edr` (if critical alerts) or `overview`.
 //! - Right-click native KDE menu with 1-click jumps to every Aegis section + privacy actions.
 //! - Automatic re-registration if `plasmashell` / `StatusNotifierWatcher` restarts.
@@ -43,9 +43,9 @@ fn resolve_bin(name: &str) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// Resolves the `aegis-ui` binary next to the current `aegis-watchd` binary, then `~/.local/bin`, then `$PATH`.
+/// Resolves the default `aegis-gtk` UI binary next to `aegis-watchd`, then `~/.local/bin`, then `$PATH`.
 pub fn resolve_aegis_ui_bin() -> PathBuf {
-    resolve_bin("aegis-ui")
+    resolve_bin("aegis-gtk")
 }
 
 fn spawn_gui_bin(bin: PathBuf, args: &[&str], activation_token: Option<&str>) {
@@ -78,24 +78,25 @@ fn spawn_gui_bin(bin: PathBuf, args: &[&str], activation_token: Option<&str>) {
     let _ = cmd.spawn();
 }
 
-/// Toggles `aegis-ui` minimize/restore if already open, or launches it on `page`.
-pub fn toggle_aegis_window(page: &str, activation_token: Option<&str>) {
+pub fn open_summary(activation_token: Option<&str>) {
     spawn_gui_bin(
         resolve_aegis_ui_bin(),
-        &["--toggle", "--page", page],
+        &["--page", "overview"],
         activation_token,
     );
 }
 
-/// Spawns `aegis-ui --page <page>` detached in the background (reuses open window via single-instance IPC).
-pub fn open_aegis_page(page: &str) {
-    spawn_gui_bin(resolve_aegis_ui_bin(), &["--page", page], None);
+pub fn open_notice(time: i64, _page: &str) {
+    spawn_gui_bin(
+        resolve_aegis_ui_bin(),
+        &["--page", "activity", "--notice", &time.to_string()],
+        None,
+    );
 }
 
-/// Spawns `aegis-gtk --page <page>` if installed (native GTK4/Libadwaita single-instance app).
-pub fn open_aegis_gtk_page(page: &str) {
-    let bin = resolve_bin("aegis-gtk");
-    spawn_gui_bin(bin, &["--page", page], None);
+/// Spawns `aegis-gtk --page <page>` detached in the background (reuses open window via D-Bus single-instance).
+pub fn open_aegis_page(page: &str) {
+    spawn_gui_bin(resolve_aegis_ui_bin(), &["--page", page], None);
 }
 
 /// Handle held by the `aegis-watchd` main loop to push live status updates to the KDE tray icon.
@@ -200,25 +201,25 @@ impl AegisDBusMenu {
                 Some("security-high"),
                 true,
             ),
-            menu_item(11, "Monitor EDR y Amenazas", Some("security-low"), true),
-            menu_item(12, "Actividad en Vivo", Some("view-history"), true),
+            menu_item(11, "Sensores y EDR", Some("security-low"), true),
+            menu_item(12, "Actividad y alertas", Some("view-history"), true),
             menu_separator(19),
-            menu_item(13, "DNS y Blocky", Some("network-server"), true),
-            menu_item(14, "VPN y Exclusiones", Some("network-vpn"), true),
+            menu_item(13, "DNS y filtrado", Some("network-server"), true),
+            menu_item(14, "VPN y excepciones", Some("network-vpn"), true),
             menu_item(
                 15,
-                "Firewall OpenSnitch",
+                "Cortafuegos OpenSnitch",
                 Some("preferences-system-firewall"),
                 true,
             ),
             menu_item(16, &vaults_label, Some("folder-locked"), true),
             menu_item(
                 17,
-                "Servicios y Daemons",
+                "Sistema · Servicios",
                 Some("preferences-system-services"),
                 true,
             ),
-            menu_item(18, "Firmware y BIOS", Some("computer"), true),
+            menu_item(18, "Sistema · Firmware y BIOS", Some("computer"), true),
             menu_separator(20),
             menu_item(24, autolock_label, Some("object-locked"), true),
         ];
@@ -241,15 +242,6 @@ impl AegisDBusMenu {
                 "Encender Bluetooth"
             };
             children.push(menu_item(22, bt_label, Some("network-bluetooth"), true));
-        }
-
-        if resolve_bin("aegis-gtk").is_file() {
-            children.push(menu_item(
-                23,
-                "Abrir versión GTK4 / Libadwaita",
-                Some("security-high"),
-                true,
-            ));
         }
 
         let mut root_props: HashMap<String, OwnedValue> = HashMap::new();
@@ -291,7 +283,6 @@ impl AegisDBusMenu {
                     }
                 });
             }
-            23 => open_aegis_gtk_page("overview"),
             24 => {
                 let st = Arc::clone(&self.state);
                 let rev = Arc::clone(&self.revision);
@@ -412,7 +403,6 @@ mod tests {
         snap.status = Severity::Ok;
         assert_eq!(snap.icon_name(), "security-high");
         assert_eq!(snap.sni_status(), "Active");
-        assert_eq!(snap.default_click_page(), "overview");
 
         snap.status = Severity::Warn;
         assert_eq!(snap.icon_name(), "security-medium");
@@ -421,14 +411,13 @@ mod tests {
         snap.last_alert_summary = Some("[AEGIS-EDR-001] cross-vault".into());
         assert_eq!(snap.icon_name(), "security-low");
         assert_eq!(snap.sni_status(), "NeedsAttention");
-        assert_eq!(snap.default_click_page(), "edr");
         assert!(snap.tooltip_subtitle().contains("2 alerta(s) EDR"));
     }
 
     #[test]
     fn dbus_menu_root_layout_builds_valid_variants() {
         let state = Arc::new(Mutex::new(TraySnapshot {
-            score: Some(94),
+            reviews: Default::default(),
             status: Severity::Ok,
             edr_alert_count: 0,
             last_alert_summary: None,

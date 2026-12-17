@@ -23,6 +23,12 @@ impl VpnPage {
 
         let live_state: Rc<RefCell<Option<VpnLiveState>>> = Rc::new(RefCell::new(None));
         let syncing = Rc::new(Cell::new(false));
+        let health = crate::diagnostics::HealthBanner::attach(
+            &page,
+            ctx.clone(),
+            "vpn",
+            crate::audit_cache::View::Vpn,
+        );
 
         // 1. Live VPN Tunnel Status & Global Policy
         let status_group = adw::PreferencesGroup::new();
@@ -338,7 +344,10 @@ impl VpnPage {
             let ctx = ctx.clone();
             let live_state = Rc::clone(&live_state);
             let render_state = Rc::clone(&render_state);
+            let health = health.clone();
+            let rh = Rc::clone(&refresh_holder);
             Rc::new(move || {
+                health.refresh(&ctx, rh.borrow().clone());
                 let eng = Arc::clone(&ctx.engine);
                 let ls = Rc::clone(&live_state);
                 let rs = Rc::clone(&render_state);

@@ -1,20 +1,24 @@
 mod audit_cache;
+mod diagnostics;
 mod navigation;
+mod notices;
 mod pages;
 mod sidebar;
 mod ui_helpers;
 
 use adw::prelude::*;
 use aegis_core::AegisEngine;
+use aegis_core::model::Severity;
 use gtk4 as gtk;
 use gtk4::gio;
 use libadwaita as adw;
+use navigation::{Route, parse_cli_from_args, resolve_route};
+use pages::activity::ActivityPage;
 use pages::dns::DnsPage;
-use pages::edr::EdrPage;
-use pages::firmware::{FirmwarePage, PlanPage};
+use pages::edr::{EdrPage, read_state};
 use pages::opensnitch::OpenSnitchPage;
-use pages::overview::{ActivityPage, OverviewPage};
-use pages::services::ServicesPage;
+use pages::overview::OverviewPage;
+use pages::system::SystemPage;
 use pages::vaults::VaultsPage;
 use pages::vpn::VpnPage;
 use std::cell::RefCell;
@@ -24,14 +28,15 @@ use ui_helpers::{AEGIS_GTK_CSS, AppCtx};
 
 const APP_ID: &str = "io.aegis.ControlCenter";
 
-use navigation::{normalize_page_id, parse_cli_from_args};
-
 struct WindowHandle {
+    ctx: AppCtx,
     window: adw::ApplicationWindow,
-    navigate: Rc<dyn Fn(&str)>,
+    navigate: Rc<dyn Fn(Route)>,
+    open_notice: Rc<dyn Fn(i64)>,
+    minimized: Rc<std::cell::Cell<bool>>,
 }
 
-fn build_main_window(app: &adw::Application, initial_page: &str) -> WindowHandle {
+fn build_main_window(app: &adw::Application, initial_route: Route) -> WindowHandle {
     // Follow KDE Plasma light/dark color scheme automatically via XDG Desktop Portal
     adw::StyleManager::default().set_color_scheme(adw::ColorScheme::Default);
 
@@ -58,38 +63,33 @@ fn build_main_window(app: &adw::Application, initial_page: &str) -> WindowHandle
     let toast_overlay = adw::ToastOverlay::new();
     let ctx = AppCtx::new(engine, window.clone(), toast_overlay.clone());
 
-    // Content stack
+    // Content stack (8 focused sections)
     let stack = gtk::Stack::new();
     stack.set_hhomogeneous(false);
     stack.set_transition_type(gtk::StackTransitionType::Crossfade);
     stack.set_transition_duration(140);
 
-    // Build all pages
     let overview_page = Rc::new(OverviewPage::build(ctx.clone()));
     let activity_page = Rc::new(ActivityPage::build(ctx.clone()));
+    let edr_page = Rc::new(EdrPage::build(ctx.clone()));
+    let vaults_page = Rc::new(VaultsPage::build(ctx.clone()));
     let dns_page = Rc::new(DnsPage::build(ctx.clone()));
     let vpn_page = Rc::new(VpnPage::build(ctx.clone()));
     let opensnitch_page = Rc::new(OpenSnitchPage::build(ctx.clone()));
-    let edr_page = Rc::new(EdrPage::build(ctx.clone()));
-    let vaults_page = Rc::new(VaultsPage::build(ctx.clone()));
-    let services_page = Rc::new(ServicesPage::build(ctx.clone()));
-    let firmware_page = Rc::new(FirmwarePage::build(ctx.clone()));
-    let plan_page = Rc::new(PlanPage::build(ctx.clone()));
+    let system_page = Rc::new(SystemPage::build(ctx.clone()));
 
     stack.add_named(&overview_page.widget, Some("overview"));
     stack.add_named(&activity_page.widget, Some("activity"));
+    stack.add_named(&edr_page.widget, Some("edr"));
+    stack.add_named(&vaults_page.widget, Some("vaults"));
     stack.add_named(&dns_page.widget, Some("dns"));
     stack.add_named(&vpn_page.widget, Some("vpn"));
     stack.add_named(&opensnitch_page.widget, Some("opensnitch"));
-    stack.add_named(&edr_page.widget, Some("edr"));
-    stack.add_named(&vaults_page.widget, Some("vaults"));
-    stack.add_named(&services_page.widget, Some("services"));
-    stack.add_named(&firmware_page.widget, Some("firmware"));
-    stack.add_named(&plan_page.widget, Some("plan"));
+    stack.add_named(&system_page.widget, Some("system"));
 
     toast_overlay.set_child(Some(&stack));
 
-    // Content HeaderBar + ToolbarView
+    // Clean Content HeaderBar (no redundant bell icon; live badges live in the sidebar)
     let content_title = adw::WindowTitle::new("Resumen", "");
     let content_header = adw::HeaderBar::new();
     content_header.set_title_widget(Some(&content_title));
@@ -130,7 +130,7 @@ fn build_main_window(app: &adw::Application, initial_page: &str) -> WindowHandle
         .child(&content_toolbar)
         .build();
 
-    // Sidebar (GNOME Settings grouped style)
+    // Sidebar
     let sidebar_header = adw::HeaderBar::new();
     sidebar_header.set_show_end_title_buttons(false);
     sidebar_header.set_title_widget(Some(&adw::WindowTitle::new("Aegis", "Centro de seguridad")));
@@ -143,11 +143,7 @@ fn build_main_window(app: &adw::Application, initial_page: &str) -> WindowHandle
     search.set_margin_top(6);
     search.set_margin_bottom(4);
     search.set_search_delay(0);
-    let sidebar::Sidebar {
-        rows: row_map,
-        titles: title_map,
-        lists: listboxes,
-    } = sidebar::build(&sidebar_box, &search);
+    let sidebar = Rc::new(sidebar::build(&sidebar_box, &search));
 
     let sidebar_scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
@@ -168,8 +164,8 @@ fn build_main_window(app: &adw::Application, initial_page: &str) -> WindowHandle
     let split_view = adw::NavigationSplitView::new();
     split_view.set_sidebar(Some(&sidebar_nav_page));
     split_view.set_content(Some(&content_nav_page));
-    split_view.set_min_sidebar_width(232.0);
-    split_view.set_max_sidebar_width(244.0);
+    split_view.set_min_sidebar_width(240.0);
+    split_view.set_max_sidebar_width(256.0);
     window.set_size_request(420, 480);
     let compact = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
         adw::BreakpointConditionLengthType::MaxWidth,
@@ -181,76 +177,185 @@ fn build_main_window(app: &adw::Application, initial_page: &str) -> WindowHandle
 
     window.set_content(Some(&split_view));
 
-    // Navigation triggers the initial refresh, including on startup.
-    let refresh_page: Rc<dyn Fn(&str)> = {
-        let ov = Rc::clone(&overview_page);
-        let ac = Rc::clone(&activity_page);
-        let dn = Rc::clone(&dns_page);
-        let vp = Rc::clone(&vpn_page);
-        let os = Rc::clone(&opensnitch_page);
-        let ed = Rc::clone(&edr_page);
-        let va = Rc::clone(&vaults_page);
-        let sv = Rc::clone(&services_page);
-        let fw = Rc::clone(&firmware_page);
-        let pl = Rc::clone(&plan_page);
-        Rc::new(move |id: &str| match id {
-            "overview" => ov.refresh(),
-            "activity" => ac.refresh(),
-            "dns" => dn.refresh(),
-            "vpn" => vp.refresh(),
-            "opensnitch" => os.refresh(),
-            "edr" => ed.refresh(),
-            "vaults" => va.refresh(),
-            "services" => sv.refresh(),
-            "firmware" => fw.refresh(),
-            "plan" => pl.refresh(),
-            _ => {}
+    // Live sidebar badge updater (uses cached audit + session notices + unread EDR alerts)
+    let refresh_badges: Rc<dyn Fn()> = {
+        let ctx = ctx.clone();
+        let sb = Rc::clone(&sidebar);
+        Rc::new(move || {
+            let sb_shield = Rc::clone(&sb);
+            ctx.inspect(audit_cache::View::Badges, move |snap| {
+                let counts = diagnostics::count_by_page(&snap);
+                for page in ["dns", "vpn", "opensnitch", "vaults", "system"] {
+                    if let Some(&(n, sev)) = counts.get(page) {
+                        sb_shield.set_badge(page, n, sev);
+                    } else {
+                        sb_shield.set_badge(page, 0, Severity::Ok);
+                    }
+                }
+            });
+
+            let sb_edr = Rc::clone(&sb);
+            let eng = Arc::clone(&ctx.engine);
+            ctx.spawn_bg(
+                move || {
+                    let st = eng.edr_status();
+                    let marks = read_state::load(&read_state::path()).unwrap_or_default();
+                    let unread_edr_ids: Vec<String> = st
+                        .recent_alerts
+                        .iter()
+                        .filter(|a| !marks.contains(&read_state::key(a)))
+                        .map(|a| a.id.clone())
+                        .collect();
+                    let sensor_warn = !st.watchd_active
+                        || (st.tetragon_active
+                            && st.tetragon_log != aegis_core::edr::EventLogStatus::Readable);
+                    (unread_edr_ids, sensor_warn)
+                },
+                move |(unread_edr_ids, sensor_warn)| {
+                    let (total_activity, has_crit_notice) =
+                        notices::unread_activity_count(&unread_edr_ids);
+                    let unread_edr = unread_edr_ids.len();
+                    let act_sev = if unread_edr > 0 || has_crit_notice {
+                        Severity::Critical
+                    } else {
+                        Severity::Warn
+                    };
+                    sb_edr.set_badge("activity", total_activity, act_sev);
+                    if sensor_warn {
+                        sb_edr.set_badge("edr", 1, Severity::Warn);
+                    } else if unread_edr > 0 {
+                        sb_edr.set_badge("edr", unread_edr, Severity::Critical);
+                    } else {
+                        sb_edr.set_badge("edr", 0, Severity::Ok);
+                    }
+                },
+            );
         })
     };
 
-    // Unified navigation closure (clears selection in sibling section listboxes + switches stack)
-    let listboxes_rc = Rc::new(listboxes);
-    let row_map_rc = Rc::new(row_map);
+    {
+        let rb = Rc::clone(&refresh_badges);
+        ctx.set_badge_refresher(move || rb());
+    }
 
-    let navigate: Rc<dyn Fn(&str)> = {
+    let refresh_page: Rc<dyn Fn(&str)> = {
+        let ov = Rc::clone(&overview_page);
+        let ac = Rc::clone(&activity_page);
+        let ed = Rc::clone(&edr_page);
+        let va = Rc::clone(&vaults_page);
+        let dn = Rc::clone(&dns_page);
+        let vp = Rc::clone(&vpn_page);
+        let os = Rc::clone(&opensnitch_page);
+        let sy = Rc::clone(&system_page);
+        let rb = Rc::clone(&refresh_badges);
+        Rc::new(move |id: &str| {
+            rb();
+            match id {
+                "overview" => ov.refresh(),
+                "activity" => ac.refresh(),
+                "edr" => ed.refresh(),
+                "vaults" => va.refresh(),
+                "dns" => dn.refresh(),
+                "vpn" => vp.refresh(),
+                "opensnitch" => os.refresh(),
+                "system" => sy.refresh(),
+                _ => {}
+            }
+        })
+    };
+
+    let navigate: Rc<dyn Fn(Route)> = {
         let stack = stack.clone();
         let content_title = content_title.clone();
         let content_nav_page = content_nav_page.clone();
         let split_view = split_view.clone();
-        let listboxes_rc = Rc::clone(&listboxes_rc);
-        let row_map_rc = Rc::clone(&row_map_rc);
+        let sb = Rc::clone(&sidebar);
+        let ac = Rc::clone(&activity_page);
+        let sy = Rc::clone(&system_page);
         let refresh_page = Rc::clone(&refresh_page);
 
-        Rc::new(move |raw_id: &str| {
-            let id = normalize_page_id(raw_id);
-            for lb in listboxes_rc.iter() {
+        Rc::new(move |route: Route| {
+            for lb in &sb.lists {
                 lb.unselect_all();
             }
-            if let Some(row) = row_map_rc.get(id)
+            if let Some(row) = sb.rows.get(route.page)
                 && let Some(parent_lb) =
                     row.parent().and_then(|p| p.downcast::<gtk::ListBox>().ok())
             {
                 parent_lb.select_row(Some(row));
             }
 
-            stack.set_visible_child_name(id);
-            let title = title_map.get(id).copied().unwrap_or("Aegis");
+            if route.page == "system"
+                && let Some(sub) = route.subtab
+            {
+                sy.select_tab(sub);
+            } else if route.page == "activity"
+                && let Some(sub) = route.subtab
+            {
+                ac.select_tab(sub);
+            }
+
+            ac.set_visible_page(route.page == "activity");
+            stack.set_visible_child_name(route.page);
+            let title = sb.titles.get(route.page).copied().unwrap_or("Aegis");
             content_title.set_title(title);
             content_nav_page.set_title(title);
             split_view.set_show_content(true);
-            refresh_page(id);
+            refresh_page(route.page);
+        })
+    };
+
+    let open_notice: Rc<dyn Fn(i64)> = {
+        let nav = Rc::clone(&navigate);
+        let ac = Rc::clone(&activity_page);
+        let rb = Rc::clone(&refresh_badges);
+        Rc::new(move |time: i64| {
+            nav(Route {
+                page: "activity",
+                subtab: Some("alerts"),
+            });
+            ac.focus_notice(time);
+            rb();
         })
     };
 
     {
         let nav = Rc::clone(&navigate);
-        let lists = Rc::clone(&listboxes_rc);
+        ctx.set_navigator(move |raw| nav(resolve_route(raw)));
+    }
+    {
+        let on = Rc::clone(&open_notice);
+        ctx.set_notice_opener(move |time| on(time));
+    }
+
+    // Install foreground notice socket listener (updates Overview, Activity & sidebar badges)
+    {
+        let ov_notices = overview_page.notices.clone();
+        let ac = Rc::clone(&activity_page);
+        let rb = Rc::clone(&refresh_badges);
+        let st = stack.clone();
+        notices::install_listener(
+            &ctx,
+            Rc::new(move || {
+                notices::populate_summary(&ov_notices, notices::SUMMARY_LIMIT);
+                rb();
+                if st.visible_child_name().as_deref() == Some("activity") {
+                    ac.refresh_alerts_only();
+                }
+            }),
+        );
+    }
+
+    // Sidebar search activation
+    {
+        let nav = Rc::clone(&navigate);
+        let sb = Rc::clone(&sidebar);
         search.connect_activate(move |entry| {
-            for list in lists.iter() {
+            for list in &sb.lists {
                 let mut index = 0;
                 while let Some(row) = list.row_at_index(index) {
                     if row.is_visible() {
-                        nav(row.widget_name().as_str());
+                        nav(resolve_route(row.widget_name().as_str()));
                         entry.set_text("");
                         return;
                     }
@@ -261,12 +366,12 @@ fn build_main_window(app: &adw::Application, initial_page: &str) -> WindowHandle
     }
 
     // Wire sidebar clicks
-    for lb in listboxes_rc.iter() {
+    for lb in &sidebar.lists {
         let nav = Rc::clone(&navigate);
         let field = search.clone();
         lb.connect_row_activated(move |_, row| {
             field.set_text("");
-            nav(row.widget_name().as_str());
+            nav(resolve_route(row.widget_name().as_str()));
         });
     }
 
@@ -279,22 +384,32 @@ fn build_main_window(app: &adw::Application, initial_page: &str) -> WindowHandle
             if let Some(id) = stack.visible_child_name() {
                 ctx.invalidate_audit();
                 refresh_page(id.as_str());
-                ctx.toast("Actualizando estado del sistema...");
+                ctx.toast("Actualizando estado del sistema…");
             }
         });
     }
 
-    // Open the corresponding settings from the overview.
+    let minimized = Rc::new(std::cell::Cell::new(false));
     {
-        let nav = Rc::clone(&navigate);
-        ctx.set_navigator(move |id| nav(id));
+        let min = Rc::clone(&minimized);
+        window.connect_is_active_notify(move |w| {
+            if w.is_active() {
+                min.set(false);
+            }
+        });
     }
 
     // Select initial page
-    navigate(initial_page);
+    navigate(initial_route);
     window.present();
 
-    WindowHandle { window, navigate }
+    WindowHandle {
+        ctx,
+        window,
+        navigate,
+        open_notice,
+        minimized,
+    }
 }
 
 fn main() -> gtk::glib::ExitCode {
@@ -308,17 +423,48 @@ fn main() -> gtk::glib::ExitCode {
     let slot_cl = Rc::clone(&handle_slot);
     app.connect_command_line(move |app, cmdline| {
         let args = cmdline.arguments();
-        let requested_page = parse_cli_from_args(&args).0;
+        let (requested_route, toggle) = parse_cli_from_args(&args);
 
         let mut slot = slot_cl.borrow_mut();
         if let Some(ref handle) = *slot {
-            if let Some(page) = requested_page {
-                (handle.navigate)(page);
+            if toggle {
+                if handle.window.is_active() {
+                    handle.minimized.set(false);
+                }
+                if !handle.minimized.get() {
+                    handle.minimized.set(true);
+                    handle.window.minimize();
+                } else {
+                    handle.minimized.set(false);
+                    if let Some(route) = requested_route
+                        && route.page == "edr"
+                    {
+                        (handle.navigate)(route);
+                    }
+                    handle.window.present();
+                }
+            } else {
+                handle.minimized.set(false);
+                if let Some(route) = requested_route {
+                    handle.ctx.invalidate_audit();
+                    (handle.navigate)(route);
+                }
+                handle.window.present();
             }
-            handle.window.present();
         } else {
-            let initial = requested_page.unwrap_or("overview");
+            let initial = requested_route.unwrap_or(Route {
+                page: "overview",
+                subtab: None,
+            });
             *slot = Some(build_main_window(app, initial));
+        }
+        if let Some(time) = args
+            .windows(2)
+            .find(|a| a[0] == "--notice")
+            .and_then(|a| a[1].to_str()?.parse().ok())
+            && let Some(handle) = slot.as_ref()
+        {
+            (handle.open_notice)(time);
         }
         0
     });
