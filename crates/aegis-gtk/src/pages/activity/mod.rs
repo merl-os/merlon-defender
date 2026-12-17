@@ -48,7 +48,6 @@ impl ActivityPage {
         let filter_kind = Rc::new(Cell::new(FilterKind::Relevant));
         let severity_filter: Rc<Cell<Option<LogSeverity>>> = Rc::new(Cell::new(None));
         let search_query = Rc::new(RefCell::new(String::new()));
-        let show_technical = Rc::new(Cell::new(false));
         let paused = Rc::new(Cell::new(false));
         let is_visible_page = Rc::new(Cell::new(false));
         let timer_id: Rc<RefCell<Option<glib::SourceId>>> = Rc::new(RefCell::new(None));
@@ -75,12 +74,6 @@ impl ActivityPage {
         ]);
         sev_combo.set_valign(gtk::Align::Center);
 
-        let tech_toggle = gtk::ToggleButton::with_label("Técnico");
-        tech_toggle.add_css_class("flat");
-        tech_toggle.set_tooltip_text(Some(
-            "Mostrar mensajes internos de los demonios (DNS y cortafuegos)",
-        ));
-
         let btn_pause = gtk::Button::with_label("Pausar");
         btn_pause.add_css_class("flat");
         btn_pause.set_tooltip_text(Some("Pausar o reanudar la actualización en vivo (5s)"));
@@ -95,7 +88,6 @@ impl ActivityPage {
 
         row_top.append(&search);
         row_top.append(&sev_combo);
-        row_top.append(&tech_toggle);
         row_top.append(&btn_pause);
         row_top.append(&btn_mark_all);
         row_top.append(&btn_clear);
@@ -173,7 +165,6 @@ impl ActivityPage {
             let filter_kind = Rc::clone(&filter_kind);
             let severity_filter = Rc::clone(&severity_filter);
             let search_query = Rc::clone(&search_query);
-            let show_technical = Rc::clone(&show_technical);
             let btn_pause = btn_pause.clone();
 
             Rc::new(move || {
@@ -197,36 +188,13 @@ impl ActivityPage {
                     &data.live_events,
                 );
                 let query = search_query.borrow().clone();
-                let filtered = filter_entries(
-                    &merged,
-                    fk,
-                    severity_filter.get(),
-                    &query,
-                    show_technical.get(),
-                );
+                let filtered = filter_entries(&merged, fk, severity_filter.get(), &query);
 
-                let count_text = if filtered.hidden_technical > 0 {
-                    format!(
-                        "{} entradas · {} técnicos ocultos",
-                        filtered.items.len(),
-                        filtered.hidden_technical
-                    )
-                } else {
-                    format!("{} entradas", filtered.items.len())
-                };
-                count_label.set_text(&count_text);
+                count_label.set_text(&format!("{} entradas", filtered.len()));
 
-                let owned: Vec<LogEntry> = filtered.items.into_iter().cloned().collect();
+                let owned: Vec<LogEntry> = filtered.into_iter().cloned().collect();
                 if owned.is_empty() {
-                    let msg = if filtered.hidden_technical > 0 {
-                        format!(
-                            "Sin entradas visibles ({} técnicos ocultos; activa «Técnico» para verlos)",
-                            filtered.hidden_technical
-                        )
-                    } else {
-                        "Sin entradas para este filtro".into()
-                    };
-                    let empty = gtk::Label::new(Some(&msg));
+                    let empty = gtk::Label::new(Some("Sin entradas para este filtro"));
                     empty.add_css_class("dim-label");
                     empty.set_margin_top(28);
                     empty.set_margin_bottom(28);
@@ -440,16 +408,6 @@ impl ActivityPage {
             let render = Rc::clone(&render_list);
             search.connect_search_changed(move |entry| {
                 *q.borrow_mut() = entry.text().to_string();
-                render();
-            });
-        }
-
-        // Technical daemon chatter toggle
-        {
-            let tech = Rc::clone(&show_technical);
-            let render = Rc::clone(&render_list);
-            tech_toggle.connect_toggled(move |btn| {
-                tech.set(btn.is_active());
                 render();
             });
         }

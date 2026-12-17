@@ -456,3 +456,26 @@ pub fn control_service_with_env(
         },
     }
 }
+
+/// Reads a concise, read-only `systemctl status` snapshot for inspection in the UI.
+pub fn service_status_detail(unit: &str, scope: ServiceScope) -> String {
+    if let Err(msg) = validate_service_unit(unit) {
+        return msg;
+    }
+    let mut args = Vec::new();
+    if scope == ServiceScope::User {
+        args.push("--user");
+    }
+    args.extend(["status", "--no-pager", "-n", "10", "--", unit]);
+    match RealEnv.run_cmd("systemctl", &args) {
+        Ok(out) => {
+            let text = if !out.stdout.trim().is_empty() {
+                out.stdout
+            } else {
+                out.stderr
+            };
+            crate::activity::strip_ansi(text.trim())
+        }
+        Err(err) => format!("No se pudo consultar systemctl status: {err}"),
+    }
+}

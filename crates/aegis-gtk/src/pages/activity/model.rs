@@ -118,7 +118,6 @@ pub struct LogEntry {
     pub severity: LogSeverity,
     pub source: LogSource,
     pub is_live_stream: bool,
-    pub technical: bool,
     pub unread: bool,
     pub resolved_at: Option<i64>,
     pub code: Option<String>,
@@ -242,7 +241,6 @@ pub fn merge_timeline(
             severity,
             source: LogSource::from_page(&n.page),
             is_live_stream: false,
-            technical: false,
             unread,
             resolved_at: if is_recovery { None } else { n.resolved_at },
             code,
@@ -300,7 +298,6 @@ pub fn merge_timeline(
             severity,
             source: LogSource::Edr,
             is_live_stream: false,
-            technical: false,
             unread,
             resolved_at: None,
             code: Some(alert.rule_id.clone()),
@@ -333,7 +330,6 @@ pub fn merge_timeline(
             },
             source: LogSource::Change,
             is_live_stream: false,
-            technical: false,
             unread: false,
             resolved_at: None,
             code: Some(match h.origin {
@@ -389,7 +385,6 @@ pub fn merge_timeline(
             severity,
             source,
             is_live_stream: true,
-            technical: ev.technical,
             unread: false,
             resolved_at: None,
             code: ev.technical.then(|| "TÉCNICO".into()),
@@ -490,14 +485,14 @@ mod tests {
         let timeline = merge_timeline(&notices, &[], &HashSet::new(), &history, &live);
         assert_eq!(timeline.len(), 3);
 
-        let rel = filter_entries(&timeline, FilterKind::Relevant, None, "", false);
-        assert_eq!(rel.items.len(), 2);
-        assert!(rel.items.iter().all(|e| !e.is_live_stream));
+        let rel = filter_entries(&timeline, FilterKind::Relevant, None, "");
+        assert_eq!(rel.len(), 2);
+        assert!(rel.iter().all(|e| !e.is_live_stream));
 
-        let all = filter_entries(&timeline, FilterKind::All, None, "", false);
-        assert_eq!(all.items.len(), 3);
+        let all = filter_entries(&timeline, FilterKind::All, None, "");
+        assert_eq!(all.len(), 3);
 
-        let dns = filter_entries(&timeline, FilterKind::Dns, None, "", false);
-        assert_eq!(dns.items.len(), 2);
+        let dns = filter_entries(&timeline, FilterKind::Dns, None, "");
+        assert_eq!(dns.len(), 2);
     }
 }

@@ -45,28 +45,17 @@ impl FilterKind {
     }
 }
 
-pub struct FilterResult<'a> {
-    pub items: Vec<&'a LogEntry>,
-    pub hidden_technical: usize,
-}
-
 pub fn filter_entries<'a>(
     entries: &'a [LogEntry],
     kind: FilterKind,
     severity: Option<LogSeverity>,
     query: &str,
-    show_technical: bool,
-) -> FilterResult<'a> {
+) -> Vec<&'a LogEntry> {
     let q = query.trim().to_lowercase();
-    let mut hidden_technical = 0usize;
     let mut items = Vec::new();
 
     for entry in entries {
         if !kind.matches(entry) {
-            continue;
-        }
-        if entry.technical && !show_technical {
-            hidden_technical += 1;
             continue;
         }
         if let Some(sev) = severity
@@ -90,8 +79,5 @@ pub fn filter_entries<'a>(
         items.push(entry);
     }
 
-    FilterResult {
-        items,
-        hidden_technical,
-    }
+    items
 }
