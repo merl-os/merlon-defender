@@ -1,6 +1,11 @@
+use super::bridge::{
+    BRIDGE_CONFIG_PATH, BRIDGE_SERVICE_UNIT_PATH, BRIDGE_SOCKET_UNIT_PATH, BridgeConfig,
+    ROOT_AEGISCTL_PATH, client_token_path, default_allowed_exes, generate_pairing_token,
+    render_bridge_service, render_bridge_socket,
+};
 use super::config::{load_edr_config_with_env, save_edr_config_with_env};
 use super::templates::{render_auditd_rules, render_tetragon_policy, render_tetragon_quadlet};
-use super::{AUDITD_RULES_PATH, TETRAGON_POLICY_PATH, TETRAGON_QUADLET_PATH};
+use super::{AUDITD_RULES_PATH, TETRAGON_EVENTS_LOG, TETRAGON_POLICY_PATH, TETRAGON_QUADLET_PATH};
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;
 use std::path::Path;
@@ -142,8 +147,45 @@ pub fn stage_tetragon_policy_with_env(
         };
     }
 
+    let uid = env.uid();
+    let gid = read_primary_gid().unwrap_or(uid);
+    let token_path = client_token_path(&env.home_dir());
+    let token = match load_or_create_pairing_token(&token_path) {
+        Ok(t) if !t.is_empty() => t,
+        Ok(_) => {
+            return ActionOutcome {
+                action_id,
+                success: false,
+                message: "El secreto de vinculación del puente EDR está vacío.".into(),
+            };
+        }
+        Err(e) => {
+            return ActionOutcome {
+                action_id,
+                success: false,
+                message: format!(
+                    "No se pudo guardar el secreto de vinculación del puente EDR: {e}"
+                ),
+            };
+        }
+    };
+
+    let bridge_cfg = BridgeConfig {
+        allowed_uid: uid,
+        allowed_exes: default_allowed_exes(&env.home_dir()),
+        token,
+        log_path: TETRAGON_EVENTS_LOG.to_string(),
+    };
+    let bridge_json = serde_json::to_string_pretty(&bridge_cfg).unwrap_or_default();
+    let bridge_socket = render_bridge_socket(gid);
+    let bridge_service = render_bridge_service();
+    let src_aegisctl = resolve_aegisctl_source(&env.home_dir());
+
     let mut script = String::from("set -euo pipefail\n");
-    script.push_str("mkdir -p /etc/aegis/tetragon /etc/containers/systemd /var/log/aegis\n");
+    script.push_str(
+        "mkdir -p /etc/aegis/tetragon /etc/containers/systemd /var/log/aegis /usr/local/bin\n",
+    );
+    script.push_str("chmod 0700 /var/log/aegis\n");
     script.push_str(&format!(
         "cat <<'AEGIS_TETRA_POL_EOF' > {TETRAGON_POLICY_PATH}\n"
     ));
@@ -156,7 +198,35 @@ pub fn stage_tetragon_policy_with_env(
     script.push_str(&quadlet);
     script.push_str("AEGIS_TETRA_QUAD_EOF\n");
     script.push_str(&format!("chmod 0644 {TETRAGON_QUADLET_PATH}\n"));
+    if let Some(ref src) = src_aegisctl {
+        let escaped = src.to_string_lossy().replace('\'', "'\\''");
+        script.push_str(&format!(
+            "install -m 0755 -o root -g root '{escaped}' '{ROOT_AEGISCTL_PATH}'\n"
+        ));
+    }
+    script.push_str(&format!(
+        "cat <<'AEGIS_BRIDGE_CFG_EOF' > {BRIDGE_CONFIG_PATH}\n"
+    ));
+    script.push_str(&bridge_json);
+    script.push_str("\nAEGIS_BRIDGE_CFG_EOF\n");
+    script.push_str(&format!("chmod 0600 {BRIDGE_CONFIG_PATH}\n"));
+    script.push_str(&format!(
+        "cat <<'AEGIS_BRIDGE_SOCK_EOF' > {BRIDGE_SOCKET_UNIT_PATH}\n"
+    ));
+    script.push_str(&bridge_socket);
+    script.push_str("AEGIS_BRIDGE_SOCK_EOF\n");
+    script.push_str(&format!("chmod 0644 {BRIDGE_SOCKET_UNIT_PATH}\n"));
+    script.push_str(&format!(
+        "cat <<'AEGIS_BRIDGE_SVC_EOF' > {BRIDGE_SERVICE_UNIT_PATH}\n"
+    ));
+    script.push_str(&bridge_service);
+    script.push_str("AEGIS_BRIDGE_SVC_EOF\n");
+    script.push_str(&format!("chmod 0644 {BRIDGE_SERVICE_UNIT_PATH}\n"));
     script.push_str("systemctl daemon-reload\n");
+    script.push_str("systemctl enable --now aegis-edr-bridge.socket\n");
+    script.push_str(
+        "if systemctl is-active --quiet aegis-edr-bridge.service; then systemctl restart aegis-edr-bridge.service; fi\n",
+    );
     script.push_str(
         "if systemctl is-active --quiet aegis-tetragon.service; then systemctl restart aegis-tetragon.service; fi\n",
     );
@@ -166,7 +236,7 @@ pub fn stage_tetragon_policy_with_env(
             action_id,
             success: true,
             message: format!(
-                "Tetragon eBPF policy ({}) & Quadlet deployed. Start sensor with `sudo systemctl start aegis-tetragon.service`.",
+                "Tetragon eBPF ({}) y puente autenticado desplegados correctamente.",
                 if enforce_sigkill {
                     "Enforce SIGKILL"
                 } else {
@@ -185,4 +255,48 @@ pub fn stage_tetragon_policy_with_env(
             message: format!("Privilege elevation failed: {e}"),
         },
     }
+}
+
+fn read_primary_gid() -> Option<u32> {
+    std::fs::read_to_string("/proc/self/status")
+        .ok()?
+        .lines()
+        .find(|l| l.starts_with("Gid:"))?
+        .split_whitespace()
+        .nth(1)?
+        .parse()
+        .ok()
+}
+
+fn load_or_create_pairing_token(path: &Path) -> std::io::Result<String> {
+    if let Ok(existing) = std::fs::read_to_string(path) {
+        let trimmed = existing.trim();
+        if trimmed.len() == 64 && trimmed.chars().all(|c| c.is_ascii_hexdigit()) {
+            return Ok(trimmed.to_string());
+        }
+    }
+    let token = generate_pairing_token()?;
+    if let Some(parent) = path.parent() {
+        use std::os::unix::fs::DirBuilderExt;
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(parent)?;
+    }
+    crate::local_file::replace(path, token.as_bytes())?;
+    Ok(token)
+}
+
+fn resolve_aegisctl_source(home: &Path) -> Option<std::path::PathBuf> {
+    if let Ok(exe) = std::env::current_exe()
+        && exe.file_name().and_then(|n| n.to_str()) == Some("aegisctl")
+        && exe.is_file()
+    {
+        return Some(exe);
+    }
+    let local = home.join(".local/bin/aegisctl");
+    if local.is_file() {
+        return Some(local);
+    }
+    None
 }

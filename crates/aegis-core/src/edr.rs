@@ -1,16 +1,19 @@
 mod access;
+pub mod bridge;
 mod config;
 mod dns;
 mod events;
 mod flatpak;
 mod heuristics;
 mod integration;
+pub mod policy;
 mod response;
 mod scan;
 mod status;
 mod templates;
 
 pub use access::evaluate_fd_access;
+pub use bridge::{BRIDGE_CONFIG_PATH, BRIDGE_SOCKET_PATH, serve_bridge};
 pub use config::{
     add_ignored_process, add_ignored_process_with_env, edr_config_path_with_env, load_edr_config,
     load_edr_config_with_env, remove_ignored_process, remove_ignored_process_with_env,

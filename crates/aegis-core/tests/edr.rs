@@ -211,9 +211,35 @@ fn fileless_execution_and_tetragon_parser_and_renderers_work() {
     let detect_tp = render_tetragon_policy(Path::new("/var/home/alberto"), false);
     assert!(detect_tp.contains("kind: TracingPolicy"));
     assert!(detect_tp.contains("/.ssh/"));
+    assert!(detect_tp.contains(r#"operator: "NotPostfix""#));
+    assert!(detect_tp.contains("/known_hosts"));
+    assert!(detect_tp.contains("/known_hosts.old"));
+    assert!(detect_tp.contains(".pub"));
+    assert!(detect_tp.contains("/usr/local/bin/aegisctl"));
+    assert!(detect_tp.contains("/usr/bin/aws"));
+    assert!(!detect_tp.contains("/usr/bin/curl"));
     assert!(detect_tp.contains(r#"operator: "Equal""#));
     assert!(!detect_tp.contains(r#"operator: "In""#));
     assert!(!detect_tp.contains("action: Sigkill"));
+
+    // libssh-linked curl touching known_hosts / .pub should not create false alerts,
+    // while curl touching an SSH private key or any SIGKILL event must still alert.
+    let ssh_noise_jsonl = concat!(
+        r#"{"process_kprobe":{"policy_name":"aegis-vault-edr","function_name":"security_file_open","action":"KPROBE_ACTION_POST","process":{"pid":1001,"binary":"/usr/bin/curl"},"args":[{"file_arg":{"path":"/var/home/alberto/.ssh/known_hosts"}}]},"time":"2026-12-18T23:01:06Z"}"#,
+        "\n",
+        r#"{"process_kprobe":{"policy_name":"aegis-vault-edr","function_name":"security_file_open","action":"KPROBE_ACTION_POST","process":{"pid":1002,"binary":"/usr/bin/curl"},"args":[{"file_arg":{"path":"/var/home/alberto/.ssh/known_hosts.old"}}]},"time":"2026-12-18T23:01:07Z"}"#,
+        "\n",
+        r#"{"process_kprobe":{"policy_name":"aegis-vault-edr","function_name":"security_file_open","action":"KPROBE_ACTION_POST","process":{"pid":1003,"binary":"/usr/bin/curl"},"args":[{"file_arg":{"path":"/var/home/alberto/.ssh/id_ed25519.pub"}}]},"time":"2026-12-18T23:01:08Z"}"#,
+        "\n",
+        r#"{"process_kprobe":{"policy_name":"aegis-vault-edr","function_name":"security_file_open","action":"KPROBE_ACTION_POST","process":{"pid":1004,"binary":"/usr/bin/curl"},"args":[{"file_arg":{"path":"/var/home/alberto/.ssh/id_ed25519"}}]},"time":"2026-12-18T23:01:09Z"}"#,
+        "\n",
+        r#"{"process_kprobe":{"policy_name":"aegis-vault-edr","function_name":"security_file_open","action":"KPROBE_ACTION_SIGKILL","process":{"pid":1005,"binary":"/usr/bin/curl"},"args":[{"file_arg":{"path":"/var/home/alberto/.ssh/known_hosts"}}]},"time":"2026-12-18T23:01:10Z"}"#,
+    );
+    let ssh_parsed = parse_tetragon_events(ssh_noise_jsonl, 10);
+    assert_eq!(ssh_parsed.len(), 2);
+    assert_eq!(ssh_parsed[0].pid, Some(1005));
+    assert_eq!(ssh_parsed[1].pid, Some(1004));
+    assert!(ssh_parsed[1].target_path.ends_with("/.ssh/id_ed25519"));
 
     let enforce_tp = render_tetragon_policy(Path::new("/var/home/alberto"), true);
     assert!(enforce_tp.contains("action: Sigkill"));
@@ -252,6 +278,25 @@ fn edr_config_persistence_and_allowlist_roundtrip() {
 
     assert!(remove_ignored_process_with_env("my-backup", &env).success);
     assert!(!load_edr_config_with_env(&env).is_process_ignored("my-backup"));
+
+    // Tetragon event collection honors `ignored_processes` for passive events
+    // while never hiding kernel SIGKILL events or starving real alerts behind ignored ones.
+    assert!(add_ignored_process_with_env("steamwebhelper", &env).success);
+    let tetra_log = concat!(
+        r#"{"process_kprobe":{"policy_name":"aegis-vault-edr","function_name":"security_file_open","action":"KPROBE_ACTION_POST","process":{"pid":2001,"binary":"/usr/bin/python3"},"args":[{"file_arg":{"path":"/var/home/alberto/.ssh/id_ed25519"}}]},"time":"2026-12-18T23:01:00Z"}"#,
+        "\n",
+        r#"{"process_kprobe":{"policy_name":"aegis-vault-edr","function_name":"sys_ptrace","action":"KPROBE_ACTION_POST","process":{"pid":2002,"binary":"/home/u/steamwebhelper"},"args":[{"int_arg":16}]},"time":"2026-12-18T23:01:01Z"}"#,
+        "\n",
+        r#"{"process_kprobe":{"policy_name":"aegis-vault-edr","function_name":"sys_ptrace","action":"KPROBE_ACTION_SIGKILL","process":{"pid":2003,"binary":"/home/u/steamwebhelper"},"args":[{"int_arg":16}]},"time":"2026-12-18T23:01:02Z"}"#,
+    );
+    let log_dest = root.join("var/log/aegis/tetragon-events.json");
+    std::fs::create_dir_all(log_dest.parent().unwrap()).unwrap();
+    std::fs::write(&log_dest, tetra_log).unwrap();
+    let (collected, log_status) = aegis_core::edr::collect_with_log_status(2, &env);
+    assert_eq!(log_status, aegis_core::edr::EventLogStatus::Readable);
+    assert_eq!(collected.len(), 2);
+    assert_eq!(collected[0].pid, Some(2003));
+    assert_eq!(collected[1].pid, Some(2001));
 
     let _ = std::fs::remove_dir_all(&root);
 }

@@ -1,4 +1,5 @@
-use super::{EdrAlert, EdrSource};
+use super::policy::is_benign_tetragon_event;
+use super::{EdrAlert, EdrConfig, EdrSource};
 use crate::model::Severity;
 use chrono::Local;
 use serde_json::Value;
@@ -6,6 +7,16 @@ use std::path::Path;
 
 /// Parses Cilium Tetragon JSONL events (`/var/log/aegis/tetragon-events.json`) into Aegis `EdrAlert`s.
 pub fn parse_tetragon_events(jsonl: &str, limit: usize) -> Vec<EdrAlert> {
+    parse_tetragon_events_filtered(jsonl, limit, None)
+}
+
+/// Parses Cilium Tetragon JSONL events while honoring `EdrConfig::ignored_processes`
+/// for non-`SIGKILL` events before enforcing `limit`.
+pub(super) fn parse_tetragon_events_filtered(
+    jsonl: &str,
+    limit: usize,
+    cfg: Option<&EdrConfig>,
+) -> Vec<EdrAlert> {
     let mut alerts = Vec::new();
     for line in jsonl.lines().rev() {
         if alerts.len() >= limit {
@@ -59,10 +70,16 @@ pub fn parse_tetragon_events(jsonl: &str, limit: usize) -> Vec<EdrAlert> {
             .unwrap_or(func);
 
         let killed = action.contains("SIGKILL");
+        if is_benign_tetragon_event(func, target_path, killed) {
+            continue;
+        }
         let proc_name = Path::new(binary)
             .file_name()
             .and_then(|s| s.to_str())
             .unwrap_or(binary);
+        if !killed && cfg.is_some_and(|c| c.is_process_ignored(proc_name)) {
+            continue;
+        }
 
         alerts.push(EdrAlert {
             id: format!(

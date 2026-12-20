@@ -1,3 +1,8 @@
+use super::policy::{
+    LOW_SENSITIVITY_SSH_SUFFIXES, TETRAGON_AWS_ALLOWED_BINARIES,
+    TETRAGON_KEYRING_ALLOWED_REL_BINARIES, TETRAGON_KEYRING_ALLOWED_SYS_BINARIES,
+    TETRAGON_SSH_ALLOWED_BINARIES,
+};
 use std::path::Path;
 
 /// Renders `/etc/audit/rules.d/99-aegis-edr.rules` watching sensitive vaults, keyrings,
@@ -55,6 +60,31 @@ pub fn render_tetragon_policy(home: &Path, enforce_sigkill: bool) -> String {
     } else {
         "      # Detect-only mode (re-run with --enforce to enable kernel-level blocking)\n"
     };
+    let keyring_bins = TETRAGON_KEYRING_ALLOWED_REL_BINARIES
+        .iter()
+        .map(|rel| format!("                - \"{h}/{rel}\""))
+        .chain(
+            TETRAGON_KEYRING_ALLOWED_SYS_BINARIES
+                .iter()
+                .map(|bin| format!("                - \"{bin}\"")),
+        )
+        .collect::<Vec<_>>()
+        .join("\n");
+    let ssh_excluded_suffixes = LOW_SENSITIVITY_SSH_SUFFIXES
+        .iter()
+        .map(|sfx| format!("                - \"{sfx}\""))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let ssh_bins = TETRAGON_SSH_ALLOWED_BINARIES
+        .iter()
+        .map(|bin| format!("                - \"{bin}\""))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let aws_bins = TETRAGON_AWS_ALLOWED_BINARIES
+        .iter()
+        .map(|bin| format!("                - \"{bin}\""))
+        .collect::<Vec<_>>()
+        .join("\n");
 
     format!(
         r#"apiVersion: cilium.io/v1alpha1
@@ -77,27 +107,29 @@ spec:
           matchBinaries:
             - operator: "NotIn"
               values:
-                - "{h}/.local/bin/aegisctl"
-                - "{h}/.local/bin/aegis-ui"
-                - "{h}/.local/bin/aegis-gtk"
-                - "{h}/.local/bin/aegis-vaults"
-                - "{h}/.local/bin/aegis-watchd"
-                - "{h}/.local/bin/lanzar-con-boveda"
+{keyring_bins}
 {action_block}        - matchArgs:
             - index: 0
               operator: "Prefix"
               values:
                 - "{h}/.ssh/"
+            - index: 0
+              operator: "NotPostfix"
+              values:
+{ssh_excluded_suffixes}
+          matchBinaries:
+            - operator: "NotIn"
+              values:
+{ssh_bins}
+{action_block}        - matchArgs:
+            - index: 0
+              operator: "Prefix"
+              values:
                 - "{h}/.aws/"
           matchBinaries:
             - operator: "NotIn"
               values:
-                - "/usr/bin/ssh"
-                - "/usr/bin/ssh-agent"
-                - "/usr/bin/ssh-add"
-                - "/usr/bin/ssh-keygen"
-                - "/usr/bin/git"
-                - "/usr/bin/rsync"
+{aws_bins}
 {action_block}    - call: "sys_ptrace"
       syscall: true
       args:
@@ -132,7 +164,7 @@ Volume=/sys/kernel/btf/vmlinux:/var/lib/tetragon/btf:ro
 Volume=/sys/fs/bpf:/sys/fs/bpf
 Volume=/etc/aegis/tetragon:/etc/tetragon/tetragon.tp.d:ro
 Volume=/var/log/aegis:/var/log/aegis:Z
-Exec=--export-allowlist='{"event_set":["PROCESS_KPROBE"]}' --export-filename=/var/log/aegis/tetragon-events.json --tracing-policy-dir=/etc/tetragon/tetragon.tp.d
+Exec=--export-allowlist='{"event_set":["PROCESS_KPROBE"]}' --export-filename=/var/log/aegis/tetragon-events.json --export-file-max-size-mb=10 --export-file-max-backups=2 --tracing-policy-dir=/etc/tetragon/tetragon.tp.d
 
 [Service]
 Restart=always

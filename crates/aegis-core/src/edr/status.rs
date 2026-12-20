@@ -1,6 +1,7 @@
 use super::EventLogStatus;
+use super::bridge::{BRIDGE_SOCKET_PATH, client_token_path, fetch_via_bridge};
 use super::config::load_edr_config_with_env;
-use super::events::parse_tetragon_events;
+use super::events::parse_tetragon_events_filtered;
 use super::scan::scan_live_heuristics_with_env;
 use super::{AUDITD_RULES_PATH, EdrAlert, EdrStatus, TETRAGON_EVENTS_LOG, TETRAGON_POLICY_PATH};
 use crate::env::{RealEnv, SystemEnv};
@@ -20,30 +21,54 @@ pub fn collect_with_log_status(
     limit: usize,
     env: &dyn SystemEnv,
 ) -> (Vec<EdrAlert>, EventLogStatus) {
+    let cfg = load_edr_config_with_env(env);
     let mut alerts = scan_live_heuristics_with_env(env);
+    let filter_tetragon = |text: &str| parse_tetragon_events_filtered(text, limit, Some(&cfg));
     let path = Path::new(TETRAGON_EVENTS_LOG);
-    let log = if env.is_live_desktop() {
-        std::fs::File::open(path).and_then(|file| read_tail(file, 2 * 1024 * 1024))
+    let status = if env.is_live_desktop() {
+        let token_path = client_token_path(&env.home_dir());
+        let bridged = if env.uid() != 0 {
+            fetch_via_bridge(Path::new(BRIDGE_SOCKET_PATH), &token_path)
+        } else {
+            None
+        };
+        if let Some((payload, st)) = bridged {
+            if let Some(text) = payload {
+                alerts.extend(filter_tetragon(&text));
+            }
+            st
+        } else {
+            match std::fs::File::open(path).and_then(|file| read_tail(file, 2 * 1024 * 1024)) {
+                Ok(text) => {
+                    alerts.extend(filter_tetragon(&text));
+                    EventLogStatus::Readable
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => EventLogStatus::Missing,
+                Err(_) => EventLogStatus::Unreadable,
+            }
+        }
     } else {
-        env.read_file(path).map_err(|e| {
+        match env.read_file(path).map_err(|e| {
             e.downcast::<std::io::Error>()
                 .unwrap_or_else(std::io::Error::other)
-        })
-    };
-    let status = match log {
-        Ok(text) => {
-            alerts.extend(parse_tetragon_events(&text, limit));
-            EventLogStatus::Readable
+        }) {
+            Ok(text) => {
+                alerts.extend(filter_tetragon(&text));
+                EventLogStatus::Readable
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => EventLogStatus::Missing,
+            Err(_) => EventLogStatus::Unreadable,
         }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => EventLogStatus::Missing,
-        Err(_) => EventLogStatus::Unreadable,
     };
     alerts.truncate(limit);
     (alerts, status)
 }
 
 // Limit periodic scans to the most recent records, even before log rotation.
-fn read_tail(mut input: impl std::io::Read + std::io::Seek, cap: u64) -> std::io::Result<String> {
+pub(super) fn read_tail(
+    mut input: impl std::io::Read + std::io::Seek,
+    cap: u64,
+) -> std::io::Result<String> {
     use std::io::{Read, SeekFrom};
     let size = input.seek(SeekFrom::End(0))?;
     let start = size.saturating_sub(cap);

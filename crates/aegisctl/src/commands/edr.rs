@@ -46,6 +46,9 @@ pub(crate) enum EdrCommands {
     },
     /// Run the live 7-test Purple-Team EDR self-test suite
     SelfTest,
+    /// Serve the authenticated root read-only Unix socket bridge for Tetragon events (systemd socket-activated)
+    #[command(hide = true)]
+    ServeBridge,
 }
 
 pub(super) fn edr(engine: &AegisEngine, action: EdrCommands) -> ExitCode {
@@ -233,6 +236,19 @@ pub(super) fn edr(engine: &AegisEngine, action: EdrCommands) -> ExitCode {
             } else {
                 eprintln!("\x1b[31m[ERR]\x1b[0m {}", out.message);
                 ExitCode::from(1)
+            }
+        }
+        EdrCommands::ServeBridge => {
+            use aegis_core::edr::{BRIDGE_CONFIG_PATH, BRIDGE_SOCKET_PATH, serve_bridge};
+            match serve_bridge(
+                std::path::Path::new(BRIDGE_CONFIG_PATH),
+                std::path::Path::new(BRIDGE_SOCKET_PATH),
+            ) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(err) => {
+                    eprintln!("aegis-edr-bridge error: {err}");
+                    ExitCode::from(1)
+                }
             }
         }
     }

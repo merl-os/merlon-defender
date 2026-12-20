@@ -1,27 +1,11 @@
+use super::policy::{
+    CARGO_ALLOWED_PROCESSES, CLOUD_ALLOWED_PROCESSES, GIT_ALLOWED_PROCESSES, NPM_ALLOWED_PROCESSES,
+    PYPI_ALLOWED_PROCESSES, SSH_ALLOWED_PROCESSES, TRUSTED_VAULT_PROCESSES,
+    is_low_sensitivity_ssh_suffix,
+};
 use super::{EdrAlert, EdrSource};
 use crate::model::Severity;
 use chrono::Local;
-
-/// Trusted helper/system process names allowed to touch vaults or keyrings legitimately.
-const TRUSTED_VAULT_PROCESSES: &[&str] = &[
-    "gocryptfs",
-    "fusermount",
-    "fusermount3",
-    "bwrap",
-    "xdg-dbus-proxy",
-    "xdg-document-po",
-    "vault-autolockd",
-    "lanzar-con-bove",
-    "aegisctl",
-    "aegis-ui",
-    "aegis-gtk",
-    "aegis-vaults",
-    "aegis-watchd",
-    "kded6",
-    "plasmashell",
-    "lsof",
-    "fuser",
-];
 
 fn is_trusted_vault_helper(comm: &str, exe: &str) -> bool {
     let c = comm.trim();
@@ -52,23 +36,13 @@ fn is_trusted_for_credential(
     let ssh_prefix = format!("{home_str}/.ssh/");
     if target_path.starts_with(&ssh_prefix) {
         // Public keys & known_hosts are low-sensitivity; protect private keys & config
-        if target_path.ends_with(".pub") || target_path.ends_with("/known_hosts") {
+        if is_low_sensitivity_ssh_suffix(target_path) {
             return None;
         }
-        const SSH_ALLOWED: &[&str] = &[
-            "ssh",
-            "ssh-agent",
-            "ssh-add",
-            "ssh-keygen",
-            "sftp",
-            "scp",
-            "rsync",
-            "git",
-            "git-remote-",
-            "ksshaskpass",
-            "gnome-keyring-d",
-        ];
-        if !SSH_ALLOWED.iter().any(|p| c == *p || c.starts_with(p)) {
+        if !SSH_ALLOWED_PROCESSES
+            .iter()
+            .any(|p| c == *p || c.starts_with(p))
+        {
             return Some("SSH private keys/config");
         }
         return None;
@@ -77,18 +51,10 @@ fn is_trusted_for_credential(
     let aws_prefix = format!("{home_str}/.aws/");
     let kube_prefix = format!("{home_str}/.kube/");
     if target_path.starts_with(&aws_prefix) || target_path.starts_with(&kube_prefix) {
-        const CLOUD_ALLOWED: &[&str] = &[
-            "aws",
-            "kubectl",
-            "helm",
-            "k9s",
-            "terraform",
-            "tofu",
-            "oc",
-            "podman",
-            "docker",
-        ];
-        if !CLOUD_ALLOWED.iter().any(|p| c == *p || c.starts_with(p)) {
+        if !CLOUD_ALLOWED_PROCESSES
+            .iter()
+            .any(|p| c == *p || c.starts_with(p))
+        {
             return Some("Cloud/Kubernetes credentials");
         }
         return None;
@@ -97,8 +63,10 @@ fn is_trusted_for_credential(
     let git_cred = format!("{home_str}/.git-credentials");
     let netrc = format!("{home_str}/.netrc");
     if target_path == git_cred || target_path == netrc {
-        const GIT_ALLOWED: &[&str] = &["git", "git-credential-", "gh", "glab"];
-        if !GIT_ALLOWED.iter().any(|p| c == *p || c.starts_with(p)) {
+        if !GIT_ALLOWED_PROCESSES
+            .iter()
+            .any(|p| c == *p || c.starts_with(p))
+        {
             return Some("Git/Netrc credentials");
         }
         return None;
@@ -106,7 +74,7 @@ fn is_trusted_for_credential(
 
     let cargo_cred = format!("{home_str}/.cargo/credentials");
     if target_path.starts_with(&cargo_cred) {
-        if c != "cargo" && c != "rustup" {
+        if !CARGO_ALLOWED_PROCESSES.contains(&c) {
             return Some("Cargo registry credentials");
         }
         return None;
@@ -114,7 +82,7 @@ fn is_trusted_for_credential(
 
     let pypirc = format!("{home_str}/.pypirc");
     if target_path == pypirc {
-        if !matches!(c, "twine" | "poetry" | "uv" | "flit") {
+        if !PYPI_ALLOWED_PROCESSES.contains(&c) {
             return Some("PyPI credentials");
         }
         return None;
@@ -122,7 +90,7 @@ fn is_trusted_for_credential(
 
     let npmrc = format!("{home_str}/.npmrc");
     if target_path == npmrc {
-        if !matches!(c, "npm" | "pnpm" | "yarn") {
+        if !NPM_ALLOWED_PROCESSES.contains(&c) {
             return Some("NPM credentials");
         }
         return None;
