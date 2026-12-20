@@ -62,7 +62,13 @@ pub fn normalize_ipv4_cidr(input: &str) -> Result<String, String> {
         if prefix > 32 {
             return Err(format!("CIDR prefix `/{prefix}` must be between 0 and 32"));
         }
-        Ok(format!("{addr}/{prefix}"))
+        let mask = if prefix == 0 {
+            0u32
+        } else {
+            !0u32 << (32 - prefix)
+        };
+        let network = Ipv4Addr::from(u32::from(addr) & mask);
+        Ok(format!("{network}/{prefix}"))
     } else {
         let addr: Ipv4Addr = trimmed.parse().map_err(|_| {
             format!("Invalid IPv4 address `{trimmed}` (expected e.g. 1.2.3.4 or 10.20.0.0/16)")

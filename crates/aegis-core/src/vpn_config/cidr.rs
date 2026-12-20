@@ -51,6 +51,8 @@ pub fn render_cidr_conf(entries: &[VpnCidrException]) -> String {
 }
 
 /// Renders `/etc/nftables.d/aegis-vpn-cidrs.nft`. Returns `None` when no CIDRs are configured.
+/// Uses a named `interval` + `auto-merge` set and self-flushing table so overlapping CIDRs
+/// never fail validation and reloads stay atomic without dropping the table beforehand.
 pub fn render_cidr_nft_table(entries: &[VpnCidrException]) -> Option<String> {
     if entries.is_empty() {
         return None;
@@ -60,10 +62,18 @@ pub fn render_cidr_nft_table(entries: &[VpnCidrException]) -> Option<String> {
     Some(format!(
         r#"#!/usr/sbin/nft -f
 # Managed by Aegis VPN Manager — bypass global WireGuard/WARP for specific destination IPs/CIDRs
+table inet aegis_vpn_cidrs
+flush table inet aegis_vpn_cidrs
 table inet aegis_vpn_cidrs {{
+  set bypass_cidrs {{
+    type ipv4_addr
+    flags interval
+    auto-merge
+    elements = {{ {set_body} }}
+  }}
   chain output {{
     type route hook output priority mangle; policy accept;
-    ip daddr {{ {set_body} }} meta mark set {VPN_BYPASS_FWMARK}
+    ip daddr @bypass_cidrs meta mark set {VPN_BYPASS_FWMARK}
   }}
 }}
 "#
@@ -134,38 +144,45 @@ fn apply_cidr_list_with_env(
         };
     }
 
-    // Live host: single atomic privileged bash script
+    // Live host: stage into temp files, validate with `nft -c -f` before touching live files/tables,
+    // then atomically move and apply in a single `nft -f` transaction.
     let mut script = String::from("set -euo pipefail\n");
     script.push_str("mkdir -p /etc/aegis /etc/nftables.d\n");
-    script.push_str(&format!(
-        "cat <<'AEGIS_CIDR_CONF_EOF' > {VPN_CIDRS_CONF_PATH}\n"
-    ));
+    script.push_str("tmp_conf=$(mktemp /etc/aegis/.vpn-bypass-cidrs.conf.XXXXXX)\n");
+    script.push_str("tmp_nft=''\ntmp_svc=''\n");
+    script.push_str("cleanup() { rm -f \"$tmp_conf\" \"$tmp_nft\" \"$tmp_svc\"; }\n");
+    script.push_str("trap cleanup EXIT\n");
+    script.push_str("cat <<'AEGIS_CIDR_CONF_EOF' > \"$tmp_conf\"\n");
     script.push_str(&conf_content);
     script.push_str("AEGIS_CIDR_CONF_EOF\n");
-    script.push_str(&format!("chmod 0644 {VPN_CIDRS_CONF_PATH}\n"));
+    script.push_str("chmod 0644 \"$tmp_conf\"\n");
 
     match nft_content {
         Some(ref nft) => {
-            script.push_str(&format!(
-                "cat <<'AEGIS_CIDR_NFT_EOF' > {VPN_CIDRS_NFT_PATH}\n"
-            ));
+            script.push_str("tmp_nft=$(mktemp /etc/nftables.d/.aegis-vpn-cidrs.nft.XXXXXX)\n");
+            script.push_str("cat <<'AEGIS_CIDR_NFT_EOF' > \"$tmp_nft\"\n");
             script.push_str(nft);
             script.push_str("AEGIS_CIDR_NFT_EOF\n");
-            script.push_str(&format!("chmod 0644 {VPN_CIDRS_NFT_PATH}\n"));
+            script.push_str("chmod 0644 \"$tmp_nft\"\n");
+            script.push_str("nft -c -f \"$tmp_nft\"\n");
 
-            script.push_str(&format!(
-                "cat <<'AEGIS_CIDR_SVC_EOF' > {VPN_CIDRS_SERVICE_PATH}\n"
-            ));
+            script.push_str(
+                "tmp_svc=$(mktemp /etc/systemd/system/.aegis-vpn-cidrs.service.XXXXXX)\n",
+            );
+            script.push_str("cat <<'AEGIS_CIDR_SVC_EOF' > \"$tmp_svc\"\n");
             script.push_str(&service_content);
             script.push_str("AEGIS_CIDR_SVC_EOF\n");
-            script.push_str(&format!("chmod 0644 {VPN_CIDRS_SERVICE_PATH}\n"));
+            script.push_str("chmod 0644 \"$tmp_svc\"\n");
 
-            script.push_str("nft delete table inet aegis_vpn_cidrs 2>/dev/null || true\n");
+            script.push_str(&format!("mv -f \"$tmp_conf\" {VPN_CIDRS_CONF_PATH}\n"));
+            script.push_str(&format!("mv -f \"$tmp_nft\" {VPN_CIDRS_NFT_PATH}\n"));
+            script.push_str(&format!("mv -f \"$tmp_svc\" {VPN_CIDRS_SERVICE_PATH}\n"));
             script.push_str(&format!("nft -f {VPN_CIDRS_NFT_PATH}\n"));
             script.push_str("systemctl daemon-reload\n");
             script.push_str("systemctl enable aegis-vpn-cidrs.service >/dev/null 2>&1 || true\n");
         }
         None => {
+            script.push_str(&format!("mv -f \"$tmp_conf\" {VPN_CIDRS_CONF_PATH}\n"));
             script.push_str("nft delete table inet aegis_vpn_cidrs 2>/dev/null || true\n");
             script.push_str("systemctl disable aegis-vpn-cidrs.service >/dev/null 2>&1 || true\n");
             script.push_str(&format!(

@@ -146,6 +146,7 @@ impl AegisProvisioner {
             home.join(".config/systemd/user/vault-autolockd.service"),
             home.join(".config/systemd/user/flatpak-auto-update.service"),
             home.join(".config/systemd/user/flatpak-auto-update.timer"),
+            home.join(".config/containers/systemd/qbittorrent.container"),
             home.join(".config/systemd/user/app-flatpak-org.qbittorrent.qBittorrent-.scope.d/10-slice.conf"),
             home.join(".config/systemd/user/app-flatpak-com.valvesoftware.Steam-.scope.d/10-slice.conf"),
             home.join(".var/app/org.chromium.Chromium/config/chromium-flags.conf"),
@@ -160,6 +161,7 @@ impl AegisProvisioner {
                 false,
             );
             let _ = env.run_privileged("systemctl", &["stop", "blocky.service"], false);
+            let _ = env.run_cmd("systemctl", &["--user", "stop", "qbittorrent.service"]);
 
             for path in sys_files {
                 if env.path_exists(Path::new(path)) {

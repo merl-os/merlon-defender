@@ -37,7 +37,7 @@ pub fn build_provision_plan(snapshot: &SystemSnapshot) -> Vec<ProvisionStep> {
                 ProvisionStatus::Pending
             },
             summary: "Native wg-quick@warp (no DNS= line), vpnbypass.slice + nftables fwmark 0xca6c + masquerade + MSS clamping, and NetworkManager dispatcher auto-restart on link switch.".into(),
-            lesson_note: Some("Dispatcher restarts wg-quick@warp with flock when switching Ethernet ports or Wi-Fi; qBittorrent Flatpak auto-joins vpnbypass.slice via systemd prefix drop-in.".into()),
+            lesson_note: Some("Dispatcher restarts wg-quick@warp with flock when switching Ethernet ports or Wi-Fi; qBittorrent runs as a rootless Podman Quadlet inside vpnbypass.slice with localhost-only WebUI (127.0.0.1:8080).".into()),
         },
         ProvisionStep {
             id: "prov-chrony-nts".into(),

@@ -157,6 +157,10 @@ fn validators_reject_malicious_inputs_and_normalize_cidrs() {
         normalize_ipv4_cidr("185.76.11.0/24").unwrap(),
         "185.76.11.0/24"
     );
+    assert_eq!(
+        normalize_ipv4_cidr("185.76.11.99/24").unwrap(),
+        "185.76.11.0/24"
+    );
     assert!(normalize_ipv4_cidr("1.2.3.4/33").is_err());
     assert!(normalize_ipv4_cidr("1.2.3.4; drop").is_err());
     assert!(normalize_ipv4_cidr("not-an-ip").is_err());
@@ -297,7 +301,11 @@ fn flatpak_and_desktop_and_cidr_exceptions_full_roundtrip() {
 
     let nft = render_cidr_nft_table(&st.cidr_exceptions).unwrap();
     assert!(nft.contains("table inet aegis_vpn_cidrs"));
-    assert!(nft.contains("ip daddr { 185.76.11.58/32, 203.0.113.0/24 } meta mark set 0xca6c"));
+    assert!(nft.contains("flush table inet aegis_vpn_cidrs"));
+    assert!(nft.contains("flags interval"));
+    assert!(nft.contains("auto-merge"));
+    assert!(nft.contains("elements = { 185.76.11.58/32, 203.0.113.0/24 }"));
+    assert!(nft.contains("ip daddr @bypass_cidrs meta mark set 0xca6c"));
 
     // Remove both -> nft & service files cleaned up
     assert!(remove_cidr_vpn_bypass_with_env("185.76.11.58", &cfg, false, &env).success);

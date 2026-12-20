@@ -23,6 +23,11 @@ pub(super) fn step_chrony_nts(
 
     let changed = write_managed(env, conf_path, CHRONY_NTS_CONF, 0o644, opts.dry_run)?;
     if !opts.dry_run {
+        crate::watch_guard::begin_maintenance_window_with_env(
+            60,
+            "Configurando sincronización horaria (Chrony NTS)",
+            env,
+        );
         let _ = env.run_privileged(
             "systemctl",
             &["enable", "--now", profile.chrony_service_name()],

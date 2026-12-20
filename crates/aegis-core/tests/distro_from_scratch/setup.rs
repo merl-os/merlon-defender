@@ -95,7 +95,6 @@ impl SimLinuxEnv {
         let flatpak_apps: BTreeSet<String> = [
             "org.mozilla.firefox",
             "org.chromium.Chromium",
-            "org.qbittorrent.qBittorrent",
             "com.valvesoftware.Steam",
         ]
         .into_iter()

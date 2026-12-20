@@ -2,7 +2,7 @@ use super::files::{write_if_missing, write_managed};
 use super::{ExecutedStep, ProvisionOptions};
 use crate::config::AegisConfig;
 use crate::env::SystemEnv;
-use anyhow::Result;
+use anyhow::{Result, bail};
 use std::path::Path;
 
 pub(super) fn step_warp(
@@ -10,6 +10,7 @@ pub(super) fn step_warp(
     env: &dyn SystemEnv,
     opts: &ProvisionOptions,
 ) -> Result<ExecutedStep> {
+    validate_posix_username(&opts.target_user)?;
     let mut changed = false;
     let home = env.home_dir();
 
@@ -46,12 +47,12 @@ pub(super) fn step_warp(
         0o644,
         opts.dry_run,
     )?;
+    let downloads_dir = resolve_downloads_dir(&home, env);
+    let qbt_quadlet = render_qbittorrent_quadlet(&cfg.bypass_slice, &downloads_dir);
     changed |= write_managed(
         env,
-        &home.join(
-            ".config/systemd/user/app-flatpak-org.qbittorrent.qBittorrent-.scope.d/10-slice.conf",
-        ),
-        "[Scope]\nSlice=vpnbypass.slice\n",
+        &home.join(".config/containers/systemd/qbittorrent.container"),
+        &qbt_quadlet,
         0o644,
         opts.dry_run,
     )?;
@@ -77,8 +78,9 @@ pub(super) fn step_warp(
         let _ = env.run_cmd("systemctl", &["--user", "daemon-reload"]);
         let _ = env.run_cmd(
             "systemctl",
-            &["--user", "enable", "--now", "vpnbypass.slice"],
+            &["--user", "enable", "--now", &cfg.bypass_slice],
         );
+        let _ = env.run_cmd("systemctl", &["--user", "start", "qbittorrent.service"]);
         let unit = format!("wg-quick@{}.service", cfg.warp_interface);
         let _ = env.run_privileged("systemctl", &["enable", "--now", &unit], false);
     }
@@ -93,6 +95,76 @@ pub(super) fn step_warp(
         skipped: false,
         note: None,
     })
+}
+
+fn resolve_downloads_dir(home: &Path, env: &dyn SystemEnv) -> String {
+    if let Ok(out) = env.run_cmd("xdg-user-dir", &["DOWNLOAD"])
+        && out.success
+    {
+        let trimmed = out.stdout.trim();
+        if trimmed.starts_with('/') {
+            return trimmed.to_string();
+        }
+    }
+    let descargas = home.join("Descargas");
+    if env.path_exists(&descargas) {
+        return descargas.display().to_string();
+    }
+    home.join("Downloads").display().to_string()
+}
+
+fn render_qbittorrent_quadlet(bypass_slice: &str, downloads_dir: &str) -> String {
+    format!(
+        "[Unit]
+Description=qBittorrent Headless Client (WebUI)
+Wants=network-online.target {bypass_slice}
+After=network-online.target {bypass_slice}
+
+[Container]
+Image=docker.io/qbittorrentofficial/qbittorrent-nox:latest
+ContainerName=qbittorrent
+AutoUpdate=registry
+Timezone=local
+UserNS=keep-id
+SecurityLabelDisable=true
+ReadOnly=true
+Tmpfs=/tmp:rw,noexec,nosuid,size=64m
+NoNewPrivileges=true
+DropCapability=ALL
+Environment=HOME=/config
+Environment=QBT_LEGAL_NOTICE=confirm
+Environment=QBT_WEBUI_PORT=8080
+Environment=QBT_TORRENTING_PORT=18730
+PublishPort=127.0.0.1:8080:8080/tcp
+PublishPort=18730:18730/tcp
+PublishPort=18730:18730/udp
+Volume=%h/.local/share/qbittorrent:/config
+Volume={downloads_dir}:{downloads_dir}
+
+[Service]
+Slice={bypass_slice}
+Restart=always
+RestartSec=5
+TimeoutStartSec=120
+
+[Install]
+WantedBy=default.target
+"
+    )
+}
+
+fn validate_posix_username(user: &str) -> Result<()> {
+    let bytes = user.as_bytes();
+    let valid = !bytes.is_empty()
+        && bytes.len() <= 32
+        && (bytes[0].is_ascii_lowercase() || bytes[0] == b'_')
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-'));
+    if !valid {
+        bail!("Nombre de usuario POSIX inválido para warp-bypass.sh");
+    }
+    Ok(())
 }
 
 fn render_warp_conf(endpoint_ip: &str, endpoint_port: u16) -> String {
@@ -230,3 +302,45 @@ fi
 const VPNBYPASS_SLICE: &str = "[Unit]\nDescription=User slice for apps bypassing Cloudflare WARP\n\n[Install]\nWantedBy=default.target\n";
 
 const SIN_WARP_SCRIPT: &str = "#!/usr/bin/env bash\nset -euo pipefail\nexec systemd-run --user --quiet --slice=vpnbypass.slice --scope -- \"$@\"\n";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn qbittorrent_quadlet_is_rootless_hardened_and_localhost_webui() {
+        let rendered = render_qbittorrent_quadlet("vpnbypass.slice", "/var/home/alberto/Descargas");
+        assert!(rendered.contains("UserNS=keep-id"));
+        assert!(rendered.contains("SecurityLabelDisable=true"));
+        assert!(rendered.contains("ReadOnly=true"));
+        assert!(rendered.contains("DropCapability=ALL"));
+        assert!(rendered.contains("NoNewPrivileges=true"));
+        assert!(rendered.contains("PublishPort=127.0.0.1:8080:8080/tcp"));
+        assert!(rendered.contains("PublishPort=18730:18730/tcp"));
+        assert!(rendered.contains("PublishPort=18730:18730/udp"));
+        assert!(rendered.contains("Slice=vpnbypass.slice"));
+        assert!(
+            rendered.contains("Volume=/var/home/alberto/Descargas:/var/home/alberto/Descargas")
+        );
+    }
+
+    #[test]
+    fn posix_username_validator_blocks_shell_injection() {
+        assert!(validate_posix_username("alberto").is_ok());
+        assert!(validate_posix_username("_svc-user_1").is_ok());
+        for bad in [
+            "",
+            "-root",
+            "alberto$(id)",
+            "a\"b",
+            "user;rm",
+            "User",
+            "a/b",
+        ] {
+            assert!(
+                validate_posix_username(bad).is_err(),
+                "expected err for {bad}"
+            );
+        }
+    }
+}

@@ -178,26 +178,44 @@ impl Shield for NetworkDnsShield {
             .unwrap_or_default();
         let has_nts = chrony_conf.lines().any(|l| {
             let t = l.trim();
-            !t.starts_with('#') && t.starts_with("server ") && t.contains("nts")
+            !t.starts_with('#')
+                && (t.starts_with("server ") || t.starts_with("pool "))
+                && t.split_whitespace().skip(2).any(|w| w == "nts")
         });
-        let nts_synced = env
+        let sources = env
             .run_cmd("chronyc", &["-N", "sources"])
-            .map(|o| o.success && o.stdout.lines().any(|l| l.starts_with("^*")))
-            .unwrap_or(false);
+            .ok()
+            .filter(|o| o.success)
+            .map(|o| parse_chrony_sources(&o.stdout))
+            .unwrap_or_default();
 
-        if chrony_active && has_nts && nts_synced {
+        if chrony_active && has_nts && sources.has_primary {
             checks.push(CheckResult::ok(
                 "chrony-nts",
                 "Authenticated Time Sync (Chrony NTS)",
                 format!("{chrony_svc} active and synchronized via TLS-authenticated NTS servers"),
                 25,
             ));
+        } else if chrony_active
+            && has_nts
+            && (sources.has_reachable || chrony_in_warmup(chrony_svc, env))
+        {
+            checks.push(CheckResult::ok(
+                "chrony-nts",
+                "Authenticated Time Sync (Chrony NTS)",
+                format!(
+                    "{chrony_svc} active with NTS configured in `{chrony_conf_path}` (synchronizing with TLS-authenticated servers)"
+                ),
+                25,
+            ));
         } else if chrony_active && has_nts {
             checks.push(CheckResult::warn(
                 "chrony-nts",
                 "Authenticated Time Sync (Chrony NTS)",
-                format!("{chrony_svc} configured with NTS in `{chrony_conf_path}` but not yet locked to a primary source"),
-                "Check `chronyc -N sources`",
+                format!(
+                    "{chrony_svc} configured with NTS in `{chrony_conf_path}` but cannot reach any NTS time server"
+                ),
+                "Check internet connectivity or firewall rules for NTS (TCP 4460 / UDP 123)",
                 25,
             ));
         } else {
@@ -363,5 +381,136 @@ impl Shield for NetworkDnsShield {
             }
             _ => None,
         }
+    }
+}
+
+const CHRONY_WARMUP_SECS: u64 = 300;
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+struct ChronySourcesState {
+    has_primary: bool,
+    has_reachable: bool,
+}
+
+fn parse_chrony_sources(stdout: &str) -> ChronySourcesState {
+    let mut state = ChronySourcesState::default();
+    for line in stdout.lines() {
+        let mut parts = line.split_whitespace();
+        let Some(ms) = parts.next() else { continue };
+        let bytes = ms.as_bytes();
+        if bytes.len() != 2 || !matches!(bytes[0], b'^' | b'=' | b'#') {
+            continue;
+        }
+        let status = bytes[1];
+        if !matches!(status, b'*' | b'+' | b'-' | b'?' | b'x' | b'~') {
+            continue;
+        }
+        let Some(_name) = parts.next() else { continue };
+        let Some(_stratum) = parts.next() else {
+            continue;
+        };
+        let Some(_poll) = parts.next() else { continue };
+        let Some(reach) = parts.next() else { continue };
+
+        if status == b'*' {
+            state.has_primary = true;
+            state.has_reachable = true;
+        } else if matches!(status, b'+' | b'-')
+            || (status == b'?' && u32::from_str_radix(reach, 8).unwrap_or(0) > 0)
+        {
+            state.has_reachable = true;
+        }
+    }
+    state
+}
+
+fn parse_systemd_unix_timestamp(raw: &str) -> Option<u64> {
+    let trimmed = raw.trim().strip_prefix('@').unwrap_or(raw.trim());
+    let whole = trimmed.split('.').next()?;
+    whole.parse::<u64>().ok().filter(|&v| v > 0)
+}
+
+fn chrony_in_warmup(chrony_svc: &str, env: &dyn SystemEnv) -> bool {
+    if crate::watch_guard::inspect_boot_state_with_env(env).booting
+        || crate::watch_guard::active_maintenance_window_with_env(env).is_some()
+    {
+        return true;
+    }
+    if env.is_container_mode() {
+        return false;
+    }
+    let Ok(now_unix) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) else {
+        return false;
+    };
+    let Ok(out) = env.run_cmd(
+        "systemctl",
+        &[
+            "show",
+            "--timestamp=unix",
+            "-p",
+            "ActiveEnterTimestamp",
+            "--value",
+            chrony_svc,
+        ],
+    ) else {
+        return false;
+    };
+    if !out.success {
+        return false;
+    }
+    let Some(enter_unix) = parse_systemd_unix_timestamp(&out.stdout) else {
+        return false;
+    };
+    let now_secs = now_unix.as_secs();
+    now_secs >= enter_unix && now_secs.saturating_sub(enter_unix) < CHRONY_WARMUP_SECS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_chrony_sources_distinguishes_locked_converging_and_unreachable() {
+        let locked = "\
+MS Name/IP address         Stratum Poll Reach LastRx Last sample
+===============================================================================
+^* time.cloudflare.com           3   6   377    12   +123us[ +150us] +/-    8ms
+^+ ptbtime1.ptb.de               1   6   377    15   +210us[ +200us] +/-   10ms
+";
+        assert_eq!(
+            parse_chrony_sources(locked),
+            ChronySourcesState {
+                has_primary: true,
+                has_reachable: true,
+            }
+        );
+
+        let converging = "\
+MS Name/IP address         Stratum Poll Reach LastRx Last sample
+===============================================================================
+^? time.cloudflare.com           3   6     7     8   +100us[ +100us] +/-   12ms
+^? ptbtime1.ptb.de               0   6     0     -     +0ns[   +0ns] +/-    0ns
+";
+        assert_eq!(
+            parse_chrony_sources(converging),
+            ChronySourcesState {
+                has_primary: false,
+                has_reachable: true,
+            }
+        );
+
+        let unreachable = "\
+MS Name/IP address         Stratum Poll Reach LastRx Last sample
+===============================================================================
+^? time.cloudflare.com           0   6     0     -     +0ns[   +0ns] +/-    0ns
+^? ptbtime1.ptb.de               0   6     0     -     +0ns[   +0ns] +/-    0ns
+";
+        assert_eq!(
+            parse_chrony_sources(unreachable),
+            ChronySourcesState {
+                has_primary: false,
+                has_reachable: false,
+            }
+        );
     }
 }
