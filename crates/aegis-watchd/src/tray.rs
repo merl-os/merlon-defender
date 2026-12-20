@@ -75,7 +75,11 @@ fn spawn_gui_bin(bin: PathBuf, args: &[&str], activation_token: Option<&str>) {
         }
     }
 
-    let _ = cmd.spawn();
+    if let Ok(mut child) = cmd.spawn() {
+        thread::spawn(move || {
+            let _ = child.wait();
+        });
+    }
 }
 
 pub fn open_summary(activation_token: Option<&str>) {
@@ -301,9 +305,24 @@ impl AegisDBusMenu {
                 let st = Arc::clone(&self.state);
                 let rev = Arc::clone(&self.revision);
                 thread::spawn(move || {
-                    let _ = vault_monitor::close_all_open_vaults();
+                    let out = vault_monitor::close_all_open_vaults();
+                    let next_open: Vec<String> = if out.success {
+                        Vec::new()
+                    } else {
+                        aegis_core::shields::vaults::load_vault_state(
+                            &aegis_core::config::AegisConfig::load(),
+                        )
+                        .map(|v| {
+                            v.vaults
+                                .into_iter()
+                                .filter(|e| e.open)
+                                .map(|e| e.name)
+                                .collect()
+                        })
+                        .unwrap_or_default()
+                    };
                     if let Ok(mut g) = st.lock() {
-                        g.open_vault_names.clear();
+                        g.open_vault_names = next_open;
                     }
                     rev.fetch_add(1, Ordering::SeqCst);
                 });

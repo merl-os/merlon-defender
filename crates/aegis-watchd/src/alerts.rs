@@ -82,10 +82,12 @@ pub(super) fn check_edr_alerts(
         .first()
         .map(|a| describe(&a.rule_id, &a.process_name, &a.target_path).1);
     let current_ids: BTreeSet<String> = alerts.iter().map(|a| a.id.clone()).collect();
-    // Clear resolved alerts so future re-occurrences notify again
-    state
-        .notified_edr_alerts
-        .retain(|id| current_ids.contains(id));
+    // Clear resolved alerts only when Tetragon log was readable (never prune on transient read errors)
+    if log == edr::EventLogStatus::Readable || log == edr::EventLogStatus::Missing {
+        state
+            .notified_edr_alerts
+            .retain(|id| current_ids.contains(id));
+    }
 
     let mut new = alerts
         .into_iter()

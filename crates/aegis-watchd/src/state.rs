@@ -5,6 +5,9 @@ use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
+use std::sync::Mutex;
+
+static LAST_SAVED_JSON: Mutex<Option<String>> = Mutex::new(None);
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub(super) struct WatchState {
@@ -26,28 +29,39 @@ pub(super) struct WatchState {
     pub(super) persistence_fingerprints: BTreeMap<String, String>,
 }
 
-fn state_path() -> PathBuf {
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".into());
-    PathBuf::from(home).join(".local/state/aegis/watchd-state.json")
+fn state_path() -> Option<PathBuf> {
+    Some(aegis_core::notices::state_directory()?.join("watchd-state.json"))
 }
 
 pub(super) fn load_state() -> WatchState {
-    let p = state_path();
-    fs::read_to_string(p)
-        .ok()
-        .and_then(|txt| serde_json::from_str(&txt).ok())
-        .unwrap_or_default()
+    let Some(p) = state_path() else {
+        return WatchState::default();
+    };
+    let Ok(txt) = fs::read_to_string(p) else {
+        return WatchState::default();
+    };
+    let parsed: WatchState = serde_json::from_str(&txt).unwrap_or_default();
+    if let Ok(mut guard) = LAST_SAVED_JSON.lock() {
+        *guard = serde_json::to_string_pretty(&parsed).ok();
+    }
+    parsed
 }
 
 pub(super) fn save_state(state: &WatchState) {
-    let p = state_path();
-    if let Some(parent) = p.parent() {
-        let _ = fs::create_dir_all(parent);
+    let Some(p) = state_path() else {
+        return;
+    };
+    let Ok(txt) = serde_json::to_string_pretty(state) else {
+        return;
+    };
+    if let Ok(guard) = LAST_SAVED_JSON.lock()
+        && guard.as_deref() == Some(txt.as_str())
+    {
+        return;
     }
-    if let Ok(txt) = serde_json::to_string_pretty(state) {
-        let tmp = p.with_extension("json.tmp");
-        if fs::write(&tmp, txt).is_ok() {
-            let _ = fs::rename(&tmp, &p);
-        }
+    if aegis_core::local_file::replace(&p, txt.as_bytes()).is_ok()
+        && let Ok(mut guard) = LAST_SAVED_JSON.lock()
+    {
+        *guard = Some(txt);
     }
 }

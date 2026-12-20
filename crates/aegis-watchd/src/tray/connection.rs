@@ -30,29 +30,35 @@ pub fn spawn_tray() -> TrayHandle {
     thread::spawn(move || {
         futures_lite::future::block_on(async move {
             let service_name = format!("org.kde.StatusNotifierItem-{}-1", std::process::id());
-            let sni = AegisStatusNotifier {
-                state: Arc::clone(&state),
-                activation_token: Mutex::new(None),
-            };
-            let menu = AegisDBusMenu {
-                state: Arc::clone(&state),
-                revision: Arc::clone(&revision),
-            };
-
-            let Ok(builder) = Builder::session() else {
-                return;
-            };
-            let Ok(builder) = builder.name(service_name.as_str()) else {
-                return;
-            };
-            let Ok(builder) = builder.serve_at("/StatusNotifierItem", sni) else {
-                return;
-            };
-            let Ok(builder) = builder.serve_at("/MenuBar", menu) else {
-                return;
-            };
-            let Ok(conn) = builder.build().await else {
-                return;
+            let mut backoff_secs = 2u64;
+            let conn = loop {
+                let sni = AegisStatusNotifier {
+                    state: Arc::clone(&state),
+                    activation_token: Mutex::new(None),
+                };
+                let menu = AegisDBusMenu {
+                    state: Arc::clone(&state),
+                    revision: Arc::clone(&revision),
+                };
+                let attempt = async {
+                    Builder::session()?
+                        .name(service_name.as_str())?
+                        .serve_at("/StatusNotifierItem", sni)?
+                        .serve_at("/MenuBar", menu)?
+                        .build()
+                        .await
+                }
+                .await;
+                match attempt {
+                    Ok(c) => break c,
+                    Err(err) => {
+                        eprintln!(
+                            "Aegis tray: no se pudo conectar al bus de sesión D-Bus ({err}); reintentando en {backoff_secs}s…"
+                        );
+                        thread::sleep(Duration::from_secs(backoff_secs));
+                        backoff_secs = (backoff_secs * 2).min(30);
+                    }
+                }
             };
 
             // Register with KDE StatusNotifierWatcher (retry while Plasma finishes starting)

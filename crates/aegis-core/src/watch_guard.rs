@@ -2,22 +2,37 @@
 //! 1. **Boot warm-up detection (`inspect_boot_state`)**: checks `systemctl is-system-running`
 //!    (`initializing` / `starting`) and `/proc/uptime` so `aegis-watchd` knows when the OS is
 //!    still bringing up network/VPN/container services and avoids false boot-time alerts.
-//! 2. **Maintenance lease (`begin_maintenance_window` / `active_maintenance_window`)**: a short
+//! 2. **Suspend/resume detection (`ResumeDetector`)**: compares `CLOCK_MONOTONIC` (`Instant`)
+//!    against `/proc/uptime` (`CLOCK_BOOTTIME`) to open a shared stabilization window on wake.
+//! 3. **Maintenance lease (`begin_maintenance_window` / `active_maintenance_window`)**: a short
 //!    atomic lease in `$XDG_RUNTIME_DIR/aegis-maintenance.json` set whenever Aegis GUI/CLI
-//!    intentionally restarts services or applies configuration changes (DNS, VPN, OpenSnitch,
-//!    systemd services, quick actions), so `aegis-watchd` debounces and syncs cleanly without
-//!    firing false degradation/recovery notifications.
+//!    intentionally restarts services, applies configuration changes, or stabilizes after wake.
+//! 4. **Declarative debounce policy (`check_debounce_secs`)**: central per-check confirmation
+//!    durations for live watchdog transitions.
 
 use crate::env::{RealEnv, SystemEnv};
+use crate::model::{CheckResult, Severity};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 /// Default post-boot stabilization window (seconds) during which transient service startup
 /// states do not trigger shield degradation notifications.
 pub const DEFAULT_BOOT_GRACE_SECS: u64 = 90;
+
+/// Default post-suspend stabilization window (seconds) after waking from sleep.
+pub const DEFAULT_RESUME_GRACE_SECS: u64 = 90;
+
+/// Minimum delta between `CLOCK_BOOTTIME` and `CLOCK_MONOTONIC` treated as a suspend/resume jump.
+pub const RESUME_SLEEP_THRESHOLD_SECS: f64 = 5.0;
+
+/// Default confirmation debounce (seconds) before a shield degradation fires a notification.
+pub const DEFAULT_DEBOUNCE_SECS: u64 = 12;
+
+/// Extended debounce (seconds) for transient Chrony NTS sync/reachability warnings.
+pub const CHRONY_SYNC_DEBOUNCE_SECS: u64 = 300;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct MaintenanceWindow {
@@ -83,6 +98,85 @@ pub fn begin_maintenance_window_with_env(duration_secs: u64, reason: &str, env: 
     }
 }
 
+/// Starts or extends a post-suspend stabilization window so transient network/VPN/Chrony
+/// transitions after waking from sleep do not trigger false alerts.
+pub fn begin_resume_grace_window(duration_secs: u64) {
+    begin_resume_grace_window_with_env(duration_secs, &RealEnv);
+}
+
+pub fn begin_resume_grace_window_with_env(duration_secs: u64, env: &dyn SystemEnv) {
+    begin_maintenance_window_with_env(
+        duration_secs,
+        "Estabilizando red y servicios tras reanudar",
+        env,
+    );
+}
+
+/// Declarative per-check debounce duration (in seconds) before `aegis-watchd` notifies
+/// a live degradation.
+pub fn check_debounce_secs(check: &CheckResult) -> u64 {
+    match check.id.as_str() {
+        "chrony-nts"
+            if check.status == Severity::Warn && !check.detail.contains("not using NTS") =>
+        {
+            CHRONY_SYNC_DEBOUNCE_SECS
+        }
+        _ => DEFAULT_DEBOUNCE_SECS,
+    }
+}
+
+/// Reads Linux `/proc/uptime` (column 1 = `CLOCK_BOOTTIME`, which includes suspend duration).
+pub fn read_boottime_secs_with_env(env: &dyn SystemEnv) -> Option<f64> {
+    env.read_file_trimmed(Path::new("/proc/uptime"))
+        .and_then(|s| s.split_whitespace().next().map(str::to_string))
+        .and_then(|v| v.parse::<f64>().ok())
+        .filter(|f| f.is_finite() && *f >= 0.0)
+}
+
+/// Detects system suspend/resume transitions without root or D-Bus by comparing
+/// `CLOCK_MONOTONIC` (`Instant`, pauses during suspend) against `/proc/uptime`
+/// (`CLOCK_BOOTTIME`, keeps ticking during suspend).
+#[derive(Debug, Default)]
+pub struct ResumeDetector {
+    last_sample: Option<(f64, f64)>,
+    origin: Option<Instant>,
+}
+
+impl ResumeDetector {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Pure evaluator: given current `(monotonic_secs, boottime_secs)`, returns
+    /// `Some(suspended_secs)` when the suspend gap exceeds `RESUME_SLEEP_THRESHOLD_SECS`.
+    pub fn observe_sample(&mut self, monotonic_secs: f64, boottime_secs: f64) -> Option<u64> {
+        if !monotonic_secs.is_finite() || !boottime_secs.is_finite() {
+            return None;
+        }
+        let prev = self.last_sample.replace((monotonic_secs, boottime_secs))?;
+        let d_mono = (monotonic_secs - prev.0).max(0.0);
+        let d_boot = (boottime_secs - prev.1).max(0.0);
+        let suspended = d_boot - d_mono;
+        (suspended >= RESUME_SLEEP_THRESHOLD_SECS).then(|| suspended.round() as u64)
+    }
+
+    /// Samples the live monotonic clock and `/proc/uptime`, returning the detected
+    /// sleep duration in seconds when a wake-from-suspend just occurred.
+    pub fn check_resume(&mut self) -> Option<u64> {
+        self.check_resume_with_env(&RealEnv)
+    }
+
+    pub fn check_resume_with_env(&mut self, env: &dyn SystemEnv) -> Option<u64> {
+        if env.is_container_mode() {
+            return None;
+        }
+        let boottime = read_boottime_secs_with_env(env)?;
+        let origin = *self.origin.get_or_insert_with(Instant::now);
+        let monotonic = origin.elapsed().as_secs_f64();
+        self.observe_sample(monotonic, boottime)
+    }
+}
+
 /// Returns `Some(MaintenanceWindow)` if an intentional Aegis configuration change is active.
 pub fn active_maintenance_window() -> Option<MaintenanceWindow> {
     active_maintenance_window_with_env(&RealEnv)
@@ -129,11 +223,8 @@ pub fn inspect_boot_state_with_env(env: &dyn SystemEnv) -> BootState {
         );
     }
 
-    let uptime_secs = env
-        .read_file_trimmed(Path::new("/proc/uptime"))
-        .and_then(|s| s.split_whitespace().next().map(|v| v.to_string()))
-        .and_then(|v| v.parse::<f64>().ok())
-        .map(|f| f.max(0.0) as u64)
+    let uptime_secs = read_boottime_secs_with_env(env)
+        .map(|f| f as u64)
         .unwrap_or(DEFAULT_BOOT_GRACE_SECS + 1);
 
     // Note: `systemctl is-system-running` exits non-zero for `starting`/`degraded`, so read stdout regardless of exit code.

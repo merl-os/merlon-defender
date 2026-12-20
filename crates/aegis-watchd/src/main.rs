@@ -48,15 +48,24 @@ fn run_once(
     state: &mut WatchState,
     bt_idle_since: &mut Option<Instant>,
     pending_degradations: &mut BTreeMap<String, (Severity, Instant)>,
+    resume_detector: &mut watch_guard::ResumeDetector,
     tray: Option<&TrayHandle>,
     interactive: bool,
 ) -> Duration {
+    if resume_detector.check_resume().is_some() {
+        watch_guard::begin_resume_grace_window(watch_guard::DEFAULT_RESUME_GRACE_SECS);
+    }
+
     let boot = watch_guard::inspect_boot_state();
     let maint = watch_guard::active_maintenance_window();
     let suppress_shield_alerts = boot.booting || maint.is_some();
 
     let transient_status = if let Some(ref m) = maint {
-        Some(format!("Aplicando cambio: {}…", m.reason))
+        if m.reason.starts_with("Estabilizando") {
+            Some(format!("{}…", m.reason))
+        } else {
+            Some(format!("Aplicando cambio: {}…", m.reason))
+        }
     } else if boot.booting {
         if boot.grace_remaining_secs > 0 {
             Some(format!(
@@ -74,9 +83,9 @@ fn run_once(
     let (edr_alert_count, last_alert_summary) = check_edr_alerts(state, interactive);
     check_persistence_fim(state, interactive);
     check_ostree_staged(state, interactive);
-    check_nvidia_flatpak_sync(state);
-    check_flatpak_updates(state);
-    check_blocky_container_update(state);
+    check_nvidia_flatpak_sync(state, interactive);
+    check_flatpak_updates(state, interactive);
+    check_blocky_container_update(state, interactive);
     let (reviews, status, has_pending) = check_shield_transitions(
         engine,
         state,
@@ -139,6 +148,7 @@ fn main() {
     let mut state = load_state();
     let mut bt_idle_since: Option<Instant> = None;
     let mut pending_degradations: BTreeMap<String, (Severity, Instant)> = BTreeMap::new();
+    let mut resume_detector = watch_guard::ResumeDetector::new();
 
     if once {
         let _ = run_once(
@@ -146,6 +156,7 @@ fn main() {
             &mut state,
             &mut bt_idle_since,
             &mut pending_degradations,
+            &mut resume_detector,
             None,
             false,
         );
@@ -169,6 +180,7 @@ fn main() {
             &mut state,
             &mut bt_idle_since,
             &mut pending_degradations,
+            &mut resume_detector,
             Some(&tray),
             true,
         );

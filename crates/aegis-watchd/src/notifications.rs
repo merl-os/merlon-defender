@@ -4,35 +4,6 @@ use aegis_core::sys::run_cmd;
 use std::os::unix::net::UnixDatagram;
 use std::thread;
 
-pub(super) fn shield_to_page(shield_id: &str) -> &'static str {
-    match shield_id {
-        "network-dns" => "dns",
-        "firewalls" => "opensnitch",
-        "hardware-firmware" | "system-updates" => "system",
-        "vaults" => "vaults",
-        _ => "overview",
-    }
-}
-
-pub(super) fn check_to_page(shield_id: &str, check_id: &str) -> &'static str {
-    match check_id {
-        "blocky-status" | "dns-leaks" => "dns",
-        "warp-tunnel" => "vpn",
-        "chrony-nts" => "system",
-        id if id.starts_with("opensnitch") || id.contains("firewall") => "opensnitch",
-        id if id.starts_with("vault") || id.contains("wallet") => "vaults",
-        id if id.starts_with("bios")
-            || id.starts_with("hsi")
-            || id.contains("secure-boot")
-            || id.contains("firmware")
-            || id.contains("update") =>
-        {
-            "system"
-        }
-        _ => shield_to_page(shield_id),
-    }
-}
-
 fn ping_foreground(time: i64) -> bool {
     let Some(dir) = notices::runtime_directory() else {
         return false;
@@ -217,9 +188,8 @@ pub(super) fn notify_full(
     check_id: Option<&str>,
     edr_ids: Vec<String>,
 ) {
-    let (notice, delivered) = record_with_meta(
-        title, body, page, urgency, icon, rules, check_id, edr_ids,
-    );
+    let (notice, delivered) =
+        record_with_meta(title, body, page, urgency, icon, rules, check_id, edr_ids);
     if delivered {
         return;
     }

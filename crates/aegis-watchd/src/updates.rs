@@ -1,9 +1,18 @@
-use crate::notifications::notify;
 use crate::notifications::notify_page;
 use crate::state::WatchState;
 use aegis_core::sys::read_file_trimmed;
 use aegis_core::sys::run_cmd;
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+static NVIDIA_SYNC_RUNNING: AtomicBool = AtomicBool::new(false);
+
+struct SyncGuard;
+impl Drop for SyncGuard {
+    fn drop(&mut self) {
+        NVIDIA_SYNC_RUNNING.store(false, Ordering::SeqCst);
+    }
+}
 
 /// 1. Check for staged `rpm-ostree` deployments ready for reboot.
 pub(super) fn check_ostree_staged(state: &mut WatchState, interactive: bool) {
@@ -53,7 +62,7 @@ pub(super) fn check_ostree_staged(state: &mut WatchState, interactive: bool) {
 }
 
 /// 2. Detect Flatpak apps & runtimes updated in the background.
-pub(super) fn check_flatpak_updates(state: &mut WatchState) {
+pub(super) fn check_flatpak_updates(state: &mut WatchState, interactive: bool) {
     let Ok(out) = run_cmd("flatpak", &["list", "--columns=application,branch,active"]) else {
         return;
     };
@@ -109,11 +118,13 @@ pub(super) fn check_flatpak_updates(state: &mut WatchState) {
             } else {
                 "Reinicia las aplicaciones abiertas para usar la nueva versión."
             };
-            notify(
+            notify_page(
                 "normal",
                 "system-software-update",
                 "Aplicaciones Flatpak actualizadas",
                 &format!("{}{extra}.\n{hint}", shown.join(", ")),
+                "overview",
+                interactive,
             );
         }
     }
@@ -121,8 +132,8 @@ pub(super) fn check_flatpak_updates(state: &mut WatchState) {
     state.last_flatpak_commits = current;
 }
 
-/// 3. Verify NVIDIA host driver matches Flatpak `GL.nvidia-*` runtime (and auto-sync if missing!).
-pub(super) fn check_nvidia_flatpak_sync(state: &mut WatchState) {
+/// 3. Verify NVIDIA host driver matches Flatpak `GL.nvidia-*` runtime (and auto-sync asynchronously if missing!).
+pub(super) fn check_nvidia_flatpak_sync(state: &mut WatchState, interactive: bool) {
     let Some(host_ver) = read_file_trimmed("/sys/module/nvidia/version") else {
         return;
     };
@@ -141,32 +152,45 @@ pub(super) fn check_nvidia_flatpak_sync(state: &mut WatchState) {
     if present {
         if state.last_nvidia_mismatch.is_some() {
             state.last_nvidia_mismatch = None;
-            notify(
+            notify_page(
                 "normal",
                 "video-display",
                 "Controlador NVIDIA actualizado",
                 &format!(
                     "Reinicia tus aplicaciones Flatpak para activar la aceleración gráfica.\n{expected_rt}"
                 ),
+                "overview",
+                interactive,
             );
         }
     } else if state.last_nvidia_mismatch.as_deref() != Some(host_ver.as_str()) {
         state.last_nvidia_mismatch = Some(host_ver.clone());
-        notify(
+        notify_page(
             "critical",
             "dialog-warning",
             "El controlador NVIDIA de Flatpak no coincide",
             &format!(
-                "Aegis intentará actualizar el controlador de Flatpak.\nSistema: {host_ver} · Falta {expected_rt}"
+                "Aegis intentará actualizar el controlador de Flatpak en segundo plano.\nSistema: {host_ver} · Falta {expected_rt}"
             ),
+            "overview",
+            interactive,
         );
-        // Proactively pull matching NVIDIA Flatpak runtime immediately!
-        let _ = run_cmd("flatpak", &["update", "--noninteractive", "--assumeyes"]);
+        // Proactively pull matching NVIDIA Flatpak runtime off the watchdog main loop
+        if interactive
+            && NVIDIA_SYNC_RUNNING
+                .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+                .is_ok()
+        {
+            std::thread::spawn(|| {
+                let _guard = SyncGuard;
+                let _ = run_cmd("flatpak", &["update", "--noninteractive", "--assumeyes"]);
+            });
+        }
     }
 }
 
 /// 4. Detect Blocky container background updates (`podman-auto-update`).
-pub(super) fn check_blocky_container_update(state: &mut WatchState) {
+pub(super) fn check_blocky_container_update(state: &mut WatchState, interactive: bool) {
     // Check image digest via Blocky systemd journal or podman ps (works if readable)
     let Ok(out) = run_cmd(
         "journalctl",
@@ -199,7 +223,7 @@ pub(super) fn check_blocky_container_update(state: &mut WatchState) {
                 "Blocky se ha actualizado",
                 "Podman actualizó el servicio de filtrado DNS.",
                 "dns",
-                true,
+                interactive,
             );
         }
         state.last_blocky_image_id = Some(key);
