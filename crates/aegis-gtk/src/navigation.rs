@@ -10,6 +10,14 @@ pub(crate) fn resolve_route(raw: &str) -> Route {
             page: "activity",
             subtab: Some("alerts"),
         },
+        "activity-edr" => Route {
+            page: "activity",
+            subtab: Some("edr"),
+        },
+        "activity-alerts" => Route {
+            page: "activity",
+            subtab: Some("alerts-only"),
+        },
         "events" | "eventos" => Route {
             page: "activity",
             subtab: Some("events"),

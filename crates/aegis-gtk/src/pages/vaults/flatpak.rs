@@ -155,18 +155,45 @@ pub(super) fn render_apps(
                 }
                 let id = app.app_id.clone();
                 let context = ctx.clone();
-                launch.connect_clicked(move|button|{
+                launch.connect_clicked(move |button| {
                     button.set_sensitive(false);
-                    let weak=button.downgrade();
-                    let id=id.clone();
-                    let done=context.clone();
-                    context.spawn_bg(move||{
-                        let ctl=std::env::current_exe()?.with_file_name("aegisctl");
-                        std::process::Command::new(ctl).args(["vault","run-private",&id]).status()
-                    },move|status|{
-                        if let Some(button)=weak.upgrade(){button.set_sensitive(true);}
-                        if !status.is_ok_and(|s|s.success()){done.toast("La ejecución privada falló o se canceló. No se ha intentado un montaje en el escritorio.");}
+                    let weak = button.downgrade();
+                    let id = id.clone();
+                    let done = context.clone();
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    // Run on a dedicated thread instead of `gio::spawn_blocking` so long-lived
+                    // private Flatpak sessions never starve GLib's small blocking thread pool.
+                    std::thread::spawn(move || {
+                        let ctl = resolve_aegisctl_bin();
+                        let ok = std::process::Command::new(ctl)
+                            .args(["vault", "run-private", &id])
+                            .status()
+                            .is_ok_and(|s| s.success());
+                        let _ = tx.send(ok);
                     });
+                    gtk::glib::timeout_add_local(
+                        std::time::Duration::from_millis(250),
+                        move || match rx.try_recv() {
+                            Ok(ok) => {
+                                if let Some(button) = weak.upgrade() {
+                                    button.set_sensitive(true);
+                                }
+                                if !ok {
+                                    done.toast("La ejecución privada falló o se canceló. No se ha intentado un montaje en el escritorio.");
+                                }
+                                gtk::glib::ControlFlow::Break
+                            }
+                            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                                if let Some(button) = weak.upgrade() {
+                                    button.set_sensitive(true);
+                                }
+                                gtk::glib::ControlFlow::Break
+                            }
+                            Err(std::sync::mpsc::TryRecvError::Empty) => {
+                                gtk::glib::ControlFlow::Continue
+                            }
+                        },
+                    );
                 });
                 row.add_suffix(&launch);
             } else {
@@ -303,4 +330,20 @@ fn prompt_decrypt_app(
             );
         },
     );
+}
+
+fn resolve_aegisctl_bin() -> std::path::PathBuf {
+    if let Ok(exe) = std::env::current_exe() {
+        let sib = exe.with_file_name("aegisctl");
+        if sib.is_file() {
+            return sib;
+        }
+    }
+    if let Ok(home) = std::env::var("HOME") {
+        let local = std::path::PathBuf::from(home).join(".local/bin/aegisctl");
+        if local.is_file() {
+            return local;
+        }
+    }
+    std::path::PathBuf::from("aegisctl")
 }

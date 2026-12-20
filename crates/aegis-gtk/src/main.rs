@@ -3,6 +3,7 @@ mod diagnostics;
 mod navigation;
 mod notices;
 mod pages;
+mod posture;
 mod sidebar;
 mod ui_helpers;
 
@@ -199,35 +200,34 @@ fn build_main_window(app: &adw::Application, initial_route: Route) -> WindowHand
             ctx.spawn_bg(
                 move || {
                     let st = eng.edr_status();
-                    let marks = read_state::load(&read_state::path()).unwrap_or_default();
-                    let unread_edr_ids: Vec<String> = st
-                        .recent_alerts
-                        .iter()
-                        .filter(|a| !marks.contains(&read_state::key(a)))
-                        .map(|a| a.id.clone())
-                        .collect();
-                    let sensor_warn = !st.watchd_active
-                        || (st.tetragon_active
-                            && st.tetragon_log != aegis_core::edr::EventLogStatus::Readable);
-                    (unread_edr_ids, sensor_warn)
+                    let persisted = notices::recent();
+                    let marks: std::collections::HashSet<String> =
+                        read_state::load(&read_state::path())
+                            .unwrap_or_default()
+                            .into_iter()
+                            .collect();
+                    let unread = posture::collect_unread_alerts(&persisted, &st.recent_alerts, &marks);
+                    let sensors = posture::sensor_issues(&st);
+                    let unread_count = unread.len();
+                    let unread_crit = unread.iter().any(|a| a.severity == Severity::Critical);
+                    let sensor_count = sensors.len();
+                    let sensor_crit = sensors.iter().any(|s| s.severity == Severity::Critical);
+                    (unread_count, unread_crit, sensor_count, sensor_crit)
                 },
-                move |(unread_edr_ids, sensor_warn)| {
-                    let (total_activity, has_crit_notice) =
-                        notices::unread_activity_count(&unread_edr_ids);
-                    let unread_edr = unread_edr_ids.len();
-                    let act_sev = if unread_edr > 0 || has_crit_notice {
+                move |(unread_count, unread_crit, sensor_count, sensor_crit)| {
+                    let act_sev = if unread_crit {
                         Severity::Critical
                     } else {
                         Severity::Warn
                     };
-                    sb_edr.set_badge("activity", total_activity, act_sev);
-                    if sensor_warn {
-                        sb_edr.set_badge("edr", 1, Severity::Warn);
-                    } else if unread_edr > 0 {
-                        sb_edr.set_badge("edr", unread_edr, Severity::Critical);
+                    sb_edr.set_badge("activity", unread_count, act_sev);
+
+                    let edr_sev = if sensor_crit {
+                        Severity::Critical
                     } else {
-                        sb_edr.set_badge("edr", 0, Severity::Ok);
-                    }
+                        Severity::Warn
+                    };
+                    sb_edr.set_badge("edr", sensor_count, edr_sev);
                 },
             );
         })
@@ -331,6 +331,7 @@ fn build_main_window(app: &adw::Application, initial_route: Route) -> WindowHand
     // Install foreground notice socket listener (updates Overview, Activity & sidebar badges)
     {
         let ov_notices = overview_page.notices.clone();
+        let ov = Rc::clone(&overview_page);
         let ac = Rc::clone(&activity_page);
         let rb = Rc::clone(&refresh_badges);
         let st = stack.clone();
@@ -338,6 +339,7 @@ fn build_main_window(app: &adw::Application, initial_route: Route) -> WindowHand
             &ctx,
             Rc::new(move || {
                 notices::populate_summary(&ov_notices, notices::SUMMARY_LIMIT);
+                ov.rerender_notices();
                 rb();
                 if st.visible_child_name().as_deref() == Some("activity") {
                     ac.refresh_alerts_only();

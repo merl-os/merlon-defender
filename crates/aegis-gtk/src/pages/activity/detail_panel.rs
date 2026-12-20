@@ -232,7 +232,10 @@ fn build_detail_text(entry: &LogEntry) -> String {
         && !live.exe_path.is_empty()
         && !text.contains(&live.exe_path)
     {
-        text.push_str(&format!("\nProceso: {} ({})", live.process_name, live.exe_path));
+        text.push_str(&format!(
+            "\nProceso: {} ({})",
+            live.process_name, live.exe_path
+        ));
     }
     text
 }

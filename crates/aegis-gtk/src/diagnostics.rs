@@ -2,6 +2,9 @@ use crate::audit_cache::View;
 use crate::ui_helpers::{AppCtx, clear_listbox, status_pill};
 use adw::prelude::*;
 use aegis_core::model::{CheckResult, Severity, SystemSnapshot};
+pub use aegis_core::presentation::{
+    check_detail_es, check_remediation_es, check_target_page, check_title_es,
+};
 use gtk4 as gtk;
 use libadwaita as adw;
 use std::rc::Rc;
@@ -25,34 +28,6 @@ pub fn severity_priority(status: Severity) -> u8 {
         Severity::Error | Severity::Unknown => 2,
         Severity::Ok => 3,
         Severity::NotApplicable => 4,
-    }
-}
-
-/// Maps any shield check ID accurately to the section that owns it.
-pub fn check_target_page(shield_id: &str, check_id: &str) -> &'static str {
-    match check_id {
-        "blocky-status" | "dns-leaks" => "dns",
-        "warp-tunnel" => "vpn",
-        "chrony-nts" => "system",
-        id if id.starts_with("opensnitch") || id.contains("firewall") => "opensnitch",
-        id if id.starts_with("vault") || id.contains("wallet") => "vaults",
-        id if id.contains("secure-boot")
-            || id.starts_with("bios")
-            || id.starts_with("hsi")
-            || id.contains("firmware")
-            || id.contains("update")
-            || id.contains("selinux")
-            || id.contains("apparmor") =>
-        {
-            "system"
-        }
-        _ => match shield_id {
-            "network-dns" => "dns",
-            "firewalls" => "opensnitch",
-            "hardware-firmware" | "system-updates" => "system",
-            "vaults" => "vaults",
-            _ => "overview",
-        },
     }
 }
 
@@ -94,65 +69,6 @@ pub fn page_label(page: &str) -> &'static str {
         "system" | "services" | "firmware" | "plan" => "Sistema",
         "activity" => "Actividad y alertas",
         _ => "Resumen",
-    }
-}
-
-pub fn check_title_es<'a>(check_id: &str, fallback: &'a str) -> &'a str {
-    match check_id {
-        "blocky-status" => "Proxy DNS Blocky y bloqueo de anuncios",
-        "dns-leaks" => "Protección contra fugas de DNS",
-        "warp-tunnel" => "Túnel VPN (Cloudflare WARP)",
-        "chrony-nts" => "Sincronización horaria autenticada (Chrony NTS)",
-        "opensnitch-daemon" => "Cortafuegos saliente OpenSnitch",
-        "inbound-firewall" => "Cortafuegos entrante del sistema",
-        "secure-boot" => "Arranque seguro (Secure Boot)",
-        "fwupd-hsi" => "Seguridad de hardware (fwupd HSI)",
-        _ => fallback,
-    }
-}
-
-pub fn check_detail_es(check: &CheckResult) -> String {
-    let d = check.detail.as_str();
-    match check.id.as_str() {
-        "blocky-status" if d.contains("PAUSED") => {
-            "El servicio Blocky está activo, pero el bloqueo de dominios está en pausa.".into()
-        }
-        "blocky-status" if d.contains("not active") => {
-            "blocky.service no está activo; el filtrado DNS local no está funcionando.".into()
-        }
-        "blocky-status" if d.contains("unreachable") => {
-            format!("Blocky está activo, pero su API local no responde ({d}).")
-        }
-        "blocky-status" if d.contains("blocking enabled") => {
-            "Activo y bloqueando anuncios y rastreadores correctamente.".into()
-        }
-        "dns-leaks" if d.contains("Per-link DNS") => {
-            format!(
-                "Se detectaron servidores DNS por interfaz fuera de Blocky: {}",
-                d.trim_start_matches("Per-link DNS detected:").trim()
-            )
-        }
-        "dns-leaks" if d.contains("not pointing solely") => {
-            "El DNS global de systemd-resolved no apunta exclusivamente a Blocky.".into()
-        }
-        "dns-leaks" if d.contains("Global DNS exclusively") => {
-            "DNS global dirigido exclusivamente a Blocky, sin fugas hacia el proveedor.".into()
-        }
-        "warp-tunnel" if d.contains("inactive") => {
-            "El túnel WireGuard de WARP está inactivo (tu IP real queda expuesta).".into()
-        }
-        "warp-tunnel" if d.contains("is UP") => "Túnel WireGuard activo y protegido.".into(),
-        "chrony-nts" if d.contains("not yet locked") => {
-            "Chrony NTS está configurado pero todavía no ha fijado una fuente horaria principal."
-                .into()
-        }
-        "chrony-nts" if d.contains("not using NTS") => {
-            "Chrony no está usando servidores autenticados mediante NTS.".into()
-        }
-        "chrony-nts" if d.contains("synchronized") => {
-            "Reloj sincronizado con servidores autenticados por TLS (NTS).".into()
-        }
-        _ => check.detail.clone(),
     }
 }
 
@@ -261,9 +177,9 @@ impl HealthBanner {
                 let row = adw::ActionRow::builder().use_markup(false).build();
                 row.set_title(check_title_es(&chk.id, &chk.title));
                 let detail = check_detail_es(&chk);
-                let subtitle = match chk.remediation {
-                    Some(ref rem) if !rem.is_empty() => format!("{detail}\nSugerencia: {rem}"),
-                    _ => detail,
+                let subtitle = match check_remediation_es(&chk) {
+                    Some(rem) => format!("{detail}\nSugerencia: {rem}"),
+                    None => detail,
                 };
                 row.set_subtitle(&subtitle);
                 let icon_name = if chk.status == Severity::Critical {

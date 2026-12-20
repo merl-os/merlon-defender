@@ -368,10 +368,14 @@ impl OpenSnitchPage {
             let live_state = Rc::clone(&live_state);
             let rf = Rc::clone(&refresh_fn);
             btn_toggle_daemon.connect_clicked(move |btn| {
+                let Some(verb) = live_state
+                    .borrow()
+                    .as_ref()
+                    .map(|s| if s.daemon_active { "stop" } else { "start" })
+                else {
+                    return;
+                };
                 btn.set_sensitive(false);
-                let state = live_state.borrow();
-                let Some(state) = state.as_ref() else { return };
-                let verb = if state.daemon_active { "stop" } else { "start" };
                 let c2 = ctx.clone();
                 let rf2 = Rc::clone(&rf);
                 let b2 = btn.clone();

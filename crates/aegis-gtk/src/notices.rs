@@ -32,27 +32,6 @@ pub fn format_clock(micros: i64) -> String {
         .unwrap_or_default()
 }
 
-pub fn unread_activity_count(unread_edr_ids: &[String]) -> (usize, bool) {
-    let items = recent();
-    let mut unread_notices = 0usize;
-    let mut has_critical = false;
-    let mut covered_edr_ids = std::collections::HashSet::new();
-    for n in &items {
-        if n.review && !n.read && n.resolved_at.is_none() {
-            unread_notices += 1;
-            has_critical |= n.critical;
-            for id in &n.edr_ids {
-                covered_edr_ids.insert(id.as_str());
-            }
-        }
-    }
-    let extra_edr = unread_edr_ids
-        .iter()
-        .filter(|id| !covered_edr_ids.contains(id.as_str()))
-        .count();
-    (unread_notices + extra_edr, has_critical)
-}
-
 fn page_short_tag(page: &str) -> &'static str {
     match page {
         "edr" => "EDR",

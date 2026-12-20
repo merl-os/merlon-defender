@@ -1,5 +1,6 @@
 use crate::notices;
 use crate::pages::edr::read_state;
+use crate::posture::notice_matches_edr;
 use aegis_core::edr::{EdrAlert, EdrSource};
 use aegis_core::history::{Entry as HistoryEntry, Origin};
 use aegis_core::model::{ActivityEvent, ActivitySource, Severity};
@@ -159,22 +160,6 @@ fn parse_edr_timestamp_micros(raw: &str) -> i64 {
     Local::now().timestamp_micros()
 }
 
-fn notice_matches_edr(notice: &Notice, alert: &EdrAlert) -> bool {
-    if notice.page != "edr" {
-        return false;
-    }
-    if notice.edr_ids.iter().any(|id| id == &alert.id) {
-        return true;
-    }
-    if !notice.rules.iter().any(|r| r == &alert.rule_id) {
-        return false;
-    }
-    if !alert.target_path.is_empty() && notice.details.contains(&alert.target_path) {
-        return true;
-    }
-    !alert.process_name.is_empty() && notice.details.contains(&alert.process_name)
-}
-
 fn build_edr_live_action(alert: &EdrAlert) -> EdrLiveAction {
     EdrLiveAction {
         read_key: read_state::key(alert),
@@ -202,12 +187,10 @@ pub fn merge_timeline(
     // 1. Persisted notices (enriched with live EDR actions if a matching live alert exists)
     for n in persisted_notices {
         let mut attached_edr: Option<EdrLiveAction> = None;
-        let mut live_edr_unread = false;
         for (idx, alert) in edr_alerts.iter().enumerate() {
             if !matched_edr[idx] && notice_matches_edr(n, alert) {
                 matched_edr[idx] = true;
                 let action = build_edr_live_action(alert);
-                live_edr_unread |= !edr_read_marks.contains(&action.read_key);
                 if attached_edr.is_none() || action.is_heuristic {
                     attached_edr = Some(action);
                 }
@@ -224,7 +207,7 @@ pub fn merge_timeline(
             LogSeverity::Info
         };
         let is_recovery = !n.review && n.resolved_at.is_some();
-        let unread = (n.review && !n.read && n.resolved_at.is_none()) || live_edr_unread;
+        let unread = n.review && !n.read && n.resolved_at.is_none();
         let code = n.rules.first().cloned().or_else(|| n.check_id.clone());
         let raw_details = if n.details.is_empty() {
             n.body.clone()
@@ -457,7 +440,10 @@ mod tests {
         let timeline = merge_timeline(&notices, &alerts, &HashSet::new(), &[], &[]);
 
         assert_eq!(timeline.len(), 2);
-        let merged = timeline.iter().find(|e| e.notice_time == Some(2_000_000)).unwrap();
+        let merged = timeline
+            .iter()
+            .find(|e| e.notice_time == Some(2_000_000))
+            .unwrap();
         assert_eq!(merged.edr_live.as_ref().and_then(|a| a.pid), Some(4242));
         assert!(merged.unread);
     }

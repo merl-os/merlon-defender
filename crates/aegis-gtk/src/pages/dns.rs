@@ -287,10 +287,10 @@ impl DnsPage {
             let live_state = Rc::clone(&live_state);
             let rf = Rc::clone(&refresh_fn);
             btn_toggle_blocky.connect_clicked(move |btn| {
-                btn.set_sensitive(false);
                 let Some(st) = live_state.borrow().clone() else {
                     return;
                 };
+                btn.set_sensitive(false);
                 let mut target = st.settings.clone();
                 target.mode = if st.blocky_service_active {
                     DnsMode::DirectDot
@@ -323,10 +323,14 @@ impl DnsPage {
             let live_state = Rc::clone(&live_state);
             let rf = Rc::clone(&refresh_fn);
             btn_pause_resume.connect_clicked(move |btn| {
+                let Some(paused) = live_state
+                    .borrow()
+                    .as_ref()
+                    .map(|s| s.blocky_status() == BlockyStatus::Paused)
+                else {
+                    return;
+                };
                 btn.set_sensitive(false);
-                let state = live_state.borrow();
-                let Some(state) = state.as_ref() else { return };
-                let paused = state.blocky_status() == BlockyStatus::Paused;
                 let act_id = if paused {
                     "blocky-resume"
                 } else {
@@ -389,9 +393,15 @@ impl DnsPage {
             let provider_row = provider_row.clone();
             let filter_row = filter_row.clone();
             let privacy_row = privacy_row.clone();
+            let live_state = Rc::clone(&live_state);
             let rf = Rc::clone(&refresh_fn);
             btn_apply.connect_clicked(move |btn| {
                 btn.set_sensitive(false);
+                let ede_enabled = live_state
+                    .borrow()
+                    .as_ref()
+                    .map(|s| s.settings.ede_enabled)
+                    .unwrap_or(true);
                 let settings = DnsSettings {
                     mode: DnsMode::ALL
                         .get(mode_row.selected() as usize)
@@ -410,7 +420,7 @@ impl DnsPage {
                         .copied()
                         .unwrap_or(FilterLevel::ProPlus),
                     log_privacy: privacy_row.is_active(),
-                    ede_enabled: true,
+                    ede_enabled,
                 };
                 let eng = Arc::clone(&ctx.engine);
                 let c2 = ctx.clone();

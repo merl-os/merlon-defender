@@ -369,10 +369,10 @@ impl VpnPage {
             let live_state = Rc::clone(&live_state);
             let rf = Rc::clone(&refresh_fn);
             btn_toggle_vpn.connect_clicked(move |btn| {
+                let Some(target_active) = live_state.borrow().as_ref().map(|s| !s.active) else {
+                    return;
+                };
                 btn.set_sensitive(false);
-                let state = live_state.borrow();
-                let Some(state) = state.as_ref() else { return };
-                let target_active = !state.active;
                 let eng = Arc::clone(&ctx.engine);
                 let c2 = ctx.clone();
                 let rf2 = Rc::clone(&rf);

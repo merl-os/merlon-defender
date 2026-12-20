@@ -24,6 +24,8 @@ use std::sync::Arc;
 
 #[derive(Default)]
 struct CachedData {
+    persisted: Vec<core_notices::Notice>,
+    read_marks: HashSet<String>,
     edr_alerts: Vec<EdrAlert>,
     history: Vec<HistoryEntry>,
     live_events: Vec<ActivityEvent>,
@@ -31,6 +33,7 @@ struct CachedData {
 
 pub struct ActivityPage {
     pub widget: gtk::Box,
+    ctx: AppCtx,
     filter_buttons: HashMap<FilterKind, gtk::ToggleButton>,
     filter_kind: Rc<Cell<FilterKind>>,
     selected_id: Rc<RefCell<Option<String>>>,
@@ -55,6 +58,7 @@ impl ActivityPage {
         let visible_entries: Rc<RefCell<Vec<LogEntry>>> = Rc::new(RefCell::new(Vec::new()));
         let selected_id: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
         let rebuilding = Rc::new(Cell::new(false));
+        let generation = Rc::new(Cell::new(0u64));
 
         // Compact full-width toolbar (2 clean rows, no cards)
         let toolbar = gtk::Box::new(gtk::Orientation::Vertical, 8);
@@ -65,13 +69,8 @@ impl ActivityPage {
         search.set_placeholder_text(Some("Filtrar por texto, dominio, proceso o código…"));
         search.set_hexpand(true);
 
-        let sev_combo = gtk::DropDown::from_strings(&[
-            "Severidad: todas",
-            "Crítico",
-            "Aviso",
-            "OK",
-            "Info",
-        ]);
+        let sev_combo =
+            gtk::DropDown::from_strings(&["Severidad: todas", "Crítico", "Aviso", "OK", "Info"]);
         sev_combo.set_valign(gtk::Align::Center);
 
         let btn_pause = gtk::Button::with_label("Pausar");
@@ -174,16 +173,11 @@ impl ActivityPage {
                 let fk = filter_kind.get();
                 btn_pause.set_visible(fk.includes_live_stream());
 
-                let persisted = notices::recent();
-                let marks: HashSet<String> = read_state::load(&read_state::path())
-                    .unwrap_or_default()
-                    .into_iter()
-                    .collect();
                 let data = cached.borrow();
                 let merged = merge_timeline(
-                    &persisted,
+                    &data.persisted,
                     &data.edr_alerts,
-                    &marks,
+                    &data.read_marks,
                     &data.history,
                     &data.live_events,
                 );
@@ -239,23 +233,37 @@ impl ActivityPage {
             let ctx = ctx.clone();
             let cached = Rc::clone(&cached);
             let render = Rc::clone(&render_list);
+            let generation = Rc::clone(&generation);
             Rc::new(move |include_live: bool| {
-                // Render persisted notices + current cache immediately
+                // Render current in-memory cache immediately without blocking on disk I/O
                 render();
 
+                let req = generation.get().wrapping_add(1);
+                generation.set(req);
                 let eng = Arc::clone(&ctx.engine);
                 let cached_cl = Rc::clone(&cached);
                 let render_cl = Rc::clone(&render);
+                let gen_cl = Rc::clone(&generation);
                 ctx.spawn_bg(
                     move || {
+                        let persisted = notices::recent();
+                        let read_marks: HashSet<String> = read_state::load(&read_state::path())
+                            .unwrap_or_default()
+                            .into_iter()
+                            .collect();
                         let edr = eng.edr_status().recent_alerts;
                         let history = aegis_core::history::recent(200).unwrap_or_default();
                         let live = include_live.then(|| eng.collect_activity(100));
-                        (edr, history, live)
+                        (persisted, read_marks, edr, history, live)
                     },
-                    move |(edr, history, live)| {
+                    move |(persisted, read_marks, edr, history, live)| {
+                        if gen_cl.get() != req {
+                            return;
+                        }
                         {
                             let mut d = cached_cl.borrow_mut();
+                            d.persisted = persisted;
+                            d.read_marks = read_marks;
                             d.edr_alerts = edr;
                             d.history = history;
                             if let Some(ev) = live {
@@ -315,6 +323,7 @@ impl ActivityPage {
         {
             let ctx = ctx.clone();
             let visible = Rc::clone(&visible_entries);
+            let cached = Rc::clone(&cached);
             let sel_id = Rc::clone(&selected_id);
             let rebuilding = Rc::clone(&rebuilding);
             let detail = Rc::clone(&detail);
@@ -332,17 +341,31 @@ impl ActivityPage {
                 if idx < 0 {
                     return;
                 }
-                let entry = visible.borrow().get(idx as usize).cloned();
-                let Some(mut entry) = entry else {
+                let Some(mut entry) = visible.borrow().get(idx as usize).cloned() else {
                     return;
                 };
                 *sel_id.borrow_mut() = Some(entry.id.clone());
 
                 if entry.unread {
-                    mark_entry_read(&entry);
+                    {
+                        let mut d = cached.borrow_mut();
+                        if let Some(t) = entry.notice_time {
+                            for n in d.persisted.iter_mut().filter(|n| n.time == t) {
+                                n.read = true;
+                            }
+                        }
+                        if let Some(ref live) = entry.edr_live {
+                            d.read_marks.insert(live.read_key.clone());
+                        }
+                    }
                     entry.unread = false;
-                    ctx.refresh_badges();
                     render();
+                    let entry_for_bg = entry.clone();
+                    let c_bg = ctx.clone();
+                    ctx.spawn_bg(
+                        move || mark_entry_read(&entry_for_bg),
+                        move |()| c_bg.refresh_badges(),
+                    );
                 }
                 detail.show(&entry);
             });
@@ -434,22 +457,38 @@ impl ActivityPage {
             let cached = Rc::clone(&cached);
             let render = Rc::clone(&render_list);
             btn_mark_all.connect_clicked(move |_| {
-                if let Some(dir) = core_notices::state_directory() {
-                    let times: Vec<i64> = notices::recent().into_iter().map(|n| n.time).collect();
-                    let _ = core_notices::mark_read(&dir, &times, true);
-                }
-                let keys: Vec<String> = cached
-                    .borrow()
-                    .edr_alerts
-                    .iter()
-                    .map(read_state::key)
-                    .collect();
-                if !keys.is_empty() {
-                    let _ = read_state::set(&read_state::path(), &keys, true);
-                }
-                ctx.toast("Todo marcado como leído");
-                ctx.refresh_badges();
+                let (times, keys) = {
+                    let mut d = cached.borrow_mut();
+                    let times: Vec<i64> = d
+                        .persisted
+                        .iter_mut()
+                        .map(|n| {
+                            n.read = true;
+                            n.time
+                        })
+                        .collect();
+                    let keys: Vec<String> = d.edr_alerts.iter().map(read_state::key).collect();
+                    for k in &keys {
+                        d.read_marks.insert(k.clone());
+                    }
+                    (times, keys)
+                };
                 render();
+                let c_bg = ctx.clone();
+                ctx.spawn_bg(
+                    move || {
+                        if let Some(dir) = core_notices::state_directory() {
+                            let _ = core_notices::mark_read(&dir, &times, true);
+                        }
+                        if !keys.is_empty() {
+                            let _ = read_state::set(&read_state::path(), &keys, true);
+                        }
+                    },
+                    move |()| {
+                        c_bg.toast("Todo marcado como leído");
+                        c_bg.refresh_badges();
+                    },
+                );
             });
         }
 
@@ -466,7 +505,11 @@ impl ActivityPage {
                 let det2 = Rc::clone(&detail);
                 let ren2 = Rc::clone(&render);
                 confirm_clear_log(&ctx, move || {
-                    cached2.borrow_mut().history.clear();
+                    {
+                        let mut d = cached2.borrow_mut();
+                        d.persisted.clear();
+                        d.history.clear();
+                    }
                     *sel2.borrow_mut() = None;
                     det2.hide();
                     ren2();
@@ -482,6 +525,7 @@ impl ActivityPage {
 
         Self {
             widget: root,
+            ctx,
             filter_buttons,
             filter_kind,
             selected_id,
@@ -505,6 +549,8 @@ impl ActivityPage {
 
     pub fn select_tab(&self, tab: &str) {
         let kind = match tab {
+            "edr" => FilterKind::Edr,
+            "alerts-only" => FilterKind::Alerts,
             "events" | "all" => FilterKind::All,
             "history" | "changes" => FilterKind::Changes,
             _ => FilterKind::Relevant,
@@ -516,15 +562,25 @@ impl ActivityPage {
 
     pub fn focus_notice(&self, time: i64) {
         *self.selected_id.borrow_mut() = Some(format!("notice:{time}"));
-        if self.filter_kind.get() == FilterKind::Changes
+        if !matches!(self.filter_kind.get(), FilterKind::Relevant | FilterKind::All)
             && let Some(btn) = self.filter_buttons.get(&FilterKind::Relevant)
         {
             btn.set_active(true);
         }
-        if let Some(dir) = core_notices::state_directory() {
-            let _ = core_notices::mark_read(&dir, &[time], true);
-        }
-        (self.refresh_fn)(self.filter_kind.get().includes_live_stream());
+        let include_live = self.filter_kind.get().includes_live_stream();
+        let rf = Rc::clone(&self.refresh_fn);
+        let c_bg = self.ctx.clone();
+        self.ctx.spawn_bg(
+            move || {
+                if let Some(dir) = core_notices::state_directory() {
+                    let _ = core_notices::mark_read(&dir, &[time], true);
+                }
+            },
+            move |()| {
+                c_bg.refresh_badges();
+                rf(include_live);
+            },
+        );
     }
 
     pub fn refresh(&self) {

@@ -1,3 +1,5 @@
+use crate::notices;
+use crate::posture::{count_unread_edr, sensor_issues};
 use crate::ui_helpers::{AppCtx, clear_listbox, prompt_single_input, status_pill};
 use adw::prelude::*;
 use aegis_core::edr::{self, EdrConfig, EdrStatus};
@@ -8,6 +10,7 @@ use gtk4 as gtk;
 use libadwaita as adw;
 use lsm::LsmControls;
 use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -22,50 +25,34 @@ impl EdrPage {
         page.set_title("Sensores y EDR");
         page.set_icon_name(Some("security-high-symbolic"));
 
-        // Contextual EDR Alerts Banner (shown only when alerts exist; triage lives in Actividad y alertas)
-        let alert_banner_group = adw::PreferencesGroup::new();
-        alert_banner_group.set_title("Alertas activas");
-        alert_banner_group.set_visible(false);
-        let alert_banner_row = adw::ActionRow::builder()
-            .use_markup(false)
-            .title("Alertas del detector de amenazas")
-            .activatable(true)
-            .build();
-        let alert_banner_icon = gtk::Image::from_icon_name("dialog-error-symbolic");
-        alert_banner_icon.add_css_class("error");
-        alert_banner_row.add_prefix(&alert_banner_icon);
-        let btn_open_alerts = gtk::Button::with_label("Revisar en Actividad");
-        btn_open_alerts.add_css_class("suggested-action");
-        btn_open_alerts.set_valign(gtk::Align::Center);
-        {
-            let c = ctx.clone();
-            btn_open_alerts.connect_clicked(move |_| c.navigate_to("activity"));
-        }
-        {
-            let c = ctx.clone();
-            alert_banner_row.connect_activated(move |_| c.navigate_to("activity"));
-        }
-        alert_banner_row.add_suffix(&btn_open_alerts);
-        alert_banner_group.add(&alert_banner_row);
-        page.add(&alert_banner_group);
-
         let live_state: Rc<RefCell<Option<EdrStatus>>> = Rc::new(RefCell::new(None));
         let syncing = Rc::new(Cell::new(false));
         let refresh_holder: crate::ui_helpers::RefreshSlot = Rc::new(RefCell::new(None));
 
-        // 1. Posture & Kernel LSMs
+        // 1. Sensor health & real-time monitor posture (100% sensor-focused; alerts live in Actividad)
         let posture_group = adw::PreferencesGroup::new();
         posture_group.set_title("Protección en tiempo real");
 
         let posture_row = adw::ActionRow::builder().use_markup(false).build();
-        posture_row.set_title("Estado EDR");
-        posture_row.set_subtitle("Comprobando sensores...");
+        posture_row.set_title("Estado de sensores");
+        posture_row.set_subtitle("Comprobando sensores…");
         let posture_badges = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         posture_badges.set_valign(gtk::Align::Center);
+        let btn_unread_edr = gtk::Button::new();
+        btn_unread_edr.add_css_class("flat");
+        btn_unread_edr.add_css_class("accent");
+        btn_unread_edr.set_valign(gtk::Align::Center);
+        btn_unread_edr.set_visible(false);
+        btn_unread_edr.set_tooltip_text(Some("Abrir alertas EDR sin leer en Actividad y alertas"));
+        {
+            let c = ctx.clone();
+            btn_unread_edr.connect_clicked(move |_| c.navigate_to("activity-edr"));
+        }
         let btn_selftest = gtk::Button::with_label("Autoprueba");
         btn_selftest.set_tooltip_text(Some("Ejecutar las siete pruebas de detección"));
         btn_selftest.set_valign(gtk::Align::Center);
         posture_row.add_suffix(&posture_badges);
+        posture_row.add_suffix(&btn_unread_edr);
         posture_row.add_suffix(&btn_selftest);
 
         posture_group.add(&posture_row);
@@ -196,9 +183,8 @@ impl EdrPage {
             let rh = Rc::clone(&refresh_holder);
             let posture_row = posture_row.clone();
             let posture_badges = posture_badges.clone();
+            let btn_unread_edr = btn_unread_edr.clone();
             let lsm = lsm.clone();
-            let alert_banner_group = alert_banner_group.clone();
-            let alert_banner_row = alert_banner_row.clone();
             let allow_list = allow_list.clone();
             let sw_r1 = sw_r1.clone();
             let sw_r2 = sw_r2.clone();
@@ -214,19 +200,26 @@ impl EdrPage {
             let tetra_badge_box = tetra_badge_box.clone();
             let btn_tetra_svc = btn_tetra_svc.clone();
 
-            Rc::new(move |st: &EdrStatus| {
+            Rc::new(move |st: &EdrStatus, unread_edr: usize| {
                 syncing.set(true);
 
+                let issues = sensor_issues(st);
                 while let Some(ch) = posture_badges.first_child() {
                     posture_badges.remove(&ch);
                 }
-                if st.recent_alerts.is_empty() {
-                    posture_badges.append(&status_pill("Sin alertas", "aegis-pill-ok"));
+                if issues.is_empty() {
+                    posture_badges.append(&status_pill("Sensores OK", "aegis-pill-ok"));
                 } else {
                     posture_badges.append(&status_pill(
-                        &format!("Alertas · {}", st.recent_alerts.len()),
-                        "aegis-pill-err",
+                        &format!("{} por revisar", issues.len()),
+                        "aegis-pill-warn",
                     ));
+                }
+                if unread_edr > 0 {
+                    btn_unread_edr.set_label(&format!("{unread_edr} sin leer → Actividad"));
+                    btn_unread_edr.set_visible(true);
+                } else {
+                    btn_unread_edr.set_visible(false);
                 }
                 posture_row.set_title(if st.watchd_active {
                     "Monitor activo"
@@ -247,10 +240,10 @@ impl EdrPage {
                 });
                 let log_warning =
                     st.tetragon_active && st.tetragon_log != edr::EventLogStatus::Readable;
-                tetra_row.set_subtitle(if log_warning && st.tetragon_log==edr::EventLogStatus::Missing {
+                tetra_row.set_subtitle(if log_warning && st.tetragon_log == edr::EventLogStatus::Missing {
                     "Servicio activo. Aún no hay un archivo de eventos."
                 } else if log_warning {
-                    "Servicio activo. Aegis no puede leer los eventos. Revisa los permisos del registro."
+                    "Servicio activo, pero Aegis no puede leer los eventos. Pulsa «Desplegar política» para activar el puente autenticado."
                 } else if !st.tetragon_policy_installed {
                     "Falta la política de Aegis"
                 } else if st.tetragon_enforce_sigkill {
@@ -260,18 +253,6 @@ impl EdrPage {
                 });
 
                 lsm.update(st);
-                if st.recent_alerts.is_empty() {
-                    alert_banner_group.set_visible(false);
-                } else {
-                    alert_banner_group.set_visible(true);
-                    alert_banner_row.set_title(&format!(
-                        "{} alerta(s) EDR reciente(s)",
-                        st.recent_alerts.len()
-                    ));
-                    alert_banner_row.set_subtitle(
-                        "Abre Actividad y alertas para inspeccionar detalles, finalizar procesos o añadir excepciones",
-                    );
-                }
 
                 // Rule switches
                 sw_r1.set_active(st.config.rule_cross_vault);
@@ -377,9 +358,18 @@ impl EdrPage {
                 let rs2 = Rc::clone(&rs);
                 loader.load(
                     &ctx,
-                    move || eng.edr_status(),
-                    move |st| {
-                        rs2(&st);
+                    move || {
+                        let st = eng.edr_status();
+                        let persisted = notices::recent();
+                        let marks: HashSet<String> = read_state::load(&read_state::path())
+                            .unwrap_or_default()
+                            .into_iter()
+                            .collect();
+                        let unread_edr = count_unread_edr(&persisted, &st.recent_alerts, &marks);
+                        (st, unread_edr)
+                    },
+                    move |(st, unread_edr)| {
+                        rs2(&st, unread_edr);
                         *ls2.borrow_mut() = Some(st);
                     },
                 );
@@ -387,7 +377,7 @@ impl EdrPage {
         };
         *refresh_holder.borrow_mut() = Some(Rc::clone(&refresh_fn));
 
-        // Helper to save config on any switch toggle
+        // Helper to save config on any switch toggle (updates live_state optimistically so rapid toggles never clobber each other)
         let wire_cfg_switch = |sw: &adw::SwitchRow, updater: fn(&mut EdrConfig, bool)| {
             let ctx = ctx.clone();
             let ls = Rc::clone(&live_state);
@@ -397,10 +387,14 @@ impl EdrPage {
                 if syncing.get() {
                     return;
                 }
-                let Some(mut cfg) = ls.borrow().as_ref().map(|st| st.config.clone()) else {
-                    return;
+                let cfg = {
+                    let mut state = ls.borrow_mut();
+                    let Some(st) = state.as_mut() else {
+                        return;
+                    };
+                    updater(&mut st.config, s.is_active());
+                    st.config.clone()
                 };
-                updater(&mut cfg, s.is_active());
                 let c2 = ctx.clone();
                 let rf2 = Rc::clone(&rf);
                 ctx.spawn_action(
@@ -516,10 +510,14 @@ impl EdrPage {
             let ls = Rc::clone(&live_state);
             let rf = Rc::clone(&refresh_fn);
             btn_tetra_deploy.connect_clicked(move |btn| {
+                let Some(enforce) = ls
+                    .borrow()
+                    .as_ref()
+                    .map(|s| s.config.tetragon_enforce_sigkill)
+                else {
+                    return;
+                };
                 btn.set_sensitive(false);
-                let state = ls.borrow();
-                let Some(state) = state.as_ref() else { return };
-                let enforce = state.config.tetragon_enforce_sigkill;
                 let c2 = ctx.clone();
                 let rf2 = Rc::clone(&rf);
                 let b2 = btn.clone();
@@ -539,14 +537,16 @@ impl EdrPage {
             let ls = Rc::clone(&live_state);
             let rf = Rc::clone(&refresh_fn);
             btn_tetra_svc.connect_clicked(move |btn| {
-                btn.set_sensitive(false);
-                let state = ls.borrow();
-                let Some(state) = state.as_ref() else { return };
-                let verb = if state.tetragon_active {
-                    ServiceAction::Stop
-                } else {
-                    ServiceAction::Start
+                let Some(verb) = ls.borrow().as_ref().map(|s| {
+                    if s.tetragon_active {
+                        ServiceAction::Stop
+                    } else {
+                        ServiceAction::Start
+                    }
+                }) else {
+                    return;
                 };
+                btn.set_sensitive(false);
                 let c2 = ctx.clone();
                 let rf2 = Rc::clone(&rf);
                 let b2 = btn.clone();

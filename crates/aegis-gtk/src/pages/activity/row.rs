@@ -35,13 +35,22 @@ pub fn confirm_clear_log(ctx: &AppCtx, on_cleared: impl Fn() + 'static) {
     dialog.set_close_response("cancel");
 
     let c2 = ctx.clone();
+    let on_cleared = std::rc::Rc::new(on_cleared);
     dialog.connect_response(None, move |_, resp| {
         if resp == "clear" {
-            let _ = core_notices::clear_default();
-            let _ = aegis_core::history::clear();
-            on_cleared();
-            c2.refresh_badges();
-            c2.toast("Registro limpiado");
+            let c3 = c2.clone();
+            let cb = std::rc::Rc::clone(&on_cleared);
+            c2.spawn_bg(
+                || {
+                    let _ = core_notices::clear_default();
+                    let _ = aegis_core::history::clear();
+                },
+                move |()| {
+                    cb();
+                    c3.refresh_badges();
+                    c3.toast("Registro limpiado");
+                },
+            );
         }
     });
     dialog.present(Some(&ctx.window));
