@@ -13,6 +13,7 @@ use crate::model::ActionOutcome;
 use crate::wallet;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
+use zeroize::Zeroizing;
 
 /// Universal Flatpak Vaulting: creates a dedicated `gocryptfs` vault mounted directly on
 /// `~/.var/app/<app_id>`, safely migrates existing app data (automatically dereferencing
@@ -76,6 +77,21 @@ pub fn encrypt_flatpak_app_with_env(
         .join(format!("flatpak-{app_id}.enc"));
     let real_enc_dir = env.resolve_path(&enc_dir);
     let vault_display_name = format!("Flatpak: {friendly_name}");
+
+    let _device_lock = if env.is_live_desktop() {
+        match super::session::lock_device(&enc_dir) {
+            Ok(guard) => Some(guard),
+            Err(message) => {
+                return ActionOutcome {
+                    action_id,
+                    success: false,
+                    message,
+                };
+            }
+        }
+    } else {
+        None
+    };
 
     // 3. Idempotent path: direct vault already initialized -> ensure registration + launcher wrap
     if env.path_exists(&enc_dir.join("gocryptfs.conf")) {
@@ -258,8 +274,17 @@ pub fn encrypt_flatpak_app_with_env(
                     ],
                 );
                 if cp.map(|o| o.success).unwrap_or(false) {
-                    let _ = fs::remove_dir_all(&steamapps_path);
-                    let _ = std::os::unix::fs::symlink(&games_dir, &steamapps_path);
+                    let old_steamapps = real_app_dir.join(format!(
+                        "data/Steam/steamapps.aegis-old-{}",
+                        std::process::id()
+                    ));
+                    if fs::rename(&steamapps_path, &old_steamapps).is_ok() {
+                        if std::os::unix::fs::symlink(&games_dir, &steamapps_path).is_ok() {
+                            let _ = fs::remove_dir_all(&old_steamapps);
+                        } else {
+                            let _ = fs::rename(&old_steamapps, &steamapps_path);
+                        }
+                    }
                 }
                 let fs_arg = format!("--filesystem={}", games_dir.display());
                 let _ = env.run_cmd("flatpak", &["override", "--user", &fs_arg, app_id]);
@@ -289,7 +314,7 @@ pub fn encrypt_flatpak_app_with_env(
             };
         }
 
-        let mount_stdin = format!("{password}\n");
+        let mount_stdin = Zeroizing::new(format!("{password}\n"));
         let mnt = env.run_cmd_with_stdin(
             "gocryptfs",
             &[
@@ -297,7 +322,7 @@ pub fn encrypt_flatpak_app_with_env(
                 &enc_dir.to_string_lossy(),
                 &staging_dir.to_string_lossy(),
             ],
-            &mount_stdin,
+            mount_stdin.as_str(),
         );
         if !mnt.as_ref().map(|o| o.success).unwrap_or(false) {
             let err = match mnt {
@@ -382,9 +407,15 @@ pub fn encrypt_flatpak_app_with_env(
         }
 
         let unmounted = unmount_fuse_path_with_env(&staging_dir, env);
-        let _ = fs::remove_dir(&real_staging_dir);
+        let staging_still_mounted = !unmounted || is_path_mounted_with_env(&staging_dir, env);
+        if !staging_still_mounted {
+            let _ = fs::remove_dir(&real_staging_dir);
+        }
 
-        if !cp.as_ref().map(|o| o.success).unwrap_or(false) || deref_err.is_some() || !unmounted {
+        if !cp.as_ref().map(|o| o.success).unwrap_or(false)
+            || deref_err.is_some()
+            || staging_still_mounted
+        {
             let err = if let Some(de) = deref_err {
                 de
             } else {
@@ -394,7 +425,9 @@ pub fn encrypt_flatpak_app_with_env(
                     _ => "failed to cleanly unmount staging vault".into(),
                 }
             };
-            let _ = fs::remove_dir_all(&real_enc_dir);
+            if !staging_still_mounted {
+                let _ = fs::remove_dir_all(&real_enc_dir);
+            }
             return ActionOutcome {
                 action_id,
                 success: false,
@@ -444,21 +477,39 @@ pub fn encrypt_flatpak_app_with_env(
     }
 
     // Verify end-to-end mount directly on ~/.var/app/<app_id>, then unmount cleanly so vault starts LOCKED
+    let verify_stdin = Zeroizing::new(format!("{password}\n"));
     let verify_mnt = env.run_cmd_with_stdin(
         "gocryptfs",
         &["-q", &enc_dir.to_string_lossy(), &app_dir.to_string_lossy()],
-        &format!("{password}\n"),
+        verify_stdin.as_str(),
     );
-    let verified = verify_mnt.as_ref().map(|o| o.success).unwrap_or(false)
-        && unmount_fuse_path_with_env(&app_dir, env);
+    let verify_mounted = verify_mnt.as_ref().map(|o| o.success).unwrap_or(false);
+    let verify_unmounted = if verify_mounted {
+        unmount_fuse_path_with_env(&app_dir, env)
+    } else {
+        true
+    };
+    let verified = verify_mounted && verify_unmounted && !is_path_mounted_with_env(&app_dir, env);
 
     if !verified {
-        let _ = unmount_fuse_path_with_env(&app_dir, env);
-        let _ = fs::remove_dir_all(&real_app_dir);
-        if moved_to_backup {
-            let _ = fs::rename(&real_backup_dir, &real_app_dir);
+        let mut still_mounted = is_path_mounted_with_env(&app_dir, env);
+        if still_mounted || !verify_unmounted {
+            let _ = unmount_fuse_path_with_env(&app_dir, env);
+            still_mounted = is_path_mounted_with_env(&app_dir, env);
         }
-        let _ = fs::remove_dir_all(&real_enc_dir);
+        let rollback_note = if still_mounted {
+            format!(
+                "mountpoint still busy; backup safely preserved at {}",
+                backup_dir.display()
+            )
+        } else {
+            let _ = fs::remove_dir(&real_app_dir);
+            if moved_to_backup {
+                let _ = fs::rename(&real_backup_dir, &real_app_dir);
+            }
+            let _ = fs::remove_dir_all(&real_enc_dir);
+            "rolled back cleanly".into()
+        };
         let err = match verify_mnt {
             Ok(o) if !o.success => o.stderr.trim().to_string(),
             Err(e) => e.to_string(),
@@ -468,7 +519,7 @@ pub fn encrypt_flatpak_app_with_env(
             action_id,
             success: false,
             message: format!(
-                "Mount verification on {} failed (rolled back cleanly): {err}",
+                "Mount verification on {} failed ({rollback_note}): {err}",
                 app_dir.display()
             ),
         };
@@ -482,7 +533,7 @@ pub fn encrypt_flatpak_app_with_env(
         &master_password,
         env,
     ) {
-        let _ = fs::remove_dir_all(&real_app_dir);
+        let _ = fs::remove_dir(&real_app_dir);
         if moved_to_backup {
             let _ = fs::rename(&real_backup_dir, &real_app_dir);
         }

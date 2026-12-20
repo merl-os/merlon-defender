@@ -9,6 +9,7 @@ use crate::model::ActionOutcome;
 use crate::wallet;
 use std::fs;
 use std::path::PathBuf;
+use zeroize::Zeroizing;
 
 /// Safely decrypts and removes a direct-mount Flatpak vault, restoring all decrypted files
 /// back to a normal `~/.var/app/<app_id>` directory and unwrapping its `.desktop` launcher.
@@ -139,6 +140,7 @@ pub fn decrypt_flatpak_app_with_env(
 
         if !was_already_open {
             let _ = fs::create_dir_all(&real_app_dir);
+            let key_stdin = Zeroizing::new(format!("{vault_key}\n"));
             let mnt = env.run_cmd_with_stdin(
                 "gocryptfs",
                 &[
@@ -147,7 +149,7 @@ pub fn decrypt_flatpak_app_with_env(
                     &enc_dir.to_string_lossy(),
                     &app_dir.to_string_lossy(),
                 ],
-                &format!("{vault_key}\n"),
+                key_stdin.as_str(),
             );
             if !mnt.as_ref().map(|o| o.success).unwrap_or(false) {
                 let err = match mnt {
@@ -182,6 +184,7 @@ pub fn decrypt_flatpak_app_with_env(
         };
 
         let _ = fs::create_dir_all(&real_app_dir);
+        let pw_stdin = Zeroizing::new(format!("{password}\n"));
         let mnt = env.run_cmd_with_stdin(
             "gocryptfs",
             &[
@@ -190,7 +193,7 @@ pub fn decrypt_flatpak_app_with_env(
                 &enc_dir.to_string_lossy(),
                 &app_dir.to_string_lossy(),
             ],
-            &format!("{password}\n"),
+            pw_stdin.as_str(),
         );
         if !mnt.as_ref().map(|o| o.success).unwrap_or(false) {
             let err = match mnt {
@@ -271,10 +274,26 @@ pub fn decrypt_flatpak_app_with_env(
         };
     }
 
-    // 4. Replace empty mountpoint with decrypted restore directory
-    if let Err(e) =
-        fs::remove_dir(&real_app_dir).and_then(|_| fs::rename(&real_restore_dir, &real_app_dir))
-    {
+    // 4. Replace mountpoint with decrypted restore directory (handling leftover files under `-nonempty` safely)
+    let mut pre_restore_backup: Option<std::path::PathBuf> = None;
+    let cleared = match fs::remove_dir(&real_app_dir) {
+        Ok(()) => Ok(()),
+        Err(err) if real_app_dir.exists() => {
+            let aside = env.resolve_path(
+                &home
+                    .join(".var/app")
+                    .join(format!("{app_id}.aegis-pre-restore-{pid}")),
+            );
+            fs::rename(&real_app_dir, &aside)
+                .map(|_| pre_restore_backup = Some(aside))
+                .map_err(|_| err)
+        }
+        Err(err) => Err(err),
+    };
+    if let Err(e) = cleared.and_then(|_| fs::rename(&real_restore_dir, &real_app_dir)) {
+        if let Some(aside) = pre_restore_backup {
+            let _ = fs::rename(&aside, &real_app_dir);
+        }
         return ActionOutcome {
             action_id,
             success: false,
@@ -284,21 +303,40 @@ pub fn decrypt_flatpak_app_with_env(
             ),
         };
     }
+    if let Some(aside) = pre_restore_backup {
+        let _ = fs::remove_dir_all(&aside);
+    }
 
     // 5. Unregister from plasmavaultrc, remove oo7 wallet key, unwrap .desktop launcher, and remove encrypted backing store
-    let _ = unregister_from_plasmavaultrc_with_env(env, &enc_dir);
-    if let Some(ref mpw) = master_pw_for_cleanup {
-        let _ = wallet::remove_vault_key_with_env(app_id, mpw, env);
+    let mut cleanup_notes = Vec::new();
+    if let Err(e) = unregister_from_plasmavaultrc_with_env(env, &enc_dir) {
+        cleanup_notes.push(format!("plasmavaultrc: {e}"));
+    }
+    if let Some(ref mpw) = master_pw_for_cleanup
+        && let Err(e) = wallet::remove_vault_key_with_env(app_id, mpw, env)
+    {
+        cleanup_notes.push(format!("oo7 key: {e}"));
     }
     notify_kde_vault_daemon(env);
     let _ = unwrap_flatpak_launcher_with_env(app_id, env);
-    let _ = fs::remove_dir_all(&real_enc_dir);
+    if let Err(e) = fs::remove_dir_all(&real_enc_dir) {
+        cleanup_notes.push(format!("encrypted dir: {e}"));
+    }
+
+    let suffix = if cleanup_notes.is_empty() {
+        "Vault removed and launcher restored.".to_string()
+    } else {
+        format!(
+            "Restored with cleanup warnings ({}).",
+            cleanup_notes.join("; ")
+        )
+    };
 
     ActionOutcome {
         action_id,
         success: true,
         message: format!(
-            "Decrypted and restored '{app_id}' to normal directory {}. Vault removed and launcher restored.",
+            "Decrypted and restored '{app_id}' to normal directory {}. {suffix}",
             app_dir.display()
         ),
     }

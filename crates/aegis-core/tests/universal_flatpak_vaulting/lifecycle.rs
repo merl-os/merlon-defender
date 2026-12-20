@@ -62,3 +62,61 @@ fn dbus_acknowledgement_is_not_proof_of_unmount() {
     fs::remove_file(table).unwrap();
     assert!(!close(&device, &env).success);
 }
+
+#[test]
+fn inventory_ignores_kde_browser_integration_stubs_but_flags_real_files() {
+    use aegis_core::config::AegisConfig;
+    use aegis_core::vault_manager::list_flatpak_apps_for_config_with_env;
+
+    let env = MockVaultEnv::new("inventory-kde-stubs");
+    let ff = "org.mozilla.firefox";
+    env.add_flatpak(ff, "Firefox", "134.0");
+    let enc = encrypt_flatpak_app_with_env(ff, Some("MasterPass#2026!".into()), &env);
+    assert!(enc.success, "encrypt failed: {}", enc.message);
+
+    // Simulate KDE plasma-browser-integration-flatpak-integrator writing stubs to closed mountpoint.
+    let mount = env.home.join(".var/app").join(ff);
+    fs::write(
+        mount.join("plasma-browser-integration-host"),
+        "#!/usr/bin/sh\ngdbus call --dest org.kde.plasma.browser.integration\n",
+    )
+    .unwrap();
+    fs::create_dir_all(mount.join(".mozilla/native-messaging-hosts")).unwrap();
+    fs::write(
+        mount.join(".mozilla/native-messaging-hosts/org.kde.plasma.browser_integration.json"),
+        r#"{"name":"org.kde.plasma.browser_integration","path":"/home/u/.var/app/org.mozilla.firefox/plasma-browser-integration-host"}"#,
+    )
+    .unwrap();
+
+    let mut cfg = AegisConfig::default();
+    let apps = list_flatpak_apps_for_config_with_env(&cfg, &env);
+    let item = apps.iter().find(|a| a.app_id == ff).unwrap();
+    assert!(
+        !item.mount_occupied,
+        "KDE browser integration stubs should not flag mount_occupied"
+    );
+
+    // Disabling built-in cleanup rules makes them show up as occupied again.
+    cfg.vault_mount_clean_builtin = false;
+    let apps_strict = list_flatpak_apps_for_config_with_env(&cfg, &env);
+    assert!(
+        apps_strict
+            .iter()
+            .find(|a| a.app_id == ff)
+            .unwrap()
+            .mount_occupied
+    );
+
+    // Adding any real unencrypted profile file must flag mount_occupied even with built-ins enabled.
+    cfg.vault_mount_clean_builtin = true;
+    fs::create_dir_all(mount.join(".mozilla/firefox")).unwrap();
+    fs::write(mount.join(".mozilla/firefox/profiles.ini"), "real profile").unwrap();
+    let apps_real = list_flatpak_apps_for_config_with_env(&cfg, &env);
+    assert!(
+        apps_real
+            .iter()
+            .find(|a| a.app_id == ff)
+            .unwrap()
+            .mount_occupied
+    );
+}

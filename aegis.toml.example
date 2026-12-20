@@ -23,9 +23,9 @@ hardened_browser_flatpaks = [
     "org.mozilla.firefox",
     "org.chromium.Chromium",
 ]
-hardened_app_flatpaks = [
-    "org.qbittorrent.qBittorrent",
-]
+# Optional non-browser Flatpaks to audit for `!host` isolation
+# (qBittorrent runs as a rootless Podman Quadlet service by default)
+hardened_app_flatpaks = []
 
 # Universal Flatpak Vaulting: sensitive apps recommended for per-app encryption
 recommended_vault_flatpaks = [
@@ -47,3 +47,17 @@ expected_kargs = [
     "init_on_alloc=1",
     "slab_nomerge",
 ]
+
+# Vault Mountpoint Cleanup (benign files written by desktop integrators while a
+# Flatpak vault is closed, such as KDE Plasma Browser Integration)
+vault_mount_clean_builtin = true
+
+# Optional additional rules for external integrators (e.g. a new browser or
+# updated path). Aegis only cleans a closed mountpoint when EVERY file inside it
+# matches a rule; any unexpected file still triggers the recovery dialog.
+# [[vault_mount_ignore_rules]]
+# name = "kde-plasma-browser-integration-brave"
+# app_ids = ["com.brave.Browser"]
+# relative_path = "config/BraveSoftware/Brave-Browser/NativeMessagingHosts/org.kde.plasma.browser_integration.json"
+# content_markers = ["org.kde.plasma.browser_integration", "plasma-browser-integration-host"]
+# max_bytes = 16384

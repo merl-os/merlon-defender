@@ -1,4 +1,4 @@
-use super::AegisConfig;
+use super::{AegisConfig, MAX_MOUNT_ARTIFACT_MAX_BYTES, VaultMountIgnoreRule};
 use crate::env::SystemEnv;
 use serde::Serialize;
 use std::io::ErrorKind;
@@ -53,21 +53,128 @@ impl AegisConfig {
         if self.warp_endpoint_port == 0 {
             return Err("warp_endpoint_port debe estar entre 1 y 65535");
         }
-        if self.distro_name.trim().is_empty() {
-            return Err("distro_name no puede estar vacío");
+        if self.distro_name.trim().is_empty() || self.distro_name.chars().any(|c| c.is_control()) {
+            return Err("distro_name no es válido");
         }
-        if self.warp_interface.trim().is_empty() {
-            return Err("warp_interface no puede estar vacío");
+        if self
+            .blocky_api_addr
+            .parse::<std::net::SocketAddr>()
+            .is_err()
+        {
+            return Err("blocky_api_addr debe tener formato IP:puerto válido");
+        }
+        if self
+            .blocky_dns_server
+            .parse::<std::net::SocketAddr>()
+            .is_err()
+        {
+            return Err("blocky_dns_server debe tener formato IP:puerto válido");
+        }
+        if self.warp_endpoint_ip.parse::<std::net::IpAddr>().is_err() {
+            return Err("warp_endpoint_ip debe ser una dirección IP válida");
+        }
+        if !is_valid_ifname(&self.warp_interface) {
+            return Err(
+                "warp_interface debe ser un nombre de interfaz válido (1-15 caracteres ASCII)",
+            );
+        }
+        if !is_valid_slice_name(&self.bypass_slice) {
+            return Err("bypass_slice debe ser un nombre de unidad .slice válido");
+        }
+        if !is_valid_token(&self.expected_firewall_zone) {
+            return Err("expected_firewall_zone no es válido");
+        }
+        if !matches!(self.expected_opensnitch_default.as_str(), "deny" | "allow") {
+            return Err("expected_opensnitch_default debe ser 'deny' o 'allow'");
         }
         if self
             .vault_monitor_json
             .as_deref()
-            .is_some_and(|s| s.trim().is_empty())
+            .is_some_and(|s| s.trim().is_empty() || s.chars().any(|c| c.is_control()))
         {
-            return Err("vault_monitor_json no puede estar vacío");
+            return Err(
+                "vault_monitor_json no puede estar vacío ni contener caracteres de control",
+            );
+        }
+        for rule in &self.vault_mount_ignore_rules {
+            validate_mount_ignore_rule(rule)?;
         }
         Ok(())
     }
+}
+
+fn validate_mount_ignore_rule(rule: &VaultMountIgnoreRule) -> Result<(), &'static str> {
+    if rule.name.len() > 64 || rule.name.chars().any(char::is_control) {
+        return Err("vault_mount_ignore_rules.name no es válido");
+    }
+    if rule.app_ids.is_empty() {
+        return Err("vault_mount_ignore_rules.app_ids no puede estar vacío");
+    }
+    for id in &rule.app_ids {
+        if id != "*" && crate::vault_manager::validate_flatpak_id(id).is_err() {
+            return Err("vault_mount_ignore_rules.app_ids contiene un ID de Flatpak no válido");
+        }
+    }
+    if !is_valid_relative_file_path(&rule.relative_path) {
+        return Err("vault_mount_ignore_rules.relative_path debe ser una ruta relativa segura");
+    }
+    if rule.content_markers.len() > 16
+        || rule
+            .content_markers
+            .iter()
+            .any(|m| m.is_empty() || m.len() > 256 || m.chars().any(char::is_control))
+    {
+        return Err("vault_mount_ignore_rules.content_markers no es válido");
+    }
+    if rule.max_bytes == 0 || rule.max_bytes > MAX_MOUNT_ARTIFACT_MAX_BYTES {
+        return Err("vault_mount_ignore_rules.max_bytes debe estar entre 1 y 1048576");
+    }
+    Ok(())
+}
+
+fn is_valid_relative_file_path(path: &str) -> bool {
+    if path.is_empty()
+        || path.len() > 256
+        || path.starts_with('/')
+        || path.ends_with('/')
+        || path.contains('\\')
+        || path.chars().any(char::is_control)
+    {
+        return false;
+    }
+    path.split('/')
+        .all(|seg| !seg.is_empty() && seg != "." && seg != "..")
+}
+
+fn is_valid_ifname(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 15
+        && !name.starts_with('-')
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+}
+
+fn is_valid_slice_name(name: &str) -> bool {
+    let Some(stem) = name.strip_suffix(".slice") else {
+        return false;
+    };
+    !stem.is_empty()
+        && name.len() <= 64
+        && !name.contains("..")
+        && !stem.starts_with('-')
+        && stem
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+}
+
+fn is_valid_token(val: &str) -> bool {
+    !val.is_empty()
+        && val.len() <= 64
+        && !val.starts_with('-')
+        && val
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
 }
 
 impl ConfigReport {
@@ -210,6 +317,12 @@ mod tests {
             "distro_name = '  '",
             "vault_monitor_json = ''",
             "warp_interface = ''",
+            "warp_interface = \"warp\\nExecStart=/bin/sh\"",
+            "blocky_dns_server = \"127.0.0.1:5354\\nAEGIS_BLOCKY_EOF\\nid\"",
+            "blocky_api_addr = 'not-a-socket'",
+            "warp_endpoint_ip = 'not-an-ip'",
+            "bypass_slice = '../escape.slice'",
+            "expected_opensnitch_default = 'allow-all'",
             "expected_kargs = ['private-value', 1]",
             "refresh_interval_secs = 'private-value'",
             "invalid = ['private-value'",
@@ -257,5 +370,64 @@ mod tests {
         );
         assert!(report.diagnostics.is_empty(), "{:?}", report.diagnostics);
         assert_eq!(report.config.refresh_interval_secs, 5);
+    }
+
+    #[test]
+    fn mount_ignore_rules_parse_validate_and_roundtrip() {
+        let mut report = ConfigReport::default();
+        report.apply(
+            Path::new("user"),
+            r#"
+            vault_mount_clean_builtin = false
+
+            [[vault_mount_ignore_rules]]
+            name = "custom-integrator"
+            app_ids = ["com.brave.Browser"]
+            relative_path = "config/BraveSoftware/Brave-Browser/NativeMessagingHosts/org.kde.plasma.browser_integration.json"
+            content_markers = ["org.kde.plasma.browser_integration"]
+            max_bytes = 8192
+            "#,
+        );
+        assert!(report.diagnostics.is_empty(), "{:?}", report.diagnostics);
+        assert!(!report.config.vault_mount_clean_builtin);
+        assert_eq!(report.config.vault_mount_ignore_rules.len(), 1);
+        let rule = &report.config.vault_mount_ignore_rules[0];
+        assert!(rule.applies_to("com.brave.Browser"));
+        assert!(!rule.applies_to("org.mozilla.firefox"));
+        assert_eq!(rule.max_bytes, 8192);
+
+        let serialized = toml::to_string_pretty(&report.config).expect("serialize toml");
+        let mut reparsed = ConfigReport::default();
+        reparsed.apply(Path::new("roundtrip"), &serialized);
+        assert!(
+            reparsed.diagnostics.is_empty(),
+            "{:?}",
+            reparsed.diagnostics
+        );
+        assert_eq!(
+            reparsed.config.vault_mount_ignore_rules,
+            report.config.vault_mount_ignore_rules
+        );
+    }
+
+    #[test]
+    fn invalid_mount_ignore_rules_are_rejected_atomically() {
+        for bad in [
+            "[[vault_mount_ignore_rules]]\napp_ids = []\nrelative_path = 'a'",
+            "[[vault_mount_ignore_rules]]\napp_ids = ['../bad']\nrelative_path = 'a'",
+            "[[vault_mount_ignore_rules]]\napp_ids = ['org.mozilla.firefox']\nrelative_path = '../escape'",
+            "[[vault_mount_ignore_rules]]\napp_ids = ['org.mozilla.firefox']\nrelative_path = '/abs/path'",
+            "[[vault_mount_ignore_rules]]\napp_ids = ['org.mozilla.firefox']\nrelative_path = 'dir/'",
+            "[[vault_mount_ignore_rules]]\napp_ids = ['org.mozilla.firefox']\nrelative_path = 'a//b'",
+            "[[vault_mount_ignore_rules]]\napp_ids = ['org.mozilla.firefox']\nrelative_path = 'a'\ncontent_markers = ['']",
+            "[[vault_mount_ignore_rules]]\napp_ids = ['org.mozilla.firefox']\nrelative_path = 'a'\nmax_bytes = 0",
+            "[[vault_mount_ignore_rules]]\napp_ids = ['org.mozilla.firefox']\nrelative_path = 'a'\nmax_bytes = 2000000",
+            "[[vault_mount_ignore_rules]]\napp_ids = ['org.mozilla.firefox']\nrelative_path = 'a'\ncontent_marker = ['typo']",
+        ] {
+            let mut report = ConfigReport::default();
+            report.apply(Path::new("user"), bad);
+            assert_eq!(report.diagnostics.len(), 1, "expected failure for: {bad}");
+            assert!(report.config.vault_mount_ignore_rules.is_empty());
+        }
     }
 }

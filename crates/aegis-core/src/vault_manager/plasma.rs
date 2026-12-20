@@ -8,6 +8,16 @@ use crate::wallet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+pub(crate) fn expand_tilde_path(path: &str, home: &Path) -> PathBuf {
+    if let Some(rest) = path.strip_prefix("~/") {
+        home.join(rest)
+    } else if path == "~" {
+        home.to_path_buf()
+    } else {
+        PathBuf::from(path)
+    }
+}
+
 pub fn is_vault_mounted(vault_name: &str) -> bool {
     let mp = home_dir().join("Vaults").join(vault_name);
     run_cmd("mountpoint", &["-q", &mp.to_string_lossy()])

@@ -33,6 +33,13 @@ Los valores de los ajustes se omiten.
 - `refresh_interval_secs` debe ser positivo y `warp_endpoint_port` debe estar
   entre 1 y 65535. `distro_name`, `warp_interface` y, si se especifica,
   `vault_monitor_json` deben contener algún carácter distinto de un espacio.
+- `vault_mount_clean_builtin` (por defecto `true`) habilita la limpieza segura
+  de archivos conocidos de integradores de escritorio (como
+  `plasma-browser-integration` de KDE) cuando son lo único presente en un punto
+  de montaje Flatpak cerrado. Puedes añadir reglas adicionales con bloques
+  `[[vault_mount_ignore_rules]]` (`app_ids`, `relative_path`, `content_markers`
+  y `max_bytes` entre 1 y 1048576). Si aparece cualquier archivo no reconocido
+  o enlace simbólico, Aegis conserva el diálogo de recuperación sin borrar nada.
 
 La comprobación valida los archivos locales. No comprueba la disponibilidad
 de servicios ni de los recursos indicados. GTK muestra un aviso al abrir la

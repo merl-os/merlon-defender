@@ -6,6 +6,7 @@ mod encrypt;
 mod filesystem;
 mod inventory;
 mod launchers;
+pub mod mount_artifacts;
 mod plasma;
 pub mod private;
 pub mod recovery;
@@ -26,7 +27,7 @@ pub use inventory::{
     list_flatpak_apps, list_flatpak_apps_for_config, list_flatpak_apps_for_config_with_env,
     list_flatpak_apps_with_env,
 };
-pub(crate) use plasma::is_path_mounted_with_env;
+pub(crate) use plasma::{expand_tilde_path, is_path_mounted_with_env};
 pub use plasma::{
     is_vault_mounted, open_vault_by_device, open_vault_by_device_with_env,
     open_vault_by_name_or_app, open_vault_by_name_or_app_with_env, parse_plasmavaultrc,

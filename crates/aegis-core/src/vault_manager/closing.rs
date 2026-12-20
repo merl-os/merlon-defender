@@ -1,6 +1,8 @@
 //! A Flatpak can retain its own mount after the desktop mount disappears.
 use super::filesystem::unmount_fuse_path_with_env;
-use super::plasma::{dbus_vault_cmd_with_env, is_path_mounted_with_env, mounted_in_table};
+use super::plasma::{
+    dbus_vault_cmd_with_env, expand_tilde_path, is_path_mounted_with_env, mounted_in_table,
+};
 use super::registration::notify_kde_vault_daemon;
 use super::runtime::stopped;
 use super::{PlasmaVaultRecord, parse_plasmavaultrc, resolve_vault_device_with_env};
@@ -87,10 +89,13 @@ fn registered_device(device: &str, env: &dyn SystemEnv) -> Result<PlasmaVaultRec
     let mut records = parse_plasmavaultrc(&text)
         .into_iter()
         .filter(|r| r.device == device);
-    let record = records.next().ok_or("Bóveda sin registrar.")?;
+    let mut record = records.next().ok_or("Bóveda sin registrar.")?;
     if records.next().is_some() {
         return Err("Registro de bóveda duplicado.".into());
     }
+    record.mount_point = expand_tilde_path(&record.mount_point, &env.home_dir())
+        .to_string_lossy()
+        .into_owned();
     Ok(record)
 }
 
@@ -120,15 +125,15 @@ fn try_close(device: &str, env: &dyn SystemEnv, confirmed: Option<&str>) -> Resu
 }
 
 fn unmount(record: &PlasmaVaultRecord, env: &dyn SystemEnv) -> Result<(), String> {
-    let mp = Path::new(&record.mount_point);
-    if mounted_in_table(mp, env)? {
+    let mp = expand_tilde_path(&record.mount_point, &env.home_dir());
+    if mounted_in_table(&mp, env)? {
         let _ = dbus_vault_cmd_with_env("closeVault", &record.device, env);
         // Plasma can acknowledge a close without unmounting a direct FUSE vault.
-        if is_path_mounted_with_env(mp, env) && unmount_fuse_path_with_env(mp, env) {
+        if is_path_mounted_with_env(&mp, env) && unmount_fuse_path_with_env(&mp, env) {
             notify_kde_vault_daemon(env);
         }
     }
-    if mounted_in_table(mp, env)? || is_path_mounted_with_env(mp, env) {
+    if mounted_in_table(&mp, env)? || is_path_mounted_with_env(&mp, env) {
         return Err(format!(
             "No se pudo confirmar el cierre de {}. Comprueba si hay archivos en uso.",
             record.name
@@ -141,4 +146,40 @@ fn unmount(record: &PlasmaVaultRecord, env: &dyn SystemEnv) -> Result<(), String
 fn flatpak_object_path() {
     assert_eq!(quit_path("org.telegram.desktop"), "/org/telegram/desktop");
     assert_eq!(quit_path("org.example.Test-App"), "/org/example/Test_App");
+}
+
+#[test]
+fn tilde_mount_point_does_not_report_false_close_while_mounted() {
+    let root = std::env::temp_dir().join(format!(
+        "aegis-close-tilde-{}-{}",
+        std::process::id(),
+        chrono::Utc::now().timestamp_nanos_opt().unwrap()
+    ));
+    std::fs::create_dir_all(&root).unwrap();
+    let env = crate::env::ChrootFsEnv::new(root.clone(), true, Some("tester"));
+    let home = env.home_dir();
+    let mp = home.join("Vaults/Secret");
+    std::fs::create_dir_all(env.resolve_path(&mp)).unwrap();
+    env.write_file(
+        &home.join(".config/plasmavaultrc"),
+        "[EncryptedDevices]\n/enc/secret=true\n[/enc/secret]\nname=Secret\nmountPoint=~/Vaults/Secret\nbackend=gocryptfs\n",
+        0o600,
+    )
+    .unwrap();
+    env.write_file(
+        Path::new("/proc/mounts"),
+        &format!("/enc/secret {} fuse.gocryptfs rw 0 0\n", mp.display()),
+        0o644,
+    )
+    .unwrap();
+
+    // Since /proc/mounts still lists the expanded mount path and unmount does not remove it,
+    // close must fail rather than falsely reporting "Bóveda cerrada".
+    let out = close_vault_by_device_with_env("/enc/secret", &env);
+    assert!(
+        !out.success,
+        "expected close failure while mounted: {:?}",
+        out
+    );
+    let _ = std::fs::remove_dir_all(&root);
 }

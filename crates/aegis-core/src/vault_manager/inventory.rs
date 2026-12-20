@@ -152,7 +152,11 @@ pub fn list_flatpak_apps_for_config_with_env(
             mount_occupied: managed_by_wallet
                 && !vault_open
                 && vault_device.is_some()
-                && super::recovery::occupied(&env.resolve_path(&mount_dir)),
+                && super::mount_artifacts::has_unexpected_files(
+                    app_id,
+                    &env.resolve_path(&mount_dir),
+                    cfg,
+                ),
             app_id: app_id.to_string(),
             name,
             version,

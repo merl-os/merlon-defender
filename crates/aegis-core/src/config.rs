@@ -4,6 +4,42 @@ pub use loading::{ConfigDiagnostic, ConfigReport};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
+pub const DEFAULT_MOUNT_ARTIFACT_MAX_BYTES: u64 = 16 * 1024;
+pub const MAX_MOUNT_ARTIFACT_MAX_BYTES: u64 = 1024 * 1024;
+
+fn default_mount_artifact_max_bytes() -> u64 {
+    DEFAULT_MOUNT_ARTIFACT_MAX_BYTES
+}
+
+/// Declarative rule describing a known disposable file created by an external
+/// desktop integrator (such as KDE's `plasma-browser-integration`) inside a closed
+/// Flatpak vault mountpoint (`~/.var/app/<app_id>`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VaultMountIgnoreRule {
+    /// Optional label identifying the external desktop integrator.
+    #[serde(default)]
+    pub name: String,
+    /// Flatpak App IDs this rule applies to (or `"*"` for all vaulted Flatpaks).
+    pub app_ids: Vec<String>,
+    /// Exact POSIX relative file path inside `~/.var/app/<app_id>`.
+    pub relative_path: String,
+    /// Optional UTF-8 substrings that must ALL appear inside the file.
+    #[serde(default)]
+    pub content_markers: Vec<String>,
+    /// Maximum allowed file size in bytes (`1..=1_048_576`; default 16 KiB).
+    #[serde(default = "default_mount_artifact_max_bytes")]
+    pub max_bytes: u64,
+}
+
+impl VaultMountIgnoreRule {
+    pub fn applies_to(&self, app_id: &str) -> bool {
+        self.app_ids
+            .iter()
+            .any(|candidate| candidate == "*" || candidate == app_id)
+    }
+}
+
 /// Layered configuration for Aegis.
 /// Resolution order:
 ///   1. Built-in defaults
@@ -28,6 +64,8 @@ pub struct AegisConfig {
     pub recommended_vault_flatpaks: Vec<String>,
     pub expected_kargs: Vec<String>,
     pub vault_monitor_json: Option<String>,
+    pub vault_mount_clean_builtin: bool,
+    pub vault_mount_ignore_rules: Vec<VaultMountIgnoreRule>,
 }
 
 impl Default for AegisConfig {
@@ -48,7 +86,7 @@ impl Default for AegisConfig {
                 "org.mozilla.firefox".into(),
                 "org.chromium.Chromium".into(),
             ],
-            hardened_app_flatpaks: vec!["org.qbittorrent.qBittorrent".into()],
+            hardened_app_flatpaks: Vec::new(),
             recommended_vault_flatpaks: vec![
                 // Browsers (cookies, sessions, saved logins)
                 "org.mozilla.firefox".into(),
@@ -71,6 +109,8 @@ impl Default for AegisConfig {
             ],
             expected_kargs: vec!["init_on_alloc=1".into(), "slab_nomerge".into()],
             vault_monitor_json: None,
+            vault_mount_clean_builtin: true,
+            vault_mount_ignore_rules: Vec::new(),
         }
     }
 }

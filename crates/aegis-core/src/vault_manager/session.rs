@@ -110,6 +110,7 @@ fn open_ids(ids: std::collections::BTreeSet<String>) -> (usize, usize) {
     };
     let records = parse_plasmavaultrc(&text);
     let managed = wallet::wallet_status().managed_vaults;
+    let cfg = crate::config::AegisConfig::load();
     let (mut opened, mut skipped) = (0, 0);
     for id in ids {
         let Some((device, mount)) = registered_paths(&home, &id, &records) else {
@@ -123,7 +124,14 @@ fn open_ids(ids: std::collections::BTreeSet<String>) -> (usize, usize) {
         if is_path_mounted_with_env(&mount, &RealEnv) {
             continue;
         }
-        if !managed.contains(&id) || !ready(&home, &device, &mount) {
+        if !managed.contains(&id) {
+            skipped += 1;
+            continue;
+        }
+        if mount.parent() == Some(home.join(".var/app").as_path()) {
+            super::mount_artifacts::clean_benign_mountpoint(&id, &home, &device, &mount, &cfg);
+        }
+        if !ready(&home, &device, &mount) {
             skipped += 1;
             continue;
         }
@@ -177,6 +185,8 @@ pub(super) fn prepare_with_password(id: &str, password: Option<String>) -> Resul
         return Ok(());
     }
     let _guard = lock_device(&device)?;
+    let cfg = crate::config::AegisConfig::load();
+    super::mount_artifacts::clean_benign_mountpoint(id, &home, &device, &mount, &cfg);
     super::recovery::offer(id, &home, &device, &mount, password.is_none())?;
     if is_path_mounted_with_env(&mount, &RealEnv) || !ready(&home, &device, &mount) {
         return Err(format!("Unsafe or occupied mount point for {id}"));

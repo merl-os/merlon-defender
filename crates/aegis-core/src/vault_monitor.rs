@@ -85,13 +85,7 @@ pub fn close_all_open_vaults_with_env(env: &dyn SystemEnv) -> ActionOutcome {
 }
 
 fn expand_tilde(path: &str, home: &Path) -> PathBuf {
-    if let Some(rest) = path.strip_prefix("~/") {
-        home.join(rest)
-    } else if path == "~" {
-        home.to_path_buf()
-    } else {
-        PathBuf::from(path)
-    }
+    vault_manager::expand_tilde_path(path, home)
 }
 
 fn mounted_fuse_paths_with_env(
@@ -116,12 +110,14 @@ fn mounted_fuse_paths_with_env(
     set
 }
 
+const AUTO_CLOSE_RETRY_SECS: u64 = 15;
+
 #[derive(Debug, Clone)]
 struct VaultIdleTracker {
     opened_at: Instant,
     had_apps: bool,
     empty_since: Option<Instant>,
-    closing_sent: bool,
+    last_close_attempt: Option<Instant>,
 }
 
 /// Stateful native Vault Monitor & Auto-Lock engine hosted inside `aegis-watchd`.
@@ -194,7 +190,7 @@ impl VaultMonitorEngine {
                     opened_at: now,
                     had_apps: false,
                     empty_since: None,
-                    closing_sent: false,
+                    last_close_attempt: None,
                 });
 
             let mut closing_in: Option<i64> = None;
@@ -208,7 +204,7 @@ impl VaultMonitorEngine {
             if busy || !apps.is_empty() {
                 st.had_apps = true;
                 st.empty_since = None;
-                st.closing_sent = false;
+                st.last_close_attempt = None;
             } else if autolock {
                 let empty_since = *st.empty_since.get_or_insert(now);
                 let (wait_limit, base_time) = if st.had_apps {
@@ -219,14 +215,21 @@ impl VaultMonitorEngine {
                 let elapsed = now.duration_since(base_time).as_secs();
                 if elapsed < wait_limit {
                     closing_in = Some((wait_limit - elapsed) as i64);
-                } else if !st.closing_sent {
-                    st.closing_sent = true;
-                    let res = vault_manager::close_vault_by_device_with_env(&v.device, env);
-                    if res.success {
-                        still_open = false;
-                        self.trackers.remove(&v.device);
-                        if cfg.notify {
-                            auto_closed.push(v.name.clone());
+                } else {
+                    let retry_ready = st
+                        .last_close_attempt
+                        .is_none_or(|t| now.duration_since(t).as_secs() >= AUTO_CLOSE_RETRY_SECS);
+                    if retry_ready {
+                        st.last_close_attempt = Some(now);
+                        let res = vault_manager::close_vault_by_device_with_env(&v.device, env);
+                        if res.success {
+                            still_open = false;
+                            self.trackers.remove(&v.device);
+                            if cfg.notify {
+                                auto_closed.push(v.name.clone());
+                            }
+                        } else {
+                            closing_in = Some(0);
                         }
                     } else {
                         closing_in = Some(0);
@@ -234,7 +237,7 @@ impl VaultMonitorEngine {
                 }
             } else {
                 st.empty_since = None;
-                st.closing_sent = false;
+                st.last_close_attempt = None;
             }
 
             if still_open {

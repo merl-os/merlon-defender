@@ -27,6 +27,16 @@ fn mounted_below(info: &str, mount: &Path) -> bool {
     })
 }
 
+pub(super) fn mounted_below_path(mount: &Path) -> bool {
+    let (Ok(info), Ok(real)) = (
+        fs::read_to_string("/proc/self/mountinfo"),
+        mount.canonicalize(),
+    ) else {
+        return true;
+    };
+    mounted_below(&info, &real)
+}
+
 fn check(id: &str, home: &Path, device: &Path, mount: &Path) -> io::Result<(u64, u64)> {
     let meta = mount.symlink_metadata()?;
     if !meta.is_dir()
@@ -89,6 +99,8 @@ fn exchange(
 pub fn review(id: &str) -> Result<(), String> {
     let (home, device, mount) = session::direct_paths(id)?;
     let _guard = session::lock_device(&device)?;
+    let cfg = crate::config::AegisConfig::load();
+    super::mount_artifacts::clean_benign_mountpoint(id, &home, &device, &mount, &cfg);
     offer(id, &home, &device, &mount, true)
 }
 
@@ -109,8 +121,23 @@ pub(super) fn offer(
     let dialog = |args: &[&str]| crate::sys::run_cmd("/usr/bin/kdialog", args);
     let recover = || -> io::Result<Option<PathBuf>> {
         let original = check(id, home, device, mount)?;
+        let (preview, extra) = super::mount_artifacts::preview_entries(mount, 5);
+        let listing = if preview.is_empty() {
+            ".\n".to_string()
+        } else {
+            let mut lines = String::from(":\n");
+            for item in &preview {
+                lines.push_str("  • ");
+                lines.push_str(item);
+                lines.push('\n');
+            }
+            if extra > 0 {
+                lines.push_str(&format!("  • … y {extra} más\n"));
+            }
+            lines
+        };
         let msg = format!(
-            "{id} tiene archivos fuera de la bóveda que impiden abrirla.\n\nPuedes moverlos a una carpeta privada en ~/.local/share/aegis y continuar. Seguirán sin cifrar y separados del perfil cifrado."
+            "{id} tiene archivos fuera de la bóveda que impiden abrirla{listing}\nPuedes moverlos a una carpeta privada en ~/.local/share/aegis y continuar. Seguirán sin cifrar y separados del perfil cifrado."
         );
         let choice = dialog(&[
             "--title",

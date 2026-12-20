@@ -33,6 +33,8 @@ pub fn launch(id: &str) -> Result<(), String> {
     }
     let (home, device, mount) = session::direct_paths(id)?;
     let _guard = session::lock_device(&device)?;
+    let cfg = crate::config::AegisConfig::load();
+    super::mount_artifacts::clean_benign_mountpoint(id, &home, &device, &mount, &cfg);
     super::recovery::offer(id, &home, &device, &mount, true)?;
     let available = || {
         session::ready(&home, &device, &mount)
