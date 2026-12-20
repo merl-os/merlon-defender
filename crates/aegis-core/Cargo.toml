@@ -12,3 +12,4 @@ chrono.workspace = true
 anyhow.workspace = true
 oo7.workspace = true
 futures-lite.workspace = true
+zeroize.workspace = true

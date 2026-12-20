@@ -157,9 +157,10 @@ fn unlock_existing_keyring(master_password: &str, env: &dyn SystemEnv) -> Result
             .lookup_item(&[("service", SENTINEL_SERVICE), ("type", "sentinel")])
             .await
             .map_err(|e| anyhow::anyhow!("oo7 sentinel read failed: {e}"))?;
-        if let Some(item) = sentinel
-            && item.secret().as_bytes() != SENTINEL_VALUE.as_bytes()
-        {
+        let Some(item) = sentinel else {
+            bail!("oo7 Master Wallet sentinel missing.");
+        };
+        if item.secret().as_bytes() != SENTINEL_VALUE.as_bytes() {
             bail!("oo7 Master Wallet sentinel mismatch.");
         }
         Ok(keyring)
@@ -295,5 +296,12 @@ pub fn change_master_password_with_env(
             .map_err(|e| anyhow::anyhow!("oo7 change_secret failed: {e}"))
     })?;
     drop(keyring);
+    if env.is_live_desktop() && desktop::linked().ok() == Some(true) {
+        desktop::link(new_master_password).map_err(|e| {
+            anyhow::anyhow!(
+                "La clave maestra del llavero oo7 se actualizó, pero falló la sincronización con el llavero del escritorio: {e}"
+            )
+        })?;
+    }
     Ok(())
 }

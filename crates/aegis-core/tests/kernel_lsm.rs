@@ -135,3 +135,18 @@ fn unreadable_securityfs_never_stages_lsm() {
     assert!(plan_lsm_staging(&env).is_err());
     assert!(!enable_bpf_landlock_lsm_with_env(false, &env).success);
 }
+
+#[test]
+fn unreadable_grub_config_fails_closed_instead_of_wiping_boot_args() {
+    let env = ChrootFsEnv::new(sysroot("unreadable-grub"), true, Some("tester"));
+    write(&env, "/usr/bin/grub-mkconfig", "");
+    write(
+        &env,
+        "/sys/kernel/security/lsm",
+        "lockdown,capability,yama,selinux\n",
+    );
+    write(&env, "/proc/cmdline", "BOOT_IMAGE=/vmlinuz root=UUID=x");
+    // `/etc/default/grub` is missing/unreadable; must fail closed rather than overwriting with empty content
+    assert!(plan_lsm_staging(&env).is_err());
+    assert!(!enable_bpf_landlock_lsm_with_env(false, &env).success);
+}

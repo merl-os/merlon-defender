@@ -99,18 +99,21 @@ pub fn link(password: &str) -> Result<()> {
 }
 
 pub fn unlink() -> Result<()> {
+    // Delete the desktop Secret Service entry BEFORE mutating local autolock config so a
+    // locked desktop keyring never leaves `open_on_unlock` cleared while the secret remains.
+    block_on(async {
+        for item in collection().await?.search_items(&ATTRS).await? {
+            item.delete(None).await?;
+        }
+        Ok::<(), anyhow::Error>(())
+    })?;
     // Relinking must never re-enable a previous automatic opening selection.
     let mut cfg = crate::vault_monitor::load_autolock_config();
     if !cfg.open_on_unlock.is_empty() {
         cfg.open_on_unlock.clear();
         crate::vault_monitor::save_autolock_config(&cfg)?;
     }
-    block_on(async {
-        for item in collection().await?.search_items(&ATTRS).await? {
-            item.delete(None).await?;
-        }
-        Ok(())
-    })
+    Ok(())
 }
 
 pub(crate) fn vault_key(id: &str, env: &dyn SystemEnv) -> Option<String> {

@@ -22,3 +22,4 @@ anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 oo7 = { version = "0.7", default-features = false, features = ["async-std", "native_crypto"] }
 futures-lite = "2"
+zeroize = "1"

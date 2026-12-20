@@ -1,13 +1,14 @@
 use anyhow::{Context, Result};
 use std::fs::File;
 use std::io::Read;
+use zeroize::Zeroizing;
 
 /// Generates a 256-bit cryptographically random key from `/dev/urandom` encoded as URL-safe base64 (43 chars).
 pub fn generate_vault_key() -> Result<String> {
-    let mut bytes = [0u8; 32];
+    let mut bytes = Zeroizing::new([0u8; 32]);
     let mut f = File::open("/dev/urandom").context("open /dev/urandom")?;
-    f.read_exact(&mut bytes).context("read 32 random bytes")?;
-    Ok(base64url_encode(&bytes))
+    f.read_exact(&mut *bytes).context("read 32 random bytes")?;
+    Ok(base64url_encode(&*bytes))
 }
 
 fn base64url_encode(input: &[u8]) -> String {

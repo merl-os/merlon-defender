@@ -194,7 +194,7 @@ pub fn plan_lsm_staging(env: &dyn SystemEnv) -> Result<LsmStagingPlan, String> {
                 "/etc/sdboot-manage.conf",
                 "LINUX_OPTIONS",
                 &karg,
-            ));
+            )?);
             script.push_str("sdboot-manage gen\n");
         }
         KargsMethod::Limine => {
@@ -203,7 +203,7 @@ pub fn plan_lsm_staging(env: &dyn SystemEnv) -> Result<LsmStagingPlan, String> {
                 "/etc/default/limine",
                 "KERNEL_CMDLINE[default]",
                 &karg,
-            ));
+            )?);
             if env.command_exists("limine-mkinitcpio") {
                 script.push_str("limine-mkinitcpio\n");
             }
@@ -222,7 +222,7 @@ pub fn plan_lsm_staging(env: &dyn SystemEnv) -> Result<LsmStagingPlan, String> {
                 "/etc/default/grub",
                 "GRUB_CMDLINE_LINUX_DEFAULT",
                 &karg,
-            ));
+            )?);
             script.push_str("grub-mkconfig -o /boot/grub/grub.cfg\n");
         }
         KargsMethod::KernelCmdlineD => {

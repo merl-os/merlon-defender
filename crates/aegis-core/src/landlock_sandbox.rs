@@ -6,8 +6,9 @@
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
-use std::ffi::CString;
-use std::os::unix::ffi::OsStrExt;
+use std::fs::OpenOptions;
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -78,15 +79,13 @@ struct LandlockNetPortAttr {
 unsafe extern "C" {
     fn syscall(num: i64, ...) -> i64;
     fn prctl(option: i32, arg2: u64, arg3: u64, arg4: u64, arg5: u64) -> i32;
-    fn open(pathname: *const i8, flags: i32, ...) -> i32;
-    fn close(fd: i32) -> i32;
 }
 
 /// Built-in zero-friction sandbox profiles for `aegis-run`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum SandboxProfile {
-    /// Strictest profile: system binaries/libs RO + current working dir RW + private /tmp; NO $HOME, NO TCP.
+    /// Strictest profile: system binaries/libs RO + current working dir RW + shared /tmp (noexec); NO $HOME, NO TCP.
     Strict,
     /// Developer CLI profile: system RO + CWD & language caches (.cargo/.rustup/.npm/.cache) RW; NO ~/.ssh, ~/.aws, ~/.bashrc, ~/.var/app; TCP 443 only.
     Dev,
@@ -183,9 +182,16 @@ impl SandboxPolicy {
                 allowed_tcp_ports.push(443);
             }
             SandboxProfile::Media => {
-                // Allow Wayland/PulseAudio/PipeWire runtime sockets if GUI viewer is launched
-                if let Ok(xdg_rt) = std::env::var("XDG_RUNTIME_DIR") {
-                    rw_paths.push(PathBuf::from(xdg_rt));
+                // Expose only specific display/audio sockets — NEVER all of $XDG_RUNTIME_DIR
+                // (which holds D-Bus, systemd/private, ssh-agent, and gnupg sockets).
+                if let Ok(xdg_rt) = std::env::var("XDG_RUNTIME_DIR")
+                    && !xdg_rt.is_empty()
+                {
+                    let wayland = std::env::var("WAYLAND_DISPLAY").ok();
+                    rw_paths.extend(media_runtime_sockets(
+                        Path::new(&xdg_rt),
+                        wayland.as_deref(),
+                    ));
                 }
                 rw_paths.push(PathBuf::from("/dev/shm"));
                 ro_paths.push(PathBuf::from("/dev/dri"));
@@ -325,7 +331,12 @@ pub fn enforce_landlock_self(policy: &SandboxPolicy) -> Result<i32> {
     }
 
     let handled_fs = handled_fs_for_abi(abi);
-    let handled_net = if abi >= 4 && policy.restrict_tcp {
+    if policy.restrict_tcp && abi < 4 {
+        bail!(
+            "Linux Landlock ABI v{abi} does not support TCP network restriction (requires ABI v4 / Linux 6.7+); pass --allow-net to run without network confinement"
+        );
+    }
+    let handled_net = if policy.restrict_tcp {
         ACCESS_NET_BIND_TCP | ACCESS_NET_CONNECT_TCP
     } else {
         0
@@ -344,47 +355,49 @@ pub fn enforce_landlock_self(policy: &SandboxPolicy) -> Result<i32> {
     };
 
     #[cfg(target_os = "linux")]
-    unsafe {
-        let ruleset_fd = syscall(
-            SYS_LANDLOCK_CREATE_RULESET,
-            &attr as *const LandlockRulesetAttr,
-            attr_size,
-            0u32,
-        );
-        if ruleset_fd < 0 {
+    {
+        // SAFETY: `attr` is valid for `attr_size` bytes matching the kernel's Landlock ABI.
+        let ruleset_fd_raw = unsafe {
+            syscall(
+                SYS_LANDLOCK_CREATE_RULESET,
+                &attr as *const LandlockRulesetAttr,
+                attr_size,
+                0u32,
+            )
+        };
+        if ruleset_fd_raw < 0 {
             return Err(std::io::Error::last_os_error()).context("landlock_create_ruleset failed");
         }
-        let ruleset_fd = ruleset_fd as i32;
+        // SAFETY: `ruleset_fd_raw` is a newly created valid FD owned exclusively by this scope.
+        let ruleset_fd = unsafe { OwnedFd::from_raw_fd(ruleset_fd_raw as i32) };
 
         let add_path_rule = |path: &Path, access: u64| -> Result<()> {
             if access == 0 || !path.exists() {
                 return Ok(());
             }
-            let cpath = CString::new(path.as_os_str().as_bytes())
-                .with_context(|| format!("invalid path `{}`", path.display()))?;
-            let fd = open(cpath.as_ptr(), O_PATH | O_CLOEXEC);
-            if fd < 0 {
+            let Ok(file) = OpenOptions::new()
+                .read(true)
+                .custom_flags(O_PATH | O_CLOEXEC)
+                .open(path)
+            else {
                 return Ok(());
-            }
+            };
             let rule = LandlockPathBeneathAttr {
                 allowed_access: access,
-                parent_fd: fd,
+                parent_fd: file.as_raw_fd(),
             };
-            let ret = syscall(
-                SYS_LANDLOCK_ADD_RULE,
-                ruleset_fd,
-                LANDLOCK_RULE_PATH_BENEATH,
-                &rule as *const LandlockPathBeneathAttr,
-                0u32,
-            );
-            let err = if ret < 0 {
-                Some(std::io::Error::last_os_error())
-            } else {
-                None
+            // SAFETY: `ruleset_fd` and `file` stay alive across the syscall; `rule` is initialized.
+            let ret = unsafe {
+                syscall(
+                    SYS_LANDLOCK_ADD_RULE,
+                    ruleset_fd.as_raw_fd(),
+                    LANDLOCK_RULE_PATH_BENEATH,
+                    &rule as *const LandlockPathBeneathAttr,
+                    0u32,
+                )
             };
-            close(fd);
-            if let Some(e) = err {
-                return Err(e)
+            if ret < 0 {
+                return Err(std::io::Error::last_os_error())
                     .with_context(|| format!("landlock_add_rule failed for `{}`", path.display()));
             }
             Ok(())
@@ -395,7 +408,8 @@ pub fn enforce_landlock_self(policy: &SandboxPolicy) -> Result<i32> {
             add_path_rule(p, acc)?;
         }
         for p in &policy.rw_paths {
-            let acc = write_access_for_path(p, handled_fs, policy.allow_exec_in_rw);
+            let allow_exec = policy.allow_exec_in_rw && p != Path::new("/tmp");
+            let acc = write_access_for_path(p, handled_fs, allow_exec);
             add_path_rule(p, acc)?;
         }
 
@@ -405,41 +419,48 @@ pub fn enforce_landlock_self(policy: &SandboxPolicy) -> Result<i32> {
                     allowed_access: ACCESS_NET_CONNECT_TCP,
                     port: port as u64,
                 };
-                let ret = syscall(
-                    SYS_LANDLOCK_ADD_RULE,
-                    ruleset_fd,
-                    LANDLOCK_RULE_NET_PORT,
-                    &net_rule as *const LandlockNetPortAttr,
-                    0u32,
-                );
+                // SAFETY: `ruleset_fd` is valid and `net_rule` is initialized.
+                let ret = unsafe {
+                    syscall(
+                        SYS_LANDLOCK_ADD_RULE,
+                        ruleset_fd.as_raw_fd(),
+                        LANDLOCK_RULE_NET_PORT,
+                        &net_rule as *const LandlockNetPortAttr,
+                        0u32,
+                    )
+                };
                 if ret < 0 {
-                    let e = std::io::Error::last_os_error();
-                    close(ruleset_fd);
-                    return Err(e)
+                    return Err(std::io::Error::last_os_error())
                         .with_context(|| format!("landlock net rule failed for port {port}"));
                 }
             }
         }
 
-        if prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0 {
-            let e = std::io::Error::last_os_error();
-            close(ruleset_fd);
-            return Err(e).context("prctl(PR_SET_NO_NEW_PRIVS) failed");
+        // SAFETY: `prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)` has no pointer arguments.
+        if unsafe { prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) } != 0 {
+            return Err(std::io::Error::last_os_error())
+                .context("prctl(PR_SET_NO_NEW_PRIVS) failed");
         }
 
-        let res = syscall(SYS_LANDLOCK_RESTRICT_SELF, ruleset_fd, 0u32);
-        let err = if res < 0 {
-            Some(std::io::Error::last_os_error())
-        } else {
-            None
-        };
-        close(ruleset_fd);
-        if let Some(e) = err {
-            return Err(e).context("landlock_restrict_self failed");
+        // SAFETY: `ruleset_fd` is a valid Landlock ruleset descriptor.
+        let res = unsafe { syscall(SYS_LANDLOCK_RESTRICT_SELF, ruleset_fd.as_raw_fd(), 0u32) };
+        if res < 0 {
+            return Err(std::io::Error::last_os_error()).context("landlock_restrict_self failed");
         }
     }
 
     Ok(abi)
+}
+
+fn media_runtime_sockets(xdg_rt: &Path, wayland_display: Option<&str>) -> Vec<PathBuf> {
+    let wl = wayland_display
+        .filter(|s| !s.is_empty() && !s.contains('/') && !s.contains(".."))
+        .unwrap_or("wayland-0");
+    vec![
+        xdg_rt.join(wl),
+        xdg_rt.join("pipewire-0"),
+        xdg_rt.join("pulse"),
+    ]
 }
 
 /// Applies `policy` irreversibly to the current process and replaces it (`execvp`) with `program`.
@@ -447,4 +468,26 @@ pub fn exec_sandboxed(program: &str, args: &[String], policy: &SandboxPolicy) ->
     enforce_landlock_self(policy)?;
     let err = Command::new(program).args(args).exec();
     Err(err).with_context(|| format!("failed to exec `{program}` inside Landlock sandbox"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn media_runtime_sockets_never_expose_dbus_or_runtime_root() {
+        let rt = Path::new("/run/user/1000");
+        let sockets = media_runtime_sockets(rt, Some("wayland-1"));
+        assert!(!sockets.contains(&rt.to_path_buf()));
+        assert!(!sockets.contains(&rt.join("bus")));
+        assert!(!sockets.contains(&rt.join("systemd")));
+        assert!(sockets.contains(&rt.join("wayland-1")));
+        assert!(sockets.contains(&rt.join("pipewire-0")));
+        assert!(sockets.contains(&rt.join("pulse")));
+
+        // Path traversal in WAYLAND_DISPLAY falls back safely to wayland-0
+        let safe = media_runtime_sockets(rt, Some("../bus"));
+        assert!(safe.contains(&rt.join("wayland-0")));
+        assert!(!safe.contains(&rt.join("../bus")));
+    }
 }

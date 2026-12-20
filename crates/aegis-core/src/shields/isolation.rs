@@ -106,8 +106,57 @@ impl Shield for IsolationShield {
             }
         }
 
-        // 3. WebRTC anti-leak configs
+        // 3. Hardened qBittorrent rootless Podman Quadlet (if provisioned)
         let home = env.home_dir();
+        let qbt_quadlet = home.join(".config/containers/systemd/qbittorrent.container");
+        if env.path_exists(&qbt_quadlet) {
+            let content = env.read_file(&qbt_quadlet).unwrap_or_default();
+            let mut issues = Vec::new();
+            if !content.contains("UserNS=keep-id") {
+                issues.push("missing UserNS=keep-id");
+            }
+            if !content.contains("ReadOnly=true") {
+                issues.push("missing ReadOnly=true");
+            }
+            if !content.contains("DropCapability=ALL") {
+                issues.push("missing DropCapability=ALL");
+            }
+            if !content.contains("NoNewPrivileges=true") {
+                issues.push("missing NoNewPrivileges=true");
+            }
+            let expected_slice = format!("Slice={}", cfg.bypass_slice);
+            if !content.contains(&expected_slice) {
+                issues.push("missing VPN bypass Slice");
+            }
+            if !content.contains("PublishPort=127.0.0.1:") {
+                issues.push("WebUI not bound to 127.0.0.1");
+            }
+            if !env.service_is_active("qbittorrent.service", true) {
+                issues.push("qbittorrent.service inactive");
+            }
+
+            if issues.is_empty() {
+                checks.push(CheckResult::ok(
+                    "qbittorrent-quadlet",
+                    "qBittorrent Rootless Quadlet",
+                    format!(
+                        "Hardened rootless Quadlet active in {} (localhost WebUI, read-only rootfs, no capabilities)",
+                        cfg.bypass_slice
+                    ),
+                    25,
+                ));
+            } else {
+                checks.push(CheckResult::warn(
+                    "qbittorrent-quadlet",
+                    "qBittorrent Rootless Quadlet",
+                    format!("Quadlet needs attention: {}", issues.join(", ")),
+                    "Harden ~/.config/containers/systemd/qbittorrent.container and start `systemctl --user start qbittorrent.service`",
+                    25,
+                ));
+            }
+        }
+
+        // 4. WebRTC anti-leak configs
         let chromium_flags = home.join(".var/app/org.chromium.Chromium/config/chromium-flags.conf");
         let chromium_policy = Path::new("/etc/chromium/policies/managed/10-privacy-webrtc.json");
         let firefox_policy = Path::new("/etc/firefox/policies/policies.json");
