@@ -1,4 +1,5 @@
 //! Read-only host measurements. Local snapshots are evidence, not attestation.
+pub mod secure_boot;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -58,17 +59,8 @@ impl Inventory {
             "Secure Boot".into(),
             run("mokutil", &["--sb-state"]).unwrap_or_else(|| UNKNOWN.into()),
         );
-        for (key, guid) in [
-            ("PK", "8be4df61-93ca-11d2-aa0d-00e098032b8c"),
-            ("KEK", "8be4df61-93ca-11d2-aa0d-00e098032b8c"),
-            ("db", "d719b2cb-3d3a-4596-a3bc-dad00e67656f"),
-            ("dbx", "d719b2cb-3d3a-4596-a3bc-dad00e67656f"),
-            ("MokListRT", "605dab50-e046-4300-abb6-3dd810dd8b23"),
-        ] {
-            data.insert(
-                format!("{key} SHA256"),
-                digest(&format!("/sys/firmware/efi/efivars/{key}-{guid}")),
-            );
+        for store in secure_boot::STORES {
+            data.insert(store.field(), digest(&store.path()));
         }
         let mok = run("mokutil", &["--list-enrolled"]).unwrap_or_default();
         let subjects = mok

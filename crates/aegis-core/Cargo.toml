@@ -14,3 +14,4 @@ oo7.workspace = true
 futures-lite.workspace = true
 zeroize.workspace = true
 tempfile = "3"
+sha2 = "0.11"
