@@ -9,6 +9,7 @@ use libadwaita as adw;
 use std::{cell::Cell, rc::Rc};
 
 pub(super) struct Controls {
+    options: adw::PreferencesGroup,
     row: adw::ActionRow,
     button: gtk::Button,
     linked: Rc<Cell<bool>>,
@@ -19,7 +20,12 @@ pub(super) struct Controls {
 }
 
 impl Controls {
-    pub(super) fn new(ctx: &AppCtx, group: &adw::PreferencesGroup, refresh: &RefreshSlot) -> Self {
+    pub(super) fn new(
+        ctx: &AppCtx,
+        group: &adw::PreferencesGroup,
+        page: &adw::PreferencesPage,
+        refresh: &RefreshSlot,
+    ) -> Self {
         let row = adw::ActionRow::builder()
             .title("Desbloqueo con el escritorio")
             .visible(false)
@@ -27,7 +33,12 @@ impl Controls {
         let button = gtk::Button::with_label("Vincular");
         button.set_valign(gtk::Align::Center);
         row.add_suffix(&button);
+        row.add_prefix(&super::icon(None, "system-lock-screen-symbolic"));
         group.add(&row);
+        let options = adw::PreferencesGroup::builder()
+            .title("Apertura y permisos")
+            .build();
+        page.add(&options);
         let choices = adw::ExpanderRow::builder()
             .title("Cuándo abrir cada bóveda")
             .visible(false)
@@ -35,12 +46,15 @@ impl Controls {
         let list = gtk::ListBox::new();
         list.set_selection_mode(gtk::SelectionMode::None);
         choices.add_row(&list);
-        group.add(&choices);
-        let access=adw::ExpanderRow::builder().title("Acceso a los datos de Flatpak").subtitle("Monitorización avisa. Interactivo pide permiso durante 30 s. Estricto limita el acceso a la aplicación. Cambia el modo con la bóveda cerrada.").build();
+        options.add(&choices);
+        let access = adw::ExpanderRow::builder()
+            .title("Acceso a los datos de Flatpak")
+            .subtitle("Elige cómo se controla el acceso a cada aplicación cifrada.")
+            .build();
         let policies = gtk::ListBox::new();
         policies.set_selection_mode(gtk::SelectionMode::None);
         access.add_row(&policies);
-        group.add(&access);
+        options.add(&access);
 
         let linked = Rc::new(Cell::new(false));
         let state = linked.clone();
@@ -85,6 +99,7 @@ impl Controls {
             }
         });
         Self {
+            options,
             row,
             button,
             linked,
@@ -101,16 +116,23 @@ impl Controls {
         ws: &WalletStatus,
         linked: Option<bool>,
         apps: &[aegis_core::vault_manager::FlatpakAppVaultInfo],
+        settings: &vault_monitor::VaultAutolockConfig,
     ) {
         use access::Mode::*;
         use aegis_core::vault_manager::{FlatpakVaultMode, access};
         while let Some(row) = self.policies.first_child() {
             self.policies.remove(&row);
         }
+        self.policies.append(&adw::ActionRow::builder()
+            .title("Modos de acceso")
+            .subtitle("Monitorización solo avisa. Interactivo pide permiso durante 30 s. Estricto limita el acceso a la aplicación.")
+            .build());
+        let mut has_policies = false;
         for app in apps
             .iter()
             .filter(|a| a.managed_by_wallet && a.mode == FlatpakVaultMode::DirectVault)
         {
+            has_policies = true;
             let modes = [Monitor, Interactive, Strict];
             let current = access::mode(&app.app_id).ok();
             let index = modes
@@ -170,8 +192,7 @@ impl Controls {
             });
             self.policies.append(&row);
         }
-        self.access
-            .set_visible(self.policies.first_child().is_some());
+        self.access.set_visible(has_policies);
         self.row.set_visible(ws.initialized);
         self.linked.set(linked == Some(true));
         self.button.set_sensitive(linked.is_some());
@@ -181,17 +202,17 @@ impl Controls {
             "Vincular"
         });
         self.row.set_subtitle(match linked {
-            Some(true)=>"Llavero vinculado. Si cambias la clave maestra, vuelve a vincularlo.",
-            Some(false)=>"Abre tus bóvedas sin repetir la clave maestra en una sesión desbloqueada.",
-            None=>"Llavero no disponible. Usa la clave maestra o actualiza esta página tras desbloquearlo.",
+            Some(true) => "Llavero vinculado. Si cambias la clave maestra, vuelve a vincularlo.",
+            Some(false) => "Abre tus bóvedas sin repetir la clave maestra en una sesión desbloqueada.",
+            None => "Llavero no disponible. Usa la clave maestra o actualiza esta página tras desbloquearlo.",
         });
         while let Some(child) = self.list.first_child() {
             self.list.remove(&child);
         }
         use vault_monitor::OpenMode::*;
-        let settings = vault_monitor::load_autolock_config();
-        self.choices
-            .set_visible(ws.initialized && !ws.managed_vaults.is_empty());
+        let visible = ws.initialized && !ws.managed_vaults.is_empty();
+        self.choices.set_visible(visible);
+        self.options.set_visible(visible || has_policies);
         let subtitle = if let Some(report) = aegis_core::vault_manager::session::last_unlock() {
             format!(
                 "Último intento {} · {} abiertas · {} ya abiertas · {} pendientes",
@@ -204,11 +225,27 @@ impl Controls {
                 report.skipped
             )
         } else {
-            "Bajo demanda abre al iniciar la app. Manual pide la clave. Vincula el llavero para abrir al desbloquear."
+            "Elige si se abre con la aplicación, al desbloquear la sesión o de forma manual."
                 .to_string()
         };
         self.choices.set_subtitle(&subtitle);
-        for id in &ws.managed_vaults {
+        self.list.append(&adw::ActionRow::builder()
+            .title("Opciones de apertura")
+            .subtitle("Bajo demanda abre la bóveda al iniciar la aplicación. Manual pide la clave. Para abrir al desbloquear la sesión, vincula el llavero.")
+            .build());
+        let mut managed: Vec<_> = ws
+            .managed_vaults
+            .iter()
+            .map(|id| {
+                let name = apps
+                    .iter()
+                    .find(|app| &app.app_id == id)
+                    .map_or(id.as_str(), |app| app.name.as_str());
+                (name, id)
+            })
+            .collect();
+        managed.sort_by_cached_key(|(name, _)| name.to_lowercase());
+        for (name, id) in managed {
             let current = settings.mode(id);
             let linked = self.linked.get();
             let mut modes = vec![OnDemand, Manual];
@@ -224,7 +261,7 @@ impl Controls {
             let previous = Cell::new(modes.iter().position(|m| *m == current).unwrap() as u32);
             let row = adw::ComboRow::builder()
                 .use_markup(false)
-                .title(id)
+                .title(name)
                 .model(&gtk::StringList::new(&labels))
                 .selected(previous.get())
                 .build();
@@ -259,7 +296,7 @@ impl Controls {
 
 /// KDE may finish updating logind and mounting vaults after the screen closes.
 /// Refresh once after the monitor's next tick, and only on a visible vault page.
-pub(super) fn refresh_on_unlock(ctx: &AppCtx, page: &adw::PreferencesPage, refresh: &Rc<dyn Fn()>) {
+pub(super) fn refresh_on_unlock(ctx: &AppCtx, page: &gtk::Box, refresh: &Rc<dyn Fn()>) {
     let Some(bus) = ctx
         .window
         .application()

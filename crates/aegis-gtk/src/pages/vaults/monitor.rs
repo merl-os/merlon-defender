@@ -1,119 +1,321 @@
-use crate::ui_helpers::{AppCtx, RefreshSlot, clear_listbox, status_pill};
+use super::{Expanded, icon};
+use crate::ui_helpers::{AppCtx, RefreshSlot, clear_box, clear_listbox, status_pill};
 use adw::prelude::*;
-use aegis_core::shields::vaults::VaultMonitorState;
-use aegis_core::vault_manager::{self, access::Mode};
+use aegis_core::shields::vaults::{VaultEntry, VaultMonitorState};
+use aegis_core::vault_manager::{self, FlatpakAppVaultInfo, access::Mode};
+use aegis_core::vault_monitor::VaultAutolockConfig;
 use gtk4 as gtk;
 use libadwaita as adw;
-use std::rc::Rc;
 
-pub(super) fn render(
-    ctx: &AppCtx,
-    rh: &RefreshSlot,
-    open_list: &gtk::ListBox,
-    btn_toggle_autolock: &gtk::Button,
-    btn_close_all: &gtk::Button,
-    apps: &[vault_manager::FlatpakAppVaultInfo],
-    vst: Option<VaultMonitorState>,
-) {
-    clear_listbox(open_list);
-    if let Some(ref st) = vst {
-        btn_toggle_autolock.set_label(if st.autolock_enabled {
-            "Autocierre: ON (pausar)"
-        } else {
-            "Autocierre: PAUSADO (activar)"
-        });
-        btn_close_all.set_visible(st.open_count > 0);
-        if st.open_count > 0 {
-            btn_close_all.set_label(&format!("Cerrar todas ({})", st.open_count));
+pub(super) struct Panel {
+    group: adw::PreferencesGroup,
+    list: gtk::ListBox,
+    autolock: adw::ActionRow,
+    badge: gtk::Box,
+    expanded: Expanded,
+    pub new_vault: gtk::Button,
+    pub close_all: gtk::Button,
+    pub toggle: gtk::Button,
+}
+
+impl Panel {
+    pub fn new(page: &adw::PreferencesPage) -> Self {
+        let controls = adw::PreferencesGroup::new();
+        let autolock = adw::ActionRow::builder().title("Cierre automático").build();
+        autolock.add_prefix(&icon(None, "alarm-symbolic"));
+        let badge = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let toggle = gtk::Button::with_label("Pausar");
+        toggle.set_valign(gtk::Align::Center);
+        autolock.add_suffix(&badge);
+        autolock.add_suffix(&toggle);
+        controls.add(&autolock);
+        page.add(&controls);
+
+        let group = adw::PreferencesGroup::builder()
+            .title("Consultando bóvedas…")
+            .build();
+        let actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        let close_all = gtk::Button::with_label("Cerrar todas");
+        close_all.set_visible(false);
+        close_all.set_tooltip_text(Some(
+            "Las bóvedas con aplicaciones Flatpak activas se mantendrán abiertas.",
+        ));
+        let new_vault = gtk::Button::with_label("Nueva bóveda");
+        new_vault.add_css_class("suggested-action");
+        actions.append(&close_all);
+        actions.append(&new_vault);
+        group.set_header_suffix(Some(&actions));
+        let list = gtk::ListBox::new();
+        list.add_css_class("boxed-list");
+        list.set_selection_mode(gtk::SelectionMode::None);
+        group.add(&list);
+        page.add(&group);
+        Self {
+            group,
+            list,
+            autolock,
+            badge,
+            expanded: Expanded::default(),
+            new_vault,
+            close_all,
+            toggle,
         }
-        if st.vaults.is_empty() {
-            let r = adw::ActionRow::builder().use_markup(false).build();
-            r.set_title("Sin bóvedas registradas en Plasma Vaults");
-            open_list.append(&r);
+    }
+
+    pub fn render(
+        &self,
+        ctx: &AppCtx,
+        refresh: &RefreshSlot,
+        apps: &[FlatpakAppVaultInfo],
+        state: Option<&VaultMonitorState>,
+        config: &VaultAutolockConfig,
+    ) {
+        clear_listbox(&self.list);
+        clear_box(&self.badge);
+        self.close_all
+            .set_visible(state.is_some_and(|s| s.open_count > 0));
+        self.toggle.set_visible(state.is_some());
+        let Some(state) = state else {
+            self.group.set_title("Bóvedas");
+            self.autolock
+                .set_subtitle("No se pudo consultar el monitor.");
+            self.badge
+                .append(&status_pill("Sin datos", "aegis-pill-muted"));
+            self.list.append(
+                &adw::ActionRow::builder()
+                    .title("Estado de las bóvedas no disponible")
+                    .subtitle("Comprueba que aegis-watchd está en marcha y actualiza la página.")
+                    .build(),
+            );
+            return;
+        };
+        if state.autolock_enabled {
+            self.toggle.set_label("Pausar");
+            self.badge.append(&status_pill("Activo", "aegis-pill-ok"));
+            self.autolock.set_subtitle(&format!(
+                "{} s tras el último uso · {} s si se abre sin usarla",
+                config.idle_seconds.max(3),
+                config.grace_seconds.max(5)
+            ));
         } else {
-            for v in &st.vaults {
-                let row = adw::ActionRow::builder().use_markup(false).build();
-                row.set_title(&v.name);
-                let running = apps
-                    .iter()
-                    .find(|app| app.mount_point == v.mount_point && app.running);
-                if v.open {
-                    let procs = if v.apps.is_empty() {
-                        if running.is_some() {
-                            "aplicación activa".into()
-                        } else if let Some(secs) = v.closing_in {
-                            format!("sin apps · cerrando en {secs} s")
-                        } else {
-                            "sin procesos activos".to_string()
-                        }
-                    } else {
-                        let names: Vec<String> = v
-                            .apps
-                            .iter()
-                            .map(|a| format!("{} ({} proc)", a.name, a.processes))
-                            .collect();
-                        format!("en uso por: {}", names.join(", "))
-                    };
-                    row.set_subtitle(&format!("{} · {procs}", v.mount_point));
-                    let (label, style) = match v.access_mode {
-                        Some(Mode::Strict) => ("ESTRICTO", "aegis-pill-ok"),
-                        Some(Mode::Interactive) => ("INTERACTIVO", "aegis-pill-ok"),
-                        Some(Mode::Monitor) => ("SOLO MONITOR", "aegis-pill-warn"),
-                        None => ("ABIERTA", "aegis-pill-warn"),
-                    };
-                    row.add_suffix(&status_pill(label, style));
-
-                    close_button(ctx, rh, &row, &v.device, running);
-                } else if running.is_some() {
-                    row.set_subtitle("Sin montaje en el escritorio. La aplicación sigue activa y puede conservar acceso a los datos.");
-                    row.add_suffix(&status_pill("APP ACTIVA", "aegis-pill-warn"));
-                    close_button(ctx, rh, &row, &v.device, running);
+            self.toggle.set_label("Reanudar");
+            self.badge
+                .append(&status_pill("En pausa", "aegis-pill-warn"));
+            self.autolock
+                .set_subtitle("Las bóvedas permanecerán abiertas hasta que las cierres.");
+        }
+        let total = state.vaults.len();
+        if total == 0 {
+            self.group.set_title("Bóvedas");
+            self.list.append(&adw::ActionRow::builder().title("Aún no tienes bóvedas")
+                .subtitle("Crea una para tus archivos o cifra los datos de una aplicación en «Aplicaciones».").build());
+            return;
+        }
+        self.group.set_title(&format!(
+            "Abiertas en el escritorio · {} de {total}",
+            state.open_count
+        ));
+        let mut rows: Vec<_> = state
+            .vaults
+            .iter()
+            .map(|vault| {
+                let app = apps.iter().find(|app| app.mount_point == vault.mount_point);
+                let activity = Activity::of(vault, app);
+                (activity, vault, app)
+            })
+            .collect();
+        rows.sort_by_cached_key(|(activity, v, _)| (*activity, title(v).to_lowercase()));
+        for (activity, vault, app) in rows {
+            let row = adw::ExpanderRow::builder()
+                .use_markup(false)
+                .title(title(vault))
+                .build();
+            row.add_prefix(&icon(
+                app.map(|a| a.app_id.as_str()),
+                if vault.open {
+                    "folder-open-symbolic"
                 } else {
-                    row.set_subtitle(&format!("{} · Cifrada y cerrada", v.mount_point));
-                    row.add_suffix(&status_pill("CERRADA", "aegis-pill-ok"));
+                    "folder-symbolic"
+                },
+            ));
+            let location = adw::ActionRow::builder()
+                .use_markup(false)
+                .title("Ubicación")
+                .subtitle(&vault.mount_point)
+                .build();
+            row.add_row(&location);
+            row.set_subtitle(&activity.description(vault, app));
+            let running = app.filter(|a| a.running);
+            let action = if vault.open || running.is_some() {
+                close_button(ctx, refresh, &vault.device, running)
+            } else if let Some(app) = app.filter(|_| activity == Activity::Review) {
+                location.add_suffix(&open_button(ctx, refresh, &vault.device));
+                super::flatpak::review_button(ctx, refresh, app)
+            } else {
+                open_button(ctx, refresh, &vault.device)
+            };
+            let (label, style) = activity.badge(vault.access_mode);
+            row.add_suffix(&action);
+            row.add_suffix(&status_pill(label, style));
+            if !vault.backend.is_empty() {
+                row.add_row(
+                    &adw::ActionRow::builder()
+                        .use_markup(false)
+                        .title("Cifrado")
+                        .subtitle(&vault.backend)
+                        .build(),
+                );
+            }
+            for process in &vault.apps {
+                row.add_row(
+                    &adw::ActionRow::builder()
+                        .use_markup(false)
+                        .title(&process.name)
+                        .subtitle(format!(
+                            "{} · {} referencias",
+                            process_count(process.processes),
+                            process.handles
+                        ))
+                        .build(),
+                );
+            }
+            self.expanded.track(&vault.device, &row);
+            self.list.append(&row);
+        }
+    }
+}
 
-                    let open_btn = gtk::Button::with_label("Abrir");
-                    open_btn.set_valign(gtk::Align::Center);
-                    let dev = v.device.clone();
-                    let c2 = ctx.clone();
-                    let rh2 = Rc::clone(rh);
-                    open_btn.connect_clicked(move |b| {
-                        b.set_sensitive(false);
-                        let d = dev.clone();
-                        let c3 = c2.clone();
-                        let rh3 = Rc::clone(&rh2);
-                        c2.toast("Abriendo bóveda...");
-                        c2.spawn_action(
-                            move || vault_manager::open_vault_by_device(&d),
-                            move |out| {
-                                c3.toast(&out.message);
-                                if let Some(ref f) = *rh3.borrow() {
-                                    f();
-                                }
-                            },
-                        );
-                    });
-                    row.add_suffix(&open_btn);
+fn title(v: &VaultEntry) -> &str {
+    v.name.strip_prefix("Flatpak: ").unwrap_or(&v.name)
+}
+
+fn process_count(n: usize) -> String {
+    if n == 1 {
+        "1 proceso".to_owned()
+    } else {
+        format!("{n} procesos")
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+enum Activity {
+    AppOnly,
+    InUse,
+    Open,
+    Review,
+    Closed,
+}
+
+impl Activity {
+    fn of(v: &VaultEntry, app: Option<&FlatpakAppVaultInfo>) -> Self {
+        let busy = app.is_some_and(|a| a.running) || !v.apps.is_empty();
+        match (v.open, busy) {
+            (false, true) => Self::AppOnly,
+            (true, true) => Self::InUse,
+            (true, false) => Self::Open,
+            (false, false) if app.is_some_and(|a| a.mount_occupied) => Self::Review,
+            (false, false) => Self::Closed,
+        }
+    }
+
+    fn badge(self, mode: Option<Mode>) -> (&'static str, &'static str) {
+        match self {
+            Self::AppOnly => ("App activa", "aegis-pill-warn"),
+            Self::InUse if mode == Some(Mode::Monitor) => ("En uso", "aegis-pill-warn"),
+            Self::InUse => ("En uso", "aegis-pill-accent"),
+            Self::Open => ("Abierta", "aegis-pill-warn"),
+            Self::Review => ("Cerrada", "aegis-pill-warn"),
+            Self::Closed => ("Cerrada", "aegis-pill-ok"),
+        }
+    }
+
+    fn description(self, v: &VaultEntry, app: Option<&FlatpakAppVaultInfo>) -> String {
+        match self {
+            Self::AppOnly => {
+                "Sin montar en el escritorio. La aplicación puede conservar acceso a los datos."
+                    .into()
+            }
+            Self::Review => "Hay archivos fuera de la bóveda.".into(),
+            Self::Closed => match app {
+                Some(a) => format!(
+                    "Datos de Flatpak · {} aprox.",
+                    vault_manager::format_bytes(a.data_size_bytes)
+                ),
+                None => v.mount_point.clone(),
+            },
+            Self::Open | Self::InUse => {
+                let mut parts = Vec::new();
+                if let Some(mode) = v.access_mode {
+                    parts.push(
+                        match mode {
+                            Mode::Strict => "Acceso estricto",
+                            Mode::Interactive => "Acceso interactivo",
+                            Mode::Monitor => "Solo monitorización",
+                        }
+                        .to_string(),
+                    );
                 }
-                open_list.append(&row);
+                if !v.apps.is_empty() {
+                    let own_name = app.and_then(|a| a.app_id.rsplit('.').next());
+                    let names = v
+                        .apps
+                        .iter()
+                        .filter(|a| {
+                            own_name.is_none() || a.name.strip_suffix(" (Flatpak)") != own_name
+                        })
+                        .map(|a| a.name.trim_end_matches(" (Flatpak)"))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    if !names.is_empty() {
+                        parts.push(names);
+                    }
+                    parts.push(process_count(v.apps.iter().map(|a| a.processes).sum()));
+                } else if self == Self::InUse {
+                    parts.push("Aplicación en ejecución".into());
+                } else {
+                    parts.push(if v.closing_in.is_some() {
+                        "Cierre automático pendiente".into()
+                    } else {
+                        "Sin aplicaciones en uso".into()
+                    });
+                }
+                parts.join(" · ")
             }
         }
-    } else {
-        btn_close_all.set_visible(false);
-        let r = adw::ActionRow::builder().use_markup(false).build();
-        r.set_title("Monitor de bóvedas esperando a aegis-watchd");
-        r.set_subtitle("El monitor integrado se activa automáticamente con `aegis-watchd.service`");
-        open_list.append(&r);
     }
+}
+
+fn open_button(ctx: &AppCtx, refresh: &RefreshSlot, device: &str) -> gtk::Button {
+    let button = gtk::Button::with_label("Abrir");
+    button.set_valign(gtk::Align::Center);
+    let device = device.to_owned();
+    let ctx = ctx.clone();
+    let refresh = refresh.clone();
+    button.connect_clicked(move |b| {
+        b.set_sensitive(false);
+        let button = b.clone();
+        let d = device.clone();
+        let done = ctx.clone();
+        let refresh = refresh.clone();
+        ctx.toast("Abriendo bóveda…");
+        ctx.spawn_action(
+            move || vault_manager::open_vault_by_device(&d),
+            move |out| {
+                button.set_sensitive(true);
+                done.toast(&out.message);
+                super::refresh_after_change(&refresh, out.success);
+            },
+        );
+    });
+    button
 }
 
 fn close_button(
     ctx: &AppCtx,
     rh: &RefreshSlot,
-    row: &adw::ActionRow,
     device: &str,
-    running: Option<&vault_manager::FlatpakAppVaultInfo>,
-) {
+    running: Option<&FlatpakAppVaultInfo>,
+) -> gtk::Button {
     let button = gtk::Button::with_label(if running.is_some() {
         "Salir y cerrar…"
     } else {
@@ -123,44 +325,121 @@ fn close_button(
     let ctx = ctx.clone();
     let rh = rh.clone();
     let device = device.to_owned();
-    let app = running.map(|a| a.app_id.clone());
-    button.connect_clicked(move|button|{
-        let run={
-            let ctx=ctx.clone();
-            let button=button.clone();
-            let device=device.clone();
-            let app=app.clone();
-            let rh=rh.clone();
-            move ||{
+    let app = running.map(|a| (a.app_id.clone(), a.name.clone()));
+    button.connect_clicked(move |button| {
+        let run = {
+            let ctx = ctx.clone();
+            let button = button.clone();
+            let device = device.clone();
+            let id = app.as_ref().map(|(id, _)| id.clone());
+            let rh = rh.clone();
+            move || {
                 button.set_sensitive(false);
-                let done=ctx.clone();
-                let button=button.clone();
-                let device=device.clone();
-                let app=app.clone();
-                let rh=rh.clone();
-                ctx.spawn_action(move||match app{
-                    Some(id)=>vault_manager::close_after_app_exit(&device,&id),
-                    None=>vault_manager::close_vault_by_device(&device),
-                },move|out|{
-                    button.set_sensitive(true);
-                    done.toast(&out.message);
-                    if let Some(f)=rh.borrow().as_ref(){f();}
-                    if out.success{
-                        gtk::glib::timeout_add_local_once(std::time::Duration::from_secs(5),move||{
-                            if let Some(f)=rh.borrow().as_ref(){f();}
-                        });
-                    }
-                });
+                let done = ctx.clone();
+                let button = button.clone();
+                let device = device.clone();
+                let id = id.clone();
+                let rh = rh.clone();
+                ctx.spawn_action(
+                    move || match id {
+                        Some(id) => vault_manager::close_after_app_exit(&device, &id),
+                        None => vault_manager::close_vault_by_device(&device),
+                    },
+                    move |out| {
+                        button.set_sensitive(true);
+                        done.toast(&out.message);
+                        super::refresh_after_change(&rh, out.success);
+                    },
+                );
             }
         };
-        let Some(id)=&app else {run();return};
-        let dialog=adw::AlertDialog::new(Some("¿Salir de la aplicación y cerrar la bóveda?"),Some(&format!("Guarda los cambios en {id}. AEGIS solicitará una salida normal y esperará a que termine antes de desmontar la bóveda.")));
-        dialog.add_response("cancel","Cancelar");
-        dialog.add_response("quit","Salir y cerrar");
+        let Some((_, name)) = &app else {
+            run();
+            return;
+        };
+        let dialog = adw::AlertDialog::new(
+            Some("¿Salir de la aplicación y cerrar la bóveda?"),
+            Some(&format!(
+                "Guarda los cambios en {name}. Aegis solicitará el cierre de la aplicación y esperará a que termine antes de desmontar la bóveda."
+            )),
+        );
+        dialog.add_response("cancel", "Cancelar");
+        dialog.add_response("quit", "Salir y cerrar");
         dialog.set_default_response(Some("cancel"));
         dialog.set_close_response("cancel");
-        dialog.connect_response(None,move|_,response|if response=="quit"{run()});
+        dialog.connect_response(None, move |_, response| {
+            if response == "quit" { run() }
+        });
         dialog.present(Some(&ctx.window));
     });
-    row.add_suffix(&button);
+    button
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::example_app;
+    use super::*;
+    use aegis_core::shields::vaults::VaultAppEntry;
+
+    fn vault() -> VaultEntry {
+        VaultEntry {
+            name: "Flatpak: Ejemplo".into(),
+            device: "example.enc".into(),
+            mount_point: "/example".into(),
+            backend: "gocryptfs".into(),
+            open: false,
+            access_mode: None,
+            apps: vec![],
+            closing_in: None,
+        }
+    }
+
+    #[test]
+    fn app_still_running_after_unmount_takes_priority_over_review() {
+        let mut app = example_app();
+        let v = vault();
+        assert_eq!(title(&v), "Ejemplo");
+        assert_eq!(Activity::of(&v, Some(&app)), Activity::Closed);
+        app.mount_occupied = true;
+        assert_eq!(Activity::of(&v, Some(&app)), Activity::Review);
+        app.running = true;
+        assert_eq!(Activity::of(&v, Some(&app)), Activity::AppOnly);
+        assert!(Activity::AppOnly < Activity::Closed);
+    }
+
+    #[test]
+    fn distinguish_idle_and_busy_vaults_even_without_a_flatpak() {
+        let mut v = vault();
+        v.open = true;
+        assert_eq!(Activity::of(&v, None), Activity::Open);
+        v.apps.push(VaultAppEntry {
+            name: "Editor".into(),
+            processes: 1,
+            handles: 2,
+        });
+        assert_eq!(Activity::of(&v, None), Activity::InUse);
+        assert!(Activity::InUse < Activity::Open && Activity::Open < Activity::Review);
+        assert_eq!(Activity::InUse.description(&v, None), "Editor · 1 proceso");
+    }
+
+    #[test]
+    fn process_summary_keeps_other_apps_and_counts_the_flatpak_itself() {
+        let mut v = vault();
+        v.open = true;
+        v.access_mode = Some(Mode::Strict);
+        v.apps.push(VaultAppEntry {
+            name: "desktop (Flatpak)".into(),
+            processes: 2,
+            handles: 3,
+        });
+        v.apps.push(VaultAppEntry {
+            name: "Editor".into(),
+            processes: 1,
+            handles: 2,
+        });
+        assert_eq!(
+            Activity::InUse.description(&v, Some(&example_app())),
+            "Acceso estricto · Editor · 3 procesos"
+        );
+    }
 }
