@@ -189,7 +189,10 @@ impl AegisProvisioner {
                 );
             }
 
-            if profile.kind == DistroKind::FedoraKinoite {
+            if matches!(
+                profile.kind,
+                DistroKind::FedoraKinoite | DistroKind::BluefinClassic
+            ) {
                 let _ = env.run_privileged(
                     "rpm-ostree",
                     &[

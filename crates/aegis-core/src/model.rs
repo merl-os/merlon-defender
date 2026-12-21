@@ -237,6 +237,7 @@ pub enum DistroKind {
     FedoraWorkstation,
     Ubuntu,
     CachyOs,
+    BluefinClassic,
     Bluefin,
     Unknown,
 }
@@ -248,6 +249,7 @@ impl DistroKind {
             DistroKind::FedoraWorkstation => "Fedora Workstation",
             DistroKind::Ubuntu => "Ubuntu",
             DistroKind::CachyOs => "CachyOS",
+            DistroKind::BluefinClassic => "Bluefin Classic",
             DistroKind::Bluefin => "Bluefin (Dakota)",
             DistroKind::Unknown => "Linux (Generic)",
         }
@@ -259,6 +261,7 @@ impl DistroKind {
             DistroKind::FedoraWorkstation => "fedora-workstation",
             DistroKind::Ubuntu => "ubuntu",
             DistroKind::CachyOs => "cachyos",
+            DistroKind::BluefinClassic => "bluefin-classic",
             DistroKind::Bluefin => "bluefin",
             DistroKind::Unknown => "unknown",
         }

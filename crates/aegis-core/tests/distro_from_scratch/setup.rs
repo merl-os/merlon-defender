@@ -9,7 +9,7 @@ impl SimLinuxEnv {
 
         let user = "alberto".to_string();
         let home = match distro {
-            DistroKind::FedoraKinoite | DistroKind::Bluefin => {
+            DistroKind::BluefinClassic | DistroKind::FedoraKinoite | DistroKind::Bluefin => {
                 PathBuf::from(format!("/var/home/{user}"))
             }
             _ => PathBuf::from(format!("/home/{user}")),
@@ -41,7 +41,7 @@ impl SimLinuxEnv {
         .collect();
 
         match distro {
-            DistroKind::FedoraKinoite => {
+            DistroKind::BluefinClassic | DistroKind::FedoraKinoite => {
                 available_cmds.extend(
                     ["rpm-ostree", "firewall-cmd", "getenforce", "opensnitchd"]
                         .into_iter()
@@ -107,7 +107,9 @@ impl SimLinuxEnv {
                 .map(str::to_string)
                 .collect();
         match distro {
-            DistroKind::FedoraKinoite | DistroKind::FedoraWorkstation => {
+            DistroKind::BluefinClassic
+            | DistroKind::FedoraKinoite
+            | DistroKind::FedoraWorkstation => {
                 active_sys_units.insert("firewalld.service".into());
             }
             DistroKind::Ubuntu => {
@@ -252,10 +254,10 @@ impl SimLinuxEnv {
             .unwrap();
 
         match self.distro {
-            DistroKind::FedoraKinoite => {
+            DistroKind::BluefinClassic | DistroKind::FedoraKinoite => {
                 self.write_file(
                     Path::new("/etc/os-release"),
-                    "NAME=\"Fedora Linux\"\nVERSION=\"45 (Kinoite)\"\nID=fedora\nVARIANT_ID=kinoite\nPRETTY_NAME=\"Fedora Linux 45 (Kinoite)\"\n",
+                    if self.distro==DistroKind::BluefinClassic {"ID=bluefin\nNAME=Bluefin\nIMAGE_ID=bluefin-classic\n"} else { "NAME=\"Fedora Linux\"\nVERSION=\"45 (Kinoite)\"\nID=fedora\nVARIANT_ID=kinoite\nPRETTY_NAME=\"Fedora Linux 45 (Kinoite)\"\n" },
                     0o644,
                 )
                 .unwrap();

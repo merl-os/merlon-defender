@@ -37,7 +37,7 @@ pub(super) fn step_kernel_hardening(
 
     // Boot kernel hardening parameters (`init_on_alloc=1`, `slab_nomerge`) per distro
     match profile.kind {
-        DistroKind::FedoraKinoite => {
+        DistroKind::BluefinClassic | DistroKind::FedoraKinoite => {
             if !opts.dry_run {
                 let _ = env.run_privileged(
                     "rpm-ostree",

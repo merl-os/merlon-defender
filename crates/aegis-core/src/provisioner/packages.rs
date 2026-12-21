@@ -42,7 +42,7 @@ pub(super) fn step_packages(
             )?;
             Some("Bluefin Dakota bootc image mode: staged Containerfile.aegis & 10-aegis-kargs.toml without dnf/rpm-ostree".into())
         }
-        DistroKind::FedoraKinoite => {
+        DistroKind::BluefinClassic | DistroKind::FedoraKinoite => {
             if !opts.dry_run {
                 let _ = env.run_privileged(
                     "rpm-ostree",

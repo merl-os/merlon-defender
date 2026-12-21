@@ -12,7 +12,7 @@ impl SimLinuxEnv {
             "quiet".into(),
         ];
         let extra: Vec<String> = match self.distro {
-            DistroKind::FedoraKinoite => st.staged_kargs.clone(),
+            DistroKind::BluefinClassic | DistroKind::FedoraKinoite => st.staged_kargs.clone(),
             DistroKind::FedoraWorkstation => st.staged_kargs.clone(),
             DistroKind::Ubuntu => {
                 let mut v = Vec::new();

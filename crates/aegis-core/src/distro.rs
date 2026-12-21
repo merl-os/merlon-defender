@@ -54,6 +54,17 @@ pub fn classify_distro(
     let pretty_lower = os.pretty_name.to_lowercase();
     let name_lower = os.name.to_lowercase();
 
+    let identity = format!(
+        "{} {} {} {} {}",
+        os.id, os.variant_id, os.image_id, pretty_lower, name_lower
+    )
+    .to_lowercase();
+    if identity.contains("bluefin")
+        && !identity.contains("dakota")
+        && (identity.contains("classic") || (has_rpm_ostree && (is_ostree || os.id == "fedora")))
+    {
+        return DistroKind::BluefinClassic;
+    }
     // New Bluefin (Dakota: bootc + composefs / GNOME OS base) or Bluefin images
     if os.id == "bluefin"
         || os.variant_id == "dakota"
@@ -89,7 +100,9 @@ pub fn classify_distro(
 
 pub fn detect_inbound_firewall(distro: DistroKind, env: &dyn SystemEnv) -> InboundFirewall {
     match distro {
-        DistroKind::FedoraKinoite | DistroKind::FedoraWorkstation => InboundFirewall::Firewalld,
+        DistroKind::BluefinClassic | DistroKind::FedoraKinoite | DistroKind::FedoraWorkstation => {
+            InboundFirewall::Firewalld
+        }
         DistroKind::Ubuntu | DistroKind::CachyOs => {
             if env.command_exists("firewall-cmd") && !env.command_exists("ufw") {
                 InboundFirewall::Firewalld
@@ -132,7 +145,9 @@ pub fn detect_mac_system(distro: DistroKind, env: &dyn SystemEnv) -> MacSystem {
     let selinux_fs = env.path_exists(Path::new("/sys/fs/selinux/enforce"));
 
     match distro {
-        DistroKind::FedoraKinoite | DistroKind::FedoraWorkstation => MacSystem::Selinux,
+        DistroKind::BluefinClassic | DistroKind::FedoraKinoite | DistroKind::FedoraWorkstation => {
+            MacSystem::Selinux
+        }
         DistroKind::Ubuntu => MacSystem::AppArmor,
         DistroKind::CachyOs => {
             if apparmor_enabled || lsm.contains("apparmor") {
@@ -201,7 +216,9 @@ impl DistroProfile {
             DistroKind::FedoraKinoite => &["rpm-ostreed-automatic.timer"],
             DistroKind::FedoraWorkstation => &["dnf5-automatic.timer", "dnf-automatic.timer"],
             DistroKind::Ubuntu => &["apt-daily-upgrade.timer"],
-            DistroKind::Bluefin => &["bootc-fetch-apply-updates.timer", "uupd.timer"],
+            DistroKind::BluefinClassic | DistroKind::Bluefin => {
+                &["bootc-fetch-apply-updates.timer", "uupd.timer"]
+            }
             DistroKind::CachyOs | DistroKind::Unknown => &[],
         }
     }
@@ -211,7 +228,9 @@ impl DistroProfile {
             return "/root".into();
         }
         match self.kind {
-            DistroKind::FedoraKinoite | DistroKind::Bluefin => format!("/var/home/{user}"),
+            DistroKind::BluefinClassic | DistroKind::FedoraKinoite | DistroKind::Bluefin => {
+                format!("/var/home/{user}")
+            }
             _ => format!("/home/{user}"),
         }
     }

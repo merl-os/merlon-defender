@@ -32,7 +32,9 @@ impl SimLinuxEnv {
                     }
                     if matches!(
                         self.distro,
-                        DistroKind::FedoraKinoite | DistroKind::FedoraWorkstation
+                        DistroKind::BluefinClassic
+                            | DistroKind::FedoraKinoite
+                            | DistroKind::FedoraWorkstation
                     ) {
                         let quadlet = self
                             .read_file(Path::new("/etc/containers/systemd/blocky.container"))

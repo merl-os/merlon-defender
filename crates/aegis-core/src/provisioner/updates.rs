@@ -83,7 +83,7 @@ pub(super) fn step_auto_updates(
                 );
             }
         }
-        DistroKind::Bluefin => {
+        DistroKind::BluefinClassic | DistroKind::Bluefin => {
             if !opts.dry_run {
                 let timer = if env.path_exists(Path::new(
                     "/usr/lib/systemd/system/bootc-fetch-apply-updates.timer",
