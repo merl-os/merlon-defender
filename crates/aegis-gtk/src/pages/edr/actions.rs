@@ -47,11 +47,7 @@ impl Buttons {
             let refresh = refresh.clone();
             button.connect_clicked(move |btn| run(&ctx, btn, &refresh, message, task));
         };
-        wire(
-            self.test,
-            "Probando las siete detecciones…",
-            edr::run_edr_purple_self_test,
-        );
+        super::self_test::connect(&self.test, ctx, refresh.clone());
         wire(self.install, "Instalando reglas de auditoría…", || {
             edr::install_auditd_rules(true)
         });

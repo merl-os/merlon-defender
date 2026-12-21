@@ -7,6 +7,7 @@ mod actions;
 mod boot;
 mod browser;
 mod lsm;
+mod self_test;
 pub(crate) mod read_state;
 use aegis_core::services::{self, ServiceAction, ServiceScope};
 use gtk4 as gtk;
@@ -42,7 +43,7 @@ impl EdrPage {
         shield.set_pixel_size(40);
         posture_row.add_prefix(&shield);
         let btn_selftest = gtk::Button::with_label("Probar detección");
-        btn_selftest.set_tooltip_text(Some("Ejecutar las siete pruebas de detección"));
+        btn_selftest.set_tooltip_text(Some("Ver qué comprueba Aegis antes de iniciar las pruebas"));
         btn_selftest.set_valign(gtk::Align::Center);
         posture_row.add_suffix(&btn_selftest);
         posture_group.add(&posture_row);
