@@ -88,7 +88,7 @@
 * **Capa 2 — Cilium Tetragon eBPF:** generador y despliegue de `TracingPolicy` (`Detect-Only` o `Enforce SIGKILL`) + Quadlet Podman (`aegis-tetragon.container`) + lector JSON integrado en `Live Activity`.
 * **Suite Red Team / Purple Team reproducible (`tests/redteam/`):**
   * `run-isolation-audit.sh`: auditoría 6×6 offline con Flatpaks efímeros (`io.aegis.VaultCanary` + `io.aegis.RedTeamProbe`).
-  * `run-edr-purple-test.sh`: validación en vivo de 7 escenarios de ataque + comprobación de 0 falsos positivos.
+  * `run-edr-purple-test.sh` y «Probar detección» usan el mismo diagnóstico que `aegisctl edr self-test`. Simula cinco situaciones con procesos reales y datos ficticios en un perfil temporal. Comprueba los avisos de esa ejecución en Actividad y su retirada tras la limpieza. Respeta las reglas desactivadas y las excepciones. El resultado solo es completo si supera las siete pruebas. La comprobación cubre las heurísticas locales. Los sensores del kernel y el bloqueo del navegador se verifican por separado.
 
 ---
 

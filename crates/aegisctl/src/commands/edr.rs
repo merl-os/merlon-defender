@@ -77,8 +77,8 @@ pub(crate) enum EdrCommands {
 pub(super) fn edr(engine: &AegisEngine, action: EdrCommands) -> ExitCode {
     use aegis_core::edr::{
         add_ignored_process, browser_policy, collect_edr_alerts, install_auditd_rules,
-        remove_ignored_process, render_auditd_rules, render_tetragon_quadlet,
-        run_edr_purple_self_test, stage_with_browser_block, uninstall_auditd_rules,
+        remove_ignored_process, render_auditd_rules, render_tetragon_quadlet, self_test,
+        stage_with_browser_block, uninstall_auditd_rules,
     };
     use aegis_core::env::{RealEnv, SystemEnv};
     match action {
@@ -357,7 +357,24 @@ pub(super) fn edr(engine: &AegisEngine, action: EdrCommands) -> ExitCode {
             }
         }
         EdrCommands::SelfTest => {
-            let out = run_edr_purple_self_test();
+            let out = self_test::run(|i, status| {
+                use self_test::Progress;
+                let (tag, reason) = match status {
+                    Progress::Running => {
+                        println!(
+                            "[Test {}/{}] {}",
+                            i + 1,
+                            self_test::CHECKS.len(),
+                            self_test::CHECKS[i].title
+                        );
+                        return;
+                    }
+                    Progress::Passed(reason) => ("PASS", reason),
+                    Progress::Skipped(reason) => ("SKIP", reason),
+                    Progress::Failed(reason) => ("FAIL", reason),
+                };
+                println!("  [{tag}] {reason}");
+            });
             aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &out);
             if out.success {
                 println!("\x1b[32m[OK]\x1b[0m {}", out.message);

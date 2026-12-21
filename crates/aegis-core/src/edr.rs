@@ -13,6 +13,7 @@ pub(crate) use message::present_legacy;
 pub mod policy;
 mod response;
 mod scan;
+pub mod self_test;
 mod status;
 mod templates;
 
@@ -31,8 +32,9 @@ pub use integration::{
     stage_tetragon_policy_with_env, stage_with_browser_block, uninstall_auditd_rules,
     uninstall_auditd_rules_with_env,
 };
-pub use response::{kill_suspicious_pid, run_edr_purple_self_test};
+pub use response::kill_suspicious_pid;
 pub use scan::scan_live_heuristics_with_env;
+pub use self_test::run_edr_purple_self_test;
 pub use status::{
     collect_edr_alerts, collect_edr_alerts_with_env, collect_with_log_status,
     edr_alerts_as_activity, inspect_edr_status, inspect_edr_status_with_env,
