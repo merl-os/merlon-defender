@@ -2,7 +2,13 @@
 
 ## 1. Establecer la referencia
 
-En Protección en tiempo real → Integridad del arranque, consulta el inventario y pulsa **Guardar referencia** en un sistema que consideres fiable. El archivo se crea con permisos 0600 y no se sobrescribe. La ruta predeterminada es `~/.local/share/aegis/boot-reference.json`. Se respeta `XDG_DATA_HOME`. Conserva también una copia fuera del equipo.
+En **Protección en tiempo real → Integridad del arranque**, revisa el estado de Secure Boot y abre **Ver claves**. Aegis consulta las variables EFI en modo de lectura y utiliza OpenSSL para mostrar el titular, el emisor y la fecha de fin de validez. Pulsa en un certificado para copiar su huella SHA-256 y contrastarla con una copia conocida.
+
+- La clave de plataforma (PK) controla las claves de actualización (KEK). La lista db recoge las firmas permitidas y dbx las revocaciones. La [especificación UEFI](https://uefi.org/specs/UEFI/2.10/32_Secure_Boot_and_Driver_Signing.html) describe el papel de cada lista.
+- Las [claves MOK de Linux](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/html/managing_monitoring_and_updating_the_kernel/signing-a-kernel-and-modules-for-secure-boot) se muestran aparte. Aegis consulta la variable MokListRT que expone shim. Una fecha vencida y una revocación son datos distintos.
+- El resumen compara las cinco variables con sus huellas guardadas. Si falta alguna, indica qué comparación queda pendiente. Una coincidencia solo confirma que los datos observados se mantienen respecto a esa referencia local.
+
+Despliega **Referencia local** para consultar el inventario completo. Si aún no tienes una referencia, pulsa **Guardar referencia** en un sistema que consideres fiable. El archivo se crea con permisos 0600 y no se sobrescribe. La ruta predeterminada es `~/.local/share/aegis/boot-reference.json`. Se respeta `XDG_DATA_HOME`. Conserva también una copia fuera del equipo.
 
 Para trabajar con una ruta independiente desde la CLI usa estos comandos.
 

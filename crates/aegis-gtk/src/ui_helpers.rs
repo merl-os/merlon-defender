@@ -350,7 +350,7 @@ pub const AEGIS_GTK_CSS: &str = r#"
     background-color: alpha(@window_fg_color, 0.10);
     color: alpha(@window_fg_color, 0.72);
 }
-.aegis-self-test .aegis-pill {
+.aegis-boot-status .aegis-pill, .aegis-self-test .aegis-pill {
     font-size: 0.7em;
 }
 .aegis-protection-card {

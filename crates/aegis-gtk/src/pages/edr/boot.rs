@@ -1,13 +1,252 @@
-use aegis_core::boot_trust::Inventory;
+mod keys;
+use crate::ui_helpers::{RefreshSlot, clear_box, status_pill};
+use aegis_core::boot_trust::{
+    Inventory,
+    secure_boot::{Certificate, Comparison, Overview, State, Store},
+};
+use chrono::{NaiveDateTime, Utc};
 use gtk4::{self as gtk, gio, glib};
 use libadwaita::{self as adw, prelude::*};
+use std::{cell::RefCell, rc::Rc};
 
-pub(super) fn group() -> adw::PreferencesGroup {
-    let group=adw::PreferencesGroup::builder().title("Integridad del arranque").description("Consulta el sistema actual o compara sus claves, módulos y servicios con una referencia local.").build();
-    let row = adw::ActionRow::builder()
-        .title("Secure Boot y kernel")
+fn reference_path() -> std::path::PathBuf {
+    glib::user_data_dir().join("aegis/boot-reference.json")
+}
+
+pub(super) fn collect() -> Overview {
+    Overview::collect(&reference_path())
+}
+
+fn state_text(state: &State) -> (&'static str, &'static str, &'static str) {
+    match state {
+        State::Enabled => (
+            "Activo",
+            "aegis-pill-ok",
+            "El firmware comprueba qué software puede arrancar.",
+        ),
+        State::Disabled => (
+            "Desactivado",
+            "aegis-pill-warn",
+            "El firmware no exige la validación del arranque. Revisa la configuración UEFI.",
+        ),
+        State::Setup => (
+            "Configuración",
+            "aegis-pill-warn",
+            "UEFI permite cambiar las claves sin autenticar los cambios. Revisa la clave de plataforma.",
+        ),
+        State::Audit => (
+            "Auditoría",
+            "aegis-pill-warn",
+            "El firmware registra fallos de validación sin impedir el arranque.",
+        ),
+        State::ShimDisabled => (
+            "Revisar",
+            "aegis-pill-warn",
+            "Secure Boot está activo en UEFI, pero el cargador shim tiene la validación desactivada.",
+        ),
+        State::Unknown => (
+            "Sin verificar",
+            "aegis-pill-muted",
+            "No se pudo confirmar el estado. Comprueba el acceso a las variables UEFI y a mokutil.",
+        ),
+    }
+}
+
+fn reference_text(data: &Overview) -> String {
+    if let Err(e) = &data.reference {
+        return if e.kind() == std::io::ErrorKind::NotFound {
+            "Sin referencia. Guárdala solo si confías en el estado actual.".into()
+        } else {
+            "No se pudo leer la referencia local. Comprueba el archivo y sus permisos.".into()
+        };
+    }
+    let names = |status| {
+        data.databases
+            .iter()
+            .filter(|db| db.comparison == status)
+            .map(|db| {
+                if db.store == Store::Mok {
+                    "MOK"
+                } else {
+                    db.store.id()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let changed = names(Comparison::Changed);
+    let unknown = names(Comparison::Unknown);
+    let mut notes = Vec::new();
+    if !changed.is_empty() {
+        notes.push(format!("Cambios en {changed}. Revisa si los esperabas."));
+    }
+    if !unknown.is_empty() {
+        notes.push(format!("Sin comparar · {unknown}."));
+    }
+    if notes.is_empty() {
+        "Las cinco listas de arranque coinciden con la referencia.".into()
+    } else {
+        notes.join(" ")
+    }
+}
+
+fn count(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
+fn expiry(cert: &Certificate) -> Option<NaiveDateTime> {
+    NaiveDateTime::parse_from_str(&cert.expires, "%Y-%m-%d %H:%M:%SZ").ok()
+}
+
+fn expired(cert: &Certificate) -> bool {
+    expiry(cert).is_some_and(|date| date < Utc::now().naive_utc())
+}
+
+fn summary(data: &Overview) -> String {
+    let mut certs = 0;
+    let mut hashes = 0;
+    let mut past = 0;
+    let mut partial = false;
+    let mut parts = Vec::new();
+    for db in &data.databases {
+        let Some(entries) = &db.entries else {
+            partial = true;
+            continue;
+        };
+        partial |= entries.unrecognized > 0;
+        if db.store == Store::Revoked {
+            parts.push(count(entries.count(), "revocación", "revocaciones"));
+        } else {
+            certs += entries.certificates.len();
+            past += entries.certificates.iter().filter(|c| expired(c)).count();
+            hashes += entries.hashes.len();
+        }
+    }
+    if certs > 0 || !partial {
+        parts.insert(0, count(certs, "certificado", "certificados"));
+    }
+    if past > 0 {
+        parts.insert(1, format!("{past} con fecha vencida"));
+    }
+    if hashes > 0 {
+        parts.push(count(hashes, "huella", "huellas"));
+    }
+    if partial {
+        parts.push("Información incompleta".into());
+    }
+    parts.join(" · ")
+}
+
+#[derive(Clone)]
+pub(super) struct Controls {
+    state: adw::ActionRow,
+    icon: gtk::Image,
+    ref_badge: gtk::Box,
+    badge: gtk::Box,
+    keys: adw::ActionRow,
+    reference: adw::ExpanderRow,
+    save: gtk::Button,
+    compare: gtk::Button,
+    current: Rc<RefCell<Option<Overview>>>,
+}
+
+impl Controls {
+    pub fn update(&self, data: Overview) {
+        let (label, style, text) = state_text(&data.state);
+        self.state.set_subtitle(text);
+        self.icon.set_css_classes(&[match data.state {
+            State::Enabled => "success",
+            State::Unknown => "dim-label",
+            _ => "warning",
+        }]);
+        clear_box(&self.ref_badge);
+        if data
+            .databases
+            .iter()
+            .any(|d| d.comparison == Comparison::Changed)
+        {
+            self.ref_badge
+                .append(&status_pill("Revisar", "aegis-pill-warn"));
+        }
+        clear_box(&self.badge);
+        self.badge.append(&status_pill(label, style));
+        self.keys.set_subtitle(&summary(&data));
+        self.reference.set_subtitle(&reference_text(&data));
+        self.save.set_visible(
+            data.reference
+                .as_ref()
+                .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound),
+        );
+        self.compare.set_visible(data.reference.is_ok());
+        self.current.replace(Some(data));
+    }
+}
+
+pub(super) fn group(refresh: RefreshSlot) -> (adw::PreferencesGroup, Controls) {
+    let group = adw::PreferencesGroup::builder()
+        .title("Integridad del arranque")
+        .build();
+    let state = adw::ActionRow::builder()
+        .title("Secure Boot")
+        .subtitle("Consultando el firmware…")
+        .build();
+    let icon = gtk::Image::from_icon_name("security-high-symbolic");
+    icon.set_pixel_size(32);
+    state.add_prefix(&icon);
+    let badge = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    badge.add_css_class("aegis-boot-status");
+    state.add_suffix(&badge);
+    group.add(&state);
+    let keys = adw::ActionRow::builder()
+        .title("Claves y revocaciones")
+        .build();
+    let lock = gtk::Image::from_icon_name("changes-prevent-symbolic");
+    lock.set_pixel_size(32);
+    keys.add_prefix(&lock);
+    let open = gtk::Button::with_label("Ver claves");
+    open.set_valign(gtk::Align::Center);
+    keys.add_suffix(&open);
+    keys.set_activatable_widget(Some(&open));
+    let current = Rc::new(RefCell::new(None));
+    let snapshot = current.clone();
+    open.connect_clicked(move |button| {
+        if let Some(data) = snapshot.borrow().as_ref() {
+            keys::show(button, data);
+        }
+    });
+    group.add(&keys);
+    let reference = adw::ExpanderRow::builder()
+        .title("Referencia local")
         .use_markup(false)
         .build();
+    let history = gtk::Image::from_icon_name("document-open-recent-symbolic");
+    history.set_pixel_size(32);
+    reference.add_prefix(&history);
+    let ref_badge = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    ref_badge.add_css_class("aegis-boot-status");
+    reference.add_suffix(&ref_badge);
+    group.add(&reference);
+    let (save, compare) = inventory_actions(&reference, refresh);
+    (
+        group,
+        Controls {
+            state,
+            icon,
+            ref_badge,
+            badge,
+            keys,
+            reference,
+            save,
+            compare,
+            current,
+        },
+    )
+}
+
+fn inventory_actions(
+    reference: &adw::ExpanderRow,
+    refresh: RefreshSlot,
+) -> (gtk::Button, gtk::Button) {
     let report = gtk::TextView::builder()
         .editable(false)
         .monospace(true)
@@ -18,13 +257,15 @@ pub(super) fn group() -> adw::PreferencesGroup {
         .height_request(280)
         .visible(false)
         .build();
-    let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    buttons.set_valign(gtk::Align::Center);
-    for (mode, label) in ["Consultar", "Guardar referencia", "Comparar"]
-        .into_iter()
-        .enumerate()
-    {
-        let button = gtk::Button::with_label(label);
+    let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    buttons.set_halign(gtk::Align::Center);
+    buttons.set_margin_top(12);
+    buttons.set_margin_bottom(12);
+    let save = gtk::Button::with_label("Guardar referencia");
+    let compare = gtk::Button::with_label("Comparar");
+    let inspect = gtk::Button::with_label("Consultar inventario");
+    for (mode, button) in [&inspect, &save, &compare].into_iter().enumerate() {
+        let refresh = refresh.clone();
         let controls = buttons.clone();
         let view = report.clone();
         let panel = scroll.clone();
@@ -34,7 +275,8 @@ pub(super) fn group() -> adw::PreferencesGroup {
             view.buffer().set_text("Consultando el sistema…");
             let controls = controls.clone();
             let view = view.clone();
-            let path = glib::user_data_dir().join("aegis/boot-reference.json");
+            let path = reference_path();
+            let refresh = refresh.clone();
             glib::spawn_future_local(async move {
                 let result = gio::spawn_blocking(move || -> std::io::Result<String> {
                     let current = Inventory::collect();
@@ -69,6 +311,11 @@ pub(super) fn group() -> adw::PreferencesGroup {
                     }
                 })
                 .await;
+                if mode == 1
+                    && let Some(reload) = refresh.borrow().as_ref()
+                {
+                    reload();
+                }
                 let text = match result {
                     Ok(Ok(text)) => text,
                     Ok(Err(e)) => e.to_string(),
@@ -78,10 +325,80 @@ pub(super) fn group() -> adw::PreferencesGroup {
                 controls.set_sensitive(true);
             });
         });
-        buttons.append(&button);
+        buttons.append(button);
     }
-    row.add_suffix(&buttons);
-    group.add(&row);
-    group.add(&scroll);
-    group
+    reference.add_row(
+        &adw::ActionRow::builder()
+            .title("Inventario del sistema")
+            .subtitle("Incluye el arranque, las claves, los módulos y los servicios.")
+            .build(),
+    );
+    reference.add_row(&buttons);
+    reference.add_row(&scroll);
+    (save, compare)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use aegis_core::boot_trust::secure_boot::{Database, Entries, STORES};
+
+    fn sample() -> Overview {
+        Overview {
+            state: State::Enabled,
+            lockdown: None,
+            reference: Ok(()),
+            databases: STORES
+                .into_iter()
+                .map(|store| Database {
+                    store,
+                    comparison: Comparison::Same,
+                    entries: Some(Entries::default()),
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn only_a_full_comparison_reports_a_match() {
+        let mut data = sample();
+        assert!(reference_text(&data).contains("coinciden"));
+        data.databases[2].comparison = Comparison::Changed;
+        data.databases[3].comparison = Comparison::Unknown;
+        let note = reference_text(&data);
+        assert!(note.contains("db") && note.contains("MOK") && !note.contains("coinciden"));
+        data.reference = Err(std::io::ErrorKind::PermissionDenied.into());
+        assert!(reference_text(&data).contains("permisos"));
+        data.reference = Err(std::io::ErrorKind::NotFound.into());
+        assert!(reference_text(&data).contains("Sin referencia"));
+    }
+
+    #[test]
+    fn expired_certificates_are_separate_from_revocations() {
+        let mut data = sample();
+        let cert = Certificate {
+            subject: "Demo".into(),
+            issuer: "Demo".into(),
+            fingerprint: String::new(),
+            expires: "2001-02-01 10:11:12Z".into(),
+        };
+        data.databases[1]
+            .entries
+            .as_mut()
+            .unwrap()
+            .certificates
+            .push(cert);
+        data.databases[4]
+            .entries
+            .as_mut()
+            .unwrap()
+            .hashes
+            .push("test".into());
+        assert_eq!(
+            summary(&data),
+            "1 certificado · 1 con fecha vencida · 1 revocación"
+        );
+        data.databases[1].entries = None;
+        assert_eq!(summary(&data), "1 revocación · Información incompleta");
+    }
 }

@@ -7,8 +7,8 @@ mod actions;
 mod boot;
 mod browser;
 mod lsm;
-mod self_test;
 pub(crate) mod read_state;
+mod self_test;
 use aegis_core::services::{self, ServiceAction, ServiceScope};
 use gtk4 as gtk;
 use libadwaita as adw;
@@ -123,7 +123,8 @@ impl EdrPage {
         page.add(&attention);
         let (browser_group, browser_status) = browser::group(&ctx, refresh_holder.clone());
         page.add(&browser_group);
-        page.add(&boot::group());
+        let (boot_group, boot_controls) = boot::group(refresh_holder.clone());
+        page.add(&boot_group);
 
         // 2. Configurable Detection Rules (7 toggles — instant, no root)
         let rules = adw::PreferencesGroup::new();
@@ -514,6 +515,7 @@ impl EdrPage {
                 let eng = Arc::clone(&ctx.engine);
                 let ls2 = Rc::clone(&ls);
                 let rs2 = Rc::clone(&rs);
+                let boot_controls = boot_controls.clone();
                 loader.load(
                     &ctx,
                     move || {
@@ -524,9 +526,10 @@ impl EdrPage {
                             .into_iter()
                             .collect();
                         let unread_edr = count_unread_edr(&persisted, &st.recent_alerts, &marks);
-                        (st, unread_edr)
+                        (st, unread_edr, boot::collect())
                     },
-                    move |(st, unread_edr)| {
+                    move |(st, unread_edr, overview)| {
+                        boot_controls.update(overview);
                         rs2(&st, unread_edr);
                         *ls2.borrow_mut() = Some(st);
                     },
