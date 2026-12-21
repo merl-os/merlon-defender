@@ -205,7 +205,7 @@ impl AegisDBusMenu {
                 Some("security-high"),
                 true,
             ),
-            menu_item(11, "Sensores y EDR", Some("security-low"), true),
+            menu_item(11, "Protección en tiempo real", Some("security-low"), true),
             menu_item(12, "Actividad y alertas", Some("view-history"), true),
             menu_separator(19),
             menu_item(13, "DNS y filtrado", Some("network-server"), true),

@@ -1,3 +1,4 @@
+use super::browser::ProfileOwners;
 use super::policy::is_benign_tetragon_event;
 use super::{EdrAlert, EdrConfig, EdrSource};
 use crate::model::Severity;
@@ -7,7 +8,7 @@ use std::path::Path;
 
 /// Parses Cilium Tetragon JSONL events (`/var/log/aegis/tetragon-events.json`) into Aegis `EdrAlert`s.
 pub fn parse_tetragon_events(jsonl: &str, limit: usize) -> Vec<EdrAlert> {
-    parse_tetragon_events_filtered(jsonl, limit, None)
+    parse_tetragon_events_filtered(jsonl, limit, None, None, None)
 }
 
 /// Parses Cilium Tetragon JSONL events while honoring `EdrConfig::ignored_processes`
@@ -16,6 +17,8 @@ pub(super) fn parse_tetragon_events_filtered(
     jsonl: &str,
     limit: usize,
     cfg: Option<&EdrConfig>,
+    owners: Option<&ProfileOwners>,
+    boot_time: Option<i64>,
 ) -> Vec<EdrAlert> {
     let mut alerts = Vec::new();
     for line in jsonl.lines().rev() {
@@ -54,6 +57,14 @@ pub(super) fn parse_tetragon_events_filtered(
             .and_then(|v| v.as_u64())
             .map(|p| p as u32);
         let event_time = val.get("time").and_then(|v| v.as_str()).unwrap_or("");
+        // A quieter feed must not promote previous-boot events into new live
+        // notifications. Preserve undated records and all raw log parsing.
+        if let Some(boot) = boot_time
+            && let Ok(timestamp) = chrono::DateTime::parse_from_rfc3339(event_time)
+            && timestamp.timestamp() < boot
+        {
+            continue;
+        }
         let ts = event_time.chars().skip(11).take(8).collect::<String>();
 
         let target_path = kp
@@ -69,6 +80,37 @@ pub(super) fn parse_tetragon_events_filtered(
             })
             .unwrap_or(func);
 
+        let browser = func == "security_file_open" && is_browser_secret(target_path);
+        let field = |key: &str| kp.pointer(key).and_then(Value::as_str).unwrap_or("?");
+        let uid = kp
+            .pointer("/process/process_credentials/euid")
+            .or_else(|| kp.pointer("/process/uid"))
+            .and_then(Value::as_u64);
+        // Filter routine POSTs before counting towards the alert limit. Keep
+        // all enforcement events and any ambiguous or privileged identities.
+        if browser
+            && policy == "aegis-vault-edr"
+            && kp.get("action").and_then(Value::as_str) == Some("KPROBE_ACTION_POST")
+            && kp.pointer("/process/uid").and_then(Value::as_u64) == uid
+            && owners.is_some_and(|o| o.owns(binary, Path::new(target_path), uid))
+        {
+            continue;
+        }
+        let parent = field("/parent/binary");
+        let service = kp
+            .pointer("/process/systemd/unit")
+            .and_then(Value::as_str)
+            .or_else(|| {
+                field("/process/cgroup")
+                    .split('/')
+                    .rfind(|part| part.ends_with(".service"))
+            })
+            .unwrap_or("?");
+        let uid_text = uid.map_or_else(|| "?".into(), |u| u.to_string());
+        let flatpak = target_path
+            .split_once("/.var/app/")
+            .and_then(|(_, path)| path.split('/').next())
+            .unwrap_or("?");
         let killed = action.contains("SIGKILL");
         if is_benign_tetragon_event(func, target_path, killed) {
             continue;
@@ -77,10 +119,26 @@ pub(super) fn parse_tetragon_events_filtered(
             .file_name()
             .and_then(|s| s.to_str())
             .unwrap_or(binary);
-        if !killed && cfg.is_some_and(|c| c.is_process_ignored(proc_name)) {
+        if !killed
+            && !(browser && uid == Some(0))
+            && cfg.is_some_and(|c| c.is_process_ignored(proc_name))
+        {
             continue;
         }
 
+        let severity = if browser && !killed && uid.is_some_and(|id| id != 0) {
+            Severity::Warn
+        } else {
+            Severity::Critical
+        };
+        let summary = if browser && !killed {
+            format!("Apertura de datos del navegador por {proc_name} (UID {uid_text})")
+        } else {
+            format!(
+                "Tetragon eBPF ({policy}): `{proc_name}` triggered `{func}`{}",
+                if killed { " [BLOCKED · SIGKILL]" } else { "" }
+            )
+        };
         alerts.push(EdrAlert {
             id: format!(
                 "edr-tetra-{policy}-{}-{target_path}-{event_time}",
@@ -91,18 +149,15 @@ pub(super) fn parse_tetragon_events_filtered(
             } else {
                 ts
             },
-            severity: Severity::Critical,
+            severity,
             source: EdrSource::TetragonEbpf,
             rule_id: format!("TETRAGON:{policy}"),
             pid,
             process_name: proc_name.to_string(),
             exe_path: binary.to_string(),
             target_path: target_path.to_string(),
-            summary: format!(
-                "Tetragon eBPF ({policy}): `{proc_name}` triggered `{func}`{}",
-                if killed { " [BLOCKED · SIGKILL]" } else { "" }
-            ),
-            detail: format!("binary={binary} target={target_path} action={action}"),
+            summary,
+            detail: format!("action={action} binary={binary} target={target_path} uid={uid_text} parent={parent} service={service} profile_flatpak={flatpak}"),
             recommended_action: if killed {
                 "Process already terminated by kernel eBPF policy".into()
             } else {
@@ -114,4 +169,10 @@ pub(super) fn parse_tetragon_events_filtered(
         });
     }
     alerts
+}
+
+pub(super) fn is_browser_secret(path: &str) -> bool {
+    super::templates::BROWSER_FILES.contains(&path.rsplit('/').next().unwrap_or(""))
+        || path.contains("/Sessions/")
+        || path.contains("/sessionstore-backups/")
 }

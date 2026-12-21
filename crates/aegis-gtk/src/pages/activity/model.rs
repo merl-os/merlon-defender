@@ -79,7 +79,7 @@ impl LogSource {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Edr => "Sensores y EDR",
+            Self::Edr => "Protección en tiempo real",
             Self::Dns => "DNS",
             Self::Vpn => "VPN",
             Self::Firewall => "Cortafuegos",
@@ -246,6 +246,7 @@ pub fn merge_timeline(
             continue;
         }
         let action = build_edr_live_action(alert);
+        let message = alert.message();
         let unread = !edr_read_marks.contains(&action.read_key);
         let ts = parse_edr_timestamp_micros(&alert.timestamp);
         let severity = match alert.severity {
@@ -284,10 +285,8 @@ pub fn merge_timeline(
             unread,
             resolved_at: None,
             code: Some(alert.rule_id.clone()),
-            title: alert.summary.clone(),
-            summary: format!("{} · {}", alert.process_name, alert.target_path)
-                .trim_end_matches(" · ")
-                .to_string(),
+            title: message.title,
+            summary: message.body,
             raw_details: raw,
             target_page: Some("edr".into()),
             notice_time: None,

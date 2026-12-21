@@ -29,9 +29,9 @@ const SECTIONS: &[Section] = &[
             ),
             (
                 "edr",
-                "Sensores y EDR",
+                "Protección en tiempo real",
                 "security-high-symbolic",
-                "edr amenazas auditd tetragon ebpf bpf landlock kernel selinux reglas",
+                "sensores edr amenazas auditd tetragon ebpf bpf landlock kernel selinux reglas",
             ),
             (
                 "vaults",
@@ -150,6 +150,7 @@ pub(super) fn build(container: &gtk::Box, search: &gtk::SearchEntry) -> Sidebar 
             let title = gtk::Label::new(Some(label));
             title.set_halign(gtk::Align::Start);
             title.set_hexpand(true);
+            title.set_wrap(true);
             line.append(&title);
 
             let badge = gtk::Label::new(None);

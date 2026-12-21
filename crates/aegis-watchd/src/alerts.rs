@@ -6,63 +6,13 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
 
-fn describe(rule: &str, process: &str, path: &str) -> (&'static str, String) {
-    let file = std::path::Path::new(path)
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or("archivo desconocido");
-    match rule {
-        "AEGIS-EDR-001" => {
-            let app = path
-                .split_once("/.var/app/")
-                .and_then(|(_, tail)| tail.split('/').next())
-                .unwrap_or("una aplicación");
-            (
-                "Acceso a una bóveda",
-                format!("{process} abrió datos de {app}."),
-            )
-        }
-        "AEGIS-EDR-002" => (
-            "Acceso al llavero",
-            format!("{process} abrió el llavero de Aegis."),
-        ),
-        "AEGIS-EDR-003" => (
-            "Ejecución inusual",
-            format!("Revisa el origen de {process}."),
-        ),
-        "AEGIS-EDR-004" => (
-            "Inicio de la terminal",
-            format!("Hay instrucciones sospechosas en {file}."),
-        ),
-        "AEGIS-EDR-005" => (
-            "Inicio automático",
-            format!("Revisa las instrucciones de {file}."),
-        ),
-        "AEGIS-EDR-006" => ("Acceso a credenciales", format!("{process} abrió {file}.")),
-        "AEGIS-EDR-007" => {
-            let parts: Vec<&str> = path.trim_end_matches('.').split('.').collect();
-            let msg = if parts.len() >= 2 {
-                let base = format!("{}.{}", parts[parts.len() - 2], parts[parts.len() - 1]);
-                format!("Consulta DNS inusual hacia {base}.")
-            } else {
-                "Revisa las consultas detectadas por el EDR.".into()
-            };
-            ("Actividad DNS inusual", msg)
-        }
-        _ => (
-            "Actividad detectada por el EDR",
-            format!("Revisa la actividad de {process}."),
-        ),
-    }
-}
-
 /// 7. Real-time EDR suspicious activity alerts (cross-vault snooping, unauthorized oo7 wallet access,
 ///    fileless execution, and Tetragon eBPF alerts).
 pub(super) fn check_edr_alerts(
     state: &mut WatchState,
     interactive: bool,
 ) -> (usize, Option<String>) {
-    let (alerts, log) = edr::collect_with_log_status(10, &aegis_core::env::RealEnv);
+    let (mut alerts, log) = edr::collect_with_log_status(50, &aegis_core::env::RealEnv);
     if lost_log_access(state.tetragon_log, log) {
         notify_full(
             "normal",
@@ -77,10 +27,23 @@ pub(super) fn check_edr_alerts(
         );
     }
     state.tetragon_log = log;
+    // Keep the normal live window and include recent blocks even amid a burst of opens.
+    let mut index = 0;
+    alerts.retain(|a| {
+        index += 1;
+        index <= 10 || a.tetragon_killed()
+    });
+    alerts.sort_by_key(|a| {
+        (
+            !a.tetragon_killed(),
+            a.severity != aegis_core::model::Severity::Critical,
+        )
+    });
     let count = alerts.len();
-    let first_summary = alerts
-        .first()
-        .map(|a| describe(&a.rule_id, &a.process_name, &a.target_path).1);
+    let first_summary = alerts.first().map(|a| {
+        let m = a.message();
+        format!("{} · {}", m.title, m.body)
+    });
     let current_ids: BTreeSet<String> = alerts.iter().map(|a| a.id.clone()).collect();
     // Clear resolved alerts only when Tetragon log was readable (never prune on transient read errors)
     if log == edr::EventLogStatus::Readable || log == edr::EventLogStatus::Missing {
@@ -93,12 +56,9 @@ pub(super) fn check_edr_alerts(
         .into_iter()
         .filter(|a| state.notified_edr_alerts.insert(a.id.clone()));
     if let Some(alert) = new.next() {
-        let (title, mut body) = describe(&alert.rule_id, &alert.process_name, &alert.target_path);
+        let message = alert.message();
         let all = std::iter::once(alert).chain(new).collect::<Vec<_>>();
-        let more = all.len() - 1;
-        if more > 0 {
-            body = format!("{} · {more} más", aegis_core::notices::brief(&body, 95));
-        }
+        let edr::AlertMessage { title, mut body } = message.grouped(all.len());
 
         let is_critical = all
             .iter()
@@ -111,7 +71,10 @@ pub(super) fn check_edr_alerts(
         let rules = all.iter().map(|a| a.rule_id.clone()).collect();
         let edr_ids = all.iter().map(|a| a.id.clone()).collect();
         for entry in all {
-            let (kind, message) = describe(&entry.rule_id, &entry.process_name, &entry.target_path);
+            let edr::AlertMessage {
+                title: kind,
+                body: message,
+            } = entry.message();
             let pid = entry
                 .pid
                 .map(|pid| format!(" · PID {pid}"))
@@ -121,17 +84,17 @@ pub(super) fn check_edr_alerts(
                 entry.rule_id, entry.exe_path, entry.target_path
             ));
             if entry.rule_id.starts_with("TETRAGON:") {
-                body.push_str(if entry.detail.ends_with("action=KPROBE_ACTION_SIGKILL") {
+                body.push_str(if entry.tetragon_killed() {
                     "\nTetragon indicó que terminó el proceso."
                 } else {
-                    "\nNo se ha confirmado el bloqueo."
+                    "\nEvento registrado por Tetragon."
                 });
             }
         }
         crate::notifications::notify_edr(
             urgency,
             icon,
-            title,
+            &title,
             body.as_str(),
             "edr",
             interactive,
@@ -244,11 +207,16 @@ mod tests {
     use super::*;
     #[test]
     fn vault_notice_names_both_sides_without_private_path() {
-        let (_, body) = describe(
-            "AEGIS-EDR-001",
+        let alert = edr::evaluate_fd_access(
+            123,
             "helper",
+            "/usr/bin/helper",
+            "",
             "/home/me/.var/app/org.example.App/private",
-        );
+            "/home/me",
+        )
+        .unwrap();
+        let body = alert.message().body;
         assert_eq!(body, "helper abrió datos de org.example.App.");
     }
     #[test]

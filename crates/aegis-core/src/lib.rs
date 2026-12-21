@@ -1,5 +1,6 @@
 pub mod activity;
 pub mod bios;
+pub mod boot_trust;
 pub mod config;
 pub mod desktop_menus;
 pub mod distro;

@@ -4,7 +4,7 @@ use super::bridge::{
     render_bridge_service, render_bridge_socket,
 };
 use super::config::{load_edr_config_with_env, save_edr_config_with_env};
-use super::templates::{render_auditd_rules, render_tetragon_policy, render_tetragon_quadlet};
+use super::templates::{render_auditd_rules, render_tetragon_quadlet};
 use super::{AUDITD_RULES_PATH, TETRAGON_EVENTS_LOG, TETRAGON_POLICY_PATH, TETRAGON_QUADLET_PATH};
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;
@@ -18,7 +18,20 @@ pub fn install_auditd_rules(prefer_pkexec: bool) -> ActionOutcome {
 
 pub fn install_auditd_rules_with_env(prefer_pkexec: bool, env: &dyn SystemEnv) -> ActionOutcome {
     let action_id = "edr-install-auditd".to_string();
-    let rules = render_auditd_rules(&env.home_dir(), env.uid());
+    let mut rules = render_auditd_rules(&env.home_dir(), env.uid())
+        .lines()
+        .filter(|line| {
+            let mut words = line.split_whitespace();
+            let path = if line.starts_with("-w ") {
+                words.nth(1)
+            } else {
+                words.find_map(|w| w.strip_prefix("dir="))
+            };
+            path.is_none_or(|path| env.path_exists(Path::new(path)))
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    rules.push('\n');
 
     if env.root() != Path::new("/") {
         if let Err(e) = env.write_file(Path::new(AUDITD_RULES_PATH), &rules, 0o640) {
@@ -115,8 +128,26 @@ pub fn stage_tetragon_policy_with_env(
     prefer_pkexec: bool,
     env: &dyn SystemEnv,
 ) -> ActionOutcome {
+    stage_with_browser_block(enforce_sigkill, prefer_pkexec, env, None)
+}
+
+pub fn stage_with_browser_block(
+    enforce_sigkill: bool,
+    prefer_pkexec: bool,
+    env: &dyn SystemEnv,
+    block: Option<&str>,
+) -> ActionOutcome {
     let action_id = "edr-stage-tetragon".to_string();
-    let policy = render_tetragon_policy(&env.home_dir(), enforce_sigkill);
+    let policy = match browser_policy(&env.home_dir(), enforce_sigkill, block) {
+        Ok(policy) => policy,
+        Err(message) => {
+            return ActionOutcome {
+                action_id,
+                success: false,
+                message,
+            };
+        }
+    };
     let quadlet = render_tetragon_quadlet();
 
     // Also persist user preference in ~/.config/aegis/edr.toml
@@ -138,7 +169,7 @@ pub fn stage_tetragon_policy_with_env(
             success: true,
             message: format!(
                 "Staged Tetragon policy ({}) and Podman Quadlet.",
-                if enforce_sigkill {
+                if enforce_sigkill || block.is_some() {
                     "SIGKILL"
                 } else {
                     "Detect-Only"
@@ -237,7 +268,7 @@ pub fn stage_tetragon_policy_with_env(
             success: true,
             message: format!(
                 "Tetragon eBPF ({}) y puente autenticado desplegados correctamente.",
-                if enforce_sigkill {
+                if enforce_sigkill || block.is_some() {
                     "Enforce SIGKILL"
                 } else {
                     "Detect-Only"
@@ -299,4 +330,21 @@ fn resolve_aegisctl_source(home: &Path) -> Option<std::path::PathBuf> {
         return Some(local);
     }
     None
+}
+
+pub fn browser_policy(home: &Path, enforce: bool, block: Option<&str>) -> Result<String, String> {
+    if let Some(exe) = block
+        && (!exe.starts_with('/')
+            || exe.len() > 255
+            || exe.ends_with('/')
+            || !exe
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"/._+-".contains(&b))
+            || exe.split('/').any(|s| s == ".." || s == "."))
+    {
+        return Err("Indica la ruta absoluta de un ejecutable sin espacios".into());
+    }
+    Ok(super::templates::render_with_browser_block(
+        home, enforce, block,
+    ))
 }

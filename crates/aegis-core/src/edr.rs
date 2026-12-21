@@ -1,11 +1,15 @@
 mod access;
 pub mod bridge;
+pub mod browser;
 mod config;
 mod dns;
 mod events;
 mod flatpak;
 mod heuristics;
 mod integration;
+mod message;
+pub use message::AlertMessage;
+pub(crate) use message::present_legacy;
 pub mod policy;
 mod response;
 mod scan;
@@ -23,8 +27,9 @@ pub use dns::analyze_dns_exfiltration;
 pub use events::parse_tetragon_events;
 pub use heuristics::{evaluate_exec_path, evaluate_persistence_unit, evaluate_shell_dotfile};
 pub use integration::{
-    install_auditd_rules, install_auditd_rules_with_env, stage_tetragon_policy,
-    stage_tetragon_policy_with_env, uninstall_auditd_rules, uninstall_auditd_rules_with_env,
+    browser_policy, install_auditd_rules, install_auditd_rules_with_env, stage_tetragon_policy,
+    stage_tetragon_policy_with_env, stage_with_browser_block, uninstall_auditd_rules,
+    uninstall_auditd_rules_with_env,
 };
 pub use response::{kill_suspicious_pid, run_edr_purple_self_test};
 pub use scan::scan_live_heuristics_with_env;
@@ -77,6 +82,13 @@ pub struct EdrAlert {
     pub summary: String,
     pub detail: String,
     pub recommended_action: String,
+}
+
+impl EdrAlert {
+    pub fn tetragon_killed(&self) -> bool {
+        self.source == EdrSource::TetragonEbpf
+            && self.detail.starts_with("action=KPROBE_ACTION_SIGKILL ")
+    }
 }
 
 /// User-configurable EDR rule toggles and allowlist stored in `~/.config/aegis/edr.toml`.
@@ -181,6 +193,9 @@ pub struct EdrStatus {
     pub tetragon_active: bool,
     #[serde(default)]
     pub tetragon_log: EventLogStatus,
+    /// On-disk browser policy. None means unavailable or not recognized.
+    #[serde(default)]
+    pub browser_shield: Option<browser::Shield>,
     pub tetragon_policy_installed: bool,
     pub tetragon_enforce_sigkill: bool,
     pub selinux_enforcing: bool,

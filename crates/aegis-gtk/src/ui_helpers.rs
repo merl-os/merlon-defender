@@ -350,6 +350,19 @@ pub const AEGIS_GTK_CSS: &str = r#"
     background-color: alpha(@window_fg_color, 0.10);
     color: alpha(@window_fg_color, 0.72);
 }
+.aegis-protection-card {
+    padding: 16px 6px;
+    border-radius: 14px;
+    background: alpha(@window_fg_color, 0.055);
+}
+.aegis-protection-card:hover {
+    background: alpha(@accent_color, 0.09);
+}
+.aegis-protection-card:checked {
+    background: alpha(@accent_color, 0.14);
+    color: @accent_color;
+    box-shadow: inset 0 0 0 2px alpha(@accent_color, 0.65);
+}
 .aegis-metric {
     padding: 12px 4px;
     margin-top: 12px;

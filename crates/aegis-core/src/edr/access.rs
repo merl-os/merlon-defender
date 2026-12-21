@@ -203,11 +203,31 @@ pub(super) fn evaluate_access(
     }
 
     // 3. AEGIS-EDR-006: Unauthorized access to SSH/Cloud/Dev credentials (supply-chain stealer vector)
-    if let Some(cred_kind) = is_trusted_for_credential(target_path, home_str, comm, exe) {
+    let native_browser = target_path.strip_prefix(home_str).is_some_and(|rel| {
+        [
+            "/.config/chromium/",
+            "/.config/google-chrome/",
+            "/.config/BraveSoftware/",
+            "/.mozilla/",
+            "/.librewolf/",
+            "/.config/mozilla/",
+        ]
+        .iter()
+        .any(|prefix| rel.starts_with(prefix))
+    }) && super::events::is_browser_secret(target_path);
+    if let Some(cred_kind) = if native_browser {
+        Some("browser profile")
+    } else {
+        is_trusted_for_credential(target_path, home_str, comm, exe)
+    } {
         return Some(EdrAlert {
             id: format!("edr-cred-{pid}-{comm}"),
             timestamp: now,
-            severity: Severity::Critical,
+            severity: if native_browser {
+                Severity::Warn
+            } else {
+                Severity::Critical
+            },
             source: EdrSource::LiveHeuristic,
             rule_id: "AEGIS-EDR-006".into(),
             pid: Some(pid),

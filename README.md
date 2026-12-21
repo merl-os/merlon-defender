@@ -76,3 +76,7 @@ aegisctl actions
 aegisctl action blocky-pause-5m
 aegis-gtk
 ```
+
+## Integridad del arranque y navegadores
+
+Consulta la [guía de referencia, detección y comparación antes y después de migrar](docs/boot-browser.md).

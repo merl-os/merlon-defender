@@ -1,5 +1,6 @@
 use super::EdrAlert;
 use super::access::{evaluate_access, extract_flatpak_id_from_cgroup};
+use super::browser::ProfileOwners;
 use super::config::load_edr_config_with_env;
 use super::dns::analyze_dns_exfiltration;
 use super::heuristics::{evaluate_exec_path, evaluate_persistence_unit, evaluate_shell_dotfile};
@@ -10,6 +11,10 @@ use std::path::Path;
 /// Runs live zero-root user-space EDR heuristics across `/proc`, shell dotfiles,
 /// user persistence units, and Blocky DNS logs, honoring `~/.config/aegis/edr.toml`.
 pub fn scan_live_heuristics_with_env(env: &dyn SystemEnv) -> Vec<EdrAlert> {
+    scan_with_owners(env, &ProfileOwners::from_env(env))
+}
+
+pub(super) fn scan_with_owners(env: &dyn SystemEnv, owners: &ProfileOwners) -> Vec<EdrAlert> {
     let cfg = load_edr_config_with_env(env);
     let mut alerts = Vec::new();
     let mut seen_ids: HashSet<String> = HashSet::new();
@@ -66,6 +71,7 @@ pub fn scan_live_heuristics_with_env(env: &dyn SystemEnv) -> Vec<EdrAlert> {
             if cfg.rule_cross_vault || cfg.rule_wallet_access || cfg.rule_credentials {
                 let cgroup = env.read_file(&proc_dir.join("cgroup")).unwrap_or_default();
                 let owner = std::cell::OnceCell::new();
+                let uid = std::cell::OnceCell::new();
                 let app_dir = home.join(".var/app");
                 if let Ok(fds) = env.list_dir(&proc_dir.join("fd")) {
                     for fd_path in fds {
@@ -85,6 +91,18 @@ pub fn scan_live_heuristics_with_env(env: &dyn SystemEnv) -> Vec<EdrAlert> {
                             if let Some(alert) =
                                 evaluate_access(pid, &comm, &exe, caller, &target_str, &home_str)
                             {
+                                // Flatpak cross-vault checks use the actual caller identity.
+                                // Only suppress native profile warnings for the same user.
+                                if alert.rule_id == "AEGIS-EDR-006"
+                                    && alert.severity == crate::model::Severity::Warn
+                                    && owners.owns(
+                                        &exe,
+                                        &target,
+                                        *uid.get_or_init(|| process_uid(env, &proc_dir)),
+                                    )
+                                {
+                                    continue;
+                                }
                                 push_if_enabled(alert, &mut alerts, &mut seen_ids);
                             }
                         }
@@ -153,4 +171,18 @@ pub fn scan_live_heuristics_with_env(env: &dyn SystemEnv) -> Vec<EdrAlert> {
     }
 
     alerts
+}
+
+fn process_uid(env: &dyn SystemEnv, proc_dir: &Path) -> Option<u64> {
+    let status = env.read_file(&proc_dir.join("status")).ok()?;
+    let mut ids = status
+        .lines()
+        .find_map(|s| s.strip_prefix("Uid:"))?
+        .split_whitespace();
+    let real = ids.next()?;
+    let effective = ids.next()?;
+    if real != effective {
+        return None;
+    }
+    effective.parse().ok()
 }

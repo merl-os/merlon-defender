@@ -14,7 +14,17 @@ use chrono::{Local, TimeZone};
 use std::collections::HashSet;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SensorAction {
+    StartMonitor,
+    Rules,
+    Processes,
+    Audit,
+    Restart,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SensorIssue {
+    pub action: SensorAction,
     pub title: String,
     pub detail: String,
     pub severity: Severity,
@@ -99,45 +109,69 @@ pub fn notice_matches_edr(notice: &Notice, alert: &EdrAlert) -> bool {
 /// Evaluates real health problems on active/deployed EDR sensors (never nags for optional
 /// sensors that are simply not installed).
 pub fn sensor_issues(edr: &EdrStatus) -> Vec<SensorIssue> {
+    use SensorAction::*;
     let mut issues = Vec::new();
-
-    if !edr.watchd_active {
+    let mut add = |action, title: &str, detail: &str| {
         issues.push(SensorIssue {
-            title: "Monitor en segundo plano detenido".into(),
-            detail: "El servicio aegis-watchd.service no está activo".into(),
-            severity: Severity::Warn,
-        });
-    }
-
-    if edr.tetragon_active && edr.tetragon_log != EventLogStatus::Readable {
-        let detail = match edr.tetragon_log {
-            EventLogStatus::Missing => {
-                "Tetragon está activo pero aún no ha creado el registro de eventos"
-            }
-            _ => "Tetragon está activo pero Aegis no puede leer sus eventos (despliega el puente autenticado)",
-        };
-        issues.push(SensorIssue {
-            title: "Tetragon sin acceso al registro de eventos".into(),
+            action,
+            title: title.into(),
             detail: detail.into(),
             severity: Severity::Warn,
-        });
+        })
+    };
+    if !edr.watchd_active {
+        add(
+            StartMonitor,
+            "Monitor detenido",
+            "Inicia el monitor para recibir avisos en segundo plano.",
+        );
     }
-
+    if edr.config.enabled_rule_count() == 0 {
+        add(
+            Rules,
+            "Detecciones desactivadas",
+            "Selecciona la actividad que quieres vigilar.",
+        );
+    }
     if edr.tetragon_active && !edr.tetragon_policy_installed {
-        issues.push(SensorIssue {
-            title: "Tetragon sin política de detección".into(),
-            detail: "El contenedor Tetragon corre sin la política TracingPolicy de Aegis".into(),
-            severity: Severity::Warn,
-        });
+        add(
+            Processes,
+            "Vigilancia sin configurar",
+            "Aplica la configuración para detectar accesos sospechosos.",
+        );
+    } else if edr.tetragon_active && edr.tetragon_log != EventLogStatus::Readable {
+        add(
+            Processes,
+            "Faltan eventos de procesos",
+            match edr.tetragon_log {
+                EventLogStatus::Missing => {
+                    "El sensor está activo, pero aún no ha generado su registro."
+                }
+                _ => {
+                    "Aegis no puede leer los eventos. Vuelve a aplicar la configuración del sensor."
+                }
+            },
+        );
+    } else if !edr.tetragon_active && edr.tetragon_policy_installed {
+        add(
+            Processes,
+            "Vigilancia de procesos detenida",
+            "Inicia el sensor para volver a recibir eventos.",
+        );
     }
-
+    if edr.auditd_active && edr.auditd_rules_verifiable && !edr.auditd_rules_installed {
+        add(
+            Audit,
+            "Registro de actividad incompleto",
+            "Instala las reglas de Aegis para registrar los accesos.",
+        );
+    }
     if edr.lsm_boot.state == LsmBootState::PendingReboot {
-        issues.push(SensorIssue {
-            title: "Reinicio pendiente para activar BPF LSM y Landlock".into(),
-            detail: "Los argumentos del kernel están preparados y se aplicarán tras reiniciar"
-                .into(),
-            severity: Severity::Warn,
-        });
+        add(
+            Restart,
+            "Reinicio pendiente",
+            "Guarda tu trabajo y reinicia el equipo para activar los controles de acceso.",
+        );
     }
 
     issues
@@ -225,18 +259,14 @@ pub fn collect_unread_alerts(
             Severity::Critical => Severity::Critical,
             _ => Severity::Warn,
         };
-        let detail = [alert.process_name.as_str(), alert.target_path.as_str()]
-            .into_iter()
-            .filter(|s| !s.is_empty())
-            .collect::<Vec<_>>()
-            .join(" · ");
+        let message = alert.message();
         let ts = parse_edr_sort_key(&alert.timestamp);
         items.push(UnreadAlertItem {
             severity: sev,
             is_edr: true,
             source_tag: "EDR",
-            title: format!("[{}] {}", alert.rule_id, alert.summary),
-            detail,
+            title: message.title,
+            detail: message.body,
             time_label: if alert.timestamp.is_empty() {
                 notices::format_time(ts)
             } else {
@@ -307,8 +337,12 @@ pub fn compute_posture(
     let alerts_count = unread_alerts.len();
     let posture_count = sensor_issues.len() + shield_issues.len();
 
-    let any_critical = unread_alerts.iter().any(|a| a.severity == Severity::Critical)
-        || sensor_issues.iter().any(|s| s.severity == Severity::Critical)
+    let any_critical = unread_alerts
+        .iter()
+        .any(|a| a.severity == Severity::Critical)
+        || sensor_issues
+            .iter()
+            .any(|s| s.severity == Severity::Critical)
         || shield_issues
             .iter()
             .any(|s| s.check.status == Severity::Critical);
@@ -360,12 +394,7 @@ pub fn compute_posture(
     }
 }
 
-fn format_hero_title(
-    alerts: usize,
-    shields: usize,
-    sensors: usize,
-    unverified: usize,
-) -> String {
+fn format_hero_title(alerts: usize, shields: usize, sensors: usize, unverified: usize) -> String {
     if alerts == 0 && shields == 0 && sensors == 0 {
         return if unverified > 0 {
             "Evaluación incompleta".into()
@@ -406,6 +435,7 @@ mod tests {
             auditd_rules_verifiable: true,
             tetragon_active: false,
             tetragon_log: EventLogStatus::Missing,
+            browser_shield: Some(Default::default()),
             tetragon_policy_installed: false,
             tetragon_enforce_sigkill: false,
             selinux_enforcing: true,
@@ -495,6 +525,28 @@ mod tests {
         let report = compute_posture(None, Some(&edr), &[read_notice], &HashSet::new());
         assert!(report.unread_alerts.is_empty());
         assert_eq!(report.overall_severity, Severity::Ok);
+    }
+
+    #[test]
+    fn configured_sensor_stopped_and_verified_missing_rules_offer_distinct_actions() {
+        let mut st = healthy_edr();
+        st.tetragon_policy_installed = true;
+        st.auditd_active = true;
+        st.auditd_rules_verifiable = false;
+        let actions = |st: &EdrStatus| {
+            sensor_issues(st)
+                .into_iter()
+                .map(|i| i.action)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(actions(&st), vec![SensorAction::Processes]);
+        st.auditd_rules_verifiable = true;
+        assert_eq!(
+            actions(&st),
+            vec![SensorAction::Processes, SensorAction::Audit]
+        );
+        st.watchd_active = false;
+        assert_eq!(actions(&st)[0], SensorAction::StartMonitor);
     }
 
     #[test]

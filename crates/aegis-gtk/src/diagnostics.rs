@@ -65,7 +65,7 @@ pub fn page_label(page: &str) -> &'static str {
         "vpn" => "VPN",
         "opensnitch" => "Cortafuegos",
         "vaults" => "Bóvedas",
-        "edr" => "Sensores y EDR",
+        "edr" => "Protección en tiempo real",
         "system" | "services" | "firmware" | "plan" => "Sistema",
         "activity" => "Actividad y alertas",
         _ => "Resumen",

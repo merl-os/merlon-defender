@@ -1,0 +1,185 @@
+//! Read-only host measurements. Local snapshots are evidence, not attestation.
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    io::{self, Write},
+    os::unix::fs::OpenOptionsExt,
+    path::Path,
+    process::Command,
+};
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Inventory {
+    pub fields: BTreeMap<String, String>,
+    pub modules: BTreeMap<String, String>,
+}
+const UNKNOWN: &str = "sin verificar";
+
+fn run(program: &str, args: &[&str]) -> Option<String> {
+    let out = Command::new(program)
+        .args(args)
+        .env("LC_ALL", "C")
+        .output()
+        .ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
+}
+fn digest(path: &str) -> String {
+    run("sha256sum", &[path])
+        .and_then(|v| v.split_whitespace().next().map(str::to_owned))
+        .unwrap_or_else(|| UNKNOWN.into())
+}
+impl Inventory {
+    pub fn collect() -> Self {
+        let mut result = Self::default();
+        let data = &mut result.fields;
+        let release = crate::distro::OsRelease::load(&crate::env::RealEnv);
+        data.insert("OS".into(), release.pretty_name);
+        data.insert("IMAGE_ID".into(), release.image_id);
+        for (key, path) in [
+            ("Kernel", "/proc/sys/kernel/osrelease"),
+            ("Lockdown", "/sys/kernel/security/lockdown"),
+            ("LSM", "/sys/kernel/security/lsm"),
+            ("SELinux enforce", "/sys/fs/selinux/enforce"),
+            ("Taint", "/proc/sys/kernel/tainted"),
+        ] {
+            data.insert(
+                key.into(),
+                fs::read_to_string(path)
+                    .map(|s| s.trim().into())
+                    .unwrap_or_else(|_| UNKNOWN.into()),
+            );
+        }
+        data.insert("cmdline SHA256".into(), digest("/proc/cmdline"));
+        data.insert(
+            "Secure Boot".into(),
+            run("mokutil", &["--sb-state"]).unwrap_or_else(|| UNKNOWN.into()),
+        );
+        for (key, guid) in [
+            ("PK", "8be4df61-93ca-11d2-aa0d-00e098032b8c"),
+            ("KEK", "8be4df61-93ca-11d2-aa0d-00e098032b8c"),
+            ("db", "d719b2cb-3d3a-4596-a3bc-dad00e67656f"),
+            ("dbx", "d719b2cb-3d3a-4596-a3bc-dad00e67656f"),
+            ("MokListRT", "605dab50-e046-4300-abb6-3dd810dd8b23"),
+        ] {
+            data.insert(
+                format!("{key} SHA256"),
+                digest(&format!("/sys/firmware/efi/efivars/{key}-{guid}")),
+            );
+        }
+        let mok = run("mokutil", &["--list-enrolled"]).unwrap_or_default();
+        let subjects = mok
+            .lines()
+            .map(str::trim)
+            .filter(|s| s.starts_with("Subject:") || s.contains("Fingerprint:"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        data.insert(
+            "MOK".into(),
+            if subjects.is_empty() {
+                UNKNOWN.into()
+            } else {
+                subjects
+            },
+        );
+        for unit in ["auditd", "aegis-tetragon", "opensnitchd", "firewalld"] {
+            data.insert(
+                unit.into(),
+                run(
+                    "systemctl",
+                    &["show", "--property=ActiveState", "--value", unit],
+                )
+                .unwrap_or_else(|| UNKNOWN.into()),
+            );
+        }
+        let deployment = run("rpm-ostree", &["status", "--json"])
+            .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+            .and_then(|v| {
+                v["deployments"]
+                    .as_array()?
+                    .iter()
+                    .find(|d| d["booted"] == true)
+                    .cloned()
+            });
+        if let Some(d) = deployment {
+            for key in [
+                "origin",
+                "checksum",
+                "container-image-reference",
+                "container-image-digest",
+                "gpg-enabled",
+                "requested-packages",
+                "requested-local-packages",
+                "requested-base-removals",
+            ] {
+                if let Some(value) = d.get(key) {
+                    data.insert(key.into(), value.to_string());
+                }
+            }
+        } else {
+            let image = run("bootc", &["status", "--json"])
+                .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+                .and_then(|v| v.pointer("/status/booted/image").map(ToString::to_string));
+            data.insert("bootc".into(), image.unwrap_or_else(|| UNKNOWN.into()));
+        }
+        if let Ok(list) = fs::read_to_string("/proc/modules") {
+            for name in list
+                .lines()
+                .filter_map(|line| line.split_whitespace().next())
+            {
+                let info = run("modinfo", &[name]);
+                let value = info
+                    .as_deref()
+                    .map(|s| {
+                        let field = |key: &str| {
+                            s.lines()
+                                .find_map(|line| line.strip_prefix(key))
+                                .unwrap_or("")
+                                .trim()
+                        };
+                        match field("signer:") {
+                            "" => "sin firmante declarado".into(),
+                            signer => format!("{} [{}]", signer, field("sig_key:")),
+                        }
+                    })
+                    .unwrap_or_else(|| UNKNOWN.into());
+                result.modules.insert(name.into(), value);
+            }
+        } else {
+            data.insert("/proc/modules".into(), UNKNOWN.into());
+        }
+        result
+    }
+    pub fn save(&self, path: &Path) -> io::Result<()> {
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(path)?;
+        file.write_all(&serde_json::to_vec_pretty(self)?)?;
+        file.sync_all()
+    }
+    pub fn load(path: &Path) -> io::Result<Self> {
+        Ok(serde_json::from_slice(&fs::read(path)?)?)
+    }
+    pub fn changes(&self, old: &Self) -> Vec<String> {
+        let mut changes = vec![];
+        for (prefix, before, after) in [
+            ("", &old.fields, &self.fields),
+            ("Módulo ", &old.modules, &self.modules),
+        ] {
+            for key in before.keys().chain(after.keys()).collect::<BTreeSet<_>>() {
+                if before.get(key) != after.get(key) {
+                    let get = |map: &BTreeMap<String, String>| {
+                        map.get(key).cloned().unwrap_or_else(|| "ausente".into())
+                    };
+                    changes.push(format!("{prefix}{key} · {} → {}", get(before), get(after)));
+                }
+            }
+        }
+        changes
+    }
+}

@@ -5,10 +5,22 @@ use super::policy::{
 };
 use std::path::Path;
 
+fn browser_dirs() -> impl Iterator<Item = &'static str> {
+    super::browser::BROWSERS
+        .iter()
+        .flat_map(|b| b.dirs.iter().copied())
+}
+
 /// Renders `/etc/audit/rules.d/99-aegis-edr.rules` watching sensitive vaults, keyrings,
 /// SSH/Cloud/Dev credentials, user persistence paths, security configs, and ptrace/memfd syscalls.
 pub fn render_auditd_rules(home: &Path, uid: u32) -> String {
     let h = home.to_string_lossy();
+    let mut browser = String::new();
+    for dir in browser_dirs() {
+        browser.push_str(&format!(
+            "-a always,exit -F arch=b64 -F dir={h}/{dir} -F perm=r -F euid=0 -k aegis-edr-browser\n"
+        ));
+    }
     format!(
         r#"# Managed by Aegis EDR — Kernel Audit Rules (Layer 1, lightweight)
 # Install with: `aegisctl edr install-auditd`
@@ -20,6 +32,8 @@ pub fn render_auditd_rules(home: &Path, uid: u32) -> String {
 -w {h}/.var/app -p wa -k aegis-edr-vaults
 -w {h}/Vaults -p wa -k aegis-edr-vaults
 
+# Privileged browser reads, including sessions (installer skips missing directories)
+{browser}
 # 3. Monitor Developer & Cloud Credentials (supply-chain stealer targets)
 -w {h}/.ssh -p rwa -k aegis-edr-creds
 -w {h}/.aws -p rwa -k aegis-edr-creds
@@ -51,12 +65,67 @@ pub fn render_auditd_rules(home: &Path, uid: u32) -> String {
     )
 }
 
+pub(super) const BROWSER_FILES: &[&str] = &[
+    "cookies.sqlite",
+    "cookies.sqlite-wal",
+    "logins.json",
+    "key4.db",
+    "places.sqlite",
+    "Cookies",
+    "Cookies-journal",
+    "Login Data",
+    "Local State",
+    "History",
+    "recovery.jsonlz4",
+    "recovery.baklz4",
+    "sessionstore.jsonlz4",
+];
+
 /// Renders Cilium Tetragon `TracingPolicy` YAML (Layer 2 — CrowdStrike-grade eBPF kernel sensor).
 /// Covers oo7 Master Wallet, SSH/AWS credentials, and `sys_ptrace`.
 pub fn render_tetragon_policy(home: &Path, enforce_sigkill: bool) -> String {
+    render_with_browser_block(home, enforce_sigkill, None)
+}
+
+pub(super) fn render_with_browser_block(
+    home: &Path,
+    enforce_sigkill: bool,
+    block: Option<&str>,
+) -> String {
+    let browser_suffixes = BROWSER_FILES
+        .iter()
+        .map(|name| format!(r#"                - "/{name}""#))
+        .collect::<Vec<_>>()
+        .join("\n");
     let h = home.to_string_lossy();
+    let browser_prefixes = browser_dirs()
+        .map(|dir| format!(r#"                - "{h}/{dir}/""#))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let browser_block = block
+        .map(|exe| {
+            format!(
+                r#"          matchBinaries:
+            - operator: "In"
+              values:
+                - "{exe}"
+          matchActions:
+            - action: Sigkill
+        - matchArgs:
+            - index: 0
+              operator: "Prefix"
+              values:
+{browser_prefixes}
+            - index: 0
+              operator: "Postfix"
+              values:
+{browser_suffixes}
+"#
+            )
+        })
+        .unwrap_or_default();
     let action_block = if enforce_sigkill {
-        "      matchActions:\n        - action: Sigkill\n"
+        "          matchActions:\n            - action: Sigkill\n"
     } else {
         "      # Detect-only mode (re-run with --enforce to enable kernel-level blocking)\n"
     };
@@ -130,7 +199,17 @@ spec:
             - operator: "NotIn"
               values:
 {aws_bins}
-{action_block}    - call: "sys_ptrace"
+{action_block}        # Browser opens are observational even when vault enforcement is enabled.
+        - matchArgs:
+            - index: 0
+              operator: "Prefix"
+              values:
+{browser_prefixes}
+            - index: 0
+              operator: "Postfix"
+              values:
+{browser_suffixes}
+{browser_block}    - call: "sys_ptrace"
       syscall: true
       args:
         - index: 0

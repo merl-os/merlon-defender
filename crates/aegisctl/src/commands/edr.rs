@@ -5,6 +5,23 @@ use std::process::ExitCode;
 
 #[derive(Subcommand)]
 pub(crate) enum EdrCommands {
+    /// Show configuration or preview an independent browser policy. Only --apply changes it.
+    BrowserShield {
+        #[arg(long, value_parser=["monitor","protect","strict"])]
+        mode: Option<String>,
+        /// Repeat for each allowed executable, e.g. firefox=/app/lib/firefox/firefox-bin
+        #[arg(long, requires = "mode")]
+        allow: Vec<String>,
+        #[arg(long, requires = "mode")]
+        apply: bool,
+    },
+    /// Inspect live boot trust, save a new private baseline or compare against one
+    Boot {
+        #[arg(long, conflicts_with = "compare")]
+        save: Option<std::path::PathBuf>,
+        #[arg(long)]
+        compare: Option<std::path::PathBuf>,
+    },
     /// Show layered EDR posture (live heuristics, auditd, Tetragon eBPF, SELinux, Yama, BPF LSM)
     Status {
         /// Output raw JSON
@@ -24,6 +41,9 @@ pub(crate) enum EdrCommands {
         /// Enable kernel-level SIGKILL blocking in the generated TracingPolicy
         #[arg(long)]
         enforce: bool,
+        /// SIGKILL only this executable on monitored browser file opens
+        #[arg(long)]
+        block_browser_reader: Option<String>,
     },
     /// Print Podman Quadlet unit for running Cilium Tetragon on Fedora Kinoite / Atomic
     RenderQuadlet,
@@ -35,6 +55,9 @@ pub(crate) enum EdrCommands {
     StageTetragon {
         #[arg(long)]
         enforce: bool,
+        /// SIGKILL only this executable on monitored browser file opens
+        #[arg(long)]
+        block_browser_reader: Option<String>,
     },
     /// Stage `lsm=` with BPF LSM + Landlock for the next boot (takes effect after a reboot)
     EnableLsm,
@@ -53,12 +76,94 @@ pub(crate) enum EdrCommands {
 
 pub(super) fn edr(engine: &AegisEngine, action: EdrCommands) -> ExitCode {
     use aegis_core::edr::{
-        add_ignored_process, collect_edr_alerts, install_auditd_rules, remove_ignored_process,
-        render_auditd_rules, render_tetragon_policy, render_tetragon_quadlet,
-        run_edr_purple_self_test, stage_tetragon_policy, uninstall_auditd_rules,
+        add_ignored_process, browser_policy, collect_edr_alerts, install_auditd_rules,
+        remove_ignored_process, render_auditd_rules, render_tetragon_quadlet,
+        run_edr_purple_self_test, stage_with_browser_block, uninstall_auditd_rules,
     };
     use aegis_core::env::{RealEnv, SystemEnv};
     match action {
+        EdrCommands::BrowserShield { mode, allow, apply } => {
+            use aegis_core::edr::browser::{Mode, Shield};
+            let Some(mode) = mode else {
+                return match Shield::installed() {
+                    Ok(cfg) => {
+                        println!("{}", serde_json::to_string_pretty(&cfg).unwrap());
+                        ExitCode::SUCCESS
+                    }
+                    Err(e) => {
+                        eprintln!("{e}");
+                        ExitCode::FAILURE
+                    }
+                };
+            };
+            let mut cfg = Shield {
+                mode: match mode.as_str() {
+                    "protect" => Mode::Protect,
+                    "strict" => Mode::Strict,
+                    _ => Mode::Monitor,
+                },
+                ..Default::default()
+            };
+            for value in allow {
+                let Some((id, path)) = value.split_once('=') else {
+                    eprintln!("Usa navegador=/ruta/absoluta");
+                    return ExitCode::FAILURE;
+                };
+                cfg.readers.entry(id.into()).or_default().push(path.into());
+            }
+            if apply {
+                let out = cfg.apply(true);
+                aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &out);
+                println!("{}", out.message);
+                return if out.success {
+                    ExitCode::SUCCESS
+                } else {
+                    ExitCode::FAILURE
+                };
+            }
+            match cfg.render(&RealEnv.home_dir()) {
+                Ok(policy) => {
+                    if policy.is_empty() {
+                        println!("Se retirará la política adicional de bloqueo del navegador.");
+                    } else {
+                        print!("{policy}");
+                    }
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("{e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        EdrCommands::Boot { save, compare } => {
+            use aegis_core::boot_trust::Inventory;
+            let current = Inventory::collect();
+            if let Some(path) = compare {
+                match Inventory::load(&path) {
+                    Ok(old) => {
+                        let changes = current.changes(&old);
+                        println!("{}", serde_json::to_string_pretty(&changes).unwrap());
+                        if !changes.is_empty() {
+                            return ExitCode::from(2);
+                        }
+                    }
+                    Err(e) => {
+                        eprintln!("{e}");
+                        return ExitCode::FAILURE;
+                    }
+                }
+            } else if let Some(path) = save {
+                if let Err(e) = current.save(&path) {
+                    eprintln!("{e}");
+                    return ExitCode::FAILURE;
+                }
+                println!("Inventario guardado en {}", path.display());
+            } else {
+                println!("{}", serde_json::to_string_pretty(&current).unwrap());
+            }
+            ExitCode::SUCCESS
+        }
         EdrCommands::Status { json } => {
             let st = engine.edr_status();
             if json {
@@ -107,6 +212,13 @@ pub(super) fn edr(engine: &AegisEngine, action: EdrCommands) -> ExitCode {
                     .unwrap_or_else(|| "?".into()),
                 st.bpf_lsm_available,
                 st.landlock_available
+            );
+            println!(
+                "  Browser shield (configured): {}",
+                st.browser_shield
+                    .as_ref()
+                    .map(|c| c.mode.label())
+                    .unwrap_or("unknown")
             );
             let lb = &st.lsm_boot;
             println!(
@@ -160,8 +272,21 @@ pub(super) fn edr(engine: &AegisEngine, action: EdrCommands) -> ExitCode {
             );
             ExitCode::SUCCESS
         }
-        EdrCommands::RenderTetragon { enforce } => {
-            print!("{}", render_tetragon_policy(&RealEnv.home_dir(), enforce));
+        EdrCommands::RenderTetragon {
+            enforce,
+            block_browser_reader,
+        } => {
+            match browser_policy(
+                &RealEnv.home_dir(),
+                enforce,
+                block_browser_reader.as_deref(),
+            ) {
+                Ok(policy) => print!("{policy}"),
+                Err(e) => {
+                    eprintln!("{e}");
+                    return ExitCode::FAILURE;
+                }
+            }
             ExitCode::SUCCESS
         }
         EdrCommands::RenderQuadlet => {
@@ -190,8 +315,12 @@ pub(super) fn edr(engine: &AegisEngine, action: EdrCommands) -> ExitCode {
                 ExitCode::from(1)
             }
         }
-        EdrCommands::StageTetragon { enforce } => {
-            let out = stage_tetragon_policy(enforce, false);
+        EdrCommands::StageTetragon {
+            enforce,
+            block_browser_reader,
+        } => {
+            let out =
+                stage_with_browser_block(enforce, false, &RealEnv, block_browser_reader.as_deref());
             aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &out);
             if out.success {
                 println!("\x1b[32m[OK]\x1b[0m {}", out.message);

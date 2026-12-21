@@ -9,6 +9,7 @@
 //!   6. Sensitive unprotected Flatpak encryption suggestions (with "Encrypt" / "Don't remind me" actions)
 
 mod alerts;
+mod boot;
 mod notifications;
 mod privacy_tasks;
 mod shields;
@@ -173,6 +174,7 @@ fn main() {
     // Small startup delay on login so KDE notification daemon is ready
     thread::sleep(Duration::from_secs(5));
     spawn_clipboard_autoclear_loop();
+    thread::spawn(boot::watch);
 
     loop {
         let next_sleep = run_once(

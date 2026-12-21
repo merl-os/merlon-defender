@@ -2,7 +2,7 @@ use super::EventLogStatus;
 use super::bridge::{BRIDGE_SOCKET_PATH, client_token_path, fetch_via_bridge};
 use super::config::load_edr_config_with_env;
 use super::events::parse_tetragon_events_filtered;
-use super::scan::scan_live_heuristics_with_env;
+use super::scan::scan_with_owners;
 use super::{AUDITD_RULES_PATH, EdrAlert, EdrStatus, TETRAGON_EVENTS_LOG, TETRAGON_POLICY_PATH};
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::{ActivityEvent, ActivitySource};
@@ -22,8 +22,18 @@ pub fn collect_with_log_status(
     env: &dyn SystemEnv,
 ) -> (Vec<EdrAlert>, EventLogStatus) {
     let cfg = load_edr_config_with_env(env);
-    let mut alerts = scan_live_heuristics_with_env(env);
-    let filter_tetragon = |text: &str| parse_tetragon_events_filtered(text, limit, Some(&cfg));
+    let owners = super::browser::ProfileOwners::from_env(env);
+    let mut alerts = scan_with_owners(env, &owners);
+    let boot_time = env
+        .read_file(Path::new("/proc/stat"))
+        .ok()
+        .and_then(|stat| {
+            stat.lines()
+                .find_map(|line| line.strip_prefix("btime ")?.trim().parse::<i64>().ok())
+        });
+    let filter_tetragon = |text: &str| {
+        parse_tetragon_events_filtered(text, limit, Some(&cfg), Some(&owners), boot_time)
+    };
     let path = Path::new(TETRAGON_EVENTS_LOG);
     let status = if env.is_live_desktop() {
         let token_path = client_token_path(&env.home_dir());
@@ -92,6 +102,7 @@ pub fn edr_alerts_as_activity(limit: usize) -> Vec<ActivityEvent> {
     collect_edr_alerts(limit)
         .into_iter()
         .map(|a| {
+            let message = a.message();
             let raw = format!(
                 "{} · {} · {} · {}",
                 a.rule_id,
@@ -103,8 +114,8 @@ pub fn edr_alerts_as_activity(limit: usize) -> Vec<ActivityEvent> {
                 timestamp: a.timestamp,
                 source: ActivitySource::Edr,
                 severity: a.severity,
-                summary: format!("[{}] {}", a.rule_id, a.summary),
-                detail: format!("{} · {}", a.source.label(), a.detail),
+                summary: message.title,
+                detail: message.body,
                 raw: Some(raw),
                 technical: false,
                 sort_key: now,
@@ -162,6 +173,7 @@ pub fn inspect_edr_status_with_env(env: &dyn SystemEnv) -> EdrStatus {
         auditd_rules_verifiable,
         tetragon_active,
         tetragon_log,
+        browser_shield: super::browser::Shield::configured(env),
         tetragon_policy_installed,
         tetragon_enforce_sigkill,
         selinux_enforcing,

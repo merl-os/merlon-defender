@@ -106,6 +106,9 @@ pub fn recent(limit: usize) -> Vec<Notice> {
         Vec::new()
     };
     items.truncate(cap);
+    for item in &mut items {
+        crate::edr::present_legacy(item);
+    }
     items
 }
 

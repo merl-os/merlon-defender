@@ -15,7 +15,7 @@ pub(super) struct LsmControls {
     btn_reboot: gtk::Button,
 }
 impl LsmControls {
-    pub(super) fn new(group: &adw::PreferencesGroup) -> Self {
+    pub(super) fn new(group: &adw::ExpanderRow) -> Self {
         let lsm_row = adw::ActionRow::builder().use_markup(false).build();
         lsm_row.set_title("Controles de acceso");
 
@@ -41,8 +41,8 @@ impl LsmControls {
         lsm_boot_row.add_suffix(&btn_lsm_enable);
         lsm_boot_row.add_suffix(&btn_reboot);
 
-        group.add(&lsm_row);
-        group.add(&lsm_boot_row);
+        group.add_row(&lsm_row);
+        group.add_row(&lsm_boot_row);
         Self {
             lsm_badges,
             lsm_boot_row,

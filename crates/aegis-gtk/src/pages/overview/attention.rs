@@ -67,7 +67,7 @@ pub fn populate_attention_list(
     }
     group.set_visible(true);
 
-    // 1. Real sensor health issues -> Sensores y EDR
+    // 1. Real sensor health issues -> Protección en tiempo real
     for issue in &posture.sensor_issues {
         list.append(&build_sensor_row(issue));
     }
@@ -188,7 +188,7 @@ fn build_sensor_row(issue: &SensorIssue) -> gtk::ListBoxRow {
         "EDR",
         &issue.title,
         &issue.detail,
-        "Sensores y EDR",
+        "Protección en tiempo real",
         true,
     );
     let row = gtk::ListBoxRow::builder()
@@ -286,7 +286,7 @@ fn build_alert_row(alert: &UnreadAlertItem) -> gtk::ListBoxRow {
     row
 }
 
-/// Builds the "Sensores y EDR" ExpanderRow inside "Protección por área" so Overview covers
+/// Builds the "Protección en tiempo real" ExpanderRow inside "Protección por área" so Overview covers
 /// 100% of Aegis protection domains cleanly.
 pub fn build_sensors_area_row(
     ctx: &AppCtx,
@@ -294,11 +294,11 @@ pub fn build_sensors_area_row(
     sensor_issues: &[SensorIssue],
 ) -> (Severity, adw::ExpanderRow) {
     let exp = adw::ExpanderRow::builder().use_markup(false).build();
-    exp.set_title("Sensores y EDR");
+    exp.set_title("Protección en tiempo real");
     exp.add_prefix(&gtk::Image::from_icon_name("security-high-symbolic"));
 
     let link = adw::ActionRow::builder()
-        .title("Abrir Sensores y EDR")
+        .title("Abrir Protección en tiempo real")
         .activatable(true)
         .build();
     link.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
