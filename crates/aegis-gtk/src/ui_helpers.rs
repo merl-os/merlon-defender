@@ -230,63 +230,100 @@ pub fn prompt_single_input(
     is_password: bool,
     on_confirm: impl Fn(String) + 'static,
 ) {
+    let field = if is_password {
+        Field::Password(placeholder)
+    } else {
+        Field::Text(placeholder)
+    };
+    prompt_fields(parent, heading, body, [field], confirm_label, move |[v]| {
+        on_confirm(v)
+    });
+}
+
+pub enum Field<'a> {
+    Text(&'a str),
+    Password(&'a str),
+    NewPassword(&'a str),
+}
+
+fn input_value(value: &str, password: bool) -> String {
+    if password { value } else { value.trim() }.to_owned()
+}
+
+fn password_pair(entry: &gtk::PasswordEntry, container: &gtk::Box, dialog: &adw::AlertDialog) {
+    let repeat = gtk::PasswordEntry::new();
+    repeat.set_show_peek_icon(true);
+    repeat.set_placeholder_text(Some("Repite la contraseña"));
+    container.append(&repeat);
+    let error = gtk::Label::new(Some("Las contraseñas no coinciden"));
+    error.add_css_class("error");
+    error.add_css_class("caption");
+    error.set_visible(false);
+    container.append(&error);
+    dialog.set_response_enabled("ok", false);
+    for input in [entry, &repeat] {
+        let first = entry.downgrade();
+        let second = repeat.downgrade();
+        let dialog = dialog.downgrade();
+        let error = error.clone();
+        input.connect_changed(move |_| {
+            let (Some(a), Some(b), Some(d)) = (first.upgrade(), second.upgrade(), dialog.upgrade())
+            else {
+                return;
+            };
+            let matches = !a.text().is_empty() && a.text() == b.text();
+            error.set_visible(!b.text().is_empty() && !matches);
+            d.set_response_enabled("ok", matches);
+        });
+    }
+}
+
+pub fn prompt_fields<const N: usize>(
+    parent: &adw::ApplicationWindow,
+    heading: &str,
+    body: &str,
+    fields: [Field<'_>; N],
+    confirm_label: &str,
+    on_confirm: impl Fn([String; N]) + 'static,
+) {
     let dialog = adw::AlertDialog::new(Some(heading), Some(body));
     dialog.add_response("cancel", "Cancelar");
     dialog.add_response("ok", confirm_label);
     dialog.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
     dialog.set_default_response(Some("ok"));
     dialog.set_close_response("cancel");
-
-    let getter: Rc<dyn Fn() -> String> = if is_password {
-        let entry = gtk::PasswordEntry::new();
-        entry.set_show_peek_icon(true);
-        entry.set_placeholder_text(Some(placeholder));
-        dialog.set_extra_child(Some(&entry));
-        let e = entry.clone();
-        Rc::new(move || e.text().to_string())
-    } else {
-        let entry = gtk::Entry::new();
-        entry.set_placeholder_text(Some(placeholder));
-        dialog.set_extra_child(Some(&entry));
-        let e = entry.clone();
-        Rc::new(move || e.text().to_string())
-    };
-
-    dialog.connect_response(None, move |_dlg, response| {
-        if response == "ok" {
-            let value = getter().trim().to_string();
-            if !value.is_empty() {
-                on_confirm(value);
-            }
-        }
-    });
-
-    dialog.present(Some(parent));
-}
-
-pub enum Field<'a> {
-    Text(&'a str),
-    Password(&'a str),
-}
-
-impl Field<'_> {
-    fn append(self, container: &gtk::Box) -> Box<dyn Fn() -> String> {
-        match self {
-            Self::Text(label) => {
+    let vbox = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    vbox.set_margin_top(6);
+    let getters = fields.map(|field| -> Box<dyn Fn() -> String> {
+        match field {
+            Field::Text(label) => {
                 let entry = gtk::Entry::new();
                 entry.set_placeholder_text(Some(label));
-                container.append(&entry);
-                Box::new(move || entry.text().trim().to_owned())
+                vbox.append(&entry);
+                Box::new(move || input_value(&entry.text(), false))
             }
-            Self::Password(label) => {
+            Field::Password(label) | Field::NewPassword(label) => {
                 let entry = gtk::PasswordEntry::new();
                 entry.set_show_peek_icon(true);
                 entry.set_placeholder_text(Some(label));
-                container.append(&entry);
-                Box::new(move || entry.text().trim().to_owned())
+                vbox.append(&entry);
+                if matches!(field, Field::NewPassword(_)) {
+                    password_pair(&entry, &vbox, &dialog);
+                }
+                Box::new(move || input_value(&entry.text(), true))
             }
         }
-    }
+    });
+    dialog.set_extra_child(Some(&vbox));
+    dialog.connect_response(None, move |_, response| {
+        if response == "ok" {
+            let values = std::array::from_fn(|i| getters[i]());
+            if !values[0].is_empty() {
+                on_confirm(values);
+            }
+        }
+    });
+    dialog.present(Some(parent));
 }
 
 pub fn prompt_two_inputs(
@@ -297,29 +334,20 @@ pub fn prompt_two_inputs(
     confirm_label: &str,
     on_confirm: impl Fn(String, String) + 'static,
 ) {
-    let dialog = adw::AlertDialog::new(Some(heading), Some(body));
-    dialog.add_response("cancel", "Cancelar");
-    dialog.add_response("ok", confirm_label);
-    dialog.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
-    dialog.set_default_response(Some("ok"));
-    dialog.set_close_response("cancel");
+    prompt_fields(
+        parent,
+        heading,
+        body,
+        fields,
+        confirm_label,
+        move |[a, b]| on_confirm(a, b),
+    );
+}
 
-    let vbox = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    vbox.set_margin_top(6);
-
-    let [first, second] = fields.map(|field| field.append(&vbox));
-    dialog.set_extra_child(Some(&vbox));
-
-    dialog.connect_response(None, move |_dlg, response| {
-        if response == "ok" {
-            let (v1, v2) = (first(), second());
-            if !v1.is_empty() {
-                on_confirm(v1, v2);
-            }
-        }
-    });
-
-    dialog.present(Some(parent));
+#[test]
+fn passwords_are_not_normalized_like_names() {
+    assert_eq!(input_value("  clave  ", true), "  clave  ");
+    assert_eq!(input_value("  nombre  ", false), "nombre");
 }
 
 /// Custom subtle CSS layered on top of Libadwaita (adapts cleanly to both Light & Dark themes!).

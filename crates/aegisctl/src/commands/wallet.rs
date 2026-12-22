@@ -1,151 +1,203 @@
-use crate::output::{BOLD, DIM, RESET};
-use aegis_core::AegisEngine;
+use aegis_core::{
+    AegisEngine,
+    env::RealEnv,
+    history,
+    model::ActionOutcome,
+    wallet::{self, recovery},
+};
+use anyhow::{Result, ensure};
 use clap::Subcommand;
-use std::process::ExitCode;
+use std::{io::BufRead, path::PathBuf, process::ExitCode};
 
 #[derive(Subcommand)]
 pub(crate) enum WalletCommands {
-    /// Show Aegis oo7 Master Wallet status and enrolled vaults
+    /// Muestra el estado de la cartera y las bóvedas vinculadas
     Status {
-        /// Output raw JSON
+        /// Muestra el estado en JSON
         #[arg(long)]
         json: bool,
     },
-    /// Initialize the Aegis oo7 Master Wallet with ONE Master Password
+    /// Configura la cartera con una clave maestra
     Init {
-        /// Read Master Password from stdin instead of GUI dialog
+        /// Lee la clave maestra de la entrada estándar
         #[arg(long)]
         password_stdin: bool,
     },
-    /// Change the Master Password (re-encrypts all vault keys inside oo7 atomically)
+    /// Cambia la clave maestra y conserva las claves de las bóvedas
     ChangePassword,
-    /// Verify Master Password and list all vault IDs stored in the oo7 keyring
+    /// Verifica la clave maestra y muestra las bóvedas vinculadas
     List {
-        /// Read Master Password from stdin instead of GUI dialog
+        /// Lee la clave maestra de la entrada estándar
         #[arg(long)]
         password_stdin: bool,
     },
-    /// Enroll an existing vault's password into the oo7 Master Wallet
-    Enroll {
-        /// Vault name (e.g. Privado) or Flatpak App ID (e.g. org.mozilla.firefox)
-        vault_id: String,
+    /// Añade a la cartera la contraseña de una bóveda existente
+    Enroll { vault_id: String },
+    /// Crea una copia cifrada de las claves en un archivo nuevo. Los datos se copian aparte
+    Export {
+        archivo: PathBuf,
+        /// Tres líneas con la clave maestra, contraseña de recuperación y confirmación
+        #[arg(long)]
+        password_stdin: bool,
+    },
+    /// Comprueba la copia sin modificar la cartera
+    Verify {
+        archivo: PathBuf,
+        /// Una línea con la contraseña de recuperación
+        #[arg(long)]
+        password_stdin: bool,
+    },
+    /// Restaura las claves desde una copia y configura una nueva clave maestra
+    Restore {
+        archivo: PathBuf,
+        /// Tres líneas con la contraseña de recuperación, nueva clave maestra y confirmación
+        #[arg(long)]
+        password_stdin: bool,
+        /// Permite sustituir la cartera actual y conserva el archivo cifrado anterior
+        #[arg(long)]
+        replace: bool,
     },
 }
 
+fn line(input: &mut impl BufRead) -> Result<String> {
+    let mut value = String::new();
+    input.read_line(&mut value)?;
+    if value.ends_with('\n') {
+        value.pop();
+        if value.ends_with('\r') {
+            value.pop();
+        }
+    }
+    ensure!(
+        !value.is_empty(),
+        "Falta una contraseña en la entrada estándar."
+    );
+    Ok(value)
+}
+
+pub(super) fn stdin_password(enabled: bool) -> Result<Option<String>> {
+    enabled
+        .then(|| line(&mut std::io::stdin().lock()))
+        .transpose()
+}
+
+fn prompt(stdin: bool, label: &str, new: bool) -> Result<String> {
+    if !stdin {
+        return wallet::prompt_password_with_env(label, label, new, &RealEnv)
+            .map_err(anyhow::Error::msg);
+    }
+    let mut input = std::io::stdin().lock();
+    let pw = line(&mut input)?;
+    if new {
+        ensure!(pw == line(&mut input)?, "Las contraseñas no coinciden.");
+    }
+    Ok(pw)
+}
+
+fn outcome(result: ActionOutcome) -> Result<()> {
+    history::record_outcome(history::Origin::Cli, &result);
+    ensure!(result.success, "{}", result.message);
+    println!("{}", result.message);
+    Ok(())
+}
+
 pub(super) fn wallet(engine: &AegisEngine, action: WalletCommands) -> ExitCode {
+    match run(engine, action) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("[ERR] {e:#}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run(engine: &AegisEngine, action: WalletCommands) -> Result<()> {
     match action {
         WalletCommands::Status { json } => {
             let st = engine.wallet_status();
             if json {
-                println!("{}", serde_json::to_string_pretty(&st).unwrap());
-                return ExitCode::SUCCESS;
+                println!("{}", serde_json::to_string_pretty(&st)?);
+                return Ok(());
             }
-            let state = if st.initialized {
-                "\x1b[32mINITIALIZED\x1b[0m"
-            } else {
-                "\x1b[33mNOT INITIALIZED\x1b[0m"
-            };
-            println!("{BOLD}Aegis Master Wallet (oo7):{RESET} [{state}]");
-            println!("  {DIM}Backend:{RESET} {}", st.backend);
-            println!("  {DIM}Keyring:{RESET} {}", st.keyring_path);
             println!(
-                "  {DIM}Managed vaults ({}):{RESET} {}",
-                st.managed_vaults.len(),
-                if st.managed_vaults.is_empty() {
-                    "(none yet)".into()
+                "Cartera de Aegis · {}",
+                if st.initialized {
+                    "Configurada"
                 } else {
-                    st.managed_vaults.join(", ")
+                    "Sin configurar"
                 }
             );
-            ExitCode::SUCCESS
+            println!("  {}\n  {}", st.backend, st.keyring_path);
+            println!(
+                "  Bóvedas vinculadas ({})  {}",
+                st.managed_vaults.len(),
+                st.managed_vaults.join(", ")
+            );
         }
-        WalletCommands::Init { password_stdin } => {
-            let pw = if password_stdin {
-                let mut buf = String::new();
-                if std::io::Read::read_to_string(&mut std::io::stdin(), &mut buf).is_err() {
-                    eprintln!("\x1b[31m[ERR]\x1b[0m Failed reading password from stdin.");
-                    return ExitCode::from(1);
-                }
-                Some(buf.lines().next().unwrap_or("").to_string())
-            } else {
-                None
-            };
-            let res = aegis_core::wallet::init_wallet_interactive(pw);
-            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &res);
-            if res.success {
-                println!("\x1b[32m[OK]\x1b[0m {}", res.message);
-                ExitCode::SUCCESS
-            } else {
-                eprintln!("\x1b[31m[ERR]\x1b[0m {}", res.message);
-                ExitCode::from(1)
-            }
-        }
+        WalletCommands::Init { password_stdin } => outcome(wallet::init_wallet_interactive(
+            stdin_password(password_stdin)?,
+        ))?,
         WalletCommands::ChangePassword => {
-            let res = aegis_core::wallet::change_master_password_interactive(None, None);
-            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &res);
-            if res.success {
-                println!("\x1b[32m[OK]\x1b[0m {}", res.message);
-                ExitCode::SUCCESS
-            } else {
-                eprintln!("\x1b[31m[ERR]\x1b[0m {}", res.message);
-                ExitCode::from(1)
-            }
-        }
-        WalletCommands::List { password_stdin } => {
-            let pw = if password_stdin {
-                let mut buf = String::new();
-                if std::io::Read::read_to_string(&mut std::io::stdin(), &mut buf).is_err() {
-                    eprintln!("\x1b[31m[ERR]\x1b[0m Failed reading password from stdin.");
-                    return ExitCode::from(1);
-                }
-                buf.lines().next().unwrap_or("").to_string()
-            } else {
-                match aegis_core::sys::run_cmd(
-                    "kdialog",
-                    &[
-                        "--title",
-                        "Unlock Aegis Master Wallet (oo7)",
-                        "--password",
-                        "Enter your Aegis Master Password to list stored vaults:",
-                    ],
-                ) {
-                    Ok(o) if o.success => o.stdout.trim_end_matches(&['\r', '\n'][..]).to_string(),
-                    _ => {
-                        eprintln!(
-                            "\x1b[31m[ERR]\x1b[0m Cancelled or kdialog unavailable (use --password-stdin)."
-                        );
-                        return ExitCode::from(1);
-                    }
-                }
-            };
-            match aegis_core::wallet::list_wallet_vault_ids_with_env(&pw, &aegis_core::env::RealEnv)
-            {
-                Ok(ids) => {
-                    println!(
-                        "{BOLD}Vault keys stored in Aegis oo7 Master Wallet ({}):{RESET}",
-                        ids.len()
-                    );
-                    for id in ids {
-                        println!("  • {id}");
-                    }
-                    ExitCode::SUCCESS
-                }
-                Err(e) => {
-                    eprintln!("\x1b[31m[ERR]\x1b[0m {e}");
-                    ExitCode::from(1)
-                }
-            }
+            outcome(wallet::change_master_password_interactive(None, None))?
         }
         WalletCommands::Enroll { vault_id } => {
-            let res = aegis_core::wallet::enroll_vault_interactive(&vault_id, None, None);
-            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &res);
-            if res.success {
-                println!("\x1b[32m[OK]\x1b[0m {}", res.message);
-                ExitCode::SUCCESS
-            } else {
-                eprintln!("\x1b[31m[ERR]\x1b[0m {}", res.message);
-                ExitCode::from(1)
+            outcome(wallet::enroll_vault_interactive(&vault_id, None, None))?
+        }
+        WalletCommands::List { password_stdin } => {
+            let master = prompt(password_stdin, "Clave maestra de Aegis", false)?;
+            let ids = wallet::list_wallet_vault_ids_with_env(&master, &RealEnv)?;
+            println!("Bóvedas vinculadas ({})", ids.len());
+            for id in ids {
+                println!("  • {id}");
+            }
+        }
+        WalletCommands::Export {
+            archivo,
+            password_stdin,
+        } => {
+            let master = prompt(password_stdin, "Clave maestra de Aegis", false)?;
+            let password = prompt(password_stdin, "Nueva contraseña de recuperación", true)?;
+            let n = recovery::export(&RealEnv, &archivo, &master, &password)?;
+            println!(
+                "Copia cifrada y verificada. Claves guardadas · {n}. Guarda los datos de las bóvedas por separado."
+            );
+        }
+        WalletCommands::Verify {
+            archivo,
+            password_stdin,
+        } => {
+            let password = prompt(password_stdin, "Contraseña de recuperación", false)?;
+            let n = recovery::verify(&archivo, &password)?;
+            println!("Copia válida. Claves verificadas · {n}.");
+        }
+        WalletCommands::Restore {
+            archivo,
+            password_stdin,
+            replace,
+        } => {
+            ensure!(
+                replace || !wallet::wallet_exists(),
+                "Ya tienes una cartera. Usa --replace para sustituirla y conservar una copia cifrada de la anterior."
+            );
+            let password = prompt(password_stdin, "Contraseña de recuperación", false)?;
+            let master = prompt(password_stdin, "Nueva clave maestra de Aegis", true)?;
+            let result = recovery::restore(&RealEnv, &archivo, &password, &master, replace)?;
+            println!(
+                "Claves restauradas · {}. Si usabas el llavero del escritorio, vuelve a vincularlo.",
+                result.count
+            );
+            if let Some(previous) = result.previous {
+                println!("Cartera anterior guardada en {}", previous.display());
             }
         }
     }
+    Ok(())
+}
+
+#[test]
+fn password_input_keeps_spaces_and_rejects_empty_lines() {
+    let mut source = &b"  clave  \r\n\n"[..];
+    assert_eq!(line(&mut source).unwrap(), "  clave  ");
+    assert!(line(&mut source).is_err());
+    assert!(line(&mut source).is_err());
 }

@@ -1,3 +1,4 @@
+mod backup;
 mod desktop;
 mod flatpak;
 mod monitor;
@@ -82,6 +83,7 @@ impl VaultsPage {
         wallet_row.add_suffix(&btn_wallet_action);
         wallet_group.add(&wallet_row);
         settings.add(&wallet_group);
+        let export_button = backup::attach(&ctx, &settings, &refresh_holder);
         let desktop_controls =
             desktop::Controls::new(&ctx, &wallet_group, &settings, &refresh_holder);
 
@@ -102,6 +104,7 @@ impl VaultsPage {
                     while let Some(ch) = wallet_badge_box.first_child() {
                         wallet_badge_box.remove(&ch);
                     }
+                    export_button.set_sensitive(ws.initialized);
                     desktop_controls.render(&ctx, &ws, linked, &apps, &config);
                     if ws.initialized {
                         wallet_badge_box.append(&status_pill("Configurada", "aegis-pill-ok"));
@@ -173,7 +176,7 @@ impl VaultsPage {
                         &ctx.window,
                         "Cambiar la clave maestra",
                         "Introduce la clave actual y elige una nueva. Las claves individuales de tus bóvedas se conservarán.",
-                        [Field::Password("Clave maestra actual"), Field::Password("Nueva clave maestra")],
+                        [Field::Password("Clave maestra actual"), Field::NewPassword("Nueva clave maestra")],
                         "Cambiar clave",
                         move |old_pw, new_pw| {
                             if new_pw.is_empty() {
@@ -200,21 +203,13 @@ impl VaultsPage {
                 } else {
                     let c2 = ctx.clone();
                     let rf2 = Rc::clone(&rf);
-                    prompt_two_inputs(
+                    crate::ui_helpers::prompt_fields(
                         &ctx.window,
                         "Configurar la cartera",
                         "Elige una clave maestra para proteger las claves individuales de tus bóvedas.",
-                        [Field::Password("Nueva clave maestra"), Field::Password("Repite la clave maestra")],
+                        [Field::NewPassword("Nueva clave maestra")],
                         "Configurar cartera",
-                        move |pw1, pw2| {
-                            if pw1.is_empty() {
-                                c2.toast("La clave maestra no puede estar vacía");
-                                return;
-                            }
-                            if pw1 != pw2 {
-                                c2.toast("Las claves no coinciden");
-                                return;
-                            }
+                        move |[pw1]| {
                             let c3 = c2.clone();
                             let rf3 = Rc::clone(&rf2);
                             c2.toast("Configurando la cartera…");
@@ -235,22 +230,28 @@ impl VaultsPage {
         {
             let ctx = ctx.clone();
             let rf = Rc::clone(&refresh_holder);
+            let wallet_state = wallet_state.clone();
             btn_new_vault.connect_clicked(move |_| {
+                let field = if wallet_state.borrow().as_ref().is_some_and(|s| s.initialized) {
+                    Field::Password("Clave maestra")
+                } else {
+                    Field::NewPassword("Nueva clave maestra")
+                };
                 let c2 = ctx.clone();
                 let rf2 = Rc::clone(&rf);
                 prompt_two_inputs(
                     &ctx.window,
                     "Crear nueva bóveda cifrada",
                     "La carpeta se creará en ~/Vaults. Si aún no tienes cartera, elige una clave maestra para configurarla.",
-                    [Field::Text("Nombre de la bóveda"), Field::Password("Clave maestra")],
+                    [Field::Text("Nombre de la bóveda"), field],
                     "Crear bóveda",
                     move |name, pw| {
                         let c3 = c2.clone();
                         let rf3 = Rc::clone(&rf2);
-                        let pass = if pw.is_empty() { None } else { Some(pw) };
+                        if pw.is_empty() {c2.toast("Introduce la clave maestra."); return;}
                         c2.toast(&format!("Creando bóveda {name}..."));
                         c2.spawn_action(
-                            move || vault_manager::create_vault(&name, pass),
+                            move || vault_manager::create_vault(&name, Some(pw)),
                             move |out| {
                                 c3.toast(&out.message);
                                 refresh_after_change(&rf3, out.success);

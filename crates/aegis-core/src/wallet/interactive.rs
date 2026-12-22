@@ -16,9 +16,9 @@ pub fn init_wallet_interactive_with_env(
 ) -> ActionOutcome {
     let pw = match password_override {
         Some(p) if !p.is_empty() => p,
-        _ => match prompt_wallet_password(
-            "Create Aegis Master Wallet (oo7)",
-            "Choose ONE strong Master Password for your Aegis oo7 Wallet.\nEvery encrypted vault will get its own unique 256-bit key protected by this password:",
+        _ => match prompt_password_with_env(
+            "Crear la cartera de Aegis",
+            "Elige una clave maestra para proteger las claves individuales de tus bóvedas.",
             true,
             env,
         ) {
@@ -38,7 +38,7 @@ pub fn init_wallet_interactive_with_env(
             action_id: "wallet-init".into(),
             success: true,
             message: format!(
-                "Aegis Master Wallet (oo7) ready at {}.",
+                "Cartera configurada en {}.",
                 keyring_file_path_with_env(env).display()
             ),
         },
@@ -67,15 +67,15 @@ pub fn change_master_password_interactive_with_env(
         return ActionOutcome {
             action_id: "wallet-change-password".into(),
             success: false,
-            message: "Aegis Master Wallet (oo7) is not initialized yet.".into(),
+            message: "Primero configura la cartera de Aegis.".into(),
         };
     }
 
     let old_pw = match old_override {
         Some(p) if !p.is_empty() => p,
-        _ => match prompt_wallet_password(
-            "Aegis Master Wallet — Current Password",
-            "Enter your current Aegis Master Password:",
+        _ => match prompt_password_with_env(
+            "Clave maestra actual",
+            "Introduce tu clave maestra actual.",
             false,
             env,
         ) {
@@ -100,9 +100,9 @@ pub fn change_master_password_interactive_with_env(
 
     let new_pw = match new_override {
         Some(p) if !p.is_empty() => p,
-        _ => match prompt_wallet_password(
-            "Aegis Master Wallet — New Password",
-            "Choose a new strong Aegis Master Password (re-encrypts all vault keys atomically):",
+        _ => match prompt_password_with_env(
+            "Nueva clave maestra",
+            "Elige una nueva clave maestra para proteger tus bóvedas.",
             true,
             env,
         ) {
@@ -121,7 +121,7 @@ pub fn change_master_password_interactive_with_env(
         Ok(()) => ActionOutcome {
             action_id: "wallet-change-password".into(),
             success: true,
-            message: "Aegis Master Wallet (oo7) password updated for all managed vaults.".into(),
+            message: "Clave maestra actualizada para todas las bóvedas vinculadas.".into(),
         },
         Err(e) => ActionOutcome {
             action_id: "wallet-change-password".into(),
@@ -151,16 +151,16 @@ pub fn enroll_vault_interactive_with_env(
         _ => {
             let is_new = !wallet_exists_with_env(env);
             let title = if is_new {
-                "Create Aegis Master Wallet (oo7)"
+                "Crear la cartera de Aegis"
             } else {
-                "Unlock Aegis Master Wallet (oo7)"
+                "Desbloquear la cartera de Aegis"
             };
             let prompt = if is_new {
-                "Choose ONE Master Password for your Aegis oo7 Wallet:"
+                "Elige una clave maestra para la cartera."
             } else {
-                "Enter your Aegis Master Password:"
+                "Introduce la clave maestra de Aegis."
             };
-            match prompt_wallet_password(title, prompt, is_new, env) {
+            match prompt_password_with_env(title, prompt, is_new, env) {
                 Ok(p) => p,
                 Err(e) => {
                     return ActionOutcome {
@@ -175,10 +175,10 @@ pub fn enroll_vault_interactive_with_env(
 
     let vault_pw = match vault_pw_override {
         Some(p) if !p.is_empty() => p,
-        _ => match prompt_wallet_password(
-            &format!("Enroll Vault: {vault_id}"),
+        _ => match prompt_password_with_env(
+            &format!("Vincular la bóveda «{vault_id}»"),
             &format!(
-                "Enter the existing gocryptfs password for vault '{vault_id}' to store inside your oo7 Master Wallet:"
+                "Introduce la contraseña de gocryptfs de «{vault_id}» para guardarla en la cartera."
             ),
             false,
             env,
@@ -205,7 +205,7 @@ pub fn enroll_vault_interactive_with_env(
             action_id: format!("wallet-enroll-{vault_id}"),
             success: true,
             message: format!(
-                "Vault '{vault_id}' enrolled in Aegis Master Wallet (oo7). You can now open it with your Master Password."
+                "Bóveda «{vault_id}» vinculada a la cartera. Ya puedes abrirla con la clave maestra."
             ),
         },
         Err(e) => ActionOutcome {
@@ -216,47 +216,72 @@ pub fn enroll_vault_interactive_with_env(
     }
 }
 
-fn prompt_wallet_password(
+pub fn prompt_password_with_env(
     title: &str,
     prompt: &str,
     new_password: bool,
     env: &dyn SystemEnv,
 ) -> Result<String, String> {
+    let get = |command: &str, args: &[&str]| {
+        let out = env
+            .run_cmd(command, args)
+            .map_err(|e| format!("Error de {command}. {e}"))?;
+        if !out.success {
+            return Err("Operación cancelada.".to_string());
+        }
+        let pw = out.stdout.trim_end_matches(['\r', '\n']).to_string();
+        if pw.is_empty() {
+            return Err("La contraseña no puede estar vacía.".to_string());
+        }
+        Ok(pw)
+    };
     if env.command_exists("kdialog") {
         let mode = if new_password {
             "--newpassword"
         } else {
             "--password"
         };
-        let out = env
-            .run_cmd("kdialog", &["--title", title, mode, prompt])
-            .map_err(|e| format!("kdialog failed: {e}"))?;
-        if !out.success {
-            return Err("Cancelled by user.".into());
-        }
-        let pw = out.stdout.trim_end_matches(&['\r', '\n'][..]).to_string();
-        if pw.is_empty() {
-            return Err("Password cannot be empty.".into());
-        }
-        return Ok(pw);
+        return get("kdialog", &["--title", title, mode, prompt]);
     }
-
     if env.command_exists("zenity") {
-        let out = env
-            .run_cmd("zenity", &["--password", "--title", title])
-            .map_err(|e| format!("zenity failed: {e}"))?;
-        if !out.success {
-            return Err("Cancelled by user.".into());
-        }
-        let pw = out.stdout.trim_end_matches(&['\r', '\n'][..]).to_string();
-        if pw.is_empty() {
-            return Err("Password cannot be empty.".into());
-        }
-        return Ok(pw);
+        return confirmed_prompt(new_password, |repeat| {
+            let label = if repeat {
+                format!("Repite la contraseña · {title}")
+            } else {
+                title.to_string()
+            };
+            get("zenity", &["--password", "--title", &label])
+        });
     }
+    Err("Falta KDialog o Zenity. Usa --password-stdin si el comando lo admite.".into())
+}
 
-    Err(
-        "No GUI password dialog (kdialog/zenity) found; pass password via `--password-stdin`."
-            .into(),
-    )
+fn confirmed_prompt(
+    new: bool,
+    mut ask: impl FnMut(bool) -> Result<String, String>,
+) -> Result<String, String> {
+    let password = ask(false)?;
+    if new && password != ask(true)? {
+        return Err("Las contraseñas no coinciden.".into());
+    }
+    Ok(password)
+}
+
+#[test]
+fn confirmation_preserves_spaces_and_respects_cancellation() {
+    let ask = |repeat| Ok(if repeat { "clave" } else { " clave " }.to_owned());
+    assert_eq!(confirmed_prompt(false, ask).unwrap(), " clave ");
+    assert!(confirmed_prompt(true, ask).is_err());
+    assert!(
+        confirmed_prompt(true, |repeat| if repeat {
+            Err("cancelado".into())
+        } else {
+            Ok("clave".into())
+        })
+        .is_err()
+    );
+    assert_eq!(
+        confirmed_prompt(true, |_| Ok(" clave ".into())).unwrap(),
+        " clave "
+    );
 }

@@ -252,15 +252,12 @@ pub(super) fn vault(engine: &AegisEngine, action: VaultCommands) -> ExitCode {
             app_id,
             password_stdin,
         } => {
-            let pw = if password_stdin {
-                let mut buf = String::new();
-                if std::io::Read::read_to_string(&mut std::io::stdin(), &mut buf).is_err() {
-                    eprintln!("\x1b[31m[ERR]\x1b[0m Failed reading password from stdin.");
-                    return ExitCode::from(1);
+            let pw = match super::wallet::stdin_password(password_stdin) {
+                Ok(value) => value,
+                Err(e) => {
+                    eprintln!("[ERR] {e}");
+                    return ExitCode::FAILURE;
                 }
-                Some(buf.lines().next().unwrap_or("").to_string())
-            } else {
-                None
             };
             let res = aegis_core::vault_manager::encrypt_flatpak_app(&app_id, pw);
             aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &res);
@@ -276,15 +273,12 @@ pub(super) fn vault(engine: &AegisEngine, action: VaultCommands) -> ExitCode {
             app_id,
             password_stdin,
         } => {
-            let pw = if password_stdin {
-                let mut buf = String::new();
-                if std::io::Read::read_to_string(&mut std::io::stdin(), &mut buf).is_err() {
-                    eprintln!("\x1b[31m[ERR]\x1b[0m Failed reading password from stdin.");
-                    return ExitCode::from(1);
+            let pw = match super::wallet::stdin_password(password_stdin) {
+                Ok(value) => value,
+                Err(e) => {
+                    eprintln!("[ERR] {e}");
+                    return ExitCode::FAILURE;
                 }
-                Some(buf.lines().next().unwrap_or("").to_string())
-            } else {
-                None
             };
             let res = aegis_core::vault_manager::decrypt_flatpak_app(&app_id, pw);
             aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &res);
@@ -347,15 +341,12 @@ pub(super) fn vault(engine: &AegisEngine, action: VaultCommands) -> ExitCode {
             name,
             password_stdin,
         } => {
-            let pw = if password_stdin {
-                let mut buf = String::new();
-                if std::io::Read::read_to_string(&mut std::io::stdin(), &mut buf).is_err() {
-                    eprintln!("\x1b[31m[ERR]\x1b[0m Failed reading password from stdin.");
-                    return ExitCode::from(1);
+            let pw = match super::wallet::stdin_password(password_stdin) {
+                Ok(value) => value,
+                Err(e) => {
+                    eprintln!("[ERR] {e}");
+                    return ExitCode::FAILURE;
                 }
-                Some(buf.lines().next().unwrap_or("").to_string())
-            } else {
-                None
             };
             let res = aegis_core::vault_manager::open_vault_by_name_or_app_with_env(
                 &name,

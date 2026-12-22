@@ -15,3 +15,21 @@ Para retirar la copia del llavero, usa **Desvincular**. Si cambias la clave maes
 ## Comprobar la apertura
 
 Selecciona una bóveda cerrada, bloquea y desbloquea el escritorio y actualiza **Bóvedas**. El apartado **Abrir al desbloquear la sesión** muestra la hora del último intento y el número de bóvedas abiertas, ya abiertas y pendientes. El resumen se guarda en `$XDG_RUNTIME_DIR/aegis-vault-unlock.json` durante la sesión, sin nombres ni rutas de bóvedas. Si no has seleccionado ninguna, el monitor no intenta abrirlas.
+
+## Recuperar las claves de las bóvedas
+
+En **Bóvedas → Cartera y acceso → Recuperación de la cartera**, elige **Crear copia**. Selecciona un archivo nuevo en otro dispositivo y confirma una contraseña diferente de la clave maestra. Guárdala por separado. Usa **Comprobar** para verificar que puedes abrir la copia y leer sus claves. Renueva la copia al añadir o cambiar claves.
+
+La copia contiene las claves de la cartera. Guarda también los directorios cifrados de las bóvedas cerradas, incluido su archivo `gocryptfs.conf`, y la configuración de los puntos de montaje. La comprobación de la cartera no abre cada bóveda ni verifica los datos. Una copia antigua puede contener una clave anterior de una bóveda recreada con el mismo nombre.
+
+Para recuperar el acceso, selecciona **Restaurar**, abre la copia con su contraseña y confirma una clave maestra nueva. Si ya hay una cartera, Aegis solicita su sustitución y conserva el archivo cifrado anterior en `~/.local/share/aegis/keyrings/v1/`. Rechaza la sustitución si la copia omite algún identificador del índice local. Revisa las bóvedas antes de retirar la cartera anterior. Si habías vinculado la cartera al escritorio, desvincúlala y vuelve a vincularla.
+
+Las mismas acciones están disponibles en la terminal.
+
+```sh
+aegisctl wallet export /ruta/a/cartera-aegis.keyring
+aegisctl wallet verify /ruta/a/cartera-aegis.keyring
+aegisctl wallet restore /ruta/a/cartera-aegis.keyring
+```
+
+Para sustituir una cartera existente, añade `--replace` a `restore`. Para automatizarlo, `--password-stdin` lee una línea por contraseña. En la exportación se leen la clave maestra, la contraseña de recuperación y su repetición. La comprobación lee solo la contraseña de recuperación. La restauración lee esa contraseña y dos veces la nueva clave maestra. Los espacios cuentan. Evita escribir secretos como argumentos o en el historial del shell.

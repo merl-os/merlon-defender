@@ -1,13 +1,14 @@
 pub mod desktop;
 mod interactive;
 mod keys;
+pub mod recovery;
 use crate::env::{RealEnv, SystemEnv};
 use anyhow::{Context, Result, bail};
 use futures_lite::future::block_on;
 pub use interactive::{
     change_master_password_interactive, change_master_password_interactive_with_env,
     enroll_vault_interactive, enroll_vault_interactive_with_env, init_wallet_interactive,
-    init_wallet_interactive_with_env,
+    init_wallet_interactive_with_env, prompt_password_with_env,
 };
 pub use keys::generate_vault_key;
 use oo7::{Secret, file::UnlockedKeyring};
@@ -15,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 const KEYRING_NAME: &str = "aegis-vaults";
 const SERVICE_ATTR: &str = "aegis-vault";
@@ -50,11 +51,18 @@ fn index_logical_path(env: &dyn SystemEnv) -> PathBuf {
 }
 
 fn load_index_with_env(env: &dyn SystemEnv) -> BTreeSet<String> {
-    env.read_file(&index_logical_path(env))
-        .ok()
-        .and_then(|txt| serde_json::from_str::<WalletIndex>(&txt).ok())
-        .map(|idx| idx.vault_ids)
-        .unwrap_or_default()
+    read_index(env).unwrap_or_default()
+}
+
+fn read_index(env: &dyn SystemEnv) -> Result<BTreeSet<String>> {
+    let path = env.resolve_path(&index_logical_path(env));
+    if !path.try_exists()? {
+        return Ok(BTreeSet::new());
+    }
+    let idx: WalletIndex = serde_json::from_slice(&fs::read(path)?).context(
+        "El índice de la cartera está dañado. Comprueba las claves con aegisctl wallet list.",
+    )?;
+    Ok(idx.vault_ids)
 }
 
 fn save_index_with_env(ids: &BTreeSet<String>, env: &dyn SystemEnv) -> Result<()> {
@@ -62,7 +70,10 @@ fn save_index_with_env(ids: &BTreeSet<String>, env: &dyn SystemEnv) -> Result<()
         vault_ids: ids.clone(),
     };
     let json = serde_json::to_string_pretty(&idx)?;
-    env.write_file(&index_logical_path(env), &format!("{json}\n"), 0o600)?;
+    crate::local_file::replace(
+        &env.resolve_path(&index_logical_path(env)),
+        format!("{json}\n").as_bytes(),
+    )?;
     Ok(())
 }
 
@@ -105,11 +116,24 @@ fn ensure_keyring_dirs(env: &dyn SystemEnv) -> Result<PathBuf> {
     Ok(dir)
 }
 
+fn write_lock(env: &dyn SystemEnv) -> Result<fs::File> {
+    let dir = ensure_keyring_dirs(env)?;
+    let file = fs::File::open(dir)?;
+    file.try_lock()
+        .context("La cartera se está actualizando. Inténtalo de nuevo.")?;
+    Ok(file)
+}
+
 /// Initializes a brand-new `oo7` encrypted Master Wallet file with the chosen Master Password.
 /// Stores a sentinel record so wrong master passwords are always rejected immediately.
 pub fn init_wallet_with_env(master_password: &str, env: &dyn SystemEnv) -> Result<()> {
+    let _lock = write_lock(env)?;
+    init_locked(master_password, env)
+}
+
+fn init_locked(master_password: &str, env: &dyn SystemEnv) -> Result<()> {
     if master_password.is_empty() {
-        bail!("Master password cannot be empty.");
+        bail!("La clave maestra no puede estar vacía.");
     }
     if wallet_exists_with_env(env) {
         // Verify the provided master password unlocks the existing wallet
@@ -117,12 +141,17 @@ pub fn init_wallet_with_env(master_password: &str, env: &dyn SystemEnv) -> Resul
         return Ok(());
     }
 
+    if keyring_file_path_with_env(env).is_symlink() || !read_index(env)?.is_empty() {
+        bail!(
+            "Falta el archivo de la cartera anterior. Restaura su copia antes de crear más bóvedas."
+        );
+    }
     let dir = ensure_keyring_dirs(env)?;
     block_on(async {
         let keyring =
             UnlockedKeyring::open_at(&dir, KEYRING_NAME, Some(Secret::text(master_password)))
                 .await
-                .map_err(|e| anyhow::anyhow!("oo7 keyring init failed: {e}"))?;
+                .map_err(|e| anyhow::anyhow!("Error al crear la cartera. {e}"))?;
         keyring
             .create_item(
                 "Aegis Master Wallet Sentinel",
@@ -131,7 +160,9 @@ pub fn init_wallet_with_env(master_password: &str, env: &dyn SystemEnv) -> Resul
                 true,
             )
             .await
-            .map_err(|e| anyhow::anyhow!("oo7 sentinel write failed: {e}"))?;
+            .map_err(|e| {
+                anyhow::anyhow!("Error al guardar la identificación de la cartera. {e}")
+            })?;
         Ok::<(), anyhow::Error>(())
     })?;
 
@@ -142,26 +173,31 @@ pub fn init_wallet_with_env(master_password: &str, env: &dyn SystemEnv) -> Resul
 }
 
 fn unlock_existing_keyring(master_password: &str, env: &dyn SystemEnv) -> Result<UnlockedKeyring> {
-    let kp = keyring_file_path_with_env(env);
-    if !kp.is_file() {
-        bail!("Aegis oo7 Master Wallet is not initialized yet.");
+    unlock_file(&keyring_file_path_with_env(env), master_password)
+}
+
+fn unlock_file(kp: &Path, master_password: &str) -> Result<UnlockedKeyring> {
+    if !kp.is_file() || kp.is_symlink() {
+        bail!("Falta la cartera de Aegis o la ruta no es válida.");
     }
     block_on(async {
-        let keyring = UnlockedKeyring::load(&kp, Some(Secret::text(master_password)))
+        let keyring = UnlockedKeyring::load(kp, Some(Secret::text(master_password)))
             .await
             .map_err(|_| {
-                anyhow::anyhow!("Incorrect Master Password (oo7 keyring unlock failed).")
+                anyhow::anyhow!(
+                    "No se pudo abrir la cartera. Comprueba la contraseña y el archivo."
+                )
             })?;
         // Double-check sentinel item so empty/tampered files cannot bypass validation
         let sentinel = keyring
             .lookup_item(&[("service", SENTINEL_SERVICE), ("type", "sentinel")])
             .await
-            .map_err(|e| anyhow::anyhow!("oo7 sentinel read failed: {e}"))?;
+            .map_err(|e| anyhow::anyhow!("Error al leer la identificación de la cartera. {e}"))?;
         let Some(item) = sentinel else {
-            bail!("oo7 Master Wallet sentinel missing.");
+            bail!("Falta la identificación de la cartera.");
         };
         if item.secret().as_bytes() != SENTINEL_VALUE.as_bytes() {
-            bail!("oo7 Master Wallet sentinel mismatch.");
+            bail!("La identificación de la cartera no coincide.");
         }
         Ok(keyring)
     })
@@ -181,8 +217,9 @@ pub fn store_vault_key_with_env(
     master_password: &str,
     env: &dyn SystemEnv,
 ) -> Result<()> {
+    let _lock = write_lock(env)?;
     if !wallet_exists_with_env(env) {
-        init_wallet_with_env(master_password, env)?;
+        init_locked(master_password, env)?;
     }
     let keyring = unlock_existing_keyring(master_password, env)?;
     block_on(async {
@@ -194,7 +231,7 @@ pub fn store_vault_key_with_env(
                 true,
             )
             .await
-            .map_err(|e| anyhow::anyhow!("oo7 store_vault_key failed: {e}"))
+            .map_err(|e| anyhow::anyhow!("No se pudo guardar la clave en la cartera. {e}"))
     })?;
 
     let mut ids = load_index_with_env(env);
@@ -215,13 +252,14 @@ pub fn get_vault_key_with_env(
         keyring
             .lookup_item(&[("service", SERVICE_ATTR), ("vault_id", vault_id)])
             .await
-            .map_err(|e| anyhow::anyhow!("oo7 lookup failed: {e}"))
+            .map_err(|e| anyhow::anyhow!("No se pudo consultar la clave. {e}"))
     })?;
 
     let key_str = match found {
         Some(item) => {
             let bytes = item.secret().as_bytes().to_vec();
-            let s = String::from_utf8(bytes).context("stored vault key is not valid UTF-8")?;
+            let s = String::from_utf8(bytes)
+                .context("La clave guardada contiene caracteres no válidos")?;
             Some(s)
         }
         None => None,
@@ -236,6 +274,7 @@ pub fn remove_vault_key_with_env(
     master_password: &str,
     env: &dyn SystemEnv,
 ) -> Result<()> {
+    let _lock = write_lock(env)?;
     if !wallet_exists_with_env(env) {
         return Ok(());
     }
@@ -244,7 +283,7 @@ pub fn remove_vault_key_with_env(
         keyring
             .delete(&[("service", SERVICE_ATTR), ("vault_id", vault_id)])
             .await
-            .map_err(|e| anyhow::anyhow!("oo7 delete failed: {e}"))
+            .map_err(|e| anyhow::anyhow!("No se pudo retirar la clave. {e}"))
     })?;
     drop(keyring);
 
@@ -259,12 +298,13 @@ pub fn list_wallet_vault_ids_with_env(
     master_password: &str,
     env: &dyn SystemEnv,
 ) -> Result<Vec<String>> {
+    let _lock = write_lock(env)?;
     let keyring = unlock_existing_keyring(master_password, env)?;
     let items = block_on(async {
         keyring
             .search_items(&[("service", SERVICE_ATTR)])
             .await
-            .map_err(|e| anyhow::anyhow!("oo7 search failed: {e}"))
+            .map_err(|e| anyhow::anyhow!("No se pudieron consultar las bóvedas. {e}"))
     })?;
 
     let mut ids: BTreeSet<String> = BTreeSet::new();
@@ -274,7 +314,7 @@ pub fn list_wallet_vault_ids_with_env(
         }
     }
     drop(keyring);
-    let _ = save_index_with_env(&ids, env);
+    save_index_with_env(&ids, env)?;
     Ok(ids.into_iter().collect())
 }
 
@@ -285,17 +325,19 @@ pub fn change_master_password_with_env(
     new_master_password: &str,
     env: &dyn SystemEnv,
 ) -> Result<()> {
+    let _lock = write_lock(env)?;
     if new_master_password.is_empty() {
-        bail!("New Master Password cannot be empty.");
+        bail!("La nueva clave maestra no puede estar vacía.");
     }
     let keyring = unlock_existing_keyring(old_master_password, env)?;
     block_on(async {
         keyring
             .change_secret(Secret::text(new_master_password))
             .await
-            .map_err(|e| anyhow::anyhow!("oo7 change_secret failed: {e}"))
+            .map_err(|e| anyhow::anyhow!("No se pudo cambiar la clave maestra. {e}"))
     })?;
     drop(keyring);
+    drop(_lock);
     if env.is_live_desktop() && desktop::linked().ok() == Some(true) {
         desktop::link(new_master_password).map_err(|e| {
             anyhow::anyhow!(

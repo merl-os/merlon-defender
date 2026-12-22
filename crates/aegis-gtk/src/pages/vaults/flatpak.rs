@@ -1,5 +1,5 @@
-use crate::ui_helpers::prompt_single_input;
 use crate::ui_helpers::{AppCtx, RefreshSlot, status_pill};
+use crate::ui_helpers::{Field, prompt_fields, prompt_single_input};
 use adw::prelude::*;
 use aegis_core::vault_manager::{self, FlatpakAppVaultInfo, FlatpakVaultMode, format_bytes};
 use gtk4 as gtk;
@@ -433,22 +433,21 @@ fn prompt_encrypt_app(
         )
     } else {
         format!(
-            "Introduce una contraseña para cifrar los datos de {display_name} ({app_id}). Cierra la aplicación antes de continuar."
+            "Crea una clave maestra para tu cartera y cifra los datos de {display_name} ({app_id}). Cierra la aplicación antes de continuar."
         )
     };
     let c2 = ctx.clone();
-    prompt_single_input(
+    prompt_fields(
         &ctx.window,
         &format!("Cifrar {display_name}"),
         &body,
-        if wallet_ready {
-            "Clave maestra"
+        [if wallet_ready {
+            Field::Password("Clave maestra")
         } else {
-            "Contraseña de la bóveda"
-        },
+            Field::NewPassword("Nueva clave maestra")
+        }],
         "Cifrar aplicación",
-        true,
-        move |pw| {
+        move |[pw]| {
             let id = app_id.clone();
             let c3 = c2.clone();
             let rh = Rc::clone(&refresh_holder);
