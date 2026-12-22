@@ -153,23 +153,23 @@ fn make_relative_path(from_dir: &Path, to_path: &Path) -> PathBuf {
 /// Rewrites any internal symlinks inside `staging_root` that still point to a migrated
 /// external `~/Vaults/...` path so they become portable relative symlinks inside `~/.var/app/<app_id>`
 /// (valid both on the host and inside Flatpak's sandbox!).
-pub(super) fn rewrite_internal_vault_symlinks(staging_root: &Path, migrated: &[VaultSymlinkRef]) {
+pub(super) fn rewrite_internal_vault_symlinks(
+    staging_root: &Path,
+    migrated: &[VaultSymlinkRef],
+) -> std::io::Result<()> {
     if migrated.is_empty() {
-        return;
+        return Ok(());
     }
     let mut stack = vec![(staging_root.to_path_buf(), PathBuf::new(), 0usize)];
     while let Some((cur_abs, cur_rel, depth)) = stack.pop() {
-        let Ok(entries) = fs::read_dir(&cur_abs) else {
-            continue;
-        };
-        for entry in entries.flatten() {
+        for entry in fs::read_dir(&cur_abs)? {
+            let entry = entry?;
             let p = entry.path();
             let rel = cur_rel.join(entry.file_name());
-            let Ok(meta) = p.symlink_metadata() else {
-                continue;
-            };
+            let meta = p.symlink_metadata()?;
             if meta.file_type().is_symlink() {
-                if let Ok(raw_target) = fs::read_link(&p) {
+                {
+                    let raw_target = fs::read_link(&p)?;
                     // Normalize trailing slash before matching migrated prefix
                     let target_clean =
                         PathBuf::from(raw_target.to_string_lossy().trim_end_matches('/'));
@@ -184,8 +184,8 @@ pub(super) fn rewrite_internal_vault_symlinks(staging_root: &Path, migrated: &[V
                             };
                             let parent_rel = rel.parent().unwrap_or(Path::new(""));
                             let rel_link = make_relative_path(parent_rel, &new_dest_rel);
-                            let _ = fs::remove_file(&p);
-                            let _ = std::os::unix::fs::symlink(&rel_link, &p);
+                            fs::remove_file(&p)?;
+                            std::os::unix::fs::symlink(&rel_link, &p)?;
                             break;
                         }
                     }
@@ -195,6 +195,7 @@ pub(super) fn rewrite_internal_vault_symlinks(staging_root: &Path, migrated: &[V
             }
         }
     }
+    Ok(())
 }
 
 /// Strips obsolete `~/Vaults/...` entries from `~/.local/share/flatpak/overrides/<app_id>`

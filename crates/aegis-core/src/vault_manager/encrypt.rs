@@ -1,18 +1,21 @@
 use super::creation::prompt_password_with_env;
 use super::filesystem::{
-    dir_is_non_empty, find_external_vault_symlinks, rewrite_internal_vault_symlinks,
-    strip_vault_entries_from_flatpak_override, unmount_fuse_path_with_env,
+    find_external_vault_symlinks, strip_vault_entries_from_flatpak_override,
+    unmount_fuse_path_with_env,
 };
 use super::inventory::list_flatpak_apps_with_env;
 use super::launchers::configure_launch;
+use super::migration::{self, Migration};
 use super::plasma::is_path_mounted_with_env;
 use super::registration::{notify_kde_vault_daemon, register_in_plasmavaultrc_with_env};
 use super::validation::validate_flatpak_id;
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;
 use crate::wallet;
+use anyhow::{Context, Result, ensure};
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::DirBuilderExt;
+use std::path::Path;
 use zeroize::Zeroizing;
 
 /// Universal Flatpak Vaulting: creates a dedicated `gocryptfs` vault mounted directly on
@@ -59,7 +62,7 @@ pub fn encrypt_flatpak_app_with_env(
 
     // 2. Refuse if the Flatpak is currently running
     if let Err(message) = super::runtime::require_stopped(env, app_id, || {
-        format!("Close {friendly_name} ({app_id}) before encrypting its Flatpak vault.")
+        format!("Cierra {friendly_name} ({app_id}) antes de cifrar sus datos.")
     }) {
         return ActionOutcome {
             action_id,
@@ -78,7 +81,7 @@ pub fn encrypt_flatpak_app_with_env(
     let real_enc_dir = env.resolve_path(&enc_dir);
     let vault_display_name = format!("Flatpak: {friendly_name}");
 
-    let _device_lock = if env.is_live_desktop() {
+    let _device_lock = if env.is_live_desktop() && real_enc_dir.exists() {
         match super::session::lock_device(&enc_dir) {
             Ok(guard) => Some(guard),
             Err(message) => {
@@ -116,6 +119,16 @@ pub fn encrypt_flatpak_app_with_env(
         };
     }
 
+    if real_app_dir.is_symlink()
+        || (real_app_dir.exists()
+            && (!real_app_dir.is_dir() || super::recovery::mounted_below_path(&real_app_dir)))
+    {
+        return ActionOutcome {
+            action_id,
+            success: false,
+            message: "El perfil debe ser una carpeta local sin montajes activos.".into(),
+        };
+    }
     // 4. Detect any external ~/Vaults/<Name>/... symlinks to migrate seamlessly
     let external_vault_links = if real_app_dir.is_dir() {
         find_external_vault_symlinks(&real_app_dir, &env.resolve_path(&vaults_root))
@@ -130,7 +143,7 @@ pub fn encrypt_flatpak_app_with_env(
                 action_id,
                 success: false,
                 message: format!(
-                    "Unlock vault '{}' first so Aegis can migrate {}'s existing data directly into its encrypted Flatpak vault.",
+                    "Abre la bóveda «{}» para importar los datos de {}.",
                     link.vault_name, friendly_name
                 ),
             };
@@ -159,7 +172,7 @@ pub fn encrypt_flatpak_app_with_env(
 
     // 5. Obtain Aegis Master Password (oo7) and generate a unique 256-bit key for this app's vault
     let wallet_exists = wallet::wallet_exists_with_env(env);
-    let master_password = match password_override {
+    let master_password = Zeroizing::new(match password_override {
         Some(p) if !p.is_empty() => p,
         _ => {
             let title = if wallet_exists {
@@ -187,7 +200,7 @@ pub fn encrypt_flatpak_app_with_env(
                 }
             }
         }
-    };
+    });
 
     // Verify Master Password BEFORE touching any app files
     if wallet_exists && let Err(e) = wallet::verify_master_password_with_env(&master_password, env)
@@ -210,380 +223,197 @@ pub fn encrypt_flatpak_app_with_env(
         }
     };
 
-    // 6. Initialize encrypted backing directory (`0700`)
-    if let Err(e) = fs::create_dir_all(&real_enc_dir)
-        .and_then(|_| fs::set_permissions(&real_enc_dir, fs::Permissions::from_mode(0o700)))
-    {
-        return ActionOutcome {
-            action_id,
-            success: false,
-            message: format!("Failed creating {}: {e}", enc_dir.display()),
-        };
+    let password = Zeroizing::new(password);
+    let operation = Encryption {
+        id: app_id,
+        name: &vault_display_name,
+        env,
+        app: &app_dir,
+        device: &enc_dir,
+        password: &password,
+        master: &master_password,
+    };
+    let result = operation.run(&external_vault_links);
+    ActionOutcome {
+        action_id,
+        success: result.is_ok(),
+        message: match result {
+            Ok(note) => format!("Datos de {friendly_name} cifrados. {note}"),
+            Err(error) => format!("{error:#}"),
+        },
     }
+}
 
-    let init_stdin = format!("{password}\n{password}\n");
-    let init_out = env.run_cmd_with_stdin(
-        "gocryptfs",
-        &["-init", "-q", &enc_dir.to_string_lossy()],
-        &init_stdin,
-    );
-    match init_out {
-        Ok(o) if o.success => {}
-        Ok(o) => {
-            let _ = fs::remove_dir_all(&real_enc_dir);
-            return ActionOutcome {
-                action_id,
-                success: false,
-                message: format!("gocryptfs -init failed: {}", o.stderr.trim()),
-            };
-        }
-        Err(e) => {
-            let _ = fs::remove_dir_all(&real_enc_dir);
-            return ActionOutcome {
-                action_id,
-                success: false,
-                message: format!("Failed to run gocryptfs -init: {e}"),
-            };
-        }
-    }
+struct Encryption<'a> {
+    id: &'a str,
+    name: &'a str,
+    env: &'a dyn SystemEnv,
+    app: &'a Path,
+    device: &'a Path,
+    password: &'a str,
+    master: &'a str,
+}
 
-    // 7. Special Steam optimization: if Steam has a local `steamapps/common` game library inside
-    //    `~/.var/app/com.valvesoftware.Steam` (and no external SteamLibrary override already configured),
-    //    keep large games outside FUSE at `~/SteamLibrary` for native NVMe speed.
-    let mut steam_note = String::new();
-    if app_id == "com.valvesoftware.Steam" {
-        let existing_override = env
-            .read_file(&home.join(".local/share/flatpak/overrides/com.valvesoftware.Steam"))
-            .unwrap_or_default();
-        let has_external_lib = existing_override.contains("SteamLibrary");
-        if !has_external_lib {
-            let games_dir = home.join("SteamLibrary");
-            let real_games_dir = env.resolve_path(&games_dir);
-            let steamapps_path = real_app_dir.join("data/Steam/steamapps");
-            let has_local_games = steamapps_path.is_dir()
-                && !steamapps_path.is_symlink()
-                && dir_is_non_empty(&steamapps_path.join("common"));
-            if has_local_games {
-                let _ = fs::create_dir_all(&real_games_dir);
-                let cp = env.run_cmd(
-                    "cp",
-                    &[
-                        "-a",
-                        &format!("{}/.", steamapps_path.to_string_lossy()),
-                        &real_games_dir.to_string_lossy(),
-                    ],
-                );
-                if cp.map(|o| o.success).unwrap_or(false) {
-                    let old_steamapps = real_app_dir.join(format!(
-                        "data/Steam/steamapps.aegis-old-{}",
-                        std::process::id()
-                    ));
-                    if fs::rename(&steamapps_path, &old_steamapps).is_ok() {
-                        if std::os::unix::fs::symlink(&games_dir, &steamapps_path).is_ok() {
-                            let _ = fs::remove_dir_all(&old_steamapps);
-                        } else {
-                            let _ = fs::rename(&old_steamapps, &steamapps_path);
-                        }
-                    }
-                }
-                let fs_arg = format!("--filesystem={}", games_dir.display());
-                let _ = env.run_cmd("flatpak", &["override", "--user", &fs_arg, app_id]);
-                steam_note = " (~/SteamLibrary kept outside FUSE for native game speed)".into();
+impl Encryption<'_> {
+    fn run(&self, links: &[super::VaultSymlinkRef]) -> Result<String> {
+        let env = self.env;
+        let device = env.resolve_path(self.device);
+        let source = env.resolve_path(self.app);
+        let base = device.parent().context("Ruta de bóveda no válida")?;
+        fs::create_dir_all(base)?;
+        fs::DirBuilder::new()
+            .mode(0o700)
+            .recursive(true)
+            .create(&source)?;
+        let stage = migration::private_dir(base, ".staging-")?;
+        let logical = self.device.with_file_name(stage.file_name().unwrap());
+        // All cleanup below is restricted to this new, exclusively created directory.
+        if let Err(e) = fs::DirBuilder::new().mode(0o700).create(&device) {
+            let _ = fs::remove_dir(&stage);
+            anyhow::bail!(
+                "No se puede crear la bóveda sin sobrescribir datos en {}. {e}",
+                device.display()
+            );
+        }
+        let _lock = super::session::lock_device(&device).map_err(anyhow::Error::msg)?;
+        let prepared = self.prepare(&logical, links);
+        let detached = !is_path_mounted_with_env(&logical, env)
+            && !super::recovery::mounted_below_path(&stage);
+        ensure!(
+            detached,
+            "No se pudo desmontar la carpeta temporal {}. Se conserva el perfil original.",
+            stage.display()
+        );
+        fs::remove_dir(&stage)?;
+        let plan = match prepared {
+            Ok(plan) => plan,
+            Err(error) => {
+                fs::remove_dir_all(&device)?;
+                return Err(error.context("Migración cancelada. El perfil original está intacto"));
             }
+        };
+
+        // One atomic exchange leaves no gap in which a new profile can replace the old one.
+        let backup = migration::private_dir(source.parent().unwrap(), ".aegis-backup-")?;
+        if let Err(e) = plan
+            .check_source(&source, self.id, env)
+            .and_then(|_| migration::exchange(&source, &backup))
+        {
+            fs::remove_dir(&backup)?;
+            fs::remove_dir_all(&device)?;
+            return Err(e.context("No se sustituyó el perfil"));
         }
+        if let Err(e) = self.commit(&plan, &backup) {
+            // Never replace a new profile that has already received data.
+            if migration::check_stopped(env, self.id).is_ok()
+                && fs::read_dir(&source).is_ok_and(|mut dir| dir.next().is_none())
+                && !super::recovery::mounted_below_path(&source)
+                && migration::exchange(&source, &backup).is_ok()
+            {
+                fs::remove_dir(&backup)?;
+                fs::remove_dir_all(&device)?;
+                return Err(e.context("Se restauró el perfil original"));
+            }
+            return Err(e.context(format!(
+                "Se conserva el original sin cifrar en {}",
+                backup.display()
+            )));
+        }
+
+        let finish = || -> Result<()> {
+            register_in_plasmavaultrc_with_env(env, self.name, self.device, self.app)
+                .map_err(anyhow::Error::msg)?;
+            plan.check_source(&backup, self.id, env)?;
+            ensure!(
+                fs::read_dir(&source)?.next().is_none(),
+                "Aparecieron datos nuevos fuera de la bóveda"
+            );
+            env.remove_path(&backup)?;
+            ensure!(
+                !backup.try_exists()?,
+                "No se pudo eliminar la copia temporal"
+            );
+            Ok(())
+        };
+        if let Err(error) = finish() {
+            return Err(error.context(format!(
+                "Cifrado verificado. Revisa la copia sin cifrar en {}",
+                backup.display()
+            )));
+        }
+        if !links.is_empty() {
+            strip_vault_entries_from_flatpak_override(self.id, env);
+        }
+        notify_kde_vault_daemon(env);
+        let mut note = configure_launch(self.id, self.device, self.app, env).to_owned();
+        if !links.is_empty() {
+            note.push_str(&format!(
+                " Enlaces importados de otras bóvedas · {}",
+                links.len()
+            ));
+        }
+        if plan.has_games() {
+            note.push_str(" Los juegos están en ~/SteamLibrary.");
+        }
+        Ok(note)
     }
 
-    // 8. Safe migration into the encrypted vault using a private staging mount
-    let pid = std::process::id();
-    let staging_dir = home
-        .join(".local/share/plasma-vault")
-        .join(format!(".staging-{app_id}-{pid}"));
-    let real_staging_dir = env.resolve_path(&staging_dir);
-
-    let has_existing_data = real_app_dir.is_dir() && dir_is_non_empty(&real_app_dir);
-
-    if has_existing_data {
-        if let Err(e) = fs::create_dir_all(&real_staging_dir)
-            .and_then(|_| fs::set_permissions(&real_staging_dir, fs::Permissions::from_mode(0o700)))
-        {
-            let _ = fs::remove_dir_all(&real_enc_dir);
-            return ActionOutcome {
-                action_id,
-                success: false,
-                message: format!("Failed creating staging dir: {e}"),
-            };
-        }
-
-        let mount_stdin = Zeroizing::new(format!("{password}\n"));
-        let mnt = env.run_cmd_with_stdin(
+    fn mount(&self, stage: &Path) -> Result<()> {
+        let input = Zeroizing::new(format!("{}\n", self.password));
+        let out = self.env.run_cmd_with_stdin(
             "gocryptfs",
             &[
                 "-q",
-                &enc_dir.to_string_lossy(),
-                &staging_dir.to_string_lossy(),
+                &self.device.to_string_lossy(),
+                &stage.to_string_lossy(),
             ],
-            mount_stdin.as_str(),
+            &input,
+        )?;
+        ensure!(
+            out.success && is_path_mounted_with_env(stage, self.env),
+            "No se pudo montar la bóveda temporal"
         );
-        if !mnt.as_ref().map(|o| o.success).unwrap_or(false) {
-            let err = match mnt {
-                Ok(o) => o.stderr.trim().to_string(),
-                Err(e) => e.to_string(),
-            };
-            let _ = fs::remove_dir_all(&real_staging_dir);
-            let _ = fs::remove_dir_all(&real_enc_dir);
-            return ActionOutcome {
-                action_id,
-                success: false,
-                message: format!("Failed mounting new vault for migration: {err}"),
-            };
-        }
+        Ok(())
+    }
 
-        let cp = env.run_cmd(
-            "cp",
-            &[
-                "-a",
-                &format!("{}/.", app_dir.to_string_lossy()),
-                &staging_dir.to_string_lossy(),
-            ],
+    fn prepare(&self, stage: &Path, links: &[super::VaultSymlinkRef]) -> Result<Migration> {
+        let input = Zeroizing::new(format!("{0}\n{0}\n", self.password));
+        let init = self.env.run_cmd_with_stdin(
+            "gocryptfs",
+            &["-init", "-q", &self.device.to_string_lossy()],
+            &input,
+        )?;
+        ensure!(init.success, "No se pudo inicializar gocryptfs");
+        self.mount(stage)?;
+        let copied = Migration::prepare(self.env, self.id, self.app, stage, links);
+        ensure!(
+            unmount_fuse_path_with_env(stage, self.env),
+            "No se pudo desmontar la copia"
         );
-
-        // Materialize any external ~/Vaults/<V>/... symlinks directly inside the encrypted staging mount
-        let mut deref_err: Option<String> = None;
-        if cp.as_ref().map(|o| o.success).unwrap_or(false) && !external_vault_links.is_empty() {
-            for link in &external_vault_links {
-                let dst_logical = staging_dir.join(&link.rel_path);
-                let dst_real = real_staging_dir.join(&link.rel_path);
-                let src_real = env.resolve_path(&link.target);
-
-                // Remove the copied symlink in staging before replacing with actual data
-                let _ = fs::remove_file(&dst_real);
-
-                if src_real.is_dir() {
-                    if let Err(e) = fs::create_dir_all(&dst_real) {
-                        deref_err = Some(format!("mkdir {}: {e}", dst_logical.display()));
-                        break;
-                    }
-                    if dir_is_non_empty(&src_real) {
-                        let res = env.run_cmd(
-                            "cp",
-                            &[
-                                "-a",
-                                &format!("{}/.", link.target.to_string_lossy()),
-                                &dst_logical.to_string_lossy(),
-                            ],
-                        );
-                        if !res.as_ref().map(|o| o.success).unwrap_or(false) {
-                            deref_err = Some(match res {
-                                Ok(o) => {
-                                    format!("cp {}: {}", link.target.display(), o.stderr.trim())
-                                }
-                                Err(e) => format!("cp {}: {e}", link.target.display()),
-                            });
-                            break;
-                        }
-                    }
-                } else {
-                    let res = env.run_cmd(
-                        "cp",
-                        &[
-                            "-a",
-                            &link.target.to_string_lossy(),
-                            &dst_logical.to_string_lossy(),
-                        ],
-                    );
-                    if !res.as_ref().map(|o| o.success).unwrap_or(false) {
-                        deref_err = Some(match res {
-                            Ok(o) => format!("cp {}: {}", link.target.display(), o.stderr.trim()),
-                            Err(e) => format!("cp {}: {e}", link.target.display()),
-                        });
-                        break;
-                    }
-                }
-            }
-
-            if deref_err.is_none() {
-                rewrite_internal_vault_symlinks(&real_staging_dir, &external_vault_links);
-            }
-        }
-
-        let unmounted = unmount_fuse_path_with_env(&staging_dir, env);
-        let staging_still_mounted = !unmounted || is_path_mounted_with_env(&staging_dir, env);
-        if !staging_still_mounted {
-            let _ = fs::remove_dir(&real_staging_dir);
-        }
-
-        if !cp.as_ref().map(|o| o.success).unwrap_or(false)
-            || deref_err.is_some()
-            || staging_still_mounted
-        {
-            let err = if let Some(de) = deref_err {
-                de
-            } else {
-                match cp {
-                    Ok(o) if !o.success => format!("cp failed: {}", o.stderr.trim()),
-                    Err(e) => format!("cp error: {e}"),
-                    _ => "failed to cleanly unmount staging vault".into(),
-                }
-            };
-            if !staging_still_mounted {
-                let _ = fs::remove_dir_all(&real_enc_dir);
-            }
-            return ActionOutcome {
-                action_id,
-                success: false,
-                message: format!("Migration aborted safely (original data untouched): {err}"),
-            };
-        }
-    }
-
-    // 9. Swap original ~/.var/app/<app_id> with an empty mountpoint, verify mount, then wipe plaintext backup
-    let backup_dir = home
-        .join(".var/app")
-        .join(format!("{app_id}.aegis-backup-{pid}"));
-    let real_backup_dir = env.resolve_path(&backup_dir);
-    let mut moved_to_backup = false;
-
-    if let Some(parent) = real_app_dir.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-
-    if real_app_dir.exists() {
-        if let Err(e) = fs::rename(&real_app_dir, &real_backup_dir) {
-            let _ = fs::remove_dir_all(&real_enc_dir);
-            return ActionOutcome {
-                action_id,
-                success: false,
-                message: format!(
-                    "Failed preparing mountpoint {} (original data untouched): {e}",
-                    app_dir.display()
-                ),
-            };
-        }
-        moved_to_backup = true;
-    }
-
-    if let Err(e) = fs::create_dir_all(&real_app_dir)
-        .and_then(|_| fs::set_permissions(&real_app_dir, fs::Permissions::from_mode(0o700)))
-    {
-        if moved_to_backup {
-            let _ = fs::rename(&real_backup_dir, &real_app_dir);
-        }
-        let _ = fs::remove_dir_all(&real_enc_dir);
-        return ActionOutcome {
-            action_id,
-            success: false,
-            message: format!("Failed creating empty mountpoint: {e}"),
-        };
-    }
-
-    // Verify end-to-end mount directly on ~/.var/app/<app_id>, then unmount cleanly so vault starts LOCKED
-    let verify_stdin = Zeroizing::new(format!("{password}\n"));
-    let verify_mnt = env.run_cmd_with_stdin(
-        "gocryptfs",
-        &["-q", &enc_dir.to_string_lossy(), &app_dir.to_string_lossy()],
-        verify_stdin.as_str(),
-    );
-    let verify_mounted = verify_mnt.as_ref().map(|o| o.success).unwrap_or(false);
-    let verify_unmounted = if verify_mounted {
-        unmount_fuse_path_with_env(&app_dir, env)
-    } else {
-        true
-    };
-    let verified = verify_mounted && verify_unmounted && !is_path_mounted_with_env(&app_dir, env);
-
-    if !verified {
-        let mut still_mounted = is_path_mounted_with_env(&app_dir, env);
-        if still_mounted || !verify_unmounted {
-            let _ = unmount_fuse_path_with_env(&app_dir, env);
-            still_mounted = is_path_mounted_with_env(&app_dir, env);
-        }
-        let rollback_note = if still_mounted {
-            format!(
-                "mountpoint still busy; backup safely preserved at {}",
-                backup_dir.display()
-            )
-        } else {
-            let _ = fs::remove_dir(&real_app_dir);
-            if moved_to_backup {
-                let _ = fs::rename(&real_backup_dir, &real_app_dir);
-            }
-            let _ = fs::remove_dir_all(&real_enc_dir);
-            "rolled back cleanly".into()
-        };
-        let err = match verify_mnt {
-            Ok(o) if !o.success => o.stderr.trim().to_string(),
-            Err(e) => e.to_string(),
-            _ => "unmount check failed".into(),
-        };
-        return ActionOutcome {
-            action_id,
-            success: false,
-            message: format!(
-                "Mount verification on {} failed ({rollback_note}): {err}",
-                app_dir.display()
-            ),
-        };
-    }
-
-    // Store the unique 256-bit vault key in Aegis `oo7` Master Wallet BEFORE wiping backup!
-    if let Err(e) = wallet::store_vault_key_with_env(
-        app_id,
-        &vault_display_name,
-        &password,
-        &master_password,
-        env,
-    ) {
-        let _ = fs::remove_dir(&real_app_dir);
-        if moved_to_backup {
-            let _ = fs::rename(&real_backup_dir, &real_app_dir);
-        }
-        let _ = fs::remove_dir_all(&real_enc_dir);
-        return ActionOutcome {
-            action_id,
-            success: false,
-            message: format!(
-                "Failed storing key in Aegis oo7 Master Wallet (rolled back cleanly): {e}"
-            ),
-        };
-    }
-
-    // Plaintext backup can now be safely removed so no unencrypted copy remains on disk
-    if moved_to_backup {
-        let _ = fs::remove_dir_all(&real_backup_dir);
-    }
-
-    // Clean obsolete ~/Vaults/... entries from Flatpak overrides when migrating from external vault symlinks
-    let mut migrated_note = String::new();
-    if !external_vault_links.is_empty() {
-        strip_vault_entries_from_flatpak_override(app_id, env);
-        migrated_note = format!(
-            " (imported {} symlink(s) from external vault & cleaned Flatpak overrides)",
-            external_vault_links.len()
+        let plan = copied?;
+        // Reopen the encrypted copy independently before touching the original.
+        self.mount(stage)?;
+        let checked = migration::verify(&self.env.resolve_path(stage), plan.encrypted);
+        ensure!(
+            unmount_fuse_path_with_env(stage, self.env),
+            "No se pudo desmontar la copia verificada"
         );
+        checked?;
+        Ok(plan)
     }
 
-    // 10. Register in KDE Plasma Vaults and wrap .desktop launcher
-    if let Err(e) = register_in_plasmavaultrc_with_env(env, &vault_display_name, &enc_dir, &app_dir)
-    {
-        return ActionOutcome {
-            action_id,
-            success: false,
-            message: format!(
-                "App encrypted at {}, but failed updating plasmavaultrc: {e}",
-                enc_dir.display()
-            ),
-        };
-    }
-
-    notify_kde_vault_daemon(env);
-    let launcher_note = configure_launch(app_id, &enc_dir, &app_dir, env);
-
-    ActionOutcome {
-        action_id,
-        success: true,
-        message: format!(
-            "Encrypted {friendly_name} ({app_id}) in direct vault '{vault_display_name}' ({}) with unique 256-bit key in oo7 Master Wallet{migrated_note}{steam_note}.{launcher_note}",
-            app_dir.display()
-        ),
+    fn commit(&self, plan: &Migration, backup: &Path) -> Result<()> {
+        plan.check_source(backup, self.id, self.env)?;
+        wallet::store_vault_key_with_env(self.id, self.name, self.password, self.master, self.env)?;
+        let saved = Zeroizing::new(wallet::get_vault_key_with_env(
+            self.id,
+            self.master,
+            self.env,
+        )?);
+        ensure!(
+            saved.as_deref() == Some(self.password),
+            "No se pudo verificar la clave guardada"
+        );
+        Ok(())
     }
 }

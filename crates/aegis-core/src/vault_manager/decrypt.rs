@@ -1,6 +1,7 @@
 use super::creation::prompt_password_with_env;
 use super::filesystem::{dir_is_non_empty, unmount_fuse_path_with_env};
 use super::launchers::unwrap_flatpak_launcher_with_env;
+use super::migration;
 use super::plasma::{dbus_vault_cmd_with_env, is_path_mounted_with_env, parse_plasmavaultrc};
 use super::registration::{notify_kde_vault_daemon, unregister_from_plasmavaultrc_with_env};
 use super::validation::validate_flatpak_id;
@@ -59,7 +60,14 @@ pub fn decrypt_flatpak_app_with_env(
         .iter()
         .find(|r| r.mount_point == app_dir.to_string_lossy())
         .map(|r| PathBuf::from(&r.device))
-        .unwrap_or(default_enc);
+        .unwrap_or_else(|| default_enc.clone());
+    if enc_dir != default_enc || env.is_symlink(&enc_dir) || env.is_symlink(&app_dir) {
+        return ActionOutcome {
+            action_id,
+            success: false,
+            message: "La ruta registrada no coincide con la bóveda de esta aplicación.".into(),
+        };
+    }
     let real_enc_dir = env.resolve_path(&enc_dir);
 
     if !env.path_exists(&enc_dir.join("gocryptfs.conf")) {
@@ -209,22 +217,21 @@ pub fn decrypt_flatpak_app_with_env(
     }
 
     // 2. Copy decrypted files to a temporary restore directory
-    let pid = std::process::id();
-    let restore_dir = home
-        .join(".var/app")
-        .join(format!("{app_id}.aegis-restore-{pid}"));
-    let real_restore_dir = env.resolve_path(&restore_dir);
-
-    if let Err(e) = fs::create_dir_all(&real_restore_dir) {
-        if !was_already_open {
-            let _ = unmount_fuse_path_with_env(&app_dir, env);
-        }
-        return ActionOutcome {
-            action_id,
-            success: false,
-            message: format!("Failed creating restore directory: {e}"),
+    let real_restore_dir =
+        match migration::private_dir(real_app_dir.parent().unwrap(), ".aegis-restore-") {
+            Ok(dir) => dir,
+            Err(e) => {
+                if !was_already_open {
+                    let _ = unmount_fuse_path_with_env(&app_dir, env);
+                }
+                return ActionOutcome {
+                    action_id,
+                    success: false,
+                    message: format!("No se pudo preparar la restauración. {e}"),
+                };
+            }
         };
-    }
+    let restore_dir = app_dir.with_file_name(real_restore_dir.file_name().unwrap());
 
     if dir_is_non_empty(&real_app_dir) {
         let cp = env.run_cmd(
@@ -252,6 +259,26 @@ pub fn decrypt_flatpak_app_with_env(
         }
     }
 
+    let verified = migration::snapshot(&real_app_dir)
+        .and_then(|expected| migration::verify(&real_restore_dir, expected))
+        .and_then(|_| migration::check_stopped(env, app_id));
+    if let Err(e) = verified {
+        let cleaned = fs::remove_dir_all(&real_restore_dir);
+        if !was_already_open {
+            let _ = unmount_fuse_path_with_env(&app_dir, env);
+        }
+        let note = if cleaned.is_err() {
+            format!(" Revisa la copia sin cifrar en {}.", restore_dir.display())
+        } else {
+            String::new()
+        };
+        return ActionOutcome {
+            action_id,
+            success: false,
+            message: format!("Se conserva la bóveda. {e}.{note}"),
+        };
+    }
+
     // 3. Unmount the vault cleanly before swapping restore_dir into app_dir
     if was_already_open {
         let _ = dbus_vault_cmd_with_env("closeVault", &enc_dir.to_string_lossy(), env);
@@ -274,37 +301,28 @@ pub fn decrypt_flatpak_app_with_env(
         };
     }
 
-    // 4. Replace mountpoint with decrypted restore directory (handling leftover files under `-nonempty` safely)
-    let mut pre_restore_backup: Option<std::path::PathBuf> = None;
-    let cleared = match fs::remove_dir(&real_app_dir) {
-        Ok(()) => Ok(()),
-        Err(err) if real_app_dir.exists() => {
-            let aside = env.resolve_path(
-                &home
-                    .join(".var/app")
-                    .join(format!("{app_id}.aegis-pre-restore-{pid}")),
-            );
-            fs::rename(&real_app_dir, &aside)
-                .map(|_| pre_restore_backup = Some(aside))
-                .map_err(|_| err)
-        }
-        Err(err) => Err(err),
+    // Never discard unexpected files found underneath a mount.
+    let finish = || -> anyhow::Result<()> {
+        migration::check_stopped(env, app_id)?;
+        anyhow::ensure!(
+            !super::recovery::mounted_below_path(&real_app_dir)
+                && fs::read_dir(&real_app_dir)?.next().is_none(),
+            "El punto de montaje contiene otros archivos"
+        );
+        migration::exchange(&real_restore_dir, &real_app_dir)?;
+        fs::remove_dir(&real_restore_dir)?;
+        Ok(())
     };
-    if let Err(e) = cleared.and_then(|_| fs::rename(&real_restore_dir, &real_app_dir)) {
-        if let Some(aside) = pre_restore_backup {
-            let _ = fs::rename(&aside, &real_app_dir);
-        }
+    if let Err(e) = finish() {
         return ActionOutcome {
             action_id,
             success: false,
             message: format!(
-                "Failed finalizing restored directory (decrypted backup kept at {}): {e}",
-                restore_dir.display()
+                "Se conserva la bóveda. Revisa las carpetas {} y {}. {e}",
+                restore_dir.display(),
+                app_dir.display()
             ),
         };
-    }
-    if let Some(aside) = pre_restore_backup {
-        let _ = fs::remove_dir_all(&aside);
     }
 
     // 5. Unregister from plasmavaultrc, remove oo7 wallet key, unwrap .desktop launcher, and remove encrypted backing store
@@ -312,31 +330,32 @@ pub fn decrypt_flatpak_app_with_env(
     if let Err(e) = unregister_from_plasmavaultrc_with_env(env, &enc_dir) {
         cleanup_notes.push(format!("plasmavaultrc: {e}"));
     }
-    if let Some(ref mpw) = master_pw_for_cleanup
-        && let Err(e) = wallet::remove_vault_key_with_env(app_id, mpw, env)
-    {
-        cleanup_notes.push(format!("oo7 key: {e}"));
-    }
     notify_kde_vault_daemon(env);
     let _ = unwrap_flatpak_launcher_with_env(app_id, env);
+    // Keep the key if the encrypted files cannot be removed.
     if let Err(e) = fs::remove_dir_all(&real_enc_dir) {
-        cleanup_notes.push(format!("encrypted dir: {e}"));
+        cleanup_notes.push(format!("carpeta cifrada · {e}"));
+    } else if let Some(ref mpw) = master_pw_for_cleanup
+        && let Err(e) = wallet::remove_vault_key_with_env(app_id, mpw, env)
+    {
+        cleanup_notes.push(format!("clave de la cartera · {e}"));
     }
 
+    let success = cleanup_notes.is_empty();
     let suffix = if cleanup_notes.is_empty() {
-        "Vault removed and launcher restored.".to_string()
+        "Se ha retirado la bóveda.".to_string()
     } else {
         format!(
-            "Restored with cleanup warnings ({}).",
+            "Quedan elementos pendientes de limpieza ({}).",
             cleanup_notes.join("; ")
         )
     };
 
     ActionOutcome {
         action_id,
-        success: true,
+        success,
         message: format!(
-            "Decrypted and restored '{app_id}' to normal directory {}. {suffix}",
+            "Datos de {app_id} restaurados sin cifrar en {}. {suffix}",
             app_dir.display()
         ),
     }

@@ -18,6 +18,7 @@ pub(super) struct MockVaultEnv {
 struct MockState {
     installed_flatpaks: Vec<(String, String, String, String)>, // (id, name, ver, install)
     ps_failed: bool,
+    copy_fault: Option<CopyFault>,
     running_flatpaks: HashSet<String>,
     /// Active simulated FUSE mounts: mount_point -> enc_dir
     mounts: HashMap<PathBuf, PathBuf>,
@@ -30,7 +31,19 @@ struct MockState {
     flatpak_overrides: Vec<Vec<String>>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum CopyFault {
+    StartApp,
+    NewData,
+    Corrupt,
+    RefuseCleanup,
+}
+
 impl MockVaultEnv {
+    pub(super) fn set_fault(&self, fault: CopyFault) {
+        self.state.lock().unwrap().copy_fault = Some(fault);
+    }
+
     pub(super) fn fail_mount_on_call(&self, call: usize) {
         self.state.lock().unwrap().fail_on_mount_call = Some(call);
     }
@@ -62,6 +75,7 @@ impl MockVaultEnv {
             state: Mutex::new(MockState {
                 installed_flatpaks: Vec::new(),
                 ps_failed: false,
+                copy_fault: None,
                 running_flatpaks: HashSet::new(),
                 mounts: HashMap::new(),
                 passwords: HashMap::new(),
@@ -213,6 +227,19 @@ impl SystemEnv for MockVaultEnv {
         )
     }
 
+    fn remove_path(&self, path: &Path) -> Result<()> {
+        if self.state.lock().unwrap().copy_fault == Some(CopyFault::RefuseCleanup) {
+            anyhow::bail!("simulated cleanup failure");
+        }
+        let target = self.resolve_path(path);
+        if target.is_dir() {
+            fs::remove_dir_all(target)?;
+        } else if target.exists() {
+            fs::remove_file(target)?;
+        }
+        Ok(())
+    }
+
     fn run_cmd(&self, program: &str, args: &[&str]) -> Result<CmdOutput> {
         match program {
             "flatpak" => {
@@ -258,6 +285,15 @@ impl SystemEnv for MockVaultEnv {
                         }
                     } else if let Err(e) = fs::copy(&src, &dst) {
                         return err(e.to_string());
+                    }
+                    let mut state = self.state.lock().unwrap();
+                    match state.copy_fault {
+                        Some(CopyFault::StartApp) => {
+                            state.running_flatpaks.insert("org.example.Test".to_owned());
+                        }
+                        Some(CopyFault::NewData) => fs::write(src.join("late"), "new")?,
+                        Some(CopyFault::Corrupt) => fs::write(dst.join("profile"), "wrong")?,
+                        _ => {}
                     }
                     return ok("");
                 }

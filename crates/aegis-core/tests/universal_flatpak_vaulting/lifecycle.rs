@@ -120,3 +120,44 @@ fn inventory_ignores_kde_browser_integration_stubs_but_flags_real_files() {
             .mount_occupied
     );
 }
+
+#[test]
+fn encryption_stops_if_the_app_restarts_the_source_changes_or_the_copy_is_wrong() {
+    use super::environment::CopyFault::*;
+    for fault in [StartApp, NewData, Corrupt, RefuseCleanup] {
+        let env = MockVaultEnv::new("migration-check");
+        let id = "org.example.Test";
+        env.add_flatpak(id, "Test", "1");
+        let app = env.home.join(".var/app").join(id);
+        std::fs::create_dir_all(&app).unwrap();
+        std::fs::write(app.join("profile"), "valid").unwrap();
+        env.set_fault(fault);
+        let result =
+            super::encrypt_flatpak_app_with_env(id, Some("migration-test-key".into()), &env);
+        assert!(!result.success, "{}", result.message);
+        if fault == RefuseCleanup {
+            let backup = std::fs::read_dir(app.parent().unwrap())
+                .unwrap()
+                .flatten()
+                .find(|e| {
+                    e.file_name()
+                        .to_string_lossy()
+                        .starts_with(".aegis-backup-")
+                })
+                .unwrap()
+                .path();
+            assert!(result.message.contains(backup.to_str().unwrap()));
+            assert_eq!(std::fs::read(backup.join("profile")).unwrap(), b"valid");
+        } else {
+            assert_eq!(std::fs::read(app.join("profile")).unwrap(), b"valid");
+            if fault == NewData {
+                assert_eq!(std::fs::read(app.join("late")).unwrap(), b"new");
+            }
+            assert!(
+                !env.home
+                    .join(".local/share/plasma-vault/flatpak-org.example.Test.enc")
+                    .exists()
+            );
+        }
+    }
+}

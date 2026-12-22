@@ -6,6 +6,7 @@ mod encrypt;
 mod filesystem;
 mod inventory;
 mod launchers;
+mod migration;
 pub mod mount_artifacts;
 mod plasma;
 pub mod private;

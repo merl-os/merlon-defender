@@ -202,7 +202,7 @@ fn encrypt_refuses_running_app_and_locked_external_vault() {
     let running_res =
         encrypt_flatpak_app_with_env("org.signal.Signal", Some("Pass123!".into()), &env);
     assert!(!running_res.success);
-    assert!(running_res.message.contains("Close Signal"));
+    assert!(running_res.message.contains("Cierra Signal"));
 
     // Firefox points into ~/Vaults/Privado which is NOT mounted
     let ff_dir = env.home.join(".var/app/org.mozilla.firefox/.mozilla");
@@ -213,7 +213,7 @@ fn encrypt_refuses_running_app_and_locked_external_vault() {
     let locked_res =
         encrypt_flatpak_app_with_env("org.mozilla.firefox", Some("Pass123!".into()), &env);
     assert!(!locked_res.success);
-    assert!(locked_res.message.contains("Unlock vault 'Privado'"));
+    assert!(locked_res.message.contains("Abre la bóveda «Privado»"));
 }
 
 #[test]
@@ -256,7 +256,10 @@ fn encrypt_migrates_legacy_firefox_symlinks_and_cleans_overrides() {
         &env,
     );
     assert!(res.success, "firefox migration failed: {}", res.message);
-    assert!(res.message.contains("imported 2 symlink(s)"));
+    assert!(
+        res.message
+            .contains("Enlaces importados de otras bóvedas · 2")
+    );
 
     let enc = env
         .home
@@ -381,7 +384,7 @@ fn encrypt_rollback_preserves_data_on_mount_failure() {
     let res =
         encrypt_flatpak_app_with_env("org.keepassxc.KeePassXC", Some("StrongPass!".into()), &env);
     assert!(!res.success);
-    assert!(res.message.contains("rolled back cleanly"));
+    assert!(res.message.contains("perfil original está intacto"));
 
     assert_eq!(
         fs::read_to_string(kp_dir.join("passwords.kdbx")).unwrap(),

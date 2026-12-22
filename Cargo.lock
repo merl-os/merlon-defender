@@ -10,6 +10,7 @@ dependencies = [
  "chrono",
  "futures-lite",
  "oo7",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",

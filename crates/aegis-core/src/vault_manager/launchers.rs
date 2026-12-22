@@ -26,9 +26,9 @@ pub(super) fn configure_launch(
     {
         " Native Flatpak vault integration detected."
     } else if wrap_flatpak_launcher_with_env(app_id, enc_dir, mount_dir, env) {
-        " Desktop launcher wrapped for auto-unlock & auto-lock."
+        "El lanzador abrirá la bóveda automáticamente."
     } else {
-        " Note: launcher `.desktop` not wrapped (install `~/.local/bin/lanzar-con-boveda`)."
+        "No se pudo configurar la apertura automática. Comprueba ~/.local/bin/lanzar-con-boveda."
     }
 }
 
