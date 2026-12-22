@@ -22,16 +22,19 @@ unsafe extern "C" {
 /// `O_CLOEXEC` by graphics libraries) are closed automatically across `execve`, preventing
 /// SELinux AVC denials and GPU/DMA descriptor inheritance in short-lived child commands.
 #[inline]
-fn mark_inherited_fds_cloexec() {
+pub(crate) fn mark_inherited_fds_cloexec() -> std::io::Result<()> {
     #[cfg(target_os = "linux")]
     unsafe {
         const CLOSE_RANGE_CLOEXEC: u32 = 1 << 2;
-        let _ = close_range(3, u32::MAX, CLOSE_RANGE_CLOEXEC);
+        if close_range(3, u32::MAX, CLOSE_RANGE_CLOEXEC) != 0 {
+            return Err(std::io::Error::last_os_error());
+        }
     }
+    Ok(())
 }
 
 pub fn run_cmd(program: &str, args: &[&str]) -> Result<CmdOutput> {
-    mark_inherited_fds_cloexec();
+    let _ = mark_inherited_fds_cloexec();
     let output = Command::new(program)
         .args(args)
         .output()
@@ -46,7 +49,7 @@ pub fn run_cmd(program: &str, args: &[&str]) -> Result<CmdOutput> {
 }
 
 pub fn run_cmd_with_stdin(program: &str, args: &[&str], stdin_data: &str) -> Result<CmdOutput> {
-    mark_inherited_fds_cloexec();
+    let _ = mark_inherited_fds_cloexec();
     let mut child = Command::new(program)
         .args(args)
         .stdin(Stdio::piped())

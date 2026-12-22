@@ -62,12 +62,12 @@ X-KDE-Submenu=Aegis Seguridad
 Icon=security-high
 
 [Desktop Action RunStrictTerminal]
-Name=Ejecutar aislado en terminal (sin TCP, espacio temporal)
+Name=Ejecutar aislado en terminal (sin TCP ni UDP, espacio temporal)
 Icon=security-high
 Exec=konsole --hold -e {aegis_run} --profile strict --desktop --audit -- %f
 
 [Desktop Action RunStrictGui]
-Name=Ejecutar app en espacio temporal (sin TCP)
+Name=Ejecutar app en espacio temporal (sin TCP ni UDP)
 Icon=security-high
 Exec={aegis_run} --profile media --desktop -- %f
 

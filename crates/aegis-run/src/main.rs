@@ -1,5 +1,5 @@
 use aegis_core::landlock_sandbox::{
-    SandboxPolicy, SandboxProfile, exec_sandboxed, landlock_abi_version,
+    MIN_LANDLOCK_ABI, SandboxPolicy, SandboxProfile, exec_sandboxed, landlock_abi_version,
 };
 use anyhow::{Context, Result, bail};
 use clap::Parser;
@@ -25,11 +25,11 @@ struct Cli {
     #[arg(long = "rw")]
     rw_paths: Vec<PathBuf>,
 
-    /// Puerto TCP saliente permitido (repetible; requiere Landlock ABI >= 4)
+    /// Puerto TCP saliente permitido (repetible)
     #[arg(long = "allow-tcp")]
     allow_tcp: Vec<u16>,
 
-    /// Permitir tráfico de red TCP sin restricción Landlock
+    /// Permitir TCP y UDP sin restricciones de puerto. Se mantiene el aislamiento de sockets Unix
     #[arg(long)]
     allow_net: bool,
 
@@ -69,7 +69,11 @@ fn main() -> Result<ExitCode> {
         if cli.json {
             let info = serde_json::json!({
                 "landlock_abi": abi,
-                "supported": abi > 0,
+                "supported": abi >= MIN_LANDLOCK_ABI,
+                "minimum_abi": MIN_LANDLOCK_ABI,
+                "signal_scope": abi >= 6,
+                "unix_socket_filtering": abi >= 9,
+                "udp_filtering": abi >= 10,
                 "tcp_filtering": abi >= 4,
                 "profiles": [
                     { "id": "strict", "description": SandboxProfile::Strict.label() },
@@ -82,19 +86,14 @@ fn main() -> Result<ExitCode> {
             println!("Aegis Landlock Sandbox (aegis-run)");
             println!(
                 "  Kernel Landlock ABI : {}",
-                if abi > 0 {
+                if abi >= MIN_LANDLOCK_ABI {
                     format!("v{abi} (activo)")
                 } else {
-                    "NO disponible".into()
+                    format!("v{abi} (insuficiente, se requiere ABI {MIN_LANDLOCK_ABI})")
                 }
             );
             println!(
-                "  Filtrado TCP (v4+)  : {}",
-                if abi >= 4 {
-                    "Soportado"
-                } else {
-                    "No soportado por este kernel"
-                }
+                "  Requisitos          : TCP, UDP, sockets Unix y señales (ABI {MIN_LANDLOCK_ABI}+)"
             );
             println!("  Perfiles integrados :");
             println!("    - strict : {}", SandboxProfile::Strict.label());
@@ -115,14 +114,14 @@ fn main() -> Result<ExitCode> {
         bail!("debes indicar un comando tras `--`, p.ej.: aegis-run --profile strict -- ls -la");
     }
 
-    if cli.desktop {
-        let result = run_desktop(&cli);
+    if !cli.private_tmp {
+        let result = run_with_tmp(&cli);
         let failure = match &result {
             Ok(status) if status.success() => return Ok(ExitCode::SUCCESS),
             Ok(status) => describe_failure(*status),
             Err(error) => format!("{error:#}"),
         };
-        if profile == SandboxProfile::Media && !cli.dry_run {
+        if cli.desktop && profile == SandboxProfile::Media && !cli.dry_run {
             let _ = std::process::Command::new("/usr/bin/kdialog")
                 .args([
                     "--title",
@@ -137,16 +136,13 @@ fn main() -> Result<ExitCode> {
         return Ok(exit_code(status));
     }
 
-    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/tmp"));
+    let cwd = std::env::current_dir().context("No se pudo identificar el directorio de trabajo")?;
     let home = std::env::var("HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|_| PathBuf::from("/root"));
 
     let mut policy = SandboxPolicy::for_profile(profile, &cwd, &home);
 
-    if cli.private_tmp {
-        policy.rw_paths.retain(|p| p != Path::new("/tmp"));
-    }
     for p in cli.ro_paths {
         policy.add_ro(p);
     }
@@ -228,9 +224,13 @@ fn outlive_terminal_signals() {
 }
 
 // Keep cleanup and error reporting outside the restricted process.
-fn run_desktop(cli: &Cli) -> Result<ExitStatus> {
+fn run_with_tmp(cli: &Cli) -> Result<ExitStatus> {
     use std::process::Command;
-    let program = cli.command.first().map(resolve_program).transpose()?;
+    let program = if cli.desktop {
+        cli.command.first().map(resolve_program).transpose()?
+    } else {
+        cli.command.first().map(PathBuf::from)
+    };
     outlive_terminal_signals();
     let dir = tempfile::Builder::new()
         .prefix("aegis-run-")
@@ -239,18 +239,14 @@ fn run_desktop(cli: &Cli) -> Result<ExitStatus> {
     let mut child = Command::new(std::env::current_exe()?);
     child
         .arg("--private-tmp")
-        .current_dir(root)
-        .env("HOME", root)
         .env("TMPDIR", root)
-        .env("XDG_CONFIG_HOME", root.join(".config"))
-        .env("XDG_CACHE_HOME", root.join(".cache"))
-        .env("XDG_DATA_HOME", root.join(".local/share"))
-        .env("XDG_STATE_HOME", root.join(".local/state"))
-        .env_remove("DBUS_SESSION_BUS_ADDRESS")
+        .env_remove("APPIMAGE_EXTRACT_AND_RUN")
         .args(["--profile", &cli.profile, "--rw"])
-        .arg(root)
-        .args(["--rw", "/dev/null"]);
-    if program.as_deref().is_some_and(is_appimage) {
+        .arg(root);
+    if cli.desktop {
+        child.current_dir(root).env("HOME", root);
+    }
+    if cli.desktop && program.as_deref().is_some_and(is_appimage) {
         // Landlock denies /dev/fuse, so AppImages unpack into the temporary home and run from
         // there. `--ro` adds the execution right that `media` denies on writable paths.
         child
@@ -259,10 +255,10 @@ fn run_desktop(cli: &Cli) -> Result<ExitStatus> {
             .arg(root);
     }
     for path in &cli.ro_paths {
-        child.arg("--ro").arg(path.canonicalize()?);
+        child.arg("--ro").arg(std::path::absolute(path)?);
     }
     for path in &cli.rw_paths {
-        child.arg("--rw").arg(path.canonicalize()?);
+        child.arg("--rw").arg(std::path::absolute(path)?);
     }
     for port in &cli.allow_tcp {
         child.arg("--allow-tcp").arg(port.to_string());
@@ -321,8 +317,17 @@ fn print_policy(policy: &SandboxPolicy, cmd: &[String], to_stderr: bool) {
     for p in &policy.rw_paths {
         out.push_str(&format!("    - {}\n", p.display()));
     }
+    out.push_str(
+        "  Señales y sockets Unix externos bloqueados, excepto estos sockets de escritorio:\n",
+    );
+    for path in &policy.unix_sockets {
+        out.push_str(&format!("    - {}\n", path.display()));
+    }
+    if policy.restrict_tcp {
+        out.push_str("  UDP bloqueado\n");
+    }
     if !policy.restrict_tcp {
-        out.push_str("  Red TCP: sin restricción Landlock (--allow-net)\n");
+        out.push_str("  Red TCP y UDP: sin restricción Landlock (--allow-net)\n");
     } else if policy.allowed_tcp_ports.is_empty() {
         out.push_str("  Red TCP: BLOQUEADA (0 puertos permitidos)\n");
     } else {

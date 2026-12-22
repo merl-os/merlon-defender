@@ -48,7 +48,7 @@ fn landlock_policy_withholds_home_when_cwd_is_home() {
 #[test]
 fn landlock_kernel_enforces_real_filesystem_isolation() {
     let abi = landlock_abi_version().unwrap_or(0);
-    if abi <= 0 {
+    if abi < aegis_core::landlock_sandbox::MIN_LANDLOCK_ABI {
         // Kernel in CI container without Landlock LSM enabled; skip live enforcement check
         return;
     }
@@ -66,9 +66,6 @@ fn landlock_kernel_enforces_real_filesystem_isolation() {
 
     // Build a strict policy that grants ONLY system RO paths + `allowed` (and NOT `/tmp` or `forbidden`)
     let mut policy = SandboxPolicy::for_profile(SandboxProfile::Strict, &allowed, &forbidden);
-    if abi < 4 {
-        policy.allow_all_network();
-    }
     policy
         .rw_paths
         .retain(|p| p != std::path::Path::new("/tmp"));

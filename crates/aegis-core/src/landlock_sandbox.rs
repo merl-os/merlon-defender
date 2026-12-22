@@ -1,17 +1,16 @@
-//! Native Linux Landlock LSM sandbox (`ABI v1..v5`) with zero external crate dependencies.
-//!
-//! Uses direct Linux kernel syscalls (`landlock_create_ruleset`, `landlock_add_rule`,
-//! `landlock_restrict_self`, `prctl(PR_SET_NO_NEW_PRIVS)`) to enforce irreversible,
-//! inheritable allowlist filesystem + TCP network policies on child processes without root.
+//! Landlock policy for filesystem, TCP/UDP, Unix sockets and signal isolation.
+//! Require the entire policy before executing the selected program.
+mod launch;
+pub use launch::exec_sandboxed;
+pub const MIN_LANDLOCK_ABI: i32 = 10;
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use std::fs::OpenOptions;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::unix::fs::FileTypeExt;
 use std::os::unix::fs::OpenOptionsExt;
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 #[cfg(target_arch = "x86_64")]
 const SYS_LANDLOCK_CREATE_RULESET: i64 = 444;
@@ -31,7 +30,7 @@ const LANDLOCK_CREATE_RULESET_VERSION: u32 = 1 << 0;
 const LANDLOCK_RULE_PATH_BENEATH: u32 = 1;
 const LANDLOCK_RULE_NET_PORT: u32 = 2;
 
-// Filesystem access rights across Landlock ABI v1..v5
+// Linux UAPI, linux/landlock.h
 const ACCESS_FS_EXECUTE: u64 = 1 << 0;
 const ACCESS_FS_WRITE_FILE: u64 = 1 << 1;
 const ACCESS_FS_READ_FILE: u64 = 1 << 2;
@@ -49,9 +48,15 @@ const ACCESS_FS_REFER: u64 = 1 << 13; // ABI v2
 const ACCESS_FS_TRUNCATE: u64 = 1 << 14; // ABI v3
 const ACCESS_FS_IOCTL_DEV: u64 = 1 << 15; // ABI v5
 
-// Network TCP access rights (ABI v4+)
+const ACCESS_FS_RESOLVE_UNIX: u64 = 1 << 16; // ABI v9
+const SCOPE_ABSTRACT_UNIX_SOCKET: u64 = 1 << 0;
+const SCOPE_SIGNAL: u64 = 1 << 1;
+
 const ACCESS_NET_BIND_TCP: u64 = 1 << 0;
 const ACCESS_NET_CONNECT_TCP: u64 = 1 << 1;
+
+const ACCESS_NET_BIND_UDP: u64 = 1 << 2;
+const ACCESS_NET_CONNECT_SEND_UDP: u64 = 1 << 3;
 
 const PR_SET_NO_NEW_PRIVS: i32 = 38;
 const O_PATH: i32 = 0o10000000;
@@ -61,6 +66,7 @@ const O_CLOEXEC: i32 = 0o2000000;
 struct LandlockRulesetAttr {
     handled_access_fs: u64,
     handled_access_net: u64,
+    scoped: u64,
 }
 
 #[repr(C, packed)]
@@ -85,9 +91,9 @@ unsafe extern "C" {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum SandboxProfile {
-    /// Strictest profile: system binaries/libs RO + current working dir RW + shared /tmp (noexec); NO $HOME, NO TCP.
+    /// Strictest profile: system binaries/libs RO + current working dir RW; no TCP or UDP.
     Strict,
-    /// Developer CLI profile: system RO + CWD & language caches (.cargo/.rustup/.npm/.cache) RW; NO ~/.ssh, ~/.aws, ~/.bashrc, ~/.var/app; TCP 443 only.
+    /// Developer CLI profile: system RO + CWD & language caches (.cargo/.rustup/.npm/.cache) RW; TCP 443 only.
     Dev,
     /// Media/Document profile: system RO + explicit RO/RW paths only; NO $HOME, NO TCP.
     Media,
@@ -105,9 +111,13 @@ impl SandboxProfile {
 
     pub fn label(self) -> &'static str {
         match self {
-            SandboxProfile::Strict => "strict (no $HOME, no TCP)",
-            SandboxProfile::Dev => "dev (CWD + build caches, TCP 443 only, no SSH/vaults/dotfiles)",
-            SandboxProfile::Media => "media (explicit files only, no $HOME, no TCP)",
+            SandboxProfile::Strict => "strict (directorio de trabajo, sin TCP ni UDP)",
+            SandboxProfile::Dev => {
+                "dev (directorio de trabajo y cachés de desarrollo, solo TCP 443)"
+            }
+            SandboxProfile::Media => {
+                "media (archivos seleccionados, Wayland y audio, sin TCP ni UDP)"
+            }
         }
     }
 }
@@ -118,7 +128,10 @@ pub struct SandboxPolicy {
     pub profile: SandboxProfile,
     pub ro_paths: Vec<PathBuf>,
     pub rw_paths: Vec<PathBuf>,
-    /// When `true`, Landlock restricts TCP connections/binds to `allowed_tcp_ports` only (empty = all TCP denied).
+    /// Only these socket inodes may receive connections outside this domain.
+    #[serde(default)]
+    pub unix_sockets: Vec<PathBuf>,
+    /// Restrict TCP to outbound connections on selected ports, and deny UDP.
     pub restrict_tcp: bool,
     pub allowed_tcp_ports: Vec<u16>,
     pub allow_exec_in_rw: bool,
@@ -130,6 +143,8 @@ fn is_sensitive_root_dir(cwd: &Path, home: &Path) -> bool {
     cwd_canon == home_canon
         || cwd_canon == Path::new("/")
         || cwd_canon == Path::new("/home")
+        || home_canon.starts_with(&cwd_canon)
+        || cwd_canon == Path::new("/tmp")
         || cwd_canon == Path::new("/var/home")
 }
 
@@ -145,7 +160,6 @@ impl SandboxPolicy {
             "/etc",
             "/proc/self",
             "/sys/devices/system/cpu",
-            "/dev/null",
             "/dev/zero",
             "/dev/urandom",
             "/dev/random",
@@ -155,7 +169,8 @@ impl SandboxPolicy {
         .map(PathBuf::from)
         .collect();
 
-        let mut rw_paths = vec![PathBuf::from("/tmp")];
+        let mut rw_paths = vec![PathBuf::from("/dev/null")];
+        let mut unix_sockets = Vec::new();
         let restrict_tcp = true;
         let mut allowed_tcp_ports = Vec::new();
         let mut allow_exec_in_rw = false;
@@ -182,18 +197,7 @@ impl SandboxPolicy {
                 allowed_tcp_ports.push(443);
             }
             SandboxProfile::Media => {
-                // Expose only specific display/audio sockets — NEVER all of $XDG_RUNTIME_DIR
-                // (which holds D-Bus, systemd/private, ssh-agent, and gnupg sockets).
-                if let Ok(xdg_rt) = std::env::var("XDG_RUNTIME_DIR")
-                    && !xdg_rt.is_empty()
-                {
-                    let wayland = std::env::var("WAYLAND_DISPLAY").ok();
-                    rw_paths.extend(media_runtime_sockets(
-                        Path::new(&xdg_rt),
-                        wayland.as_deref(),
-                    ));
-                }
-                rw_paths.push(PathBuf::from("/dev/shm"));
+                unix_sockets = launch::media_sockets();
                 ro_paths.push(PathBuf::from("/dev/dri"));
                 ro_paths.push(PathBuf::from("/var/cache/fontconfig"));
             }
@@ -207,6 +211,7 @@ impl SandboxPolicy {
             profile,
             ro_paths,
             rw_paths,
+            unix_sockets,
             restrict_tcp,
             allowed_tcp_ports,
             allow_exec_in_rw,
@@ -261,8 +266,13 @@ pub fn landlock_abi_version() -> Result<i32> {
     }
 }
 
-fn handled_fs_for_abi(abi: i32) -> u64 {
-    let mut fs = ACCESS_FS_EXECUTE
+fn ruleset_for_abi(policy: &SandboxPolicy, abi: i32) -> Result<LandlockRulesetAttr> {
+    if abi < MIN_LANDLOCK_ABI {
+        bail!(
+            "Se necesita Landlock ABI {MIN_LANDLOCK_ABI} o posterior para aislar sockets Unix, señales y UDP. ABI disponible {abi}. No se ejecutó el programa."
+        );
+    }
+    let handled_access_fs = ACCESS_FS_EXECUTE
         | ACCESS_FS_WRITE_FILE
         | ACCESS_FS_READ_FILE
         | ACCESS_FS_READ_DIR
@@ -274,17 +284,23 @@ fn handled_fs_for_abi(abi: i32) -> u64 {
         | ACCESS_FS_MAKE_SOCK
         | ACCESS_FS_MAKE_FIFO
         | ACCESS_FS_MAKE_BLOCK
-        | ACCESS_FS_MAKE_SYM;
-    if abi >= 2 {
-        fs |= ACCESS_FS_REFER;
-    }
-    if abi >= 3 {
-        fs |= ACCESS_FS_TRUNCATE;
-    }
-    if abi >= 5 {
-        fs |= ACCESS_FS_IOCTL_DEV;
-    }
-    fs
+        | ACCESS_FS_MAKE_SYM
+        | ACCESS_FS_REFER
+        | ACCESS_FS_TRUNCATE
+        | ACCESS_FS_IOCTL_DEV
+        | ACCESS_FS_RESOLVE_UNIX;
+    Ok(LandlockRulesetAttr {
+        handled_access_fs,
+        handled_access_net: if policy.restrict_tcp {
+            ACCESS_NET_BIND_TCP
+                | ACCESS_NET_CONNECT_TCP
+                | ACCESS_NET_BIND_UDP
+                | ACCESS_NET_CONNECT_SEND_UDP
+        } else {
+            0
+        },
+        scoped: SCOPE_ABSTRACT_UNIX_SOCKET | SCOPE_SIGNAL,
+    })
 }
 
 fn read_access_for_path(path: &Path, handled_fs: u64) -> u64 {
@@ -323,36 +339,12 @@ fn write_access_for_path(path: &Path, handled_fs: u64, allow_exec: bool) -> u64 
 }
 
 /// Applies `policy` irreversibly to the CURRENT process using Linux Landlock.
-/// Once applied, neither this process nor any child can escape the allowlist.
+/// This does not revoke already open file descriptors. See `exec_sandboxed`.
 pub fn enforce_landlock_self(policy: &SandboxPolicy) -> Result<i32> {
     let abi = landlock_abi_version()?;
-    if abi <= 0 {
-        bail!("Linux Landlock LSM is not enabled in the running kernel");
-    }
-
-    let handled_fs = handled_fs_for_abi(abi);
-    if policy.restrict_tcp && abi < 4 {
-        bail!(
-            "Linux Landlock ABI v{abi} does not support TCP network restriction (requires ABI v4 / Linux 6.7+); pass --allow-net to run without network confinement"
-        );
-    }
-    let handled_net = if policy.restrict_tcp {
-        ACCESS_NET_BIND_TCP | ACCESS_NET_CONNECT_TCP
-    } else {
-        0
-    };
-
-    let attr = LandlockRulesetAttr {
-        handled_access_fs: handled_fs,
-        handled_access_net: handled_net,
-    };
-
-    // Struct size matches ABI (v1-v3 only had 8-byte handled_access_fs; v4+ has 16 bytes)
-    let attr_size = if abi >= 4 {
-        std::mem::size_of::<LandlockRulesetAttr>()
-    } else {
-        std::mem::size_of::<u64>()
-    };
+    let attr = ruleset_for_abi(policy, abi)?;
+    let handled_fs = attr.handled_access_fs;
+    let attr_size = std::mem::size_of::<LandlockRulesetAttr>();
 
     #[cfg(target_os = "linux")]
     {
@@ -372,16 +364,16 @@ pub fn enforce_landlock_self(policy: &SandboxPolicy) -> Result<i32> {
         let ruleset_fd = unsafe { OwnedFd::from_raw_fd(ruleset_fd_raw as i32) };
 
         let add_path_rule = |path: &Path, access: u64| -> Result<()> {
-            if access == 0 || !path.exists() {
-                return Ok(());
-            }
-            let Ok(file) = OpenOptions::new()
+            let socket = access == ACCESS_FS_RESOLVE_UNIX;
+            const O_NOFOLLOW: i32 = 0o400000;
+            let file = OpenOptions::new()
                 .read(true)
-                .custom_flags(O_PATH | O_CLOEXEC)
+                .custom_flags(O_PATH | O_CLOEXEC | if socket { O_NOFOLLOW } else { 0 })
                 .open(path)
-            else {
-                return Ok(());
-            };
+                .with_context(|| format!("No se puede autorizar {}", path.display()))?;
+            if socket && !file.metadata()?.file_type().is_socket() {
+                bail!("Se esperaba un socket Unix en {}", path.display());
+            }
             let rule = LandlockPathBeneathAttr {
                 allowed_access: access,
                 parent_fd: file.as_raw_fd(),
@@ -413,7 +405,11 @@ pub fn enforce_landlock_self(policy: &SandboxPolicy) -> Result<i32> {
             add_path_rule(p, acc)?;
         }
 
-        if handled_net != 0 {
+        // File read/write rights never grant access to external servers, even for --rw.
+        for socket in &policy.unix_sockets {
+            add_path_rule(socket, ACCESS_FS_RESOLVE_UNIX)?;
+        }
+        if attr.handled_access_net != 0 {
             for &port in &policy.allowed_tcp_ports {
                 let net_rule = LandlockNetPortAttr {
                     allowed_access: ACCESS_NET_CONNECT_TCP,
@@ -452,42 +448,24 @@ pub fn enforce_landlock_self(policy: &SandboxPolicy) -> Result<i32> {
     Ok(abi)
 }
 
-fn media_runtime_sockets(xdg_rt: &Path, wayland_display: Option<&str>) -> Vec<PathBuf> {
-    let wl = wayland_display
-        .filter(|s| !s.is_empty() && !s.contains('/') && !s.contains(".."))
-        .unwrap_or("wayland-0");
-    vec![
-        xdg_rt.join(wl),
-        xdg_rt.join("pipewire-0"),
-        xdg_rt.join("pulse"),
-    ]
-}
-
-/// Applies `policy` irreversibly to the current process and replaces it (`execvp`) with `program`.
-pub fn exec_sandboxed(program: &str, args: &[String], policy: &SandboxPolicy) -> Result<()> {
-    enforce_landlock_self(policy)?;
-    let err = Command::new(program).args(args).exec();
-    Err(err).with_context(|| format!("failed to exec `{program}` inside Landlock sandbox"))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
     #[test]
-    fn media_runtime_sockets_never_expose_dbus_or_runtime_root() {
-        let rt = Path::new("/run/user/1000");
-        let sockets = media_runtime_sockets(rt, Some("wayland-1"));
-        assert!(!sockets.contains(&rt.to_path_buf()));
-        assert!(!sockets.contains(&rt.join("bus")));
-        assert!(!sockets.contains(&rt.join("systemd")));
-        assert!(sockets.contains(&rt.join("wayland-1")));
-        assert!(sockets.contains(&rt.join("pipewire-0")));
-        assert!(sockets.contains(&rt.join("pulse")));
-
-        // Path traversal in WAYLAND_DISPLAY falls back safely to wayland-0
-        let safe = media_runtime_sockets(rt, Some("../bus"));
-        assert!(safe.contains(&rt.join("wayland-0")));
-        assert!(!safe.contains(&rt.join("../bus")));
+    fn old_kernels_fail_closed_even_with_network_enabled() {
+        let mut policy = SandboxPolicy::for_profile(
+            SandboxProfile::Strict,
+            Path::new("/"),
+            Path::new("/home/test"),
+        );
+        for abi in 0..MIN_LANDLOCK_ABI {
+            assert!(ruleset_for_abi(&policy, abi).is_err());
+        }
+        policy.allow_all_network();
+        assert!(ruleset_for_abi(&policy, 9).is_err());
+        let attr = ruleset_for_abi(&policy, 10).unwrap();
+        assert_eq!(attr.handled_access_net, 0);
+        assert_ne!(attr.handled_access_fs & ACCESS_FS_RESOLVE_UNIX, 0);
+        assert_eq!(attr.scoped, SCOPE_ABSTRACT_UNIX_SOCKET | SCOPE_SIGNAL);
     }
 }

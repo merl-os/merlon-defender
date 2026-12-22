@@ -46,7 +46,8 @@ fn desktop(args: &[&str]) -> Command {
 }
 
 fn landlock_missing() -> bool {
-    aegis_core::landlock_sandbox::landlock_abi_version().unwrap_or(0) < 4
+    aegis_core::landlock_sandbox::landlock_abi_version().unwrap_or(0)
+        < aegis_core::landlock_sandbox::MIN_LANDLOCK_ABI
 }
 
 #[test]
