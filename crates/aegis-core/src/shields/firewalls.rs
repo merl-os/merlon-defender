@@ -318,7 +318,7 @@ impl Shield for FirewallsShield {
                         "WARP outer UDP ({}:{}/udp) is NOT excluded in system-fw.json — deny mode will drop WARP handshakes",
                         cfg.warp_endpoint_ip, cfg.warp_endpoint_port
                     ),
-                    "Run `sudo bash ~/opensnitch-setup/fix-warp-allow.sh` or `aegisctl bootstrap` to exclude WARP outer UDP in system-fw.json",
+                    "Revisa la exclusión del tráfico UDP de WARP en system-fw.json con el administrador del sistema.",
                     20,
                 ));
             }

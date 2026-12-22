@@ -280,15 +280,7 @@ pub fn uninstall_aegis_with_progress(
                 detail: "Retirados en modo contenedor.".into(),
             }
         } else {
-            let script = format!(
-                "set -euo pipefail\n\
-                 rm -f {} {}\n\
-                 sysctl --system >/dev/null 2>&1 || true\n\
-                 nmcli general reload || systemctl reload NetworkManager || true\n",
-                hardening::HARDENING_SYSCTL_PATH,
-                hardening::NM_MAC_RAND_PATH
-            );
-            let out = env.run_privileged("bash", &["-c", &script], opts.prefer_pkexec)?;
+            let out = crate::system::Request::Unharden.submit(opts.prefer_pkexec, env)?;
             InstallStepResult {
                 id: "remove-system-hardening".into(),
                 title: "Retirar hardening sysctl y MAC randomization".into(),

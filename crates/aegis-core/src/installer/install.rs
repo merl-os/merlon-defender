@@ -27,22 +27,12 @@ pub fn install_aegis_with_progress(
             || env.root() != std::path::Path::new("/"),
         "Ejecuta la instalación desde tu cuenta de usuario. Solo se eleva la fase de sistema."
     );
-    if opts.profile == InstallProfile::Full
+    if opts.profile != InstallProfile::User
         && !opts.dry_run
         && !env.is_container_mode()
         && env.root() == std::path::Path::new("/")
     {
-        let trusted = crate::sys::system_aegisctl()?;
-        let help = env.run_cmd(
-            trusted
-                .to_str()
-                .ok_or_else(|| anyhow::anyhow!("Ruta de aegisctl no válida"))?,
-            &["bootstrap", "--help"],
-        )?;
-        anyhow::ensure!(
-            help.success && help.stdout.contains("--system-only"),
-            "La instalación completa requiere una versión de /usr/local/bin/aegisctl compatible con --system-only. Actualiza la copia de sistema desde una fuente de confianza."
-        );
+        crate::system::preflight(opts.prefer_pkexec)?;
     }
     let platform = detect_platform_with_env(env);
     let bin_dir = opts

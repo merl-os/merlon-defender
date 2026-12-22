@@ -1,6 +1,5 @@
 use super::{
-    DESKTOP_APPS, DesktopAppSpec, InstallEvent, InstallOptions, InstallStepResult,
-    LEGACY_GPUI_DESKTOPS,
+    DESKTOP_APPS, DesktopAppSpec, InstallEvent, InstallOptions, InstallStepResult, LEGACY_DESKTOPS,
 };
 use crate::desktop_menus;
 use crate::env::SystemEnv;
@@ -72,12 +71,12 @@ pub(super) fn install_desktop_launchers_step(
         count += 1;
     }
 
-    // Retire legacy GPUI desktop launchers so KDE app menu stays clean
-    for &legacy_dt in LEGACY_GPUI_DESKTOPS {
+    // Retire legacy desktop launchers so KDE app menu stays clean
+    for &legacy_dt in LEGACY_DESKTOPS {
         let p = apps_dir.join(legacy_dt);
         if env.path_exists(&p) {
             on_event(InstallEvent::Verbose(format!(
-                "{} lanzador GPUI obsoleto {}",
+                "{} lanzador obsoleto {}",
                 if opts.dry_run {
                     "[plan] retirar"
                 } else {

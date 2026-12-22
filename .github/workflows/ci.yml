@@ -97,6 +97,8 @@ jobs:
           test -x target/release/aegis-run
           test -x target/release/aegis-gtk
           test -x target/release/aegis-watchd
+          test -x target/release/aegis-edr-bridge
+          python3 tests/check-admin-policy.py target/release/aegis-admin
           ./target/release/aegisctl --version
           ./target/release/aegis-run --info
           ./target/release/aegisctl actions

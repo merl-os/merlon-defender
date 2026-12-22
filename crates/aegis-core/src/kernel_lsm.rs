@@ -12,9 +12,7 @@ use crate::model::ActionOutcome;
 use serde::{Deserialize, Serialize};
 mod boot;
 pub use boot::set_lsm_in_option_line;
-use boot::{
-    detect_method, lsm_arg, next_boot_cmdline, read_active_lsms, rewrite_option_line, split_lsms,
-};
+use boot::{detect_method, lsm_arg, next_boot_cmdline, read_active_lsms, split_lsms};
 use std::path::Path;
 
 /// LSMs Aegis wants active, in the order they are appended to `lsm=`.
@@ -155,12 +153,14 @@ pub fn desired_lsm_value(active: &[String]) -> String {
     list.join(",")
 }
 
-/// A privileged shell script that stages `lsm=` for the next boot.
+/// Boot changes with a human-readable preview that is never executed.
 #[derive(Debug, Clone)]
 pub struct LsmStagingPlan {
     pub method: KargsMethod,
     pub lsm_value: String,
     pub script: String,
+    command: Option<(&'static str, Vec<String>)>,
+    file: Option<(&'static str, Option<String>, String)>,
 }
 
 pub fn plan_lsm_staging(env: &dyn SystemEnv) -> Result<LsmStagingPlan, String> {
@@ -174,68 +174,109 @@ pub fn plan_lsm_staging(env: &dyn SystemEnv) -> Result<LsmStagingPlan, String> {
     let lsm_value = desired_lsm_value(&active);
     let karg = format!("lsm={lsm_value}");
 
-    let mut script = String::from("set -euo pipefail\n");
-    match method {
+    let mut file = None;
+    let mut rewrite = |path: &'static str, key: &str| -> Result<(), String> {
+        let current = env.read_file(Path::new(path)).map_err(|_| {
+            format!("No se pudo leer {path}. Se conserva la configuración de arranque.")
+        })?;
+        let updated = set_lsm_in_option_line(&current, key, &karg);
+        file = Some((path, Some(current), updated));
+        Ok(())
+    };
+    let command = match method {
         KargsMethod::RpmOstree => {
-            let pending = next_boot_cmdline(env, method).unwrap_or_default();
+            let pending = next_boot_cmdline(env, method)
+                .ok_or("No se pudieron leer los parámetros de arranque de rpm-ostree.")?;
             match lsm_arg(&pending) {
-                Some(existing) if existing == lsm_value => {}
-                Some(_) => script.push_str(&format!("rpm-ostree kargs --replace={karg}\n")),
-                None => script.push_str(&format!("rpm-ostree kargs --append={karg}\n")),
+                Some(existing) if existing == lsm_value => None,
+                Some(_) => Some((
+                    "rpm-ostree",
+                    vec!["kargs".into(), format!("--replace={karg}")],
+                )),
+                None => Some((
+                    "rpm-ostree",
+                    vec!["kargs".into(), format!("--append={karg}")],
+                )),
             }
         }
-        KargsMethod::Grubby => {
-            // grubby replaces an existing argument that has the same key.
-            script.push_str(&format!("grubby --update-kernel=ALL --args={karg}\n"));
-        }
+        KargsMethod::Grubby => Some((
+            "grubby",
+            vec!["--update-kernel=ALL".into(), format!("--args={karg}")],
+        )),
         KargsMethod::SdbootManage => {
-            script.push_str(&rewrite_option_line(
-                env,
-                "/etc/sdboot-manage.conf",
-                "LINUX_OPTIONS",
-                &karg,
-            )?);
-            script.push_str("sdboot-manage gen\n");
+            rewrite("/etc/sdboot-manage.conf", "LINUX_OPTIONS")?;
+            Some(("sdboot-manage", vec!["gen".into()]))
         }
         KargsMethod::Limine => {
-            script.push_str(&rewrite_option_line(
-                env,
-                "/etc/default/limine",
-                "KERNEL_CMDLINE[default]",
-                &karg,
-            )?);
-            if env.command_exists("limine-mkinitcpio") {
-                script.push_str("limine-mkinitcpio\n");
-            }
+            rewrite("/etc/default/limine", "KERNEL_CMDLINE[default]")?;
+            env.command_exists("limine-mkinitcpio")
+                .then_some(("limine-mkinitcpio", vec![]))
         }
         KargsMethod::GrubDropIn => {
-            // The kernel keeps the last `lsm=` it sees, so a later drop-in wins.
-            script.push_str("mkdir -p /etc/default/grub.d\n");
-            script.push_str(&format!(
-                "printf '%s\\n' 'GRUB_CMDLINE_LINUX_DEFAULT=\"$GRUB_CMDLINE_LINUX_DEFAULT {karg}\"' > {GRUB_DROPIN}\n"
+            file = Some((
+                GRUB_DROPIN,
+                None,
+                format!("GRUB_CMDLINE_LINUX_DEFAULT=\"$GRUB_CMDLINE_LINUX_DEFAULT {karg}\"\n"),
             ));
-            script.push_str("update-grub\n");
+            Some(("update-grub", vec![]))
         }
         KargsMethod::GrubDefault => {
-            script.push_str(&rewrite_option_line(
-                env,
-                "/etc/default/grub",
-                "GRUB_CMDLINE_LINUX_DEFAULT",
-                &karg,
-            )?);
-            script.push_str("grub-mkconfig -o /boot/grub/grub.cfg\n");
+            rewrite("/etc/default/grub", "GRUB_CMDLINE_LINUX_DEFAULT")?;
+            Some((
+                "grub-mkconfig",
+                vec!["-o".into(), "/boot/grub/grub.cfg".into()],
+            ))
         }
         KargsMethod::KernelCmdlineD => {
-            script.push_str("mkdir -p /etc/kernel/cmdline.d\n");
-            script.push_str(&format!("printf '%s\\n' '{karg}' > {CMDLINE_DROPIN}\n"));
+            file = Some((CMDLINE_DROPIN, None, format!("{karg}\n")));
+            None
         }
+    };
+    let mut script = file
+        .as_ref()
+        .map(|(path, _, _)| format!("{path} · {karg}\n"))
+        .unwrap_or_default();
+    if let Some((name, args)) = &command {
+        script.push_str(&format!("{name} {}", args.join(" ")));
     }
-
     Ok(LsmStagingPlan {
         method,
         lsm_value,
         script,
+        command,
+        file,
     })
+}
+
+pub(crate) fn apply_boot_plan(env: &dyn SystemEnv) -> anyhow::Result<()> {
+    use crate::system::{Plan, checked};
+    let spec = plan_lsm_staging(env).map_err(anyhow::Error::msg)?;
+    let mut plan = Plan::new(env);
+    let reload = || {
+        if let Some((name, args)) = &spec.command {
+            let args = args.iter().map(String::as_str).collect::<Vec<_>>();
+            checked(env, name, &args)?;
+        }
+        Ok(())
+    };
+    let Some((path, old, new)) = spec.file else {
+        return reload();
+    };
+    plan.update(path, 0o644, |current| {
+        if let Some(raw) = &old {
+            anyhow::ensure!(
+                current == Some(raw.as_str()),
+                "Cambió la configuración de arranque en {path}"
+            );
+        }
+        Ok(Some(new))
+    })?;
+    if let Some(old) = old {
+        plan.update(&format!("{path}.aegis-bak"), 0o600, |existing| {
+            Ok(Some(existing.map(str::to_owned).unwrap_or(old)))
+        })?;
+    }
+    plan.apply(reload, reload)
 }
 
 /// Stages `lsm=…,bpf,landlock` for the next boot. The modules only become
@@ -276,7 +317,7 @@ pub fn enable_bpf_landlock_lsm_with_env(prefer_pkexec: bool, env: &dyn SystemEnv
         Err(e) => return fail(e),
     };
 
-    match env.run_privileged("bash", &["-c", &plan.script], prefer_pkexec) {
+    match crate::system::Request::Lsm.submit(prefer_pkexec, env) {
         Ok(o) if o.success => {}
         Ok(o) => {
             let detail = if o.stderr.trim().is_empty() {

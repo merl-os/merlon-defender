@@ -1,8 +1,5 @@
 use super::validation::{normalize_ipv4_cidr, sanitize_label};
-use super::{
-    VPN_BYPASS_FWMARK, VPN_CIDRS_CONF_PATH, VPN_CIDRS_NFT_PATH, VPN_CIDRS_SERVICE_PATH,
-    VpnCidrException,
-};
+use super::{VPN_BYPASS_FWMARK, VPN_CIDRS_CONF_PATH, VPN_CIDRS_NFT_PATH, VpnCidrException};
 use crate::config::AegisConfig;
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;
@@ -80,7 +77,7 @@ table inet aegis_vpn_cidrs {{
     ))
 }
 
-fn render_cidr_systemd_service(warp_unit: &str) -> String {
+pub(crate) fn render_cidr_systemd_service(warp_unit: &str) -> String {
     format!(
         r#"[Unit]
 Description=Aegis VPN Destination IP/CIDR Bypass Rules (nftables)
@@ -107,92 +104,12 @@ fn apply_cidr_list_with_env(
     prefer_pkexec: bool,
     env: &dyn SystemEnv,
 ) -> ActionOutcome {
-    let conf_content = render_cidr_conf(entries);
-    let nft_content = render_cidr_nft_table(entries);
-    let warp_unit = format!("wg-quick@{}.service", cfg.warp_interface);
-    let service_content = render_cidr_systemd_service(&warp_unit);
-
-    // Isolated sysroot / test mode
-    if env.root() != Path::new("/") {
-        if let Err(e) = env.write_file(Path::new(VPN_CIDRS_CONF_PATH), &conf_content, 0o644) {
-            return ActionOutcome {
-                action_id,
-                success: false,
-                message: format!("Failed writing {VPN_CIDRS_CONF_PATH}: {e}"),
-            };
-        }
-        match nft_content {
-            Some(ref nft) => {
-                if let Err(e) = env.write_file(Path::new(VPN_CIDRS_NFT_PATH), nft, 0o644) {
-                    return ActionOutcome {
-                        action_id,
-                        success: false,
-                        message: format!("Failed writing {VPN_CIDRS_NFT_PATH}: {e}"),
-                    };
-                }
-                let _ = env.write_file(Path::new(VPN_CIDRS_SERVICE_PATH), &service_content, 0o644);
-            }
-            None => {
-                let _ = env.remove_path(Path::new(VPN_CIDRS_NFT_PATH));
-                let _ = env.remove_path(Path::new(VPN_CIDRS_SERVICE_PATH));
-            }
-        }
-        return ActionOutcome {
-            action_id,
-            success: true,
-            message: success_msg,
-        };
-    }
-
-    // Live host: stage into temp files, validate with `nft -c -f` before touching live files/tables,
-    // then atomically move and apply in a single `nft -f` transaction.
-    let mut script = String::from("set -euo pipefail\n");
-    script.push_str("mkdir -p /etc/aegis /etc/nftables.d\n");
-    script.push_str("tmp_conf=$(mktemp /etc/aegis/.vpn-bypass-cidrs.conf.XXXXXX)\n");
-    script.push_str("tmp_nft=''\ntmp_svc=''\n");
-    script.push_str("cleanup() { rm -f \"$tmp_conf\" \"$tmp_nft\" \"$tmp_svc\"; }\n");
-    script.push_str("trap cleanup EXIT\n");
-    script.push_str("cat <<'AEGIS_CIDR_CONF_EOF' > \"$tmp_conf\"\n");
-    script.push_str(&conf_content);
-    script.push_str("AEGIS_CIDR_CONF_EOF\n");
-    script.push_str("chmod 0644 \"$tmp_conf\"\n");
-
-    match nft_content {
-        Some(ref nft) => {
-            script.push_str("tmp_nft=$(mktemp /etc/nftables.d/.aegis-vpn-cidrs.nft.XXXXXX)\n");
-            script.push_str("cat <<'AEGIS_CIDR_NFT_EOF' > \"$tmp_nft\"\n");
-            script.push_str(nft);
-            script.push_str("AEGIS_CIDR_NFT_EOF\n");
-            script.push_str("chmod 0644 \"$tmp_nft\"\n");
-            script.push_str("nft -c -f \"$tmp_nft\"\n");
-
-            script.push_str(
-                "tmp_svc=$(mktemp /etc/systemd/system/.aegis-vpn-cidrs.service.XXXXXX)\n",
-            );
-            script.push_str("cat <<'AEGIS_CIDR_SVC_EOF' > \"$tmp_svc\"\n");
-            script.push_str(&service_content);
-            script.push_str("AEGIS_CIDR_SVC_EOF\n");
-            script.push_str("chmod 0644 \"$tmp_svc\"\n");
-
-            script.push_str(&format!("mv -f \"$tmp_conf\" {VPN_CIDRS_CONF_PATH}\n"));
-            script.push_str(&format!("mv -f \"$tmp_nft\" {VPN_CIDRS_NFT_PATH}\n"));
-            script.push_str(&format!("mv -f \"$tmp_svc\" {VPN_CIDRS_SERVICE_PATH}\n"));
-            script.push_str(&format!("nft -f {VPN_CIDRS_NFT_PATH}\n"));
-            script.push_str("systemctl daemon-reload\n");
-            script.push_str("systemctl enable aegis-vpn-cidrs.service >/dev/null 2>&1 || true\n");
-        }
-        None => {
-            script.push_str(&format!("mv -f \"$tmp_conf\" {VPN_CIDRS_CONF_PATH}\n"));
-            script.push_str("nft delete table inet aegis_vpn_cidrs 2>/dev/null || true\n");
-            script.push_str("systemctl disable aegis-vpn-cidrs.service >/dev/null 2>&1 || true\n");
-            script.push_str(&format!(
-                "rm -f {VPN_CIDRS_NFT_PATH} {VPN_CIDRS_SERVICE_PATH}\n"
-            ));
-            script.push_str("systemctl daemon-reload\n");
-        }
-    }
-
-    match env.run_privileged("bash", &["-c", &script], prefer_pkexec) {
+    match (crate::system::Request::Cidr {
+        entries: entries.to_vec(),
+        interface: cfg.warp_interface.clone(),
+    })
+    .submit(prefer_pkexec, env)
+    {
         Ok(o) if o.success => ActionOutcome {
             action_id,
             success: true,
@@ -202,9 +119,9 @@ fn apply_cidr_list_with_env(
             action_id,
             success: false,
             message: format!(
-                "Failed applying CIDR bypass rules: {}",
+                "Falló la actualización de las excepciones CIDR. {}",
                 if o.stderr.trim().is_empty() {
-                    format!("exit code {}", o.code)
+                    format!("código de salida {}", o.code)
                 } else {
                     o.stderr.trim().to_string()
                 }
@@ -213,7 +130,7 @@ fn apply_cidr_list_with_env(
         Err(e) => ActionOutcome {
             action_id,
             success: false,
-            message: format!("Privilege elevation failed: {e}"),
+            message: format!("No se pudo autorizar el cambio. {e}"),
         },
     }
 }

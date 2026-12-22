@@ -25,8 +25,8 @@ use std::path::PathBuf;
 
 pub const AEGIS_BINARIES: &[&str] = &["aegisctl", "aegis-run", "aegis-watchd", "aegis-gtk"];
 
-/// Retired GPUI binaries cleaned up automatically on install/upgrade.
-const LEGACY_GPUI_BINARIES: &[&str] = &[
+/// Retired binaries cleaned up automatically on install/upgrade.
+const LEGACY_BINARIES: &[&str] = &[
     "aegis-ui",
     "aegis-dns",
     "aegis-vpn",
@@ -37,7 +37,7 @@ const LEGACY_GPUI_BINARIES: &[&str] = &[
     "aegis-firmware",
 ];
 
-const LEGACY_GPUI_DESKTOPS: &[&str] = &[
+const LEGACY_DESKTOPS: &[&str] = &[
     "aegis-ui.desktop",
     "aegis-dns.desktop",
     "aegis-vpn.desktop",

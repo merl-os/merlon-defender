@@ -33,7 +33,8 @@ Para instalar Aegis sobre tu distribución Linux actual (Fedora Kinoite/Silverbl
 ./install.sh --uninstall                   # Desinstalación limpia (conserva bóvedas y cartera oo7)
 ```
 
-El perfil `full` requiere que el administrador haya instalado una copia de confianza de `/usr/local/bin/aegisctl` con soporte para `bootstrap --system-only`. El instalador comprueba este requisito antes de empezar. El puente EDR también utiliza la copia de sistema. La instalación de usuario conserva ambos componentes de sistema sin modificarlos.
+Los perfiles `recommended` y `full` requieren el [paquete de administración de Aegis](docs/ADMINISTRATION.md). El perfil `user` instala las herramientas de escritorio sin privilegios. Consulta también cómo [guardar y recuperar las claves de tus bóvedas](docs/DESKTOP_WALLET.md).
+
 
 `aegis-run` requiere Landlock ABI 10 o superior. Comprueba la compatibilidad con `aegis-run --info`. Consulta los [perfiles de aislamiento, las fases de instalación y los límites de la reversión](docs/FEATURES.md).
 

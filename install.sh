@@ -151,7 +151,7 @@ done
 
 if [[ "${EUID}" -eq 0 ]]; then
   echo -e "${RED}[ERR]${RESET} No ejecutes ./install.sh directamente como root." >&2
-  echo "      Ejecútalo con tu usuario normal; Aegis pedirá sudo/Polkit una sola vez cuando haga falta." >&2
+  echo "      Ejecútalo con tu usuario normal; Aegis pedirá autorización para cada operación de sistema." >&2
   exit 1
 fi
 
@@ -236,7 +236,7 @@ if [[ "${UNINSTALL}" -eq 0 && -z "${PROFILE}" ]]; then
     echo -e "${BOLD}Elige el modo de instalación:${RESET}"
     echo -e "  ${BOLD}1)${RESET} ${GREEN}Recomendado${RESET} (por defecto)"
     echo -e "     ${DIM}Apps + aegis-run (Landlock) + aegis-watchd + menús KDE Dolphin + privacidad (30s/10m)${RESET}"
-    echo -e "     ${DIM}+ hardening sysctl del kernel + MAC randomization Wi-Fi (1 sola contraseña sudo).${RESET}"
+    echo -e "     ${DIM}+ hardening sysctl del kernel + MAC randomization Wi-Fi (requiere el paquete aegis-admin).${RESET}"
     echo -e "  ${BOLD}2)${RESET} ${CYAN}Completo (nueva distribución desde cero)${RESET}"
     echo -e "     ${DIM}Todo lo anterior + Blocky DoH/DoT, Chrony NTS, WARP, firewall drop/deny, OpenSnitch y Flatpak.${RESET}"
     echo -e "  ${BOLD}3)${RESET} Solo usuario ${DIM}(sin contraseña de administrador; no toca /etc)${RESET}"

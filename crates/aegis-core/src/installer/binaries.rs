@@ -1,6 +1,4 @@
-use super::{
-    AEGIS_BINARIES, InstallEvent, InstallOptions, InstallStepResult, LEGACY_GPUI_BINARIES,
-};
+use super::{AEGIS_BINARIES, InstallEvent, InstallOptions, InstallStepResult, LEGACY_BINARIES};
 use crate::env::SystemEnv;
 use anyhow::{Context, Result};
 use std::fs;
@@ -95,12 +93,12 @@ pub(super) fn install_binaries_step(
         installed.push(bin);
     }
 
-    // Clean up retired GPUI binaries if upgrading from an older Aegis install
-    for &legacy in LEGACY_GPUI_BINARIES {
+    // Clean up retired binaries if upgrading from an older Aegis install
+    for &legacy in LEGACY_BINARIES {
         let p = bin_dir.join(legacy);
         if env.path_exists(&p) {
             on_event(InstallEvent::Verbose(format!(
-                "{} binario GPUI obsoleto {}",
+                "{} binario obsoleto {}",
                 if opts.dry_run {
                     "[plan] retirar"
                 } else {

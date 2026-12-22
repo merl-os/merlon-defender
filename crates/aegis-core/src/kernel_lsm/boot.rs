@@ -9,8 +9,7 @@ pub(super) fn read_active_lsms(env: &dyn SystemEnv) -> Option<Vec<String>> {
     (!list.is_empty()).then_some(list)
 }
 
-/// Splits a comma list, keeping only plain module names: the result is pasted
-/// into a root shell script, so nothing else may get through.
+/// Keep only plain kernel module names.
 pub(super) fn split_lsms(raw: &str) -> Vec<String> {
     raw.split(',')
         .map(str::trim)
@@ -194,35 +193,6 @@ pub fn set_lsm_in_option_line(content: &str, key: &str, karg: &str) -> String {
         lines.push(format!("{key}=\"{karg}\""));
     }
     format!("{}\n", lines.join("\n"))
-}
-
-/// Script fragment that atomically rewrites `path` with `lsm=` set on the `key` line,
-/// keeping a one-time backup of the original. Fails closed if `path` cannot be read
-/// so an unreadable/restricted boot config is never overwritten with an empty file.
-pub(super) fn rewrite_option_line(
-    env: &dyn SystemEnv,
-    path: &str,
-    key: &str,
-    karg: &str,
-) -> Result<String, String> {
-    let current = env.read_file(Path::new(path)).map_err(|_| {
-        format!(
-            "No se pudo leer `{path}` para actualizar {key}; se aborta para no sobrescribir la configuración de arranque."
-        )
-    })?;
-    let updated = set_lsm_in_option_line(&current, key, karg);
-    if updated.contains("AEGIS_LSM_EOF") {
-        return Err(format!(
-            "Contenido inesperado en `{path}`; se aborta la modificación automática."
-        ));
-    }
-    Ok(format!(
-        "[ -e {path} ] && [ ! -e {path}.aegis-bak ] && cp -a {path} {path}.aegis-bak\n\
-         tmp=$(mktemp {path}.aegis-tmp.XXXXXX)\n\
-         cat <<'AEGIS_LSM_EOF' > \"$tmp\"\n{updated}AEGIS_LSM_EOF\n\
-         chmod --reference={path} \"$tmp\" 2>/dev/null || chmod 0644 \"$tmp\"\n\
-         mv -f \"$tmp\" {path}\n"
-    ))
 }
 
 #[cfg(test)]

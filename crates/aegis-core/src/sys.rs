@@ -74,26 +74,31 @@ pub fn run_cmd_with_stdin(program: &str, args: &[&str], stdin_data: &str) -> Res
     })
 }
 
-/// Runs a privileged command using `pkexec` (for GUI / Polkit) or `sudo` (for CLI).
-/// Resolve the system CLI without consulting PATH, the calling executable or HOME.
-/// Canonicalization supports immutable desktops with /usr/local under /var.
-pub(crate) fn system_aegisctl() -> Result<std::path::PathBuf> {
+/// Resolves only protected files. Check the directory containing each symlink
+/// as well as each component of the canonical destination.
+pub(crate) fn trusted_system_file(
+    requested: &Path,
+    executable: bool,
+) -> Result<std::path::PathBuf> {
     use std::os::unix::fs::MetadataExt;
-    let path = Path::new(crate::edr::bridge::ROOT_AEGISCTL_PATH)
-        .canonicalize()
-        .context("Falta /usr/local/bin/aegisctl instalado por el administrador")?;
-    for part in path.ancestors() {
+    let path = requested.canonicalize().with_context(|| {
+        format!(
+            "Falta {} instalado por el administrador",
+            requested.display()
+        )
+    })?;
+    for part in requested.ancestors().chain(path.ancestors()) {
         let meta = part.symlink_metadata()?;
         anyhow::ensure!(
-            meta.uid() == 0 && meta.mode() & 0o022 == 0 && !meta.is_symlink(),
-            "Ruta de aegisctl no protegida por el administrador: {}",
+            meta.uid() == 0 && (meta.is_symlink() || meta.mode() & 0o022 == 0),
+            "Ruta sin protección del administrador en {}",
             part.display()
         );
     }
     let meta = path.metadata()?;
     anyhow::ensure!(
-        meta.is_file() && meta.mode() & 0o111 != 0,
-        "El aegisctl del sistema no es ejecutable"
+        meta.is_file() && (!executable || meta.mode() & 0o111 != 0),
+        "El archivo de sistema no es válido"
     );
     Ok(path)
 }

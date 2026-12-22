@@ -1,10 +1,6 @@
-use super::{
-    OPENSNITCH_CONFIG_PATH, OPENSNITCH_RULES_DIR, OpenSnitchSettings, detect_opensnitch_unit,
-    merge_opensnitch_config, validate_rule_filename,
-};
+use super::{OpenSnitchSettings, detect_opensnitch_unit, validate_rule_filename};
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;
-use std::path::Path;
 
 /// Immediately starts, stops, or restarts the OpenSnitch daemon.
 pub fn control_opensnitch_service(verb: &str, prefer_pkexec: bool) -> ActionOutcome {
@@ -43,15 +39,15 @@ pub fn control_opensnitch_service_with_env(
         Ok(o) if o.success => ActionOutcome {
             action_id,
             success: true,
-            message: format!("OpenSnitch ({unit}): `{}` succeeded.", args.join(" ")),
+            message: format!("OpenSnitch ({unit}) · Se completó «{}».", args.join(" ")),
         },
         Ok(o) => ActionOutcome {
             action_id,
             success: false,
             message: format!(
-                "Failed OpenSnitch `{verb}` on {unit}: {}",
+                "Falló «{verb}» en {unit}. {}",
                 if o.stderr.trim().is_empty() {
-                    format!("exit code {}", o.code)
+                    format!("código de salida {}", o.code)
                 } else {
                     o.stderr.trim().to_string()
                 }
@@ -60,7 +56,7 @@ pub fn control_opensnitch_service_with_env(
         Err(e) => ActionOutcome {
             action_id,
             success: false,
-            message: format!("Privilege elevation failed: {e}"),
+            message: format!("No se pudo autorizar el cambio. {e}"),
         },
     }
 }
@@ -85,61 +81,16 @@ pub fn apply_opensnitch_settings_with_env(
         env,
     );
     let action_id = "opensnitch-apply-settings".to_string();
-    let existing = env.read_file(Path::new(OPENSNITCH_CONFIG_PATH)).ok();
-    let merged = match merge_opensnitch_config(existing.as_deref(), settings) {
-        Ok(json) => json,
-        Err(msg) => {
-            return ActionOutcome {
-                action_id,
-                success: false,
-                message: msg,
-            };
-        }
-    };
-
-    if env.root() != Path::new("/") {
-        if let Err(e) = env.write_file(Path::new(OPENSNITCH_CONFIG_PATH), &merged, 0o644) {
-            return ActionOutcome {
-                action_id,
-                success: false,
-                message: format!("Failed writing {OPENSNITCH_CONFIG_PATH}: {e}"),
-            };
-        }
-        return ActionOutcome {
-            action_id,
-            success: true,
-            message: format!(
-                "OpenSnitch settings updated (default={}, duration={}, monitor={}, backend={}).",
-                settings.default_action.config_value(),
-                settings.default_duration.config_value(),
-                settings.proc_monitor_method.config_value(),
-                settings.firewall_backend.config_value(),
-            ),
-        };
-    }
-
-    let unit = detect_opensnitch_unit(env);
-    let mut script = String::from("set -euo pipefail\n");
-    script.push_str("mkdir -p /etc/opensnitchd\n");
-    script.push_str(&format!(
-        "cat <<'AEGIS_OS_EOF' > {OPENSNITCH_CONFIG_PATH}\n"
-    ));
-    script.push_str(&merged);
-    if !merged.ends_with('\n') {
-        script.push('\n');
-    }
-    script.push_str("AEGIS_OS_EOF\n");
-    script.push_str(&format!("chmod 0644 {OPENSNITCH_CONFIG_PATH}\n"));
-    script.push_str(&format!(
-        "if systemctl is-active --quiet {unit}; then systemctl restart {unit}; fi\n"
-    ));
-
-    match env.run_privileged("bash", &["-c", &script], prefer_pkexec) {
+    match (crate::system::Request::OpenSnitch {
+        settings: settings.clone(),
+    })
+    .submit(prefer_pkexec, env)
+    {
         Ok(o) if o.success => ActionOutcome {
             action_id,
             success: true,
             message: format!(
-                "OpenSnitch updated: default={}, duration={}, monitor={}, backend={}.",
+                "OpenSnitch actualizado · Acción {} · Duración {} · Monitor {} · Motor {}.",
                 settings.default_action.config_value(),
                 settings.default_duration.config_value(),
                 settings.proc_monitor_method.config_value(),
@@ -150,9 +101,9 @@ pub fn apply_opensnitch_settings_with_env(
             action_id,
             success: false,
             message: format!(
-                "Failed updating OpenSnitch config: {}",
+                "Error al actualizar OpenSnitch. {}",
                 if o.stderr.trim().is_empty() {
-                    format!("exit code {}", o.code)
+                    format!("código de salida {}", o.code)
                 } else {
                     o.stderr.trim().to_string()
                 }
@@ -161,7 +112,7 @@ pub fn apply_opensnitch_settings_with_env(
         Err(e) => ActionOutcome {
             action_id,
             success: false,
-            message: format!("Privilege elevation failed: {e}"),
+            message: format!("No se pudo autorizar el cambio. {e}"),
         },
     }
 }
@@ -188,40 +139,23 @@ pub fn delete_opensnitch_rule_with_env(
         }
     };
 
-    let full_path = format!("{OPENSNITCH_RULES_DIR}/{clean}");
-    if env.root() != Path::new("/") {
-        if let Err(e) = env.remove_path(Path::new(&full_path)) {
-            return ActionOutcome {
-                action_id,
-                success: false,
-                message: format!("Failed deleting rule `{clean}`: {e}"),
-            };
-        }
-        return ActionOutcome {
-            action_id,
-            success: true,
-            message: format!("Deleted OpenSnitch rule `{clean}`."),
-        };
-    }
-
-    let unit = detect_opensnitch_unit(env);
-    let script = format!(
-        "set -euo pipefail\nrm -f '{full_path}'\nif systemctl is-active --quiet {unit}; then systemctl reload-or-restart {unit}; fi\n"
-    );
-
-    match env.run_privileged("bash", &["-c", &script], prefer_pkexec) {
+    match (crate::system::Request::DeleteRule {
+        filename: clean.clone(),
+    })
+    .submit(prefer_pkexec, env)
+    {
         Ok(o) if o.success => ActionOutcome {
             action_id,
             success: true,
-            message: format!("Deleted OpenSnitch rule `{clean}`."),
+            message: format!("Regla de OpenSnitch «{clean}» eliminada."),
         },
         Ok(o) => ActionOutcome {
             action_id,
             success: false,
             message: format!(
-                "Failed deleting rule `{clean}`: {}",
+                "Error al eliminar «{clean}». {}",
                 if o.stderr.trim().is_empty() {
-                    format!("exit code {}", o.code)
+                    format!("código de salida {}", o.code)
                 } else {
                     o.stderr.trim().to_string()
                 }
@@ -230,7 +164,7 @@ pub fn delete_opensnitch_rule_with_env(
         Err(e) => ActionOutcome {
             action_id,
             success: false,
-            message: format!("Privilege elevation failed: {e}"),
+            message: format!("No se pudo autorizar el cambio. {e}"),
         },
     }
 }
@@ -247,12 +181,12 @@ pub fn launch_opensnitch_ui() -> ActionOutcome {
         Ok(_) => ActionOutcome {
             action_id,
             success: true,
-            message: "Launched OpenSnitch UI in background.".into(),
+            message: "Interfaz de OpenSnitch iniciada en segundo plano.".into(),
         },
         Err(e) => ActionOutcome {
             action_id,
             success: false,
-            message: format!("Failed to launch `opensnitch-ui`: {e}"),
+            message: format!("Error al abrir OpenSnitch. {e}"),
         },
     }
 }

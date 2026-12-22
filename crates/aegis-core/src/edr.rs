@@ -6,7 +6,7 @@ mod dns;
 mod events;
 mod flatpak;
 mod heuristics;
-mod integration;
+pub(crate) mod integration;
 mod message;
 pub use message::AlertMessage;
 pub(crate) use message::present_legacy;

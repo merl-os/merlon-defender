@@ -21,7 +21,7 @@ pub const BRIDGE_SOCKET_PATH: &str = "/run/aegis-edr/events.sock";
 pub const BRIDGE_CONFIG_PATH: &str = "/etc/aegis/edr-bridge.json";
 pub const BRIDGE_SOCKET_UNIT_PATH: &str = "/etc/systemd/system/aegis-edr-bridge.socket";
 pub const BRIDGE_SERVICE_UNIT_PATH: &str = "/etc/systemd/system/aegis-edr-bridge.service";
-pub const ROOT_AEGISCTL_PATH: &str = "/usr/local/bin/aegisctl";
+pub const BRIDGE_BINARY: &str = "/usr/libexec/aegis-edr-bridge";
 
 const PROTO_PREFIX: &str = "AEGIS-EDR-V1 ";
 const MAX_REQ_BYTES: usize = 160;
@@ -357,7 +357,7 @@ After=aegis-edr-bridge.socket
 
 [Service]
 Type=simple
-ExecStart={ROOT_AEGISCTL_PATH} edr serve-bridge
+ExecStart={BRIDGE_BINARY}
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=read-only

@@ -57,26 +57,7 @@ pub(super) fn apply_system_hardening_step(
         hardening::NM_MAC_RAND_PATH
     )));
 
-    let sysctl_conf = hardening::render_hardening_sysctl_conf();
-    let mac_conf = hardening::render_mac_randomization_conf();
-    let script = format!(
-        "set -euo pipefail\n\
-         install -d -m 0755 /etc/sysctl.d /etc/NetworkManager/conf.d\n\
-         cat <<'AEGIS_EOF' > {sysctl_path}\n\
-         {sysctl_conf}\
-         AEGIS_EOF\n\
-         chmod 0644 {sysctl_path}\n\
-         sysctl --load {sysctl_path}\n\
-         cat <<'AEGIS_EOF' > {mac_path}\n\
-         {mac_conf}\
-         AEGIS_EOF\n\
-         chmod 0644 {mac_path}\n\
-         nmcli general reload || systemctl reload NetworkManager || true\n",
-        sysctl_path = hardening::HARDENING_SYSCTL_PATH,
-        mac_path = hardening::NM_MAC_RAND_PATH,
-    );
-
-    let out = env.run_privileged("bash", &["-c", &script], opts.prefer_pkexec)?;
+    let out = crate::system::Request::Harden.submit(opts.prefer_pkexec, env)?;
     for line in out.stdout.lines().filter(|l| !l.trim().is_empty()) {
         on_event(InstallEvent::Verbose(format!("  {line}")));
     }
@@ -123,28 +104,13 @@ pub(super) fn full_distro_bootstrap_step(
         && env.root() == std::path::Path::new("/")
         && env.uid() != 0
     {
-        let aegisctl = crate::sys::system_aegisctl()?;
-        let aegisctl_str = aegisctl
-            .to_str()
-            .ok_or_else(|| anyhow::anyhow!("Ruta de aegisctl no válida"))?;
-        // Older helpers do not know --system-only and must fail before touching a home.
-        let mut args: Vec<&str> = vec![
-            "bootstrap",
-            "--system-only",
-            "--user",
-            &prov_opts.target_user,
-            "--json",
-        ];
-        if opts.skip_packages {
-            args.push("--skip-packages");
+        on_event(InstallEvent::Verbose(
+            "Aplicando la fase de sistema con aegis-admin".into(),
+        ));
+        let out = crate::system::Request::Bootstrap {
+            skip_packages: opts.skip_packages,
         }
-        let elev = if opts.prefer_pkexec { "pkexec" } else { "sudo" };
-        on_event(InstallEvent::Verbose(format!(
-            "$ {elev} {aegisctl_str} {}",
-            args.join(" ")
-        )));
-
-        let out = env.run_privileged(aegisctl_str, &args, opts.prefer_pkexec)?;
+        .submit(opts.prefer_pkexec, env)?;
         if !out.success {
             let err_line = out
                 .stderr
@@ -152,7 +118,7 @@ pub(super) fn full_distro_bootstrap_step(
                 .lines()
                 .last()
                 .or_else(|| out.stdout.trim().lines().last())
-                .unwrap_or("fallo ejecutando aegisctl bootstrap como root");
+                .unwrap_or("falló el aprovisionamiento del sistema");
             return Ok(InstallStepResult {
                 id: "distro-bootstrap".into(),
                 title: "Aprovisionamiento completo de distro".into(),

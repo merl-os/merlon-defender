@@ -18,7 +18,7 @@
 | **EDR por capas + FIM + Tetragon** | **Sí (7 reglas + FIM + `auditd` + Tetragon)** | No | No | No | No |
 | **Hardening de memoria & SUID** | Estándar (`glibc` + `sudo`) | **`hardened_malloc` + `run0` (sin SUID)** | Depende de la VM | Estándar | Parcial |
 | **NVIDIA / Gaming (Steam + Proton) / UX** | **Nativo, sin pérdidas** | Requiere relajar defensas | Muy limitado | Experimental | Limitado |
-| **Centro de Control gráfico modular** | **Sí (GPUI + GTK4/Libadwaita + CLI)** | Solo CLI (`ujust`) | Qube Manager | Mínimo | Ninguno |
+| **Centro de Control gráfico modular** | **Sí (GTK4/Libadwaita + CLI)** | Solo CLI (`ujust`) | Qube Manager | Mínimo | Ninguno |
 
 ---
 
@@ -75,8 +75,8 @@
 - [ ] **Demonio `aegis-vaultd` + `systemd-creds` (TPM2 + PIN / biometría opcional):** mover el keyring `oo7` a `/var/lib/aegis/keyrings/<uid>/` (`root:root 0600`) con caché segura en memoria `mlock` y comunicación D-Bus/Polkit.
 - [x] **Montaje privado bajo demanda** para Flatpak desde GTK y CLI.
 - [ ] **Integración general de los montajes privados** con lanzadores, enlaces, activación D-Bus y gestión de instancias.
-- [ ] **Integración de `USBGuard` en Aegis:** notificaciones interactivas contra BadUSB y vista de dispositivos confiables en GPUI y GTK4.
-- [x] **Compilar y evaluar `aegis-gtk` (GTK4 + Libadwaita)** frente a `aegis-ui` (GPUI) → **elegida `aegis-gtk` como interfaz oficial por defecto** y retirada la antigua suite GPUI (conservando el nombre `aegis-gtk` para permitir futuros frontends como Qt) *(completado)*.
+- [ ] **Integración de `USBGuard` en Aegis:** notificaciones interactivas contra BadUSB y vista de dispositivos confiables en GTK4.
+- [x] **Centro de control nativo en GTK4 y Libadwaita** con `aegis-gtk` como interfaz oficial.
 
 ### Fase 3 — Distribución Propia Inmutable (`bootc` / OCI basada en Fedora Atomic)
 - [ ] **Imagen OCI `bootc` firmada con `cosign`:** instalar todos los binarios y lanzadores de Aegis en `/usr/bin/` (partición inmutable de solo lectura) y verificar criptográficamente las actualizaciones.

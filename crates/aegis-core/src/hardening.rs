@@ -371,16 +371,7 @@ pub fn apply_sysctl_hardening_with_env(
         });
     }
 
-    let script = format!(
-        "set -euo pipefail\n\
-         install -d -m 0755 /etc/sysctl.d\n\
-         cat <<'EOF' > {HARDENING_SYSCTL_PATH}\n\
-         {content}\
-         EOF\n\
-         chmod 0644 {HARDENING_SYSCTL_PATH}\n\
-         sysctl --load {HARDENING_SYSCTL_PATH}\n"
-    );
-    let out = env.run_privileged("bash", &["-c", &script], prefer_pkexec)?;
+    let out = crate::system::Request::Sysctl.submit(prefer_pkexec, env)?;
     Ok(ActionOutcome {
         action_id: "harden-sysctl-apply".into(),
         success: out.success,
@@ -426,25 +417,12 @@ pub fn set_mac_randomization_with_env(
         });
     }
 
-    let script = if enabled {
-        format!(
-            "set -euo pipefail\n\
-             install -d -m 0755 /etc/NetworkManager/conf.d\n\
-             cat <<'EOF' > {NM_MAC_RAND_PATH}\n\
-             {content}\
-             EOF\n\
-             chmod 0644 {NM_MAC_RAND_PATH}\n\
-             nmcli general reload || systemctl reload NetworkManager || true\n"
-        )
+    let out = (if enabled {
+        crate::system::Request::MacOn
     } else {
-        format!(
-            "set -euo pipefail\n\
-             rm -f {NM_MAC_RAND_PATH}\n\
-             nmcli general reload || systemctl reload NetworkManager || true\n"
-        )
-    };
-
-    let out = env.run_privileged("bash", &["-c", &script], prefer_pkexec)?;
+        crate::system::Request::MacOff
+    })
+    .submit(prefer_pkexec, env)?;
     Ok(ActionOutcome {
         action_id: "harden-mac-randomization".into(),
         success: out.success,
