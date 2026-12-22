@@ -130,7 +130,10 @@ fn dolphin_menus_install_status_and_uninstall_roundtrip() {
 
     let run_menu = root.join("home/tester/.local/share/kio/servicemenus/aegis-run-sandbox.desktop");
     let txt = fs::read_to_string(&run_menu).unwrap();
-    assert!(txt.contains("aegis-run --profile strict"));
+    assert!(txt.contains("aegis-run --profile strict --desktop"));
+    assert!(txt.contains("--profile media --desktop -- %f"));
+    assert!(txt.contains("--desktop --allow-tcp 443"));
+    assert!(!txt.contains("--allow-net"));
     assert!(txt.contains("X-KDE-Submenu=Aegis Seguridad"));
 
     let removed = desktop_menus::uninstall_dolphin_menus_with_env(&env).unwrap();

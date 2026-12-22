@@ -3,7 +3,8 @@ use aegis_core::landlock_sandbox::{
 };
 use anyhow::{Context, Result, bail};
 use clap::Parser;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::process::{ExitCode, ExitStatus};
 
 #[derive(Parser, Debug)]
 #[command(
@@ -32,6 +33,13 @@ struct Cli {
     #[arg(long)]
     allow_net: bool,
 
+    /// Usar un hogar temporal que se borra al terminar y mostrar errores gráficos (Dolphin)
+    #[arg(long)]
+    desktop: bool,
+
+    #[arg(long, hide = true)]
+    private_tmp: bool,
+
     /// Imprimir la política efectiva en stderr antes de ejecutar (modo diagnóstico)
     #[arg(long)]
     audit: bool,
@@ -53,7 +61,7 @@ struct Cli {
     command: Vec<String>,
 }
 
-fn main() -> Result<()> {
+fn main() -> Result<ExitCode> {
     let cli = Cli::parse();
 
     if cli.info {
@@ -93,7 +101,7 @@ fn main() -> Result<()> {
             println!("    - dev    : {}", SandboxProfile::Dev.label());
             println!("    - media  : {}", SandboxProfile::Media.label());
         }
-        return Ok(());
+        return Ok(ExitCode::SUCCESS);
     }
 
     let profile = SandboxProfile::parse(&cli.profile).with_context(|| {
@@ -107,6 +115,28 @@ fn main() -> Result<()> {
         bail!("debes indicar un comando tras `--`, p.ej.: aegis-run --profile strict -- ls -la");
     }
 
+    if cli.desktop {
+        let result = run_desktop(&cli);
+        let failure = match &result {
+            Ok(status) if status.success() => return Ok(ExitCode::SUCCESS),
+            Ok(status) => describe_failure(*status),
+            Err(error) => format!("{error:#}"),
+        };
+        if profile == SandboxProfile::Media && !cli.dry_run {
+            let _ = std::process::Command::new("/usr/bin/kdialog")
+                .args([
+                    "--title",
+                    "Aegis",
+                    "--error",
+                    &format!("Error al ejecutar en aislamiento.\n{failure}"),
+                ])
+                .status();
+        }
+        let status = result?;
+        eprintln!("[aegis-run] {failure}");
+        return Ok(exit_code(status));
+    }
+
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/tmp"));
     let home = std::env::var("HOME")
         .map(PathBuf::from)
@@ -114,6 +144,9 @@ fn main() -> Result<()> {
 
     let mut policy = SandboxPolicy::for_profile(profile, &cwd, &home);
 
+    if cli.private_tmp {
+        policy.rw_paths.retain(|p| p != Path::new("/tmp"));
+    }
     for p in cli.ro_paths {
         policy.add_ro(p);
     }
@@ -144,7 +177,7 @@ fn main() -> Result<()> {
         } else {
             print_policy(&policy, &cli.command, false);
         }
-        return Ok(());
+        return Ok(ExitCode::SUCCESS);
     }
 
     if cli.audit {
@@ -153,7 +186,124 @@ fn main() -> Result<()> {
 
     let program = &cli.command[0];
     let args = &cli.command[1..];
-    exec_sandboxed(program, args, &policy)
+    exec_sandboxed(program, args, &policy)?;
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Shell convention: the program's own code, or 128 + signal number.
+fn exit_code(status: ExitStatus) -> ExitCode {
+    use std::os::unix::process::ExitStatusExt;
+    let code = status
+        .code()
+        .or_else(|| status.signal().map(|signal| 128 + signal));
+    ExitCode::from(code.and_then(|c| u8::try_from(c).ok()).unwrap_or(1))
+}
+
+fn describe_failure(status: ExitStatus) -> String {
+    use std::os::unix::process::ExitStatusExt;
+    match status.signal() {
+        Some(signal) => format!("El programa se interrumpió con la señal {signal}."),
+        None => format!(
+            "El programa terminó con el código {}. Puede necesitar archivos adicionales o permisos incompatibles con este perfil.",
+            status.code().unwrap_or(1)
+        ),
+    }
+}
+
+/// Survive Ctrl+C and a closed terminal long enough to delete the temporary home.
+/// These are handlers rather than `SIG_IGN` because `execve` resets handlers, so the
+/// sandboxed program still receives the signals with their default behaviour.
+fn outlive_terminal_signals() {
+    unsafe extern "C" {
+        fn signal(signum: i32, handler: extern "C" fn(i32)) -> usize;
+    }
+    extern "C" fn ignore(_: i32) {}
+    const SIGHUP: i32 = 1;
+    const SIGINT: i32 = 2;
+    const SIGQUIT: i32 = 3;
+    for signum in [SIGHUP, SIGINT, SIGQUIT] {
+        // SAFETY: the handler does nothing, so it is async-signal-safe.
+        unsafe { signal(signum, ignore) };
+    }
+}
+
+// Keep cleanup and error reporting outside the restricted process.
+fn run_desktop(cli: &Cli) -> Result<ExitStatus> {
+    use std::process::Command;
+    let program = cli.command.first().map(resolve_program).transpose()?;
+    outlive_terminal_signals();
+    let dir = tempfile::Builder::new()
+        .prefix("aegis-run-")
+        .tempdir_in("/tmp")?;
+    let root = dir.path();
+    let mut child = Command::new(std::env::current_exe()?);
+    child
+        .arg("--private-tmp")
+        .current_dir(root)
+        .env("HOME", root)
+        .env("TMPDIR", root)
+        .env("XDG_CONFIG_HOME", root.join(".config"))
+        .env("XDG_CACHE_HOME", root.join(".cache"))
+        .env("XDG_DATA_HOME", root.join(".local/share"))
+        .env("XDG_STATE_HOME", root.join(".local/state"))
+        .env_remove("DBUS_SESSION_BUS_ADDRESS")
+        .args(["--profile", &cli.profile, "--rw"])
+        .arg(root)
+        .args(["--rw", "/dev/null"]);
+    if program.as_deref().is_some_and(is_appimage) {
+        // Landlock denies /dev/fuse, so AppImages unpack into the temporary home and run from
+        // there. `--ro` adds the execution right that `media` denies on writable paths.
+        child
+            .env("APPIMAGE_EXTRACT_AND_RUN", "1")
+            .arg("--ro")
+            .arg(root);
+    }
+    for path in &cli.ro_paths {
+        child.arg("--ro").arg(path.canonicalize()?);
+    }
+    for path in &cli.rw_paths {
+        child.arg("--rw").arg(path.canonicalize()?);
+    }
+    for port in &cli.allow_tcp {
+        child.arg("--allow-tcp").arg(port.to_string());
+    }
+    if cli.allow_net {
+        child.arg("--allow-net");
+    }
+    if cli.audit {
+        child.arg("--audit");
+    }
+    if cli.dry_run {
+        child.arg("--dry-run");
+    }
+    if cli.json {
+        child.arg("--json");
+    }
+    if let Some(program) = program {
+        child.arg("--").arg(program).args(&cli.command[1..]);
+    }
+    Ok(child.status()?)
+}
+
+fn resolve_program(program: &String) -> Result<PathBuf> {
+    use std::os::unix::fs::PermissionsExt;
+    let program = PathBuf::from(program)
+        .canonicalize()
+        .context("No se encuentra el ejecutable seleccionado")?;
+    let meta = program.metadata()?;
+    if !meta.is_file() || meta.permissions().mode() & 0o111 == 0 {
+        bail!("El archivo no es ejecutable. Revisa sus permisos en Propiedades de Dolphin.");
+    }
+    Ok(program)
+}
+
+/// Type 1 and 2 AppImages are ELF files with `AI` at offset 8, whatever their name is.
+fn is_appimage(program: &Path) -> bool {
+    use std::io::Read;
+    let mut header = [0u8; 10];
+    std::fs::File::open(program).is_ok_and(|mut file| file.read_exact(&mut header).is_ok())
+        && header.starts_with(b"\x7fELF")
+        && header.ends_with(b"AI")
 }
 
 fn print_policy(policy: &SandboxPolicy, cmd: &[String], to_stderr: bool) {

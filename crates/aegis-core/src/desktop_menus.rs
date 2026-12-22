@@ -62,19 +62,19 @@ X-KDE-Submenu=Aegis Seguridad
 Icon=security-high
 
 [Desktop Action RunStrictTerminal]
-Name=Ejecutar aislado en terminal (sin red ni $HOME)
+Name=Ejecutar aislado en terminal (sin TCP, espacio temporal)
 Icon=security-high
-Exec=konsole --hold -e {aegis_run} --profile strict --audit -- %f
+Exec=konsole --hold -e {aegis_run} --profile strict --desktop --audit -- %f
 
 [Desktop Action RunStrictGui]
-Name=Ejecutar app aislada sin red (Landlock)
+Name=Ejecutar app en espacio temporal (sin TCP)
 Icon=security-high
-Exec={aegis_run} --profile media --ro %f -- %f
+Exec={aegis_run} --profile media --desktop -- %f
 
 [Desktop Action RunHttpsTerminal]
-Name=Ejecutar aislado en terminal (solo HTTPS 443)
+Name=Ejecutar aislado en terminal (solo TCP 443)
 Icon=network-wired
-Exec=konsole --hold -e {aegis_run} --profile strict --allow-tcp 443 --audit -- %f
+Exec=konsole --hold -e {aegis_run} --profile strict --desktop --allow-tcp 443 --audit -- %f
 "#
     );
 
@@ -87,7 +87,7 @@ X-KDE-Submenu=Aegis Seguridad
 Icon=security-high
 
 [Desktop Action OpenIsolated]
-Name=Abrir en visor aislado sin red (Aegis Landlock)
+Name=Abrir en visor aislado (solo lectura)
 Icon=view-preview
 Exec={aegisctl} open-isolated %f
 "#

@@ -71,44 +71,89 @@ pub(super) fn desktop_menus(action: DesktopMenusCommands) -> ExitCode {
 }
 
 pub(super) fn open_isolated(file: PathBuf) -> ExitCode {
-    use aegis_core::landlock_sandbox::{SandboxPolicy, SandboxProfile, exec_sandboxed};
-    use aegis_core::sys::command_exists;
+    match launch_viewer(file) {
+        Ok(code) => code,
+        Err(e) => {
+            let msg = format!("No se pudo abrir el archivo en aislamiento.\n{e:#}");
+            eprintln!("{msg}");
+            let _ = std::process::Command::new("/usr/bin/kdialog")
+                .args(["--title", "Aegis", "--error", &msg])
+                .status();
+            ExitCode::FAILURE
+        }
+    }
+}
 
-    let canonical = file.canonicalize().unwrap_or(file);
-    let ext = canonical
+fn launch_viewer(file: PathBuf) -> anyhow::Result<ExitCode> {
+    use anyhow::{Context, ensure};
+    use std::process::{Command, Stdio};
+    let path = file.canonicalize()?;
+    ensure!(path.is_file(), "Selecciona un archivo normal.");
+    let ext = path
         .extension()
         .and_then(|s| s.to_str())
         .unwrap_or("")
-        .to_lowercase();
-
-    let candidates: &[&str] = match ext.as_str() {
-        "pdf" | "epub" | "djvu" | "ps" => &["okular", "evince", "zathura"],
-        "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp" | "svg" => {
-            &["gwenview", "loupe", "imv", "eog"]
-        }
-        "mp4" | "mkv" | "webm" | "avi" | "mov" => &["mpv", "haruna", "vlc", "dragon"],
-        _ => &["kwrite", "kate", "less"],
+        .to_ascii_lowercase();
+    let (native, apps): (&[&str], &[&str]) = match ext.as_str() {
+        "pdf" | "epub" | "djvu" | "ps" => (
+            &["okular", "evince", "zathura"],
+            &["org.kde.okular", "org.gnome.Evince"],
+        ),
+        "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp" | "svg" => (
+            &["gwenview", "loupe", "imv", "eog"],
+            &["org.kde.gwenview", "org.gnome.Loupe"],
+        ),
+        "mp4" | "mkv" | "webm" | "avi" | "mov" => (
+            &["mpv", "haruna", "vlc", "dragon"],
+            &["io.mpv.Mpv", "org.kde.haruna", "org.videolan.VLC"],
+        ),
+        _ => (
+            &["kwrite", "kate"],
+            &["org.kde.kate", "org.gnome.TextEditor"],
+        ),
     };
-
-    let Some(viewer) = candidates.iter().copied().find(|c| command_exists(c)) else {
-        eprintln!(
-            "No se encontró ningún visor local instalado para `.{ext}` (buscados: {}).",
-            candidates.join(", ")
+    let flatpak = "/usr/bin/flatpak";
+    if let Some(app) = apps.iter().find(|id| {
+        Command::new(flatpak)
+            .args(["info", **id])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+    }) {
+        let file = path.to_str().context("Ruta no compatible con Flatpak")?;
+        ensure!(
+            !file.contains([':', '\n', '\r', '\\']),
+            "La ruta contiene caracteres incompatibles con los permisos de Flatpak."
         );
-        return ExitCode::from(1);
-    };
-
-    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/tmp"));
-    let home = std::env::var("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| PathBuf::from("/root"));
-    let mut policy = SandboxPolicy::for_profile(SandboxProfile::Media, &cwd, &home);
-    policy.add_ro(canonical.clone());
-
-    let args = vec![canonical.to_string_lossy().to_string()];
-    if let Err(e) = exec_sandboxed(viewer, &args, &policy) {
-        eprintln!("[aegis open-isolated] Error lanzando {viewer}: {e}");
-        return ExitCode::from(1);
+        let mut cmd = Command::new(flatpak);
+        cmd.args(["run", "--sandbox", "--unshare=network", "--socket=wayland"]);
+        if apps.contains(&"io.mpv.Mpv") {
+            cmd.arg("--socket=pulseaudio");
+        }
+        let status = cmd
+            .arg(format!("--filesystem={file}:ro"))
+            .arg(app)
+            .arg(path)
+            .status()?;
+        ensure!(status.success(), "El visor {app} terminó con {status}.");
+        Ok(ExitCode::SUCCESS)
+    } else {
+        let viewer = native
+            .iter()
+            .map(|name| PathBuf::from("/usr/bin").join(name))
+            .find(|p| p.is_file())
+            .context("No se encontró un visor compatible instalado.")?;
+        let runner = std::env::current_exe()?.with_file_name("aegis-run");
+        let status = Command::new(runner)
+            .args(["--profile", "media", "--desktop", "--ro"])
+            .arg(&path)
+            .arg("--")
+            .arg(viewer)
+            .arg(path)
+            .status()?;
+        // `aegis-run --desktop` already reported the failure in its own dialog.
+        let code = status.code().and_then(|c| u8::try_from(c).ok());
+        Ok(ExitCode::from(code.unwrap_or(1)))
     }
-    ExitCode::SUCCESS
 }
