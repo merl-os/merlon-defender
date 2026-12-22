@@ -21,6 +21,29 @@ pub fn install_aegis_with_progress(
     env: &dyn SystemEnv,
     on_event: &mut dyn FnMut(InstallEvent),
 ) -> Result<InstallReport> {
+    anyhow::ensure!(
+        !crate::provisioner::privileged()
+            || opts.dry_run
+            || env.root() != std::path::Path::new("/"),
+        "Ejecuta la instalación desde tu cuenta de usuario. Solo se eleva la fase de sistema."
+    );
+    if opts.profile == InstallProfile::Full
+        && !opts.dry_run
+        && !env.is_container_mode()
+        && env.root() == std::path::Path::new("/")
+    {
+        let trusted = crate::sys::system_aegisctl()?;
+        let help = env.run_cmd(
+            trusted
+                .to_str()
+                .ok_or_else(|| anyhow::anyhow!("Ruta de aegisctl no válida"))?,
+            &["bootstrap", "--help"],
+        )?;
+        anyhow::ensure!(
+            help.success && help.stdout.contains("--system-only"),
+            "La instalación completa requiere una versión de /usr/local/bin/aegisctl compatible con --system-only. Actualiza la copia de sistema desde una fuente de confianza."
+        );
+    }
     let platform = detect_platform_with_env(env);
     let bin_dir = opts
         .bin_dir
@@ -95,7 +118,7 @@ pub fn install_aegis_with_progress(
                 "Aprovisionamiento completo de distro ({})",
                 platform.distro_kind.label()
             ),
-            full_distro_bootstrap_step(opts, &bin_dir, env, on_event)
+            full_distro_bootstrap_step(opts, env, on_event)
         );
     }
 

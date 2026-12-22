@@ -9,78 +9,85 @@ pub(super) fn step_warp(
     cfg: &AegisConfig,
     env: &dyn SystemEnv,
     opts: &ProvisionOptions,
+    phase: super::Phase,
 ) -> Result<ExecutedStep> {
-    validate_posix_username(&opts.target_user)?;
     let mut changed = false;
-    let home = env.home_dir();
+    if phase.system() {
+        let bypass_script = render_warp_bypass_sh(&opts.target_user, env.uid());
+        changed |= write_managed(
+            env,
+            Path::new("/etc/wireguard/warp-bypass.sh"),
+            &bypass_script,
+            0o755,
+            opts.dry_run,
+        )?;
+        changed |= write_managed(
+            env,
+            Path::new("/etc/NetworkManager/dispatcher.d/90-warp-bypass"),
+            NM_WARP_DISPATCHER,
+            0o755,
+            opts.dry_run,
+        )?;
 
-    let bypass_script = render_warp_bypass_sh(&opts.target_user, env.uid());
-    changed |= write_managed(
-        env,
-        Path::new("/etc/wireguard/warp-bypass.sh"),
-        &bypass_script,
-        0o755,
-        opts.dry_run,
-    )?;
-    changed |= write_managed(
-        env,
-        Path::new("/etc/NetworkManager/dispatcher.d/90-warp-bypass"),
-        NM_WARP_DISPATCHER,
-        0o755,
-        opts.dry_run,
-    )?;
+        // Preserve existing WireGuard private key if already provisioned
+        let warp_conf = render_warp_conf(&cfg.warp_endpoint_ip, cfg.warp_endpoint_port);
+        changed |= write_if_missing(
+            env,
+            Path::new("/etc/wireguard/warp.conf"),
+            &warp_conf,
+            0o600,
+            opts.dry_run,
+        )?;
 
-    // Preserve existing WireGuard private key if already provisioned
-    let warp_conf = render_warp_conf(&cfg.warp_endpoint_ip, cfg.warp_endpoint_port);
-    changed |= write_if_missing(
-        env,
-        Path::new("/etc/wireguard/warp.conf"),
-        &warp_conf,
-        0o600,
-        opts.dry_run,
-    )?;
+        if !opts.dry_run {
+            let _ = env.run_privileged("loginctl", &["enable-linger", &opts.target_user], false);
+        }
+    }
+    if phase.user() {
+        let home = env.home_dir();
+        changed |= write_managed(
+            env,
+            &home.join(".config/systemd/user/vpnbypass.slice"),
+            VPNBYPASS_SLICE,
+            0o644,
+            opts.dry_run,
+        )?;
+        let downloads_dir = resolve_downloads_dir(&home, env);
+        let qbt_quadlet = render_qbittorrent_quadlet(&cfg.bypass_slice, &downloads_dir);
+        changed |= write_managed(
+            env,
+            &home.join(".config/containers/systemd/qbittorrent.container"),
+            &qbt_quadlet,
+            0o644,
+            opts.dry_run,
+        )?;
+        changed |= write_managed(
+            env,
+            &home.join(
+                ".config/systemd/user/app-flatpak-com.valvesoftware.Steam-.scope.d/10-slice.conf",
+            ),
+            "[Scope]\nSlice=vpnbypass.slice\n",
+            0o644,
+            opts.dry_run,
+        )?;
+        changed |= write_managed(
+            env,
+            &home.join(".local/bin/sin-warp"),
+            SIN_WARP_SCRIPT,
+            0o755,
+            opts.dry_run,
+        )?;
 
-    changed |= write_managed(
-        env,
-        &home.join(".config/systemd/user/vpnbypass.slice"),
-        VPNBYPASS_SLICE,
-        0o644,
-        opts.dry_run,
-    )?;
-    let downloads_dir = resolve_downloads_dir(&home, env);
-    let qbt_quadlet = render_qbittorrent_quadlet(&cfg.bypass_slice, &downloads_dir);
-    changed |= write_managed(
-        env,
-        &home.join(".config/containers/systemd/qbittorrent.container"),
-        &qbt_quadlet,
-        0o644,
-        opts.dry_run,
-    )?;
-    changed |= write_managed(
-        env,
-        &home.join(
-            ".config/systemd/user/app-flatpak-com.valvesoftware.Steam-.scope.d/10-slice.conf",
-        ),
-        "[Scope]\nSlice=vpnbypass.slice\n",
-        0o644,
-        opts.dry_run,
-    )?;
-    changed |= write_managed(
-        env,
-        &home.join(".local/bin/sin-warp"),
-        SIN_WARP_SCRIPT,
-        0o755,
-        opts.dry_run,
-    )?;
-
-    if !opts.dry_run {
-        let _ = env.run_privileged("loginctl", &["enable-linger", &opts.target_user], false);
-        let _ = env.run_cmd("systemctl", &["--user", "daemon-reload"]);
-        let _ = env.run_cmd(
-            "systemctl",
-            &["--user", "enable", "--now", &cfg.bypass_slice],
-        );
-        let _ = env.run_cmd("systemctl", &["--user", "start", "qbittorrent.service"]);
+        if !opts.dry_run {
+            let _ = env.run_cmd("systemctl", &["--user", "daemon-reload"]);
+            let _ = env.run_cmd(
+                "systemctl",
+                &["--user", "enable", "--now", &cfg.bypass_slice],
+            );
+            let _ = env.run_cmd("systemctl", &["--user", "start", "qbittorrent.service"]);
+        }
+    }
+    if phase.system() && !opts.dry_run {
         let unit = format!("wg-quick@{}.service", cfg.warp_interface);
         let _ = env.run_privileged("systemctl", &["enable", "--now", &unit], false);
     }
@@ -88,9 +95,12 @@ pub(super) fn step_warp(
     Ok(ExecutedStep {
         id: "warp".into(),
         module: "network-dns".into(),
-        description:
-            "Configure Cloudflare WARP WireGuard tunnel and interface-agnostic cgroupv2 bypass"
-                .into(),
+        description: match phase {
+            super::Phase::User => "Configurar las aplicaciones que omiten WARP",
+            super::Phase::System => "Configurar el túnel WireGuard y las reglas de WARP",
+            super::Phase::Both => "Configurar WARP y las excepciones de aplicaciones",
+        }
+        .into(),
         changed: changed || opts.dry_run,
         skipped: false,
         note: None,
@@ -153,7 +163,7 @@ WantedBy=default.target
     )
 }
 
-fn validate_posix_username(user: &str) -> Result<()> {
+pub(super) fn validate_posix_username(user: &str) -> Result<()> {
     let bytes = user.as_bytes();
     let valid = !bytes.is_empty()
         && bytes.len() <= 32

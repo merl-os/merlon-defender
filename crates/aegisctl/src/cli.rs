@@ -84,7 +84,7 @@ pub(crate) enum Commands {
         #[arg(long)]
         json: bool,
     },
-    /// Provision and harden a Linux distribution from scratch (Fedora Kinoite, Fedora, Ubuntu, CachyOS, Bluefin)
+    /// Configure system files as root, or personal settings when run without elevation
     Bootstrap(crate::commands::bootstrap::BootstrapArgs),
     /// Continuously refresh security status in the terminal
     Watch {

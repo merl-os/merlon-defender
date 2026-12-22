@@ -22,6 +22,16 @@ pub(super) fn step_packages(
         });
     }
 
+    let install = |command: &str, args: &[&str]| -> Result<()> {
+        let out = env.run_privileged(command, args, false)?;
+        anyhow::ensure!(
+            out.success,
+            "Falló {command} (código {}). {}",
+            out.code,
+            out.stderr.trim()
+        );
+        Ok(())
+    };
     let mut changed = false;
     let note = match profile.kind {
         // Bluefin Dakota: pure image-mode (bootc + composefs) — NEVER invoke rpm-ostree or dnf!
@@ -44,7 +54,7 @@ pub(super) fn step_packages(
         }
         DistroKind::BluefinClassic | DistroKind::FedoraKinoite => {
             if !opts.dry_run {
-                let _ = env.run_privileged(
+                install(
                     "rpm-ostree",
                     &[
                         "install",
@@ -56,7 +66,6 @@ pub(super) fn step_packages(
                         "python3-protobuf",
                         "python3-slugify",
                     ],
-                    false,
                 )?;
                 changed = true;
             }
@@ -69,7 +78,7 @@ pub(super) fn step_packages(
                 } else {
                     "dnf"
                 };
-                let _ = env.run_privileged(
+                install(
                     pkg_mgr,
                     &[
                         "install",
@@ -85,7 +94,6 @@ pub(super) fn step_packages(
                         "python3-protobuf",
                         "python3-slugify",
                     ],
-                    false,
                 )?;
                 changed = true;
             }
@@ -93,8 +101,8 @@ pub(super) fn step_packages(
         }
         DistroKind::Ubuntu => {
             if !opts.dry_run {
-                let _ = env.run_privileged("apt-get", &["update"], false)?;
-                let _ = env.run_privileged(
+                install("apt-get", &["update"])?;
+                install(
                     "apt-get",
                     &[
                         "install",
@@ -112,7 +120,6 @@ pub(super) fn step_packages(
                         "python3-grpcio",
                         "python3-protobuf",
                     ],
-                    false,
                 )?;
                 changed = true;
             }
@@ -120,7 +127,7 @@ pub(super) fn step_packages(
         }
         DistroKind::CachyOs => {
             if !opts.dry_run {
-                let _ = env.run_privileged(
+                install(
                     "pacman",
                     &[
                         "-S",
@@ -137,7 +144,6 @@ pub(super) fn step_packages(
                         "python-grpcio",
                         "python-protobuf",
                     ],
-                    false,
                 )?;
                 changed = true;
             }

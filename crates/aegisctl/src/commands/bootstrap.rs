@@ -1,7 +1,7 @@
 use crate::output::{BOLD, DIM, RESET};
 use aegis_core::AegisEngine;
 use aegis_core::config::AegisConfig;
-use aegis_core::env::{ChrootFsEnv, RealEnv};
+use aegis_core::env::{ChrootFsEnv, RealEnv, SystemEnv};
 use aegis_core::model::ProvisionStatus;
 use aegis_core::provisioner::{AegisProvisioner, ProvisionOptions};
 use std::path::PathBuf;
@@ -48,7 +48,10 @@ pub(crate) struct BootstrapArgs {
     /// Target filesystem root (defaults to `/`)
     #[arg(long)]
     root: Option<PathBuf>,
-    /// Target non-root user for user units/helpers
+    /// Only run system steps as root, never the user phase
+    #[arg(long)]
+    system_only: bool,
+    /// Account for system WARP rules. Run again without elevation to set up user files
     #[arg(long)]
     user: Option<String>,
     /// Roll back Aegis-managed configuration files
@@ -64,6 +67,7 @@ pub(super) fn bootstrap(args: BootstrapArgs) -> ExitCode {
         dry_run,
         container_mode,
         skip_packages,
+        system_only,
         root,
         user,
         rollback,
@@ -78,39 +82,37 @@ pub(super) fn bootstrap(args: BootstrapArgs) -> ExitCode {
         target_user: target_user.clone(),
     };
 
-    let res = if let Some(root_dir) = root {
-        let env = ChrootFsEnv::new(root_dir, container_mode, Some(&target_user));
-        let cfg = AegisConfig::load_with_env(&env);
-        if rollback {
-            AegisProvisioner::rollback(&cfg, &env, &opts)
+    let res = (|| -> anyhow::Result<_> {
+        AegisProvisioner::validate_user(&target_user)?;
+        let privileged = aegis_core::provisioner::privileged();
+        anyhow::ensure!(
+            !system_only || privileged,
+            "La fase del sistema requiere privilegios de administrador"
+        );
+        let root = root
+            .map(std::fs::canonicalize)
+            .transpose()?
+            .unwrap_or_else(|| PathBuf::from("/"));
+        let live = root == std::path::Path::new("/");
+        let env: Box<dyn SystemEnv> = if live && !privileged && !container_mode {
+            Box::new(RealEnv)
         } else {
-            AegisProvisioner::bootstrap(&cfg, &env, &opts)
-        }
-    } else if container_mode {
-        let env = ChrootFsEnv::new(PathBuf::from("/"), true, Some(&target_user));
-        let cfg = AegisConfig::load_with_env(&env);
+            Box::new(ChrootFsEnv::new(root, container_mode, Some(&target_user)))
+        };
         if rollback {
-            AegisProvisioner::rollback(&cfg, &env, &opts)
-        } else {
-            AegisProvisioner::bootstrap(&cfg, &env, &opts)
+            return AegisProvisioner::rollback(&AegisConfig::default(), env.as_ref(), &opts);
         }
-    } else if target_user != "root" {
-        let env = ChrootFsEnv::new(PathBuf::from("/"), false, Some(&target_user));
-        let cfg = AegisConfig::load_with_env(&env);
-        if rollback {
-            AegisProvisioner::rollback(&cfg, &env, &opts)
+        let cfg = if privileged || !live || dry_run {
+            let report = AegisConfig::load_system_report(env.as_ref());
+            if let Some(issue) = report.diagnostics.first() {
+                anyhow::bail!("Configuración de sistema inválida. {issue}");
+            }
+            report.config
         } else {
-            AegisProvisioner::bootstrap(&cfg, &env, &opts)
-        }
-    } else {
-        let env = RealEnv;
-        let cfg = AegisConfig::load_with_env(&env);
-        if rollback {
-            AegisProvisioner::rollback(&cfg, &env, &opts)
-        } else {
-            AegisProvisioner::bootstrap(&cfg, &env, &opts)
-        }
-    };
+            AegisConfig::load_with_env(env.as_ref())
+        };
+        AegisProvisioner::bootstrap(&cfg, env.as_ref(), &opts)
+    })();
 
     match res {
         Ok(rep) => {

@@ -3,7 +3,7 @@ use super::{ExecutedStep, ProvisionOptions};
 use crate::distro::DistroProfile;
 use crate::env::SystemEnv;
 use anyhow::Result;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 pub(super) fn step_chrony_nts(
     profile: &DistroProfile,
@@ -11,23 +11,15 @@ pub(super) fn step_chrony_nts(
     opts: &ProvisionOptions,
 ) -> Result<ExecutedStep> {
     let conf_path = Path::new(profile.chrony_conf_path());
-    let bak_path = PathBuf::from(format!("{}.pre-nts.bak", profile.chrony_conf_path()));
-
-    if !opts.dry_run
-        && env.path_exists(conf_path)
-        && !env.path_exists(&bak_path)
-        && let Ok(orig) = env.read_file(conf_path)
-    {
-        env.write_file(&bak_path, &orig, 0o644)?;
-    }
-
     let changed = write_managed(env, conf_path, CHRONY_NTS_CONF, 0o644, opts.dry_run)?;
     if !opts.dry_run {
-        crate::watch_guard::begin_maintenance_window_with_env(
-            60,
-            "Configurando sincronización horaria (Chrony NTS)",
-            env,
-        );
+        if !super::privileged() {
+            crate::watch_guard::begin_maintenance_window_with_env(
+                60,
+                "Configurando sincronización horaria (Chrony NTS)",
+                env,
+            );
+        }
         let _ = env.run_privileged(
             "systemctl",
             &["enable", "--now", profile.chrony_service_name()],

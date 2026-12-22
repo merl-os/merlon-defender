@@ -27,8 +27,17 @@ pub struct ConfigReport {
 
 impl AegisConfig {
     pub fn load_report(env: &dyn SystemEnv) -> ConfigReport {
+        Self::load_paths(env, Self::config_paths_with_env(env))
+    }
+
+    /// Privileged bootstrap must not consume any per-user settings.
+    pub fn load_system_report(env: &dyn SystemEnv) -> ConfigReport {
+        Self::load_paths(env, vec![PathBuf::from("/etc/aegis/aegis.toml")])
+    }
+
+    fn load_paths(env: &dyn SystemEnv, paths: Vec<PathBuf>) -> ConfigReport {
         let mut report = ConfigReport::default();
-        for path in Self::config_paths_with_env(env) {
+        for path in paths {
             match env.read_file(&path) {
                 Ok(content) => report.apply(&path, &content),
                 Err(err) => {

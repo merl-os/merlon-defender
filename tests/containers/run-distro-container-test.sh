@@ -146,7 +146,7 @@ run_single_distro() {
     echo " Aegis Container Test: distro=$target engine=$CONTAINER_ENGINE image=$image"
     echo "============================================================"
 
-    "$CONTAINER_ENGINE" run -i --rm --user 0:0 \
+    "$CONTAINER_ENGINE" run -i --rm --network none --user 0:0 \
         "${extra_opts[@]}" \
         -e "AEGIS_TEST_DISTRO=$target" \
         -v "$AEGISCTL_BIN:/usr/local/bin/aegisctl:ro" \
@@ -234,7 +234,16 @@ EOF
         ;;
 esac
 
-mkdir -p "$USER_HOME"
+mkdir -p "$USER_HOME" /etc/firefox/policies /etc/wireguard /etc/bootstrap-home-fixture
+chown 1001:1001 "$USER_HOME"
+ln -s /etc/bootstrap-home-fixture "$USER_HOME/.local"
+printf '%s' '{"policies":{"DisableAppUpdate":true}}' >/etc/firefox/policies/policies.json
+printf '%s' 'existing-warp-config' >/etc/wireguard/warp.conf
+chmod 600 /etc/wireguard/warp.conf
+run_user_phase() {
+    HOME="$USER_HOME" USER="$TEST_USER" setpriv --reuid=1001 --regid=1001 --clear-groups \
+        /usr/local/bin/aegisctl bootstrap --container-mode --user "$TEST_USER" "$@"
+}
 
 echo "[2/5] Checking initial platform detection via aegisctl status..."
 rc=0
@@ -269,7 +278,15 @@ else
 fi
 
 echo "[3/5] Running aegisctl bootstrap --container-mode --user $TEST_USER..."
-/usr/local/bin/aegisctl bootstrap --container-mode --user "$TEST_USER" --json > /tmp/bootstrap1.json
+/usr/local/bin/aegisctl bootstrap --container-mode --system-only --user "$TEST_USER" --json > /tmp/bootstrap1.json
+test ! -e /etc/bootstrap-home-fixture/bin
+test ! -e "$USER_HOME/.var"
+test ! -e "$USER_HOME/.config"
+test "$(stat -c %a /var/lib/aegis/bootstrap/manifest.json)" = 600
+unlink "$USER_HOME/.local"
+run_user_phase --json >/tmp/user-bootstrap1.json
+test "$(stat -c %u "$USER_HOME/.local/bin")" = 1001
+test "$(stat -c %u "$USER_HOME/.var/app")" = 1001
 
 echo "[4/5] Validating generated configuration files..."
 grep -q "connectIPVersion: v4" /etc/blocky/config.yml
@@ -355,7 +372,8 @@ else
 fi
 
 echo "[5/5] Verifying second-run idempotency and --rollback..."
-/usr/local/bin/aegisctl bootstrap --container-mode --user "$TEST_USER" --json > /tmp/bootstrap2.json
+/usr/local/bin/aegisctl bootstrap --container-mode --system-only --user "$TEST_USER" --json > /tmp/bootstrap2.json
+run_user_phase --json >/tmp/user-bootstrap2.json
 
 if command -v python3 >/dev/null 2>&1; then
     python3 - /tmp/bootstrap2.json <<'PYEOF'
@@ -379,7 +397,13 @@ else
     echo "Idempotency verified for all file-managed steps (POSIX fallback)."
 fi
 
-/usr/local/bin/aegisctl bootstrap --container-mode --user "$TEST_USER" --rollback >/dev/null
+/usr/local/bin/aegisctl bootstrap --container-mode --system-only --user "$TEST_USER" --rollback >/dev/null
+test -f "$USER_HOME/.local/bin/sin-warp"
+run_user_phase --rollback >/dev/null
+test ! -e "$USER_HOME/.local/bin/sin-warp"
+test "$(cat /etc/wireguard/warp.conf)" = existing-warp-config
+test "$(cat /etc/firefox/policies/policies.json)" = '{"policies":{"DisableAppUpdate":true}}'
+test ! -e /var/lib/aegis/bootstrap/manifest.json
 for f in /etc/blocky/config.yml /etc/opensnitchd/system-fw.json /etc/sysctl.d/99-hardening.conf; do
     if [[ -e "$f" ]]; then
         echo "ERROR: Rollback failed to remove $f" >&2

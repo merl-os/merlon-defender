@@ -88,12 +88,9 @@ pub(super) fn step_blocky(
     )?;
 
     if !opts.dry_run {
-        if let Err(err) = env.create_symlink(
-            Path::new("../run/systemd/resolve/stub-resolv.conf"),
-            Path::new("/etc/resolv.conf"),
-        ) && !(opts.container_mode || env.is_container_mode())
-        {
-            return Err(err);
+        // A container's resolver is commonly a bind mount owned by its runtime.
+        if !(opts.container_mode || env.is_container_mode()) {
+            changed |= super::files::install_resolver(env)?;
         }
         let _ = env.run_privileged("systemctl", &["restart", "NetworkManager.service"], false);
 

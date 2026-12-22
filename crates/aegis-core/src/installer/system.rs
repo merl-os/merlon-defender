@@ -4,7 +4,6 @@ use crate::env::SystemEnv;
 use crate::hardening;
 use crate::provisioner::{AegisProvisioner, ProvisionOptions};
 use anyhow::Result;
-use std::path::{Path, PathBuf};
 
 /// Applies both managed kernel `sysctl` hardening and NetworkManager Wi-Fi MAC randomization
 /// in a single privileged invocation (1 sudo/Polkit prompt total!).
@@ -108,7 +107,6 @@ pub(super) fn apply_system_hardening_step(
 
 pub(super) fn full_distro_bootstrap_step(
     opts: &InstallOptions,
-    bin_dir: &Path,
     env: &dyn SystemEnv,
     on_event: &mut dyn FnMut(InstallEvent),
 ) -> Result<InstallStepResult> {
@@ -119,19 +117,24 @@ pub(super) fn full_distro_bootstrap_step(
         ..Default::default()
     };
 
-    // On a real host running as non-root, elevate `aegisctl bootstrap --user <user> --json`
-    // so /etc/* writes (Blocky, Chrony, WARP, firewalld, OpenSnitch) succeed with root privileges.
-    if !opts.dry_run && !env.is_container_mode() && env.uid() != 0 {
-        let aegisctl_bin = {
-            let candidate = bin_dir.join("aegisctl");
-            if candidate.is_file() {
-                candidate
-            } else {
-                std::env::current_exe().unwrap_or_else(|_| PathBuf::from("aegisctl"))
-            }
-        };
-        let aegisctl_str = aegisctl_bin.to_string_lossy().to_string();
-        let mut args: Vec<&str> = vec!["bootstrap", "--user", &prov_opts.target_user, "--json"];
+    let mut system_steps = Vec::new();
+    if !opts.dry_run
+        && !env.is_container_mode()
+        && env.root() == std::path::Path::new("/")
+        && env.uid() != 0
+    {
+        let aegisctl = crate::sys::system_aegisctl()?;
+        let aegisctl_str = aegisctl
+            .to_str()
+            .ok_or_else(|| anyhow::anyhow!("Ruta de aegisctl no válida"))?;
+        // Older helpers do not know --system-only and must fail before touching a home.
+        let mut args: Vec<&str> = vec![
+            "bootstrap",
+            "--system-only",
+            "--user",
+            &prov_opts.target_user,
+            "--json",
+        ];
         if opts.skip_packages {
             args.push("--skip-packages");
         }
@@ -141,7 +144,7 @@ pub(super) fn full_distro_bootstrap_step(
             args.join(" ")
         )));
 
-        let out = env.run_privileged(&aegisctl_str, &args, opts.prefer_pkexec)?;
+        let out = env.run_privileged(aegisctl_str, &args, opts.prefer_pkexec)?;
         if !out.success {
             let err_line = out
                 .stderr
@@ -160,48 +163,15 @@ pub(super) fn full_distro_bootstrap_step(
             });
         }
 
-        if let Ok(report) = serde_json::from_str::<crate::provisioner::ProvisionReport>(&out.stdout)
-        {
-            for st in &report.steps_executed {
-                let note = st
-                    .note
-                    .as_deref()
-                    .map(|n| format!(" — {n}"))
-                    .unwrap_or_default();
-                on_event(InstallEvent::Verbose(format!(
-                    "bootstrap [{}] {}: {}{}",
-                    st.module, st.id, st.description, note
-                )));
-            }
-            let changed_count = report.steps_executed.iter().filter(|s| s.changed).count();
-            return Ok(InstallStepResult {
-                id: "distro-bootstrap".into(),
-                title: format!(
-                    "Aprovisionamiento completo de distro ({})",
-                    report.distro.label()
-                ),
-                success: true,
-                changed: changed_count > 0,
-                skipped: false,
-                detail: format!(
-                    "Completados {} pasos de AegisProvisioner como root ({changed_count} con cambios).",
-                    report.steps_executed.len()
-                ),
-            });
-        }
-
-        return Ok(InstallStepResult {
-            id: "distro-bootstrap".into(),
-            title: "Aprovisionamiento completo de distro".into(),
-            success: true,
-            changed: true,
-            skipped: false,
-            detail: "Aprovisionamiento completo ejecutado correctamente como root.".into(),
-        });
+        let report = serde_json::from_str::<crate::provisioner::ProvisionReport>(&out.stdout)?;
+        system_steps = report.steps_executed;
     }
 
+    // Back in the original unprivileged process, using its own home and session.
     let cfg = AegisConfig::load_with_env(env);
-    let report = AegisProvisioner::bootstrap(&cfg, env, &prov_opts)?;
+    let mut report = AegisProvisioner::bootstrap(&cfg, env, &prov_opts)?;
+    system_steps.append(&mut report.steps_executed);
+    report.steps_executed = system_steps;
     for st in &report.steps_executed {
         let note = st
             .note

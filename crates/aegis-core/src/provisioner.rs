@@ -68,28 +68,72 @@ pub struct ProvisionReport {
     pub dry_run: bool,
 }
 
+/// A system invocation must never use the target user's home, even with
+/// --container-mode. An unprivileged offline sysroot can simulate both phases.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Phase {
+    System,
+    User,
+    Both,
+}
+
+impl Phase {
+    fn detect(env: &dyn SystemEnv, preview_system: bool) -> Self {
+        if privileged() || env.uid() == 0 {
+            Self::System
+        } else if env.root() != Path::new("/") || preview_system {
+            Self::Both
+        } else {
+            Self::User
+        }
+    }
+
+    fn system(self) -> bool {
+        self != Self::User
+    }
+    fn user(self) -> bool {
+        self != Self::System
+    }
+}
+
+pub fn privileged() -> bool {
+    unsafe extern "C" {
+        fn geteuid() -> u32;
+    }
+    // SAFETY: geteuid has no arguments or preconditions.
+    unsafe { geteuid() == 0 }
+}
+
 pub struct AegisProvisioner;
 
 impl AegisProvisioner {
-    /// Provisions a Linux distribution from scratch in strict security-safe ordering.
+    pub fn validate_user(name: &str) -> Result<()> {
+        vpn::validate_posix_username(name)
+    }
+
     pub fn bootstrap(
         cfg: &AegisConfig,
         env: &dyn SystemEnv,
         opts: &ProvisionOptions,
     ) -> Result<ProvisionReport> {
+        Self::validate_user(&opts.target_user)?;
+        let phase = Phase::detect(env, opts.dry_run);
         let platform = detect_platform_with_env(env);
         let profile = DistroProfile::for_platform(&platform);
-        let steps = vec![
-            step_packages(&profile, env, opts)?,
-            step_blocky(cfg, &profile, env, opts)?,
-            step_chrony_nts(&profile, env, opts)?,
-            step_warp(cfg, env, opts)?,
-            step_inbound_firewall(cfg, &profile, env, opts)?,
-            step_opensnitch(cfg, &profile, env, opts)?,
-            step_kernel_hardening(&profile, env, opts)?,
-            step_auto_updates(&profile, env, opts)?,
-            step_isolation_vaults(cfg, &profile, env, opts)?,
-        ];
+        let mut steps = Vec::new();
+        if phase.system() {
+            steps.push(step_packages(&profile, env, opts)?);
+            steps.push(step_blocky(cfg, &profile, env, opts)?);
+            steps.push(step_chrony_nts(&profile, env, opts)?);
+        }
+        steps.push(step_warp(cfg, env, opts, phase)?);
+        if phase.system() {
+            steps.push(step_inbound_firewall(cfg, &profile, env, opts)?);
+            steps.push(step_opensnitch(cfg, &profile, env, opts)?);
+            steps.push(step_kernel_hardening(&profile, env, opts)?);
+        }
+        steps.push(step_auto_updates(&profile, env, opts, phase)?);
+        steps.push(step_isolation_vaults(cfg, &profile, env, opts, phase)?);
 
         Ok(ProvisionReport {
             distro: profile.kind,
@@ -98,133 +142,23 @@ impl AegisProvisioner {
         })
     }
 
-    /// Cleanly removes Aegis-provisioned configuration files and restores backups.
+    /// Restore only files with a recorded original and a matching installed version.
     pub fn rollback(
         _cfg: &AegisConfig,
         env: &dyn SystemEnv,
         opts: &ProvisionOptions,
     ) -> Result<ProvisionReport> {
-        let platform = detect_platform_with_env(env);
-        let profile = DistroProfile::for_platform(&platform);
-        let home = env.home_dir();
+        Self::validate_user(&opts.target_user)?;
+        let phase = Phase::detect(env, false);
         let mut steps = Vec::new();
-
-        let sys_files = [
-            "/etc/blocky/config.yml",
-            "/etc/blocky/allowlist.txt",
-            "/etc/containers/systemd/blocky.container",
-            "/etc/systemd/resolved.conf.d/10-blocky.conf",
-            "/etc/systemd/resolved.conf.d/20-disable-llmnr.conf",
-            "/etc/NetworkManager/conf.d/10-blocky-dns.conf",
-            "/etc/wireguard/warp.conf",
-            "/etc/wireguard/warp-bypass.sh",
-            "/etc/NetworkManager/dispatcher.d/90-warp-bypass",
-            "/etc/opensnitchd/default-config.json",
-            "/etc/opensnitchd/system-fw.json",
-            "/etc/opensnitchd/rules/000-allow-localhost.json",
-            "/etc/opensnitchd/rules/000-allow-localhost6.json",
-            "/etc/opensnitchd/rules/010-allow-chrony.json",
-            "/etc/apt/apt.conf.d/20auto-upgrades",
-            "/etc/sysctl.d/99-hardening.conf",
-            "/etc/systemd/coredump.conf.d/10-disable.conf",
-            "/etc/chromium/policies/managed/10-privacy-webrtc.json",
-            "/etc/firefox/policies/policies.json",
-            "/etc/nftables.d/aegis-inbound.nft",
-            "/etc/default/grub.d/99-aegis-hardening.cfg",
-            "/etc/kernel/cmdline.d/10-aegis-hardening.conf",
-            "/etc/aegis/aegis.toml",
-            "/etc/aegis/bootc/Containerfile.aegis",
-            "/etc/aegis/bootc/10-aegis-kargs.toml",
-        ];
-
-        let user_files = [
-            home.join(".local/bin/juego-aislado"),
-            home.join(".local/bin/lanzar-con-boveda"),
-            home.join(".local/bin/vault-autolockd"),
-            home.join(".local/bin/sin-warp"),
-            home.join(".config/systemd/user/vpnbypass.slice"),
-            home.join(".config/systemd/user/vault-autolockd.service"),
-            home.join(".config/systemd/user/flatpak-auto-update.service"),
-            home.join(".config/systemd/user/flatpak-auto-update.timer"),
-            home.join(".config/containers/systemd/qbittorrent.container"),
-            home.join(".config/systemd/user/app-flatpak-org.qbittorrent.qBittorrent-.scope.d/10-slice.conf"),
-            home.join(".config/systemd/user/app-flatpak-com.valvesoftware.Steam-.scope.d/10-slice.conf"),
-            home.join(".var/app/org.chromium.Chromium/config/chromium-flags.conf"),
-        ];
-
-        let mut removed = 0usize;
-        if !opts.dry_run {
-            let _ = env.run_privileged("systemctl", &["stop", "opensnitch.service"], false);
-            let _ = env.run_privileged(
-                "systemctl",
-                &["disable", "--now", "wg-quick@warp.service"],
-                false,
-            );
-            let _ = env.run_privileged("systemctl", &["stop", "blocky.service"], false);
-            let _ = env.run_cmd("systemctl", &["--user", "stop", "qbittorrent.service"]);
-
-            for path in sys_files {
-                if env.path_exists(Path::new(path)) {
-                    env.remove_path(Path::new(path))?;
-                    removed += 1;
-                }
-            }
-            for path in &user_files {
-                if env.path_exists(path) {
-                    env.remove_path(path)?;
-                    removed += 1;
-                }
-            }
-
-            // Restore Chrony backup if present
-            let chrony_conf = profile.chrony_conf_path();
-            let chrony_bak = format!("{chrony_conf}.pre-nts.bak");
-            if let Ok(orig) = env.read_file(Path::new(&chrony_bak)) {
-                env.write_file(Path::new(chrony_conf), &orig, 0o644)?;
-                env.remove_path(Path::new(&chrony_bak))?;
-                let _ = env.run_privileged(
-                    "systemctl",
-                    &["restart", profile.chrony_service_name()],
-                    false,
-                );
-            }
-
-            if matches!(
-                profile.kind,
-                DistroKind::FedoraKinoite | DistroKind::BluefinClassic
-            ) {
-                let _ = env.run_privileged(
-                    "rpm-ostree",
-                    &[
-                        "kargs",
-                        "--delete-if-present=init_on_alloc=1",
-                        "--delete-if-present=slab_nomerge",
-                    ],
-                    false,
-                );
-            }
-
-            let _ = env.run_privileged("systemctl", &["daemon-reload"], false);
-            let _ = env.run_privileged("systemctl", &["restart", "NetworkManager.service"], false);
-            let _ =
-                env.run_privileged("systemctl", &["restart", "systemd-resolved.service"], false);
+        if phase.system() {
+            steps.push(files::rollback(env, false, opts.dry_run)?);
         }
-
-        steps.push(ExecutedStep {
-            id: "rollback".into(),
-            module: "system".into(),
-            description: format!("Rollback Aegis configs ({removed} files removed)"),
-            changed: opts.dry_run || removed > 0,
-            skipped: false,
-            note: if opts.dry_run {
-                Some("dry-run".into())
-            } else {
-                None
-            },
-        });
-
+        if phase.user() {
+            steps.push(files::rollback(env, true, opts.dry_run)?);
+        }
         Ok(ProvisionReport {
-            distro: profile.kind,
+            distro: detect_platform_with_env(env).distro_kind,
             steps_executed: steps,
             dry_run: opts.dry_run,
         })

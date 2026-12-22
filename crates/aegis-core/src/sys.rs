@@ -75,6 +75,29 @@ pub fn run_cmd_with_stdin(program: &str, args: &[&str], stdin_data: &str) -> Res
 }
 
 /// Runs a privileged command using `pkexec` (for GUI / Polkit) or `sudo` (for CLI).
+/// Resolve the system CLI without consulting PATH, the calling executable or HOME.
+/// Canonicalization supports immutable desktops with /usr/local under /var.
+pub(crate) fn system_aegisctl() -> Result<std::path::PathBuf> {
+    use std::os::unix::fs::MetadataExt;
+    let path = Path::new(crate::edr::bridge::ROOT_AEGISCTL_PATH)
+        .canonicalize()
+        .context("Falta /usr/local/bin/aegisctl instalado por el administrador")?;
+    for part in path.ancestors() {
+        let meta = part.symlink_metadata()?;
+        anyhow::ensure!(
+            meta.uid() == 0 && meta.mode() & 0o022 == 0 && !meta.is_symlink(),
+            "Ruta de aegisctl no protegida por el administrador: {}",
+            part.display()
+        );
+    }
+    let meta = path.metadata()?;
+    anyhow::ensure!(
+        meta.is_file() && meta.mode() & 0o111 != 0,
+        "El aegisctl del sistema no es ejecutable"
+    );
+    Ok(path)
+}
+
 pub fn run_privileged(program: &str, args: &[&str], prefer_pkexec: bool) -> Result<CmdOutput> {
     if current_uid() == 0 {
         return run_cmd(program, args);

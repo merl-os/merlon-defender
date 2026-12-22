@@ -1,7 +1,7 @@
 use super::bridge::{
     BRIDGE_CONFIG_PATH, BRIDGE_SERVICE_UNIT_PATH, BRIDGE_SOCKET_UNIT_PATH, BridgeConfig,
-    ROOT_AEGISCTL_PATH, client_token_path, default_allowed_exes, generate_pairing_token,
-    render_bridge_service, render_bridge_socket,
+    client_token_path, default_allowed_exes, generate_pairing_token, render_bridge_service,
+    render_bridge_socket,
 };
 use super::config::{load_edr_config_with_env, save_edr_config_with_env};
 use super::templates::{render_auditd_rules, render_tetragon_quadlet};
@@ -178,6 +178,13 @@ pub fn stage_with_browser_block(
         };
     }
 
+    if let Err(error) = crate::sys::system_aegisctl() {
+        return ActionOutcome {
+            action_id,
+            success: false,
+            message: error.to_string(),
+        };
+    }
     let uid = env.uid();
     let gid = read_primary_gid().unwrap_or(uid);
     let token_path = client_token_path(&env.home_dir());
@@ -210,12 +217,9 @@ pub fn stage_with_browser_block(
     let bridge_json = serde_json::to_string_pretty(&bridge_cfg).unwrap_or_default();
     let bridge_socket = render_bridge_socket(gid);
     let bridge_service = render_bridge_service();
-    let src_aegisctl = resolve_aegisctl_source(&env.home_dir());
 
     let mut script = String::from("set -euo pipefail\n");
-    script.push_str(
-        "mkdir -p /etc/aegis/tetragon /etc/containers/systemd /var/log/aegis /usr/local/bin\n",
-    );
+    script.push_str("mkdir -p /etc/aegis/tetragon /etc/containers/systemd /var/log/aegis\n");
     script.push_str("chmod 0700 /var/log/aegis\n");
     script.push_str(&format!(
         "cat <<'AEGIS_TETRA_POL_EOF' > {TETRAGON_POLICY_PATH}\n"
@@ -229,12 +233,6 @@ pub fn stage_with_browser_block(
     script.push_str(&quadlet);
     script.push_str("AEGIS_TETRA_QUAD_EOF\n");
     script.push_str(&format!("chmod 0644 {TETRAGON_QUADLET_PATH}\n"));
-    if let Some(ref src) = src_aegisctl {
-        let escaped = src.to_string_lossy().replace('\'', "'\\''");
-        script.push_str(&format!(
-            "install -m 0755 -o root -g root '{escaped}' '{ROOT_AEGISCTL_PATH}'\n"
-        ));
-    }
     script.push_str(&format!(
         "cat <<'AEGIS_BRIDGE_CFG_EOF' > {BRIDGE_CONFIG_PATH}\n"
     ));
@@ -316,20 +314,6 @@ fn load_or_create_pairing_token(path: &Path) -> std::io::Result<String> {
     }
     crate::local_file::replace(path, token.as_bytes())?;
     Ok(token)
-}
-
-fn resolve_aegisctl_source(home: &Path) -> Option<std::path::PathBuf> {
-    if let Ok(exe) = std::env::current_exe()
-        && exe.file_name().and_then(|n| n.to_str()) == Some("aegisctl")
-        && exe.is_file()
-    {
-        return Some(exe);
-    }
-    let local = home.join(".local/bin/aegisctl");
-    if local.is_file() {
-        return Some(local);
-    }
-    None
 }
 
 pub fn browser_policy(home: &Path, enforce: bool, block: Option<&str>) -> Result<String, String> {

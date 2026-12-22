@@ -11,126 +11,141 @@ pub(super) fn step_isolation_vaults(
     profile: &DistroProfile,
     env: &dyn SystemEnv,
     opts: &ProvisionOptions,
+    phase: super::Phase,
 ) -> Result<ExecutedStep> {
     let mut changed = false;
-    let home = env.home_dir();
+    if phase.user() {
+        let home = env.home_dir();
 
-    changed |= write_if_missing(
-        env,
-        &home.join(".local/bin/juego-aislado"),
-        JUEGO_AISLADO_SCRIPT,
-        0o755,
-        opts.dry_run,
-    )?;
-    changed |= write_if_missing(
-        env,
-        &home.join(".local/bin/lanzar-con-boveda"),
-        LANZAR_CON_BOVEDA_SCRIPT,
-        0o755,
-        opts.dry_run,
-    )?;
-    changed |= write_if_missing(
-        env,
-        &home.join(".local/bin/vault-autolockd"),
-        VAULT_AUTOLOCKD_SCRIPT,
-        0o755,
-        opts.dry_run,
-    )?;
-    changed |= write_managed(
-        env,
-        &home.join(".config/systemd/user/vault-autolockd.service"),
-        &render_vault_autolockd_service(&home),
-        0o644,
-        opts.dry_run,
-    )?;
+        changed |= write_if_missing(
+            env,
+            &home.join(".local/bin/juego-aislado"),
+            JUEGO_AISLADO_SCRIPT,
+            0o755,
+            opts.dry_run,
+        )?;
+        changed |= write_if_missing(
+            env,
+            &home.join(".local/bin/lanzar-con-boveda"),
+            LANZAR_CON_BOVEDA_SCRIPT,
+            0o755,
+            opts.dry_run,
+        )?;
+        let legacy = !env.path_exists(&home.join(".config/systemd/user/aegis-watchd.service"));
+        if legacy {
+            changed |= write_if_missing(
+                env,
+                &home.join(".local/bin/vault-autolockd"),
+                VAULT_AUTOLOCKD_SCRIPT,
+                0o755,
+                opts.dry_run,
+            )?;
+            changed |= write_managed(
+                env,
+                &home.join(".config/systemd/user/vault-autolockd.service"),
+                &render_vault_autolockd_service(&home),
+                0o644,
+                opts.dry_run,
+            )?;
+        }
+        // Only write Chromium Wayland flags when Chromium's Flatpak dir is NOT a locked encrypted vault
+        let chromium_vault_enc =
+            home.join(".local/share/plasma-vault/flatpak-org.chromium.Chromium.enc");
+        let chromium_app_dir = home.join(".var/app/org.chromium.Chromium");
+        let chromium_vault_locked = env.path_exists(&chromium_vault_enc)
+            && !crate::vault_manager::is_path_mounted_with_env(&chromium_app_dir, env);
+        if !chromium_vault_locked {
+            changed |= write_managed(
+                env,
+                &chromium_app_dir.join("config/chromium-flags.conf"),
+                "--ozone-platform=wayland\n--force-webrtc-ip-handling-policy=disable_non_proxied_udp\n",
+                0o644,
+                opts.dry_run,
+            )?;
+        }
 
-    // Browser WebRTC anti-leak policies & Chromium Flatpak flags
-    changed |= write_managed(
-        env,
-        Path::new("/etc/chromium/policies/managed/10-privacy-webrtc.json"),
-        CHROMIUM_WEBRTC_POLICY,
-        0o644,
-        opts.dry_run,
-    )?;
-    changed |= write_managed(
-        env,
-        Path::new("/etc/firefox/policies/policies.json"),
-        FIREFOX_WEBRTC_POLICY,
-        0o644,
-        opts.dry_run,
-    )?;
-    // Only write Chromium Wayland flags when Chromium's Flatpak dir is NOT a locked encrypted vault
-    let chromium_vault_enc =
-        home.join(".local/share/plasma-vault/flatpak-org.chromium.Chromium.enc");
-    let chromium_app_dir = home.join(".var/app/org.chromium.Chromium");
-    let chromium_vault_locked = env.path_exists(&chromium_vault_enc)
-        && !crate::vault_manager::is_path_mounted_with_env(&chromium_app_dir, env);
-    if !chromium_vault_locked {
+        // Hardened Flatpak overrides
+        if !opts.dry_run {
+            let _ = env.run_cmd("systemctl", &["--user", "daemon-reload"]);
+            if legacy {
+                let _ = env.run_cmd(
+                    "systemctl",
+                    &["--user", "enable", "--now", "vault-autolockd.service"],
+                );
+            }
+            for app_id in &cfg.hardened_browser_flatpaks {
+                let _ = env.run_cmd(
+                    "flatpak",
+                    &[
+                        "override",
+                        "--user",
+                        "--nosocket=x11",
+                        "--nosocket=fallback-x11",
+                        "--nosocket=cups",
+                        "--nodevice=all",
+                        "--device=dri",
+                        "--nofilesystem=home",
+                        "--nofilesystem=host",
+                        "--filesystem=xdg-download",
+                        app_id,
+                    ],
+                );
+            }
+            for app_id in &cfg.hardened_app_flatpaks {
+                let _ = env.run_cmd(
+                    "flatpak",
+                    &[
+                        "override",
+                        "--user",
+                        "--nofilesystem=host",
+                        "--filesystem=xdg-download",
+                        app_id,
+                    ],
+                );
+            }
+        }
+    }
+    if phase.system() {
+        // Browser WebRTC anti-leak policies & Chromium Flatpak flags
         changed |= write_managed(
             env,
-            &chromium_app_dir.join("config/chromium-flags.conf"),
-            "--ozone-platform=wayland\n--force-webrtc-ip-handling-policy=disable_non_proxied_udp\n",
+            Path::new("/etc/chromium/policies/managed/10-privacy-webrtc.json"),
+            CHROMIUM_WEBRTC_POLICY,
+            0o644,
+            opts.dry_run,
+        )?;
+        changed |= write_managed(
+            env,
+            Path::new("/etc/firefox/policies/policies.json"),
+            FIREFOX_WEBRTC_POLICY,
+            0o644,
+            opts.dry_run,
+        )?;
+        // Write /etc/aegis/aegis.toml with distro defaults
+        let mut distro_cfg = cfg.clone();
+        distro_cfg.distro_name = format!("Aegis Security Center ({})", profile.kind.label());
+        let toml_text = toml::to_string_pretty(&distro_cfg)?;
+        changed |= write_managed(
+            env,
+            Path::new("/etc/aegis/aegis.toml"),
+            &toml_text,
             0o644,
             opts.dry_run,
         )?;
     }
-
-    // Hardened Flatpak overrides
-    if !opts.dry_run {
-        let _ = env.run_cmd("systemctl", &["--user", "daemon-reload"]);
-        let _ = env.run_cmd(
-            "systemctl",
-            &["--user", "enable", "--now", "vault-autolockd.service"],
-        );
-
-        for app_id in &cfg.hardened_browser_flatpaks {
-            let _ = env.run_cmd(
-                "flatpak",
-                &[
-                    "override",
-                    "--user",
-                    "--nosocket=x11",
-                    "--nosocket=fallback-x11",
-                    "--nosocket=cups",
-                    "--nodevice=all",
-                    "--device=dri",
-                    "--nofilesystem=home",
-                    "--nofilesystem=host",
-                    "--filesystem=xdg-download",
-                    app_id,
-                ],
-            );
-        }
-        for app_id in &cfg.hardened_app_flatpaks {
-            let _ = env.run_cmd(
-                "flatpak",
-                &[
-                    "override",
-                    "--user",
-                    "--nofilesystem=host",
-                    "--filesystem=xdg-download",
-                    app_id,
-                ],
-            );
-        }
-    }
-
-    // Write /etc/aegis/aegis.toml with distro defaults
-    let mut distro_cfg = cfg.clone();
-    distro_cfg.distro_name = format!("Aegis Security Center ({})", profile.kind.label());
-    let toml_text = toml::to_string_pretty(&distro_cfg)?;
-    changed |= write_managed(
-        env,
-        Path::new("/etc/aegis/aegis.toml"),
-        &toml_text,
-        0o644,
-        opts.dry_run,
-    )?;
-
     Ok(ExecutedStep {
         id: "isolation-vaults".into(),
         module: "isolation".into(),
-        description: "Install game/vault isolation helpers, harden Flatpak browsers, and write /etc/aegis/aegis.toml".into(),
+        description: match phase {
+            super::Phase::User => "Configurar los asistentes de usuario y Flatpak",
+            super::Phase::System => {
+                "Configurar las políticas del navegador y los ajustes de Aegis del sistema"
+            }
+            super::Phase::Both => {
+                "Configurar el aislamiento de aplicaciones y las políticas del sistema"
+            }
+        }
+        .into(),
         changed: changed || opts.dry_run,
         skipped: false,
         note: None,
