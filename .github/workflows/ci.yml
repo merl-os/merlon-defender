@@ -21,6 +21,21 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  audit:
+    name: RustSec dependency audit
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install cargo-audit
+        working-directory: ${{ runner.temp }}
+        run: cargo install cargo-audit --version 0.23.0 --locked
+      - name: Check committed dependencies
+        working-directory: ${{ runner.temp }}
+        run: cargo audit --file "$GITHUB_WORKSPACE/Cargo.lock"
+
   build-and-test:
     name: Build & Rust Integration Tests
     runs-on: ubuntu-24.04
