@@ -38,6 +38,7 @@ impl FirmwarePage {
         hsi_list.set_selection_mode(gtk::SelectionMode::None);
         hsi_group.add(&hsi_list);
         page.add(&hsi_group);
+        page.add(&maintenance_group(&ctx));
 
         let refresh_fn: Rc<dyn Fn()> = Rc::new(move || {
             health.refresh(&ctx, None);
@@ -137,6 +138,80 @@ impl FirmwarePage {
     pub fn refresh(&self) {
         (self.refresh_fn)();
     }
+}
+
+fn maintenance_group(ctx: &AppCtx) -> adw::PreferencesGroup {
+    let group = adw::PreferencesGroup::new();
+    group.set_title("Mantenimiento");
+    let action = |title: &str, subtitle: &str, icon: &str| {
+        let row = adw::ActionRow::builder()
+            .use_markup(false)
+            .activatable(true)
+            .build();
+        row.set_title(title);
+        row.set_subtitle(subtitle);
+        row.add_suffix(&gtk::Image::from_icon_name(icon));
+        group.add(&row);
+        row
+    };
+
+    let updates = action(
+        "Buscar actualizaciones de firmware",
+        "Consulta en fwupd si la placa base o los discos tienen una versión nueva.",
+        "view-refresh-symbolic",
+    );
+    let context = ctx.clone();
+    updates.connect_activated(move |row| {
+        row.set_sensitive(false);
+        row.set_subtitle("Consultando fwupd…");
+        let engine = Arc::clone(&context.engine);
+        let row = row.clone();
+        context.spawn_action(
+            move || engine.execute_action("check-fwupd", true),
+            move |outcome| {
+                row.set_sensitive(true);
+                row.set_subtitle(&outcome.message);
+            },
+        );
+    });
+
+    let uefi = action(
+        "Reiniciar en la configuración UEFI",
+        "Abre los ajustes de la placa base en el próximo arranque.",
+        "system-reboot-symbolic",
+    );
+    let context = ctx.clone();
+    uefi.connect_activated(move |_| confirm_uefi_reboot(&context));
+    group
+}
+
+fn confirm_uefi_reboot(ctx: &AppCtx) {
+    let dialog = adw::AlertDialog::new(
+        Some("¿Reiniciar en la configuración UEFI?"),
+        Some("El equipo se reiniciará ahora. Guarda tu trabajo antes de continuar."),
+    );
+    dialog.add_response("cancel", "Cancelar");
+    dialog.add_response("reboot", "Reiniciar");
+    dialog.set_response_appearance("reboot", adw::ResponseAppearance::Destructive);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    let context = ctx.clone();
+    dialog.connect_response(None, move |_, response| {
+        if response != "reboot" {
+            return;
+        }
+        let engine = Arc::clone(&context.engine);
+        let done = context.clone();
+        context.spawn_action(
+            move || engine.execute_action("reboot-firmware", true),
+            move |outcome| {
+                if !outcome.success {
+                    done.toast(&outcome.message);
+                }
+            },
+        );
+    });
+    dialog.present(Some(&ctx.window));
 }
 
 pub struct PlanPage {

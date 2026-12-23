@@ -100,7 +100,12 @@ pub fn populate_summary(list: &gtk::ListBox, limit: usize) {
 
         let sev = gtk::Label::new(Some(sev_txt));
         sev.add_css_class("aegis-log-sev");
-        sev.add_css_class(sev_css);
+        // Color marks what is still pending; reviewed and informative entries stay gray.
+        sev.add_css_class(if unread {
+            sev_css
+        } else {
+            "aegis-log-sev-info"
+        });
         sev.set_width_chars(4);
         line.append(&sev);
 

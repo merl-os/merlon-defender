@@ -515,6 +515,12 @@ pub const AEGIS_GTK_CSS: &str = r#"
     padding: 0;
     border-bottom: 1px solid alpha(@window_fg_color, 0.06);
 }
+/* Adwaita also turns the arrow of collapsed rows inside an expanded one. */
+row.expander:checked row.expander:not(:checked) image.expander-row-arrow {
+    -gtk-icon-transform: rotate(0.5turn);
+    color: inherit;
+    opacity: 0.55;
+}
 .sidebar-section-label {
     font-size: 11px;
     font-weight: 700;

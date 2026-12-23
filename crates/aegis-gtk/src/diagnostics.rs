@@ -21,6 +21,54 @@ pub fn severity_pill(sev: Severity) -> (&'static str, &'static str) {
     }
 }
 
+/// Color class for text and icons. Only findings that need review get one.
+pub fn severity_color(sev: Severity) -> Option<&'static str> {
+    match sev {
+        Severity::Critical => Some("error"),
+        Severity::Warn => Some("warning"),
+        _ => None,
+    }
+}
+
+/// Like [`severity_color`], with green for a whole area or computer that is correct.
+pub fn summary_color(sev: Severity) -> Option<&'static str> {
+    match sev {
+        Severity::Ok => Some("success"),
+        _ => severity_color(sev),
+    }
+}
+
+/// Status icon for a row. The tooltip gives the same status in words.
+pub fn severity_icon(sev: Severity) -> gtk::Image {
+    let (icon_name, tooltip) = match sev {
+        Severity::Critical => ("dialog-error-symbolic", "Crítico"),
+        Severity::Warn => ("dialog-warning-symbolic", "Por revisar"),
+        Severity::Error => ("dialog-question-symbolic", "Error al comprobar"),
+        Severity::Unknown => ("dialog-question-symbolic", "Sin verificar"),
+        Severity::Ok => ("object-select-symbolic", "Correcto"),
+        Severity::NotApplicable => ("list-remove-symbolic", "No aplica"),
+    };
+    let icon = gtk::Image::from_icon_name(icon_name);
+    icon.add_css_class(severity_color(sev).unwrap_or("dim-label"));
+    icon.set_tooltip_text(Some(tooltip));
+    icon
+}
+
+/// Summary status as plain text at the end of a row. Only problems color the text too.
+pub fn status_text(text: &str, sev: Severity) -> gtk::Box {
+    let status = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    status.set_valign(gtk::Align::Center);
+    let label = gtk::Label::new(Some(text));
+    if let Some(color) = summary_color(sev) {
+        let icon = severity_icon(sev);
+        icon.set_css_classes(&[color]);
+        status.append(&icon);
+    }
+    label.add_css_class(severity_color(sev).unwrap_or("dim-label"));
+    status.append(&label);
+    status
+}
+
 pub fn severity_priority(status: Severity) -> u8 {
     match status {
         Severity::Critical => 0,
@@ -31,31 +79,27 @@ pub fn severity_priority(status: Severity) -> u8 {
     }
 }
 
-pub fn area_meta<'a>(id: &str, fallback: &'a str) -> (&'a str, &'static str, Option<&'static str>) {
+/// Name, icon and pages where the area is managed.
+pub fn area_meta<'a>(
+    id: &str,
+    fallback: &'a str,
+) -> (&'a str, &'static str, &'static [&'static str]) {
     match id {
-        "network-dns" => ("Red, DNS y VPN", "network-server-symbolic", Some("dns")),
-        "firewalls" => (
-            "Cortafuegos",
-            "security-medium-symbolic",
-            Some("opensnitch"),
-        ),
-        "hardware-firmware" => ("Hardware y firmware", "computer-symbolic", Some("firmware")),
-        "vaults" => (
-            "Bóvedas y datos",
-            "changes-prevent-symbolic",
-            Some("vaults"),
-        ),
+        "network-dns" => ("Red, DNS y VPN", "network-server-symbolic", &["dns", "vpn"]),
+        "firewalls" => ("Cortafuegos", "security-medium-symbolic", &["opensnitch"]),
+        "hardware-firmware" => ("Hardware y firmware", "computer-symbolic", &["firmware"]),
+        "vaults" => ("Bóvedas y datos", "changes-prevent-symbolic", &["vaults"]),
         "isolation" => (
             "Aislamiento de aplicaciones",
             "application-x-executable-symbolic",
-            Some("plan"),
+            &["plan"],
         ),
         "system-updates" => (
             "Sistema y actualizaciones",
             "software-update-available-symbolic",
-            Some("system"),
+            &["services", "firmware"],
         ),
-        _ => (fallback, "security-high-symbolic", None),
+        _ => (fallback, "security-high-symbolic", &[]),
     }
 }
 
@@ -66,16 +110,21 @@ pub fn page_label(page: &str) -> &'static str {
         "opensnitch" => "Cortafuegos",
         "vaults" => "Bóvedas",
         "edr" => "Protección en tiempo real",
-        "system" | "services" | "firmware" | "plan" => "Sistema",
+        "system" => "Sistema",
+        "services" => "Servicios",
+        "firmware" => "Firmware y BIOS",
+        "plan" => "Plan de endurecimiento",
         "activity" => "Actividad y alertas",
         _ => "Resumen",
     }
 }
 
 /// Optional quick action matching a specific failing check.
-pub fn quick_action_for_check(check_id: &str) -> Option<(&'static str, &'static str)> {
-    match check_id {
-        "blocky-status" => Some(("Reanudar Blocky", "blocky-resume")),
+pub fn quick_action_for_check(chk: &CheckResult) -> Option<(&'static str, &'static str)> {
+    match chk.id.as_str() {
+        "blocky-status" if chk.detail.contains("PAUSED") => {
+            Some(("Reanudar Blocky", "blocky-resume"))
+        }
         "warp-tunnel" => Some(("Activar WARP", "warp-toggle")),
         _ => None,
     }
@@ -195,7 +244,7 @@ impl HealthBanner {
                 });
                 row.add_prefix(&icon);
 
-                if let Some((btn_label, action_id)) = quick_action_for_check(&chk.id) {
+                if let Some((btn_label, action_id)) = quick_action_for_check(&chk) {
                     let btn = gtk::Button::with_label(btn_label);
                     btn.set_valign(gtk::Align::Center);
                     btn.add_css_class("suggested-action");

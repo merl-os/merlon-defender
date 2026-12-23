@@ -1,18 +1,17 @@
+mod area;
 mod attention;
 
-use crate::diagnostics::{
-    area_meta, check_detail_es, check_remediation_es, check_title_es, page_label, severity_pill,
-    severity_priority,
-};
+use crate::diagnostics::{severity_priority, summary_color};
 use crate::notices;
 use crate::pages::edr::read_state;
 use crate::posture::compute_posture;
-use crate::ui_helpers::{AppCtx, clear_listbox, status_pill};
+use crate::ui_helpers::{AppCtx, clear_listbox};
 use adw::prelude::*;
 use aegis_core::edr::EdrStatus;
-use aegis_core::model::{ReviewCounts, Severity, SystemSnapshot};
+use aegis_core::model::{Severity, SystemSnapshot};
 use aegis_core::report;
-use attention::{build_sensors_area_row, populate_attention_list, wire_attention_activation};
+use area::{build_sensors_area_row, build_shield_area_row};
+use attention::{populate_attention_list, wire_attention_activation};
 use gtk4 as gtk;
 use libadwaita as adw;
 use std::cell::{Cell, RefCell};
@@ -53,7 +52,7 @@ impl MetricCard {
 
     fn update(&self, count: usize, style: &str, next_target: &'static str) {
         self.number.set_text(&count.to_string());
-        for cls in ["error", "warning", "accent", "success", "dim-label"] {
+        for cls in ["error", "warning", "dim-label"] {
             self.number.remove_css_class(cls);
         }
         self.number.add_css_class(style);
@@ -85,10 +84,6 @@ impl OverviewPage {
         let shield_icon = gtk::Image::from_icon_name("security-medium-symbolic");
         shield_icon.set_pixel_size(36);
         state_row.add_prefix(&shield_icon);
-
-        let badge_box = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        badge_box.set_valign(gtk::Align::Center);
-        state_row.add_suffix(&badge_box);
 
         let export = gtk::MenuButton::builder().label("Exportar").build();
         export.set_tooltip_text(Some("Exportar el informe de seguridad"));
@@ -141,9 +136,7 @@ impl OverviewPage {
         // 4. Protection by area (6 shield areas + Sensors & EDR)
         let shields_group = adw::PreferencesGroup::new();
         shields_group.set_title("Protección por área");
-        shields_group.set_description(Some(
-            "Despliega un área para consultar todas sus comprobaciones y acciones disponibles.",
-        ));
+        shields_group.set_description(Some("Despliega un área para consultar sus comprobaciones."));
         let shields_list = gtk::ListBox::new();
         shields_list.add_css_class("boxed-list");
         shields_list.set_selection_mode(gtk::SelectionMode::None);
@@ -165,7 +158,6 @@ impl OverviewPage {
             let latest_marks = Rc::clone(&latest_marks);
             let state_row = state_row.clone();
             let shield_icon = shield_icon.clone();
-            let badge_box = badge_box.clone();
             let attention_group = attention_group.clone();
             let attention_list = attention_list.clone();
             let shields_list = shields_list.clone();
@@ -179,7 +171,8 @@ impl OverviewPage {
                 }
                 let persisted = notices::recent();
                 let marks = latest_marks.borrow();
-                let posture = compute_posture(snap_ref.as_ref(), edr_ref.as_ref(), &persisted, &marks);
+                let posture =
+                    compute_posture(snap_ref.as_ref(), edr_ref.as_ref(), &persisted, &marks);
 
                 // Hero status
                 state_row.set_title(&posture.hero_title);
@@ -188,6 +181,8 @@ impl OverviewPage {
                     Severity::Ok => "security-high-symbolic",
                     _ => "security-medium-symbolic",
                 }));
+                let color = summary_color(posture.overall_severity);
+                shield_icon.set_css_classes(color.as_slice());
                 if let Some(ref snap) = *snap_ref {
                     state_row.set_subtitle(&format!(
                         "{} · {} comprobaciones realizadas",
@@ -204,15 +199,6 @@ impl OverviewPage {
                         snap.coverage.unknown, snap.coverage.errors
                     )));
                 }
-
-                while let Some(ch) = badge_box.first_child() {
-                    badge_box.remove(&ch);
-                }
-                let (lbl, css) = match posture.overall_severity {
-                    Severity::Unknown => ("Sin verificar", "aegis-pill-muted"),
-                    other => severity_pill(other),
-                };
-                badge_box.append(&status_pill(lbl, css));
 
                 // Synchronized 3 real-type metrics
                 let alerts_count = posture.unread_alerts.len();
@@ -235,12 +221,7 @@ impl OverviewPage {
                 };
                 card_posture.update(posture_count, posture_style, posture.first_posture_target);
 
-                let unv_style = if posture.unverified_count > 0 {
-                    "accent"
-                } else {
-                    "dim-label"
-                };
-                card_unverified.update(posture.unverified_count, unv_style, "system");
+                card_unverified.update(posture.unverified_count, "dim-label", "system");
 
                 // Flat "Requiere tu atención"
                 populate_attention_list(
@@ -256,94 +237,15 @@ impl OverviewPage {
                 let mut area_rows: Vec<(u8, adw::ExpanderRow)> = Vec::new();
 
                 if let Some(ref edr) = *edr_ref {
-                    let (sev, row) = build_sensors_area_row(&ctx, edr, &posture.sensor_issues);
+                    let (sev, row) =
+                        build_sensors_area_row(&ctx, &r_holder, edr, &posture.sensor_issues);
                     area_rows.push((severity_priority(sev), row));
                 }
 
                 if let Some(ref snap) = *snap_ref {
                     for shield in &snap.shields {
-                        let mut shield = shield.clone();
-                        let exp = adw::ExpanderRow::builder().use_markup(false).build();
-                        let (name, icon, target) = area_meta(&shield.id, &shield.name);
-                        exp.set_title(name);
-                        exp.add_prefix(&gtk::Image::from_icon_name(icon));
-                        if let Some(target) = target {
-                            let link = adw::ActionRow::builder()
-                                .title(&format!("Abrir {}", page_label(target)))
-                                .activatable(true)
-                                .build();
-                            link.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
-                            let context = ctx.clone();
-                            link.connect_activated(move |_| context.navigate_to(target));
-                            exp.add_row(&link);
-                        }
-
-                        let (s_lbl, s_css) = severity_pill(shield.status);
-                        let counts = ReviewCounts::from_reports(std::slice::from_ref(&shield));
-                        let mut label = if counts.pending() > 0 {
-                            format!("{} por revisar", counts.pending())
-                        } else {
-                            s_lbl.to_string()
-                        };
-                        if counts.incomplete > 0 {
-                            label = if counts.pending() > 0 {
-                                format!("{label} · {} sin verificar", counts.incomplete)
-                            } else {
-                                format!("{} sin verificar", counts.incomplete)
-                            };
-                        }
-                        exp.add_suffix(&status_pill(&label, s_css));
-                        shield
-                            .checks
-                            .sort_by_key(|check| severity_priority(check.status));
-                        for check in shield.checks {
-                            let crow = adw::ActionRow::builder().use_markup(false).build();
-                            crow.set_title(check_title_es(&check.id, &check.title));
-                            let detail = check_detail_es(&check);
-                            let subtitle = match check_remediation_es(&check) {
-                                Some(rem) => format!("{detail} — Sugerencia: {rem}"),
-                                None => detail,
-                            };
-                            crow.set_subtitle(&subtitle);
-                            let (c_lbl, c_css) = severity_pill(check.status);
-                            crow.add_suffix(&status_pill(c_lbl, c_css));
-                            exp.add_row(&crow);
-                        }
-
-                        for action in shield.actions {
-                            let btn = gtk::Button::with_label(&action.label);
-                            btn.set_tooltip_text(Some(&action.description));
-                            let act_id = action.id.clone();
-                            let c2 = ctx.clone();
-                            let rh = Rc::clone(&r_holder);
-                            btn.connect_clicked(move |b| {
-                                b.set_sensitive(false);
-                                c2.toast(&format!("Ejecutando {}…", act_id));
-                                let eng2 = Arc::clone(&c2.engine);
-                                let id = act_id.clone();
-                                let c3 = c2.clone();
-                                let b2 = b.clone();
-                                let rh2 = Rc::clone(&rh);
-                                c2.spawn_action(
-                                    move || eng2.execute_action(&id, true),
-                                    move |out| {
-                                        b2.set_sensitive(true);
-                                        c3.toast(&out.message);
-                                        c3.refresh_badges();
-                                        if let Some(ref f) = *rh2.borrow() {
-                                            f();
-                                        }
-                                    },
-                                );
-                            });
-                            let row = adw::ActionRow::builder().use_markup(false).build();
-                            row.set_title(&action.description);
-                            btn.set_valign(gtk::Align::Center);
-                            row.add_suffix(&btn);
-                            exp.add_row(&row);
-                        }
-
-                        area_rows.push((severity_priority(shield.status), exp));
+                        let (sev, row) = build_shield_area_row(&ctx, &r_holder, shield);
+                        area_rows.push((severity_priority(sev), row));
                     }
                 }
 
