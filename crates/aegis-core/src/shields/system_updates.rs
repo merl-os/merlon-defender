@@ -253,7 +253,7 @@ impl Shield for SystemUpdatesShield {
             ));
         }
 
-        // 4. Automatic security updates (distro OS timer + podman + flatpak)
+        // 4. Automatic security updates (distro OS timer + flatpak)
         let mut active_timers: Vec<String> = Vec::new();
         let mut inactive_timers: Vec<String> = Vec::new();
 
@@ -264,12 +264,6 @@ impl Shield for SystemUpdatesShield {
             } else {
                 inactive_timers.push(os_timers.join(" | "));
             }
-        }
-
-        if env.service_is_active("podman-auto-update.timer", false) {
-            active_timers.push("podman".into());
-        } else {
-            inactive_timers.push("podman-auto-update.timer".into());
         }
 
         if platform.has_flatpak {
@@ -283,19 +277,16 @@ impl Shield for SystemUpdatesShield {
         if inactive_timers.is_empty() {
             checks.push(CheckResult::ok(
                 "auto-updates",
-                "Automatic Security Updates",
-                format!(
-                    "All auto-update timers active: {}",
-                    active_timers.join(", ")
-                ),
+                "Actualizaciones automáticas de seguridad",
+                format!("Temporizadores activos · {}", active_timers.join(", ")),
                 25,
             ));
         } else {
             checks.push(CheckResult::warn(
                 "auto-updates",
-                "Automatic Security Updates",
-                format!("Inactive timers: {}", inactive_timers.join(", ")),
-                "Enable missing systemd timers for unattended patching",
+                "Actualizaciones automáticas de seguridad",
+                format!("Temporizadores inactivos · {}", inactive_timers.join(", ")),
+                "Activa los temporizadores de actualización pendientes de systemd.",
                 25,
             ));
         }

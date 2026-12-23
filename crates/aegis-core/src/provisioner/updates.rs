@@ -99,14 +99,6 @@ pub(super) fn step_auto_updates(
             }
             DistroKind::CachyOs | DistroKind::Unknown => {}
         }
-
-        if !opts.dry_run {
-            let _ = env.run_privileged(
-                "systemctl",
-                &["enable", "--now", "podman-auto-update.timer"],
-                false,
-            );
-        }
     }
     if phase.user() {
         let home = env.home_dir();
@@ -138,8 +130,8 @@ pub(super) fn step_auto_updates(
         module: "system-updates".into(),
         description: match phase {
             super::Phase::User => "Activar las actualizaciones de Flatpak",
-            super::Phase::System => "Configurar las actualizaciones del sistema y Podman",
-            super::Phase::Both => "Configurar las actualizaciones del sistema, Podman y Flatpak",
+            super::Phase::System => "Configurar las actualizaciones del sistema",
+            super::Phase::Both => "Configurar las actualizaciones del sistema y Flatpak",
         }
         .into(),
         changed: changed || opts.dry_run,

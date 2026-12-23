@@ -131,9 +131,8 @@ Wants=network-online.target {bypass_slice}
 After=network-online.target {bypass_slice}
 
 [Container]
-Image=docker.io/qbittorrentofficial/qbittorrent-nox:latest
+Image=docker.io/qbittorrentofficial/qbittorrent-nox@sha256:e1f616788e97894585e831da5a104aa09c6d91526fd00d5d931fff047dc3d8bf
 ContainerName=qbittorrent
-AutoUpdate=registry
 Timezone=local
 UserNS=keep-id
 SecurityLabelDisable=true
