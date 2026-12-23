@@ -71,6 +71,17 @@
 - [x] **Comprobación anti-fugas IPv6 y MAC randomization (`aegisctl harden ipv6-check` / `mac-randomization`)** + **RQuickShare listo para entrega inmutable vía OSTree** (`scripts/r-quick-share-bwrap` priorizando `/usr/bin/r-quick-share` en lugar de updaters mutables en usuario) *(completado)*.
 - [x] **Auto-limpieza del portapapeles (30 s) y Bluetooth bajo demanda / auto-apagado** (`aegisctl privacy` + `aegis-watchd`) *(completado)*.
 
+### Cifrado por defecto de las aplicaciones Flatpak
+Las aplicaciones empezarán cifradas y descifrar será una excepción que pide el usuario. Fuera de los navegadores se usa **Monitorización**, que protege los datos con la bóveda cerrada. Los navegadores usan **Estricto** porque guardan sesiones, cookies y contraseñas. Las tareas siguen el orden de implementación.
+
+- [ ] **Migración reanudable:** hoy, si se interrumpe la copia, el siguiente intento registra la bóveda incompleta como cifrada aunque su clave no esté en la cartera. El perfil original se conserva. Hay que detectar ese estado, retomar o deshacer la migración y comprobar el espacio libre antes de empezar. Ya se exige cerrar la aplicación y se verifica la copia antes de borrar el original.
+- [ ] **Cartera en la inicialización:** crear la clave maestra y exigir una copia de recuperación comprobada antes de cifrar. Crear, comprobar y restaurar copias ya funciona, pero es opcional.
+- [ ] **Aplicaciones existentes:** migrarlas una a una con progreso. Ofrecer excluir las muy pesadas y las que arrancan con la sesión, que necesitan la cartera desbloqueada.
+- [ ] **Aplicaciones nuevas:** crear la bóveda antes del primer arranque con la cartera vinculada al escritorio. El Flatpak de Fedora no incluye la [comprobación previa de Aegis](../integrations/flatpak/README.md), así que hay que cubrir la apertura inmediata tras instalar.
+- [ ] **Modo según la aplicación:** aplicar Estricto a los navegadores e instalar `aegis-gocryptfs` con Aegis. Monitorización solo será un aviso en un navegador, tanto en la auditoría como en la interfaz.
+- [ ] **Interfaz:** mostrar «Cifrada» como estado normal y «Sin cifrar» como excepción con **Volver a cifrar**. Retirar «Cifrado recomendado» y sus avisos. **Descifrar** explicará qué se pierde y cambiará el modo Estricto sin pasos manuales.
+- [ ] **Compartir datos sin descifrar:** autorizar a otra aplicación en una bóveda en modo Estricto. Hoy ese modo solo admite a la propietaria e Interactivo concede permisos de 30 segundos.
+
 ### Fase 2 — Separación de privilegios, TPM2 + PIN y Periféricos
 - [ ] **Demonio `aegis-vaultd` + `systemd-creds` (TPM2 + PIN / biometría opcional):** mover el keyring `oo7` a `/var/lib/aegis/keyrings/<uid>/` (`root:root 0600`) con caché segura en memoria `mlock` y comunicación D-Bus/Polkit.
 - [x] **Montaje privado bajo demanda** para Flatpak desde GTK y CLI.
