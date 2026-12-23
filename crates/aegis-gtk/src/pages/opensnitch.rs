@@ -1,5 +1,7 @@
-use crate::ui_helpers::{AppCtx, clear_listbox, status_pill};
+use crate::diagnostics::{severity_icon, status_text, value_text};
+use crate::ui_helpers::{AppCtx, clear_box, clear_listbox, set_css_class};
 use adw::prelude::*;
+use aegis_core::model::Severity;
 use aegis_core::opensnitch_config::{
     self, OpenSnitchAction, OpenSnitchDuration, OpenSnitchFirewallBackend, OpenSnitchLiveState,
     OpenSnitchLogLevel, OpenSnitchSettings, ProcMonitorMethod, RuleKind,
@@ -35,31 +37,36 @@ impl OpenSnitchPage {
         status_group.set_title("Cortafuegos de aplicaciones salientes (OpenSnitch)");
 
         let status_row = adw::ActionRow::builder().use_markup(false).build();
-        status_row.set_title("Demonio OpenSnitch");
+        status_row.set_title("Filtrado de conexiones");
         status_row.set_subtitle("Comprobando estado...");
-        let badge_box = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        badge_box.set_valign(gtk::Align::Center);
-        let btn_open_ui = gtk::Button::with_label("Abrir OpenSnitch UI");
-        btn_open_ui.set_valign(gtk::Align::Center);
+        let daemon_status = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         let btn_toggle_daemon = gtk::Button::with_label("Desactivar");
         btn_toggle_daemon.set_valign(gtk::Align::Center);
-        status_row.add_suffix(&badge_box);
-        status_row.add_suffix(&btn_open_ui);
+        status_row.add_suffix(&daemon_status);
         status_row.add_suffix(&btn_toggle_daemon);
+
+        let ui_row = adw::ActionRow::builder().use_markup(false).build();
+        ui_row.set_title("Ventana de OpenSnitch");
+        let ui_status = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        let btn_open_ui = gtk::Button::with_label("Abrir");
+        btn_open_ui.set_valign(gtk::Align::Center);
+        ui_row.add_suffix(&ui_status);
+        ui_row.add_suffix(&btn_open_ui);
 
         let boot_row = adw::SwitchRow::builder().use_markup(false).build();
         boot_row.set_title("Iniciar OpenSnitch al arranque del sistema");
         boot_row.set_subtitle("Habilita o deshabilita el servicio systemd al iniciar sesión");
 
         let warp_warn_row = adw::ActionRow::builder().use_markup(false).build();
-        warp_warn_row.set_title("Aviso de seguridad WARP");
+        warp_warn_row.set_title("La VPN puede quedar bloqueada");
         warp_warn_row.set_subtitle(
             "/etc/opensnitchd/system-fw.json no parece excluir el endpoint de WARP; usar Denegar podría bloquear el túnel",
         );
-        warp_warn_row.add_prefix(&gtk::Image::from_icon_name("dialog-warning-symbolic"));
+        warp_warn_row.add_prefix(&severity_icon(Severity::Critical));
         warp_warn_row.set_visible(false);
 
         status_group.add(&status_row);
+        status_group.add(&ui_row);
         status_group.add(&boot_row);
         status_group.add(&warp_warn_row);
         page.add(&status_group);
@@ -170,12 +177,100 @@ impl OpenSnitchPage {
         rules_group.add(&rules_list);
         page.add(&rules_group);
 
+        let read_settings: Rc<dyn Fn() -> OpenSnitchSettings> = {
+            let action_row = action_row.clone();
+            let duration_row = duration_row.clone();
+            let monitor_row = monitor_row.clone();
+            let backend_row = backend_row.clone();
+            let log_row = log_row.clone();
+            let unknown_row = unknown_row.clone();
+            let queue_row = queue_row.clone();
+            let checksum_row = checksum_row.clone();
+            let flush_row = flush_row.clone();
+            Rc::new(move || OpenSnitchSettings {
+                default_action: OpenSnitchAction::ALL
+                    .get(action_row.selected() as usize)
+                    .copied()
+                    .unwrap_or(OpenSnitchAction::Deny),
+                default_duration: OpenSnitchDuration::ALL
+                    .get(duration_row.selected() as usize)
+                    .copied()
+                    .unwrap_or(OpenSnitchDuration::Once),
+                intercept_unknown: unknown_row.is_active(),
+                proc_monitor_method: ProcMonitorMethod::ALL
+                    .get(monitor_row.selected() as usize)
+                    .copied()
+                    .unwrap_or(ProcMonitorMethod::Ebpf),
+                firewall_backend: OpenSnitchFirewallBackend::ALL
+                    .get(backend_row.selected() as usize)
+                    .copied()
+                    .unwrap_or(OpenSnitchFirewallBackend::Nftables),
+                queue_bypass: queue_row.is_active(),
+                enable_checksums: checksum_row.is_active(),
+                flush_conns_on_start: flush_row.is_active(),
+                log_level: OpenSnitchLogLevel::ALL
+                    .get(log_row.selected() as usize)
+                    .copied()
+                    .unwrap_or(OpenSnitchLogLevel::Important),
+            })
+        };
+
+        // Only offer to apply when the form differs from what is saved, or nothing is saved yet.
+        let update_pending: Rc<dyn Fn()> = {
+            let live_state = Rc::clone(&live_state);
+            let read_settings = Rc::clone(&read_settings);
+            let apply_row = apply_row.clone();
+            let btn_reset = btn_reset.clone();
+            let btn_apply = btn_apply.clone();
+            Rc::new(move || {
+                let live = live_state.borrow();
+                let Some(st) = live.as_ref() else {
+                    return;
+                };
+                let edited = read_settings() != st.settings;
+                btn_reset.set_sensitive(edited);
+                btn_apply.set_sensitive(edited || !st.config_present);
+                apply_row.set_subtitle(if edited || !st.config_present {
+                    "Aplica la configuración y reinicia el servicio en una sola petición Polkit"
+                } else {
+                    "Sin cambios pendientes"
+                });
+            })
+        };
+        for row in [
+            &action_row,
+            &duration_row,
+            &monitor_row,
+            &backend_row,
+            &log_row,
+        ] {
+            let update = Rc::clone(&update_pending);
+            let syncing = Rc::clone(&syncing);
+            row.connect_selected_notify(move |_| {
+                if !syncing.get() {
+                    update();
+                }
+            });
+        }
+        for row in [&unknown_row, &queue_row, &checksum_row, &flush_row] {
+            let update = Rc::clone(&update_pending);
+            let syncing = Rc::clone(&syncing);
+            row.connect_active_notify(move |_| {
+                if !syncing.get() {
+                    update();
+                }
+            });
+        }
+
         let refresh_holder: crate::ui_helpers::RefreshSlot = Rc::new(RefCell::new(None));
 
         let render_state = {
             let ctx = ctx.clone();
             let status_row = status_row.clone();
-            let badge_box = badge_box.clone();
+            let daemon_status = daemon_status.clone();
+            let ui_row = ui_row.clone();
+            let ui_status = ui_status.clone();
+            let btn_open_ui = btn_open_ui.clone();
             let btn_toggle_daemon = btn_toggle_daemon.clone();
             let boot_row = boot_row.clone();
             let warp_warn_row = warp_warn_row.clone();
@@ -195,42 +290,41 @@ impl OpenSnitchPage {
             Rc::new(move |st: &OpenSnitchLiveState| {
                 syncing.set(true);
 
-                while let Some(ch) = badge_box.first_child() {
-                    badge_box.remove(&ch);
-                }
-                if st.daemon_active {
-                    badge_box.append(&status_pill("ACTIVO", "aegis-pill-ok"));
+                clear_box(&daemon_status);
+                daemon_status.append(&if st.daemon_active {
+                    status_text("Activo", Severity::Ok)
                 } else {
-                    badge_box.append(&status_pill("DETENIDO", "aegis-pill-err"));
-                }
-                if st.ui_running {
-                    badge_box.append(&status_pill("UI ACTIVA", "aegis-pill-accent"));
-                } else {
-                    badge_box.append(&status_pill("UI CERRADA", "aegis-pill-warn"));
-                }
-                if st.warp_exclusion_ok {
-                    badge_box.append(&status_pill("WARP OK", "aegis-pill-ok"));
-                }
-
-                status_row.set_title(&st.service_unit);
+                    status_text("Detenido", Severity::Critical)
+                });
                 status_row.set_subtitle(&format!(
-                    "Por defecto: {} ({}) · {} · {} · {} reglas",
-                    st.settings.default_action.label(),
-                    st.settings.default_duration.label(),
-                    st.settings.proc_monitor_method.label(),
-                    st.settings.firewall_backend.label(),
-                    st.rules.len()
+                    "{} · {}",
+                    st.service_unit,
+                    match st.rules.len() {
+                        1 => "1 regla guardada".to_owned(),
+                        n => format!("{n} reglas guardadas"),
+                    }
                 ));
-
-                if st.daemon_active {
-                    btn_toggle_daemon.set_label("Desactivar");
-                    btn_toggle_daemon.add_css_class("destructive-action");
-                    btn_toggle_daemon.remove_css_class("suggested-action");
+                btn_toggle_daemon.set_label(if st.daemon_active {
+                    "Desactivar"
                 } else {
-                    btn_toggle_daemon.set_label("Activar");
-                    btn_toggle_daemon.remove_css_class("destructive-action");
-                    btn_toggle_daemon.add_css_class("suggested-action");
-                }
+                    "Activar"
+                });
+                set_css_class(&btn_toggle_daemon, "suggested-action", !st.daemon_active);
+
+                // Without the window, only the default action decides on new connections.
+                clear_box(&ui_status);
+                let unattended = st.daemon_active && !st.ui_running;
+                ui_status.append(&match (st.ui_running, unattended) {
+                    (true, _) => value_text("Abierta").upcast::<gtk::Widget>(),
+                    (_, true) => status_text("Cerrada", Severity::Warn).upcast(),
+                    _ => value_text("Cerrada").upcast(),
+                });
+                ui_row.set_subtitle(if unattended {
+                    "Ábrela para decidir sobre las conexiones nuevas. Ahora se aplica la acción por defecto."
+                } else {
+                    "Pregunta qué hacer con cada conexión nueva."
+                });
+                set_css_class(&btn_open_ui, "suggested-action", unattended);
 
                 boot_row.set_active(st.enabled_at_boot);
                 warp_warn_row.set_visible(
@@ -283,12 +377,11 @@ impl OpenSnitchPage {
                         let row = adw::ActionRow::builder().use_markup(false).build();
                         row.set_title(&rule.display_name);
                         row.set_subtitle(&rule.filename);
-                        let (lbl, css) = match rule.kind {
-                            RuleKind::Allow => ("PERMITIR", "aegis-pill-ok"),
-                            RuleKind::Deny => ("DENEGAR", "aegis-pill-err"),
-                            RuleKind::System => ("SISTEMA", "aegis-pill-accent"),
-                        };
-                        row.add_suffix(&status_pill(lbl, css));
+                        row.add_suffix(&value_text(match rule.kind {
+                            RuleKind::Allow => "Permitir",
+                            RuleKind::Deny => "Denegar",
+                            RuleKind::System => "Sistema",
+                        }));
 
                         if rule.kind != RuleKind::System {
                             let del_btn = gtk::Button::from_icon_name("user-trash-symbolic");
@@ -329,6 +422,7 @@ impl OpenSnitchPage {
             let ctx = ctx.clone();
             let live_state = Rc::clone(&live_state);
             let render_state = Rc::clone(&render_state);
+            let update_pending = Rc::clone(&update_pending);
             let health = health.clone();
             let rh = Rc::clone(&refresh_holder);
             Rc::new(move || {
@@ -336,12 +430,14 @@ impl OpenSnitchPage {
                 let eng = Arc::clone(&ctx.engine);
                 let ls = Rc::clone(&live_state);
                 let rs = Rc::clone(&render_state);
+                let up = Rc::clone(&update_pending);
                 loader.load(
                     &ctx,
                     move || eng.opensnitch_state(),
                     move |st| {
                         rs(&st);
                         *ls.borrow_mut() = Some(st);
+                        up();
                     },
                 );
             })
@@ -422,55 +518,23 @@ impl OpenSnitchPage {
         {
             let live_state = Rc::clone(&live_state);
             let render_state = Rc::clone(&render_state);
+            let update_pending = Rc::clone(&update_pending);
             btn_reset.connect_clicked(move |_| {
                 let Some(st) = live_state.borrow().clone() else {
                     return;
                 };
                 render_state(&st);
+                update_pending();
             });
         }
 
         // Apply settings button
         {
             let ctx = ctx.clone();
-            let action_row = action_row.clone();
-            let duration_row = duration_row.clone();
-            let monitor_row = monitor_row.clone();
-            let backend_row = backend_row.clone();
-            let log_row = log_row.clone();
-            let unknown_row = unknown_row.clone();
-            let queue_row = queue_row.clone();
-            let checksum_row = checksum_row.clone();
-            let flush_row = flush_row.clone();
             let rf = Rc::clone(&refresh_fn);
             btn_apply.connect_clicked(move |btn| {
                 btn.set_sensitive(false);
-                let settings = OpenSnitchSettings {
-                    default_action: OpenSnitchAction::ALL
-                        .get(action_row.selected() as usize)
-                        .copied()
-                        .unwrap_or(OpenSnitchAction::Deny),
-                    default_duration: OpenSnitchDuration::ALL
-                        .get(duration_row.selected() as usize)
-                        .copied()
-                        .unwrap_or(OpenSnitchDuration::Once),
-                    intercept_unknown: unknown_row.is_active(),
-                    proc_monitor_method: ProcMonitorMethod::ALL
-                        .get(monitor_row.selected() as usize)
-                        .copied()
-                        .unwrap_or(ProcMonitorMethod::Ebpf),
-                    firewall_backend: OpenSnitchFirewallBackend::ALL
-                        .get(backend_row.selected() as usize)
-                        .copied()
-                        .unwrap_or(OpenSnitchFirewallBackend::Nftables),
-                    queue_bypass: queue_row.is_active(),
-                    enable_checksums: checksum_row.is_active(),
-                    flush_conns_on_start: flush_row.is_active(),
-                    log_level: OpenSnitchLogLevel::ALL
-                        .get(log_row.selected() as usize)
-                        .copied()
-                        .unwrap_or(OpenSnitchLogLevel::Important),
-                };
+                let settings = read_settings();
                 let c2 = ctx.clone();
                 let rf2 = Rc::clone(&rf);
                 let b2 = btn.clone();
