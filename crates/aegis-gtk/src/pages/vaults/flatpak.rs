@@ -1,62 +1,13 @@
+use super::status::Status;
 use crate::diagnostics::row_status;
 use crate::ui_helpers::{AppCtx, RefreshSlot};
 use crate::ui_helpers::{Field, prompt_fields, prompt_single_input};
 use adw::prelude::*;
-use aegis_core::model::Severity;
-use aegis_core::vault_manager::{self, FlatpakAppVaultInfo, FlatpakVaultMode, format_bytes};
+use aegis_core::vault_manager::{self, FlatpakAppVaultInfo, format_bytes};
 use gtk4 as gtk;
 use libadwaita as adw;
 use std::cell::RefCell;
 use std::rc::Rc;
-
-// Sort issues and suggestions before the rest of the catalogue.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Status {
-    Review,
-    Recommended,
-    Encrypted,
-    Plain,
-}
-
-impl Status {
-    fn for_app(app: &FlatpakAppVaultInfo) -> Self {
-        match app.mode {
-            FlatpakVaultMode::DirectVault if app.mount_occupied => Self::Review,
-            FlatpakVaultMode::DirectVault => Self::Encrypted,
-            FlatpakVaultMode::Unprotected
-                if app.recommended_to_encrypt && !app.suggestion_dismissed =>
-            {
-                Self::Recommended
-            }
-            FlatpakVaultMode::Unprotected => Self::Plain,
-        }
-    }
-
-    fn encrypted(self) -> bool {
-        matches!(self, Self::Encrypted | Self::Review)
-    }
-
-    fn matches(self, selected: u32) -> bool {
-        match selected {
-            1 => self.encrypted(),
-            2 => !self.encrypted(),
-            3 => self == Self::Recommended,
-            _ => true,
-        }
-    }
-
-    /// A recommendation is optional: its place in the list and its button already highlight it.
-    fn label(self, app: &FlatpakAppVaultInfo) -> (&'static str, Severity) {
-        match self {
-            Self::Review => ("Por revisar", Severity::Warn),
-            Self::Recommended => ("Cifrado recomendado", Severity::NotApplicable),
-            Self::Plain => ("Sin cifrar", Severity::NotApplicable),
-            Self::Encrypted if app.vault_open => ("Cifrada · Abierta", Severity::Ok),
-            Self::Encrypted if app.running => ("Cifrada · App activa", Severity::Warn),
-            Self::Encrypted => ("Cifrada", Severity::Ok),
-        }
-    }
-}
 
 struct Row {
     widget: adw::ExpanderRow,
@@ -243,6 +194,34 @@ fn app_row(
         .use_markup(false)
         .build();
     row.add_row(&info);
+    if status == Status::Interrupted {
+        row.set_subtitle(if app.running {
+            "Quedan datos sin cifrar. Cierra la aplicación para terminar."
+        } else {
+            "Quedan datos sin cifrar."
+        });
+        let resume = gtk::Button::with_label("Reanudar…");
+        resume.set_valign(gtk::Align::Center);
+        resume.set_sensitive(!app.running);
+        let (ctx, rh) = (ctx.clone(), Rc::clone(rh));
+        let (id, name) = (app.app_id.clone(), app.name.clone());
+        resume.connect_clicked(move |_| {
+            prompt_encrypt_app(
+                ctx.clone(),
+                id.clone(),
+                name.clone(),
+                wallet_ready,
+                Rc::clone(&rh),
+            );
+        });
+        row.add_suffix(&resume);
+        row.add_suffix(&status_box);
+        return row;
+    }
+    if status == Status::Encrypting {
+        row.add_suffix(&status_box);
+        return row;
+    }
     if status == Status::Review {
         row.set_subtitle(if app.running {
             "Cierra la aplicación para revisar los archivos fuera de la bóveda."
@@ -525,38 +504,4 @@ fn resolve_aegisctl_bin() -> std::path::PathBuf {
         }
     }
     std::path::PathBuf::from("aegisctl")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::super::example_app;
-    use super::*;
-
-    #[test]
-    fn review_is_prioritized_and_counted_as_encrypted() {
-        let mut app = example_app();
-        app.recommended_to_encrypt = true;
-        assert_eq!(Status::for_app(&app), Status::Encrypted);
-        app.mount_occupied = true;
-        let status = Status::for_app(&app);
-        assert_eq!(status, Status::Review);
-        assert!(status < Status::Recommended);
-        assert!(status.matches(0) && status.matches(1));
-        assert!(!status.matches(2) && !status.matches(3));
-    }
-
-    #[test]
-    fn dismissing_a_recommendation_keeps_the_app_in_the_unencrypted_list() {
-        let mut app = example_app();
-        app.mode = FlatpakVaultMode::Unprotected;
-        app.recommended_to_encrypt = true;
-        let status = Status::for_app(&app);
-        assert_eq!(status, Status::Recommended);
-        assert!(status.matches(2) && status.matches(3));
-        app.suggestion_dismissed = true;
-        let status = Status::for_app(&app);
-        assert_eq!(status, Status::Plain);
-        assert!(status.matches(0) && status.matches(2));
-        assert!(!status.matches(1) && !status.matches(3));
-    }
 }

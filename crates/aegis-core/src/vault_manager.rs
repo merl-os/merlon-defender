@@ -5,6 +5,7 @@ mod decrypt;
 mod encrypt;
 mod filesystem;
 mod inventory;
+mod journal;
 mod launchers;
 mod migration;
 pub mod mount_artifacts;
@@ -56,6 +57,17 @@ pub enum FlatpakVaultMode {
     DirectVault,
 }
 
+/// Whether the encryption of an application is under way or was cut short.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MigrationStatus {
+    #[default]
+    None,
+    Running,
+    /// Unencrypted data remains. Encrypting the application again finishes the work.
+    Interrupted,
+}
+
 /// Complete live vaulting status for any installed Flatpak application.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FlatpakAppVaultInfo {
@@ -82,6 +94,8 @@ pub struct FlatpakAppVaultInfo {
     /// True if this vault's unique 256-bit key is stored in the Aegis `oo7` Master Wallet.
     #[serde(default)]
     pub managed_by_wallet: bool,
+    #[serde(default)]
+    pub migration: MigrationStatus,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]

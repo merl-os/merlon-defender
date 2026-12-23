@@ -2,6 +2,7 @@ mod backup;
 mod desktop;
 mod flatpak;
 mod monitor;
+mod status;
 use crate::diagnostics::status_text;
 use crate::ui_helpers::Field;
 use crate::ui_helpers::{AppCtx, clear_box, prompt_two_inputs, set_css_class};
@@ -376,5 +377,6 @@ fn example_app() -> FlatpakAppVaultInfo {
         recommended_to_encrypt: false,
         suggestion_dismissed: false,
         managed_by_wallet: true,
+        migration: Default::default(),
     }
 }

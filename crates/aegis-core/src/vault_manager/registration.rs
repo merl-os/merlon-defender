@@ -92,3 +92,13 @@ pub(super) fn unregister_from_plasmavaultrc_with_env(
     env.write_file(&rc_path, &out, 0o600)
         .map_err(|e| e.to_string())
 }
+
+/// Whether Plasma already knows this vault, which rules out an unfinished one.
+pub(super) fn is_registered_with_env(env: &dyn SystemEnv, enc_dir: &Path, mount: &Path) -> bool {
+    let rc = env
+        .read_file(&env.home_dir().join(".config/plasmavaultrc"))
+        .unwrap_or_default();
+    super::parse_plasmavaultrc(&rc)
+        .iter()
+        .any(|r| Path::new(&r.device) == enc_dir && Path::new(&r.mount_point) == mount)
+}

@@ -1,9 +1,9 @@
 use super::creation::prompt_password_with_env;
 use super::filesystem::{
-    find_external_vault_symlinks, strip_vault_entries_from_flatpak_override,
-    unmount_fuse_path_with_env,
+    dir_is_non_empty, find_external_vault_symlinks, strip_vault_entries_from_flatpak_override,
 };
 use super::inventory::list_flatpak_apps_with_env;
+use super::journal::{self, Journal, Swap};
 use super::launchers::configure_launch;
 use super::migration::{self, Migration};
 use super::plasma::is_path_mounted_with_env;
@@ -15,7 +15,7 @@ use crate::wallet;
 use anyhow::{Context, Result, ensure};
 use std::fs;
 use std::os::unix::fs::DirBuilderExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use zeroize::Zeroizing;
 
 /// Universal Flatpak Vaulting: creates a dedicated `gocryptfs` vault mounted directly on
@@ -96,8 +96,55 @@ pub fn encrypt_flatpak_app_with_env(
         None
     };
 
-    // 3. Idempotent path: direct vault already initialized -> ensure registration + launcher wrap
+    let encryption = Encryption {
+        id: app_id,
+        name: &vault_display_name,
+        env,
+        app: &app_dir,
+        device: &enc_dir,
+    };
+    let finished = |result: Result<String>| ActionOutcome {
+        action_id: format!("vault-encrypt-{app_id}"),
+        success: result.is_ok(),
+        message: match result {
+            Ok(note) => format!("Datos de {friendly_name} cifrados. {note}"),
+            Err(error) => format!("{error:#}"),
+        },
+    };
+
+    // 3. An interrupted migration is completed or undone before anything else
+    let mut journal = match Journal::open(env, app_id) {
+        Ok(journal) => journal,
+        Err(e) => return finished(Err(e)),
+    };
+    if let Some(pending) = journal.take() {
+        if pending.switched(&env.resolve_path(&home.join(".var/app"))) {
+            if pending.state.cleaning {
+                return finished(encryption.complete(pending));
+            }
+            let master = match master_password(password_override, app_id, &friendly_name, env) {
+                Ok(password) => password,
+                Err(e) => return finished(Err(e)),
+            };
+            return finished(encryption.resume(pending, &master));
+        }
+        // The original never moved, so the partial copy is worthless.
+        journal = match encryption.discard(pending) {
+            Ok(rest) => rest,
+            Err(e) => return finished(Err(e)),
+        };
+    }
+
+    // 4. Idempotent path: direct vault already initialized -> ensure registration + launcher wrap
     if env.path_exists(&enc_dir.join("gocryptfs.conf")) {
+        if !super::registration::is_registered_with_env(env, &enc_dir, &app_dir)
+            && !wallet::is_vault_in_wallet_with_env(app_id, env)
+        {
+            return finished(Err(anyhow::anyhow!(
+                "Hay una bóveda sin terminar o con otra clave en {}. Los datos de {friendly_name} siguen sin cifrar. Mueve esa carpeta a otro lugar y vuelve a intentarlo.",
+                enc_dir.display()
+            )));
+        }
         if let Err(e) =
             register_in_plasmavaultrc_with_env(env, &vault_display_name, &enc_dir, &app_dir)
         {
@@ -129,7 +176,7 @@ pub fn encrypt_flatpak_app_with_env(
             message: "El perfil debe ser una carpeta local sin montajes activos.".into(),
         };
     }
-    // 4. Detect any external ~/Vaults/<Name>/... symlinks to migrate seamlessly
+    // 5. Detect any external ~/Vaults/<Name>/... symlinks to migrate seamlessly
     let external_vault_links = if real_app_dir.is_dir() {
         find_external_vault_symlinks(&real_app_dir, &env.resolve_path(&vaults_root))
     } else {
@@ -170,9 +217,33 @@ pub fn encrypt_flatpak_app_with_env(
         };
     }
 
-    // 5. Obtain Aegis Master Password (oo7) and generate a unique 256-bit key for this app's vault
+    // 6. Check that the copy fits, and only then ask for the password
+    let library = journal.as_ref().and_then(|j| j.state.library);
+    let base = enc_dir.parent().unwrap_or(&home);
+    let fits = fs::create_dir_all(env.resolve_path(base))
+        .map_err(anyhow::Error::from)
+        .and_then(|_| {
+            migration::require_space(env, app_id, &app_dir, &external_vault_links, base, library)
+        });
+    if let Err(e) = fits {
+        return finished(Err(e));
+    }
+    let master = match master_password(password_override, app_id, &friendly_name, env) {
+        Ok(password) => password,
+        Err(e) => return finished(Err(e)),
+    };
+    finished(encryption.run(journal, &external_vault_links, &master))
+}
+
+/// Obtains the Aegis master password and verifies it before any application file is touched.
+fn master_password(
+    password_override: Option<String>,
+    app_id: &str,
+    friendly_name: &str,
+    env: &dyn SystemEnv,
+) -> Result<Zeroizing<String>> {
     let wallet_exists = wallet::wallet_exists_with_env(env);
-    let master_password = Zeroizing::new(match password_override {
+    let password = match password_override {
         Some(p) if !p.is_empty() => p,
         _ => {
             let title = if wallet_exists {
@@ -189,59 +260,15 @@ pub fn encrypt_flatpak_app_with_env(
                     "Choose ONE strong Master Password for your Aegis oo7 Wallet.\nEvery encrypted Flatpak (starting with '{friendly_name}') will get its own unique 256-bit key:"
                 )
             };
-            match prompt_password_with_env(&title, &prompt, !wallet_exists, env) {
-                Ok(p) => p,
-                Err(e) => {
-                    return ActionOutcome {
-                        action_id,
-                        success: false,
-                        message: e,
-                    };
-                }
-            }
-        }
-    });
-
-    // Verify Master Password BEFORE touching any app files
-    if wallet_exists && let Err(e) = wallet::verify_master_password_with_env(&master_password, env)
-    {
-        return ActionOutcome {
-            action_id,
-            success: false,
-            message: format!("{e}"),
-        };
-    }
-
-    let password = match wallet::generate_vault_key() {
-        Ok(k) => k,
-        Err(e) => {
-            return ActionOutcome {
-                action_id,
-                success: false,
-                message: format!("Failed generating 256-bit vault key: {e}"),
-            };
+            prompt_password_with_env(&title, &prompt, !wallet_exists, env)
+                .map_err(anyhow::Error::msg)?
         }
     };
-
     let password = Zeroizing::new(password);
-    let operation = Encryption {
-        id: app_id,
-        name: &vault_display_name,
-        env,
-        app: &app_dir,
-        device: &enc_dir,
-        password: &password,
-        master: &master_password,
-    };
-    let result = operation.run(&external_vault_links);
-    ActionOutcome {
-        action_id,
-        success: result.is_ok(),
-        message: match result {
-            Ok(note) => format!("Datos de {friendly_name} cifrados. {note}"),
-            Err(error) => format!("{error:#}"),
-        },
+    if wallet_exists {
+        wallet::verify_master_password_with_env(&password, env)?;
     }
+    Ok(password)
 }
 
 struct Encryption<'a> {
@@ -250,116 +277,222 @@ struct Encryption<'a> {
     env: &'a dyn SystemEnv,
     app: &'a Path,
     device: &'a Path,
-    password: &'a str,
-    master: &'a str,
 }
 
 impl Encryption<'_> {
-    fn run(&self, links: &[super::VaultSymlinkRef]) -> Result<String> {
+    fn source(&self) -> PathBuf {
+        self.env.resolve_path(self.app)
+    }
+
+    /// Encrypts the profile. `journal` comes from an earlier attempt that was undone.
+    fn run(
+        &self,
+        journal: Option<Journal>,
+        links: &[super::VaultSymlinkRef],
+        master: &str,
+    ) -> Result<String> {
+        let mut journal = match journal {
+            Some(journal) => journal,
+            None => Journal::create(self.env, self.id)?,
+        };
+        match self.build(&mut journal, links, master) {
+            Ok(_lock) => self.complete(journal),
+            Err(error) => match self.discard(journal) {
+                Ok(_) => Err(error.context("Migración cancelada. El perfil original está intacto")),
+                Err(e) => Err(error.context(format!(
+                    "Migración cancelada. El perfil original está intacto. {e:#}"
+                ))),
+            },
+        }
+    }
+
+    /// Fills and verifies the vault, and replaces the profile as the very last step.
+    fn build(
+        &self,
+        journal: &mut Journal,
+        links: &[super::VaultSymlinkRef],
+        master: &str,
+    ) -> Result<fs::File> {
         let env = self.env;
         let device = env.resolve_path(self.device);
-        let source = env.resolve_path(self.app);
-        let base = device.parent().context("Ruta de bóveda no válida")?;
-        fs::create_dir_all(base)?;
+        let source = self.source();
         fs::DirBuilder::new()
             .mode(0o700)
             .recursive(true)
             .create(&source)?;
-        let stage = migration::private_dir(base, ".staging-")?;
-        let logical = self.device.with_file_name(stage.file_name().unwrap());
-        // All cleanup below is restricted to this new, exclusively created directory.
-        if let Err(e) = fs::DirBuilder::new().mode(0o700).create(&device) {
-            let _ = fs::remove_dir(&stage);
-            anyhow::bail!(
-                "No se puede crear la bóveda sin sobrescribir datos en {}. {e}",
-                device.display()
-            );
-        }
-        let _lock = super::session::lock_device(&device).map_err(anyhow::Error::msg)?;
-        let prepared = self.prepare(&logical, links);
-        let detached = !is_path_mounted_with_env(&logical, env)
-            && !super::recovery::mounted_below_path(&stage);
-        ensure!(
-            detached,
-            "No se pudo desmontar la carpeta temporal {}. Se conserva el perfil original.",
-            stage.display()
-        );
-        fs::remove_dir(&stage)?;
-        let plan = match prepared {
-            Ok(plan) => plan,
-            Err(error) => {
-                fs::remove_dir_all(&device)?;
-                return Err(error.context("Migración cancelada. El perfil original está intacto"));
-            }
-        };
+        fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&device)
+            .with_context(|| {
+                format!(
+                    "No se puede crear la bóveda sin sobrescribir datos en {}",
+                    device.display()
+                )
+            })?;
+        journal.state.device = Some(journal::inode(&device)?);
+        journal.save()?;
+        let lock = super::session::lock_device(&device).map_err(anyhow::Error::msg)?;
+        let key = Zeroizing::new(wallet::generate_vault_key()?);
+        let stage = journal.stage()?;
+        let plan = self.prepare(journal, &stage, links, &key)?;
+        journal.detach(env)?;
 
-        // One atomic exchange leaves no gap in which a new profile can replace the old one.
-        let backup = migration::private_dir(source.parent().unwrap(), ".aegis-backup-")?;
-        if let Err(e) = plan
-            .check_source(&source, self.id, env)
-            .and_then(|_| migration::exchange(&source, &backup))
-        {
-            fs::remove_dir(&backup)?;
-            fs::remove_dir_all(&device)?;
-            return Err(e.context("No se sustituyó el perfil"));
+        // From here on the vault can be opened even if this process never comes back.
+        self.store_key(&key, master)?;
+        let switched =
+            migration::sync(&device).and_then(|_| self.switch(journal, plan, &source, links.len()));
+        if let Err(e) = switched {
+            let _ = wallet::remove_vault_key_with_env(self.id, master, env);
+            return Err(e);
         }
-        if let Err(e) = self.commit(&plan, &backup) {
-            // Never replace a new profile that has already received data.
-            if migration::check_stopped(env, self.id).is_ok()
-                && fs::read_dir(&source).is_ok_and(|mut dir| dir.next().is_none())
-                && !super::recovery::mounted_below_path(&source)
-                && migration::exchange(&source, &backup).is_ok()
-            {
+        Ok(lock)
+    }
+
+    /// One atomic exchange leaves no gap in which a new profile can replace the old one.
+    fn switch(
+        &self,
+        journal: &mut Journal,
+        plan: Migration,
+        source: &Path,
+        imported: usize,
+    ) -> Result<()> {
+        let profiles = source.parent().context("Ruta de perfil no válida")?;
+        let backup = migration::private_dir(profiles, journal::BACKUP_PREFIX)?;
+        let name = backup.file_name().and_then(|name| name.to_str());
+        journal.state.swap = Some(Swap {
+            backup: name.context("Ruta de copia no válida")?.to_owned(),
+            plan: plan.clone(),
+            imported,
+        });
+        journal.save()?;
+        plan.check_source(source, self.id, self.env)?;
+        migration::exchange(source, &backup)
+    }
+
+    /// Removes an unfinished vault. The original profile must still be in its place.
+    fn discard(&self, mut journal: Journal) -> Result<Option<Journal>> {
+        journal.detach(self.env)?;
+        if let Some(swap) = journal.state.swap.take() {
+            journal.save()?;
+            let backup = self.source().with_file_name(&swap.backup);
+            if backup.try_exists()? {
+                // Fails on purpose if it holds any data.
                 fs::remove_dir(&backup)?;
-                fs::remove_dir_all(&device)?;
-                return Err(e.context("Se restauró el perfil original"));
             }
-            return Err(e.context(format!(
-                "Se conserva el original sin cifrar en {}",
-                backup.display()
-            )));
         }
+        let device = self.env.resolve_path(self.device);
+        match journal.state.device {
+            Some(created) if device.try_exists()? => {
+                ensure!(
+                    journal::inode(&device)? == created,
+                    "La carpeta {} no pertenece a este cifrado",
+                    device.display()
+                );
+                fs::remove_dir_all(&device)?;
+            }
+            // Interrupted before taking note of the folder: only an empty one can be ours.
+            None => drop(fs::remove_dir(&device)),
+            _ => {}
+        }
+        journal.state.device = None;
+        journal.release()
+    }
 
-        let finish = || -> Result<()> {
+    /// Continues after the original left its place, checking the vault again before trusting it.
+    fn resume(&self, journal: Journal, master: &str) -> Result<String> {
+        match self.recheck(&journal, master) {
+            Ok(()) => self.complete(journal),
+            Err(error) => Err(self.restore(journal, error)),
+        }
+    }
+
+    fn recheck(&self, journal: &Journal, master: &str) -> Result<()> {
+        let swap = journal.state.swap.as_ref().context("Falta el destino")?;
+        let key = wallet::get_vault_key_with_env(self.id, master, self.env)?
+            .context("La clave de la bóveda no está en la cartera")?;
+        journal.detach(self.env)?;
+        let stage = journal.stage()?;
+        self.verify_vault(&stage, swap.plan.encrypted, &Zeroizing::new(key))?;
+        journal.detach(self.env)
+    }
+
+    /// The vault is complete and its key is stored: put it into use and remove the original.
+    fn complete(&self, mut journal: Journal) -> Result<String> {
+        let env = self.env;
+        let source = self.source();
+        let swap = journal.state.swap.clone().context("Falta el destino")?;
+        let backup = source.with_file_name(&swap.backup);
+        if !journal.state.cleaning {
+            // The application may have kept writing to the folder that was moved away.
+            if backup.try_exists()?
+                && let Err(e) = swap.plan.check_source(&backup, self.id, env)
+            {
+                return Err(self.restore(journal, e));
+            }
+            journal.state.cleaning = true;
+            journal.save()?;
+        }
+        let clean = || -> Result<()> {
             register_in_plasmavaultrc_with_env(env, self.name, self.device, self.app)
                 .map_err(anyhow::Error::msg)?;
-            plan.check_source(&backup, self.id, env)?;
-            ensure!(
-                fs::read_dir(&source)?.next().is_none(),
-                "Aparecieron datos nuevos fuera de la bóveda"
-            );
             env.remove_path(&backup)?;
-            ensure!(
-                !backup.try_exists()?,
-                "No se pudo eliminar la copia temporal"
-            );
+            ensure!(!backup.try_exists()?, "No se pudo eliminar");
             Ok(())
         };
-        if let Err(error) = finish() {
+        if let Err(error) = clean() {
             return Err(error.context(format!(
-                "Cifrado verificado. Revisa la copia sin cifrar en {}",
+                "Cifrado verificado, pero queda una copia sin cifrar en {}. Vuelve a intentarlo para eliminarla",
                 backup.display()
             )));
         }
-        if !links.is_empty() {
+        journal.detach(env)?;
+        journal.close()?;
+        if swap.imported > 0 {
             strip_vault_entries_from_flatpak_override(self.id, env);
         }
         notify_kde_vault_daemon(env);
         let mut note = configure_launch(self.id, self.device, self.app, env).to_owned();
-        if !links.is_empty() {
+        if swap.imported > 0 {
             note.push_str(&format!(
                 " Enlaces importados de otras bóvedas · {}",
-                links.len()
+                swap.imported
             ));
         }
-        if plan.has_games() {
+        if swap.plan.has_games() {
             note.push_str(" Los juegos están en ~/SteamLibrary.");
+        }
+        if dir_is_non_empty(&source) && !is_path_mounted_with_env(self.app, env) {
+            note.push_str(" Hay archivos nuevos fuera de la bóveda. Revísalos desde Bóvedas.");
         }
         Ok(note)
     }
 
-    fn mount(&self, stage: &Path) -> Result<()> {
-        let input = Zeroizing::new(format!("{}\n", self.password));
+    /// Puts the original back unless something else already took its place.
+    fn restore(&self, journal: Journal, error: anyhow::Error) -> anyhow::Error {
+        let Some(swap) = &journal.state.swap else {
+            return error;
+        };
+        let source = self.source();
+        let backup = source.with_file_name(&swap.backup);
+        // Never replace a new profile that has already received data.
+        let restored = migration::check_stopped(self.env, self.id).is_ok()
+            && fs::read_dir(&source).is_ok_and(|mut dir| dir.next().is_none())
+            && !super::recovery::mounted_below_path(&source)
+            && migration::exchange(&source, &backup).is_ok();
+        if !restored {
+            return error.context(format!(
+                "Se conserva el original sin cifrar en {}",
+                backup.display()
+            ));
+        }
+        match self.discard(journal) {
+            Ok(_) => error.context("Se restauró el perfil original"),
+            Err(e) => error.context(format!("Se restauró el perfil original. {e:#}")),
+        }
+    }
+
+    fn mount(&self, stage: &Path, key: &str) -> Result<()> {
+        let input = Zeroizing::new(format!("{key}\n"));
         let out = self.env.run_cmd_with_stdin(
             "gocryptfs",
             &[
@@ -376,42 +509,41 @@ impl Encryption<'_> {
         Ok(())
     }
 
-    fn prepare(&self, stage: &Path, links: &[super::VaultSymlinkRef]) -> Result<Migration> {
-        let input = Zeroizing::new(format!("{0}\n{0}\n", self.password));
+    fn prepare(
+        &self,
+        journal: &mut Journal,
+        stage: &Path,
+        links: &[super::VaultSymlinkRef],
+        key: &str,
+    ) -> Result<Migration> {
+        let input = Zeroizing::new(format!("{key}\n{key}\n"));
         let init = self.env.run_cmd_with_stdin(
             "gocryptfs",
             &["-init", "-q", &self.device.to_string_lossy()],
             &input,
         )?;
         ensure!(init.success, "No se pudo inicializar gocryptfs");
-        self.mount(stage)?;
-        let copied = Migration::prepare(self.env, self.id, self.app, stage, links);
-        ensure!(
-            unmount_fuse_path_with_env(stage, self.env),
-            "No se pudo desmontar la copia"
-        );
+        self.mount(stage, key)?;
+        let copied = Migration::prepare(self.env, self.id, self.app, stage, links, journal);
+        journal::unmount(stage, self.env)?;
         let plan = copied?;
         // Reopen the encrypted copy independently before touching the original.
-        self.mount(stage)?;
-        let checked = migration::verify(&self.env.resolve_path(stage), plan.encrypted);
-        ensure!(
-            unmount_fuse_path_with_env(stage, self.env),
-            "No se pudo desmontar la copia verificada"
-        );
-        checked?;
+        self.verify_vault(stage, plan.encrypted, key)?;
         Ok(plan)
     }
 
-    fn commit(&self, plan: &Migration, backup: &Path) -> Result<()> {
-        plan.check_source(backup, self.id, self.env)?;
-        wallet::store_vault_key_with_env(self.id, self.name, self.password, self.master, self.env)?;
-        let saved = Zeroizing::new(wallet::get_vault_key_with_env(
-            self.id,
-            self.master,
-            self.env,
-        )?);
+    fn verify_vault(&self, stage: &Path, expected: migration::Snapshot, key: &str) -> Result<()> {
+        self.mount(stage, key)?;
+        let checked = migration::verify(&self.env.resolve_path(stage), expected);
+        journal::unmount(stage, self.env)?;
+        checked
+    }
+
+    fn store_key(&self, key: &str, master: &str) -> Result<()> {
+        wallet::store_vault_key_with_env(self.id, self.name, key, master, self.env)?;
+        let saved = Zeroizing::new(wallet::get_vault_key_with_env(self.id, master, self.env)?);
         ensure!(
-            saved.as_deref() == Some(self.password),
+            saved.as_deref() == Some(key),
             "No se pudo verificar la clave guardada"
         );
         Ok(())

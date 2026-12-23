@@ -1,5 +1,7 @@
 #[path = "universal_flatpak_vaulting/environment.rs"]
 mod environment;
+#[path = "universal_flatpak_vaulting/interrupted.rs"]
+mod interrupted;
 #[path = "universal_flatpak_vaulting/lifecycle.rs"]
 mod lifecycle;
 

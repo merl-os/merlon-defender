@@ -18,6 +18,8 @@ pub(super) struct MockVaultEnv {
 struct MockState {
     installed_flatpaks: Vec<(String, String, String, String)>, // (id, name, ver, install)
     ps_failed: bool,
+    kill: Option<Kill>,
+    free_space: u64,
     copy_fault: Option<CopyFault>,
     running_flatpaks: HashSet<String>,
     /// Active simulated FUSE mounts: mount_point -> enc_dir
@@ -39,9 +41,59 @@ pub(super) enum CopyFault {
     RefuseCleanup,
 }
 
+/// Points at which the process disappears without running any cleanup.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Kill {
+    /// Half of the profile is in the vault.
+    Copying,
+    /// The copy is complete and is being opened again to verify it.
+    Verifying,
+    /// The original has just been replaced by an empty folder.
+    Switched,
+    /// Half of the original has been removed.
+    Cleaning,
+}
+
 impl MockVaultEnv {
+    pub(super) fn kill_at(&self, point: Kill) {
+        self.state.lock().unwrap().kill = Some(point);
+    }
+
+    /// Panics once, outside the lock, as if the process had been killed there.
+    fn die_at(&self, point: Kill) {
+        let reached = self.state.lock().unwrap().kill.take_if(|k| *k == point);
+        if reached.is_some() {
+            std::panic::panic_any(point);
+        }
+    }
+
+    /// Drops every mount, keeping what already reached the encrypted folder.
+    pub(super) fn reboot(&self) {
+        let mounts: Vec<PathBuf> = self.state.lock().unwrap().mounts.keys().cloned().collect();
+        for mount in mounts {
+            self.run_cmd("fusermount3", &["-u", mount.to_str().unwrap()])
+                .unwrap();
+        }
+    }
+
+    pub(super) fn set_free_space(&self, bytes: u64) {
+        self.state.lock().unwrap().free_space = bytes;
+    }
+
+    fn backup_folder(&self) -> Option<PathBuf> {
+        fs::read_dir(self.home.join(".var/app"))
+            .ok()?
+            .flatten()
+            .map(|entry| entry.path())
+            .find(|path| path.to_string_lossy().contains(".aegis-backup-"))
+    }
+
     pub(super) fn set_fault(&self, fault: CopyFault) {
         self.state.lock().unwrap().copy_fault = Some(fault);
+    }
+
+    pub(super) fn clear_fault(&self) {
+        self.state.lock().unwrap().copy_fault = None;
     }
 
     pub(super) fn fail_mount_on_call(&self, call: usize) {
@@ -75,6 +127,8 @@ impl MockVaultEnv {
             state: Mutex::new(MockState {
                 installed_flatpaks: Vec::new(),
                 ps_failed: false,
+                kill: None,
+                free_space: u64::MAX,
                 copy_fault: None,
                 running_flatpaks: HashSet::new(),
                 mounts: HashMap::new(),
@@ -227,7 +281,23 @@ impl SystemEnv for MockVaultEnv {
         )
     }
 
+    fn free_space(&self, _path: &Path) -> Result<u64> {
+        Ok(self.state.lock().unwrap().free_space)
+    }
+
     fn remove_path(&self, path: &Path) -> Result<()> {
+        if path.to_string_lossy().contains(".aegis-backup-")
+            && self.state.lock().unwrap().kill == Some(Kill::Cleaning)
+        {
+            let half = fs::read_dir(path)?.next().unwrap()?.path();
+            Self::copy_dir_recursive(path, &self.root.join("before-cleaning"))?;
+            if half.is_dir() {
+                fs::remove_dir_all(half)?;
+            } else {
+                fs::remove_file(half)?;
+            }
+            self.die_at(Kill::Cleaning);
+        }
         if self.state.lock().unwrap().copy_fault == Some(CopyFault::RefuseCleanup) {
             anyhow::bail!("simulated cleanup failure");
         }
@@ -241,6 +311,13 @@ impl SystemEnv for MockVaultEnv {
     }
 
     fn run_cmd(&self, program: &str, args: &[&str]) -> Result<CmdOutput> {
+        if args.first() == Some(&"ps")
+            && self
+                .backup_folder()
+                .is_some_and(|dir| fs::read_dir(dir).unwrap().next().is_some())
+        {
+            self.die_at(Kill::Switched);
+        }
         match program {
             "flatpak" => {
                 let mut st = self.state.lock().unwrap();
@@ -279,6 +356,13 @@ impl SystemEnv for MockVaultEnv {
                     let dst_raw = args[2];
                     let src = self.resolve_path(Path::new(src_raw));
                     let dst = self.resolve_path(Path::new(dst_raw));
+                    if self.state.lock().unwrap().kill == Some(Kill::Copying) {
+                        let first = fs::read_dir(&src)?.next().unwrap()?;
+                        if first.path().is_dir() {
+                            Self::copy_dir_recursive(&first.path(), &dst.join(first.file_name()))?;
+                        }
+                        self.die_at(Kill::Copying);
+                    }
                     if src.is_dir() {
                         if let Err(e) = Self::copy_dir_recursive(&src, &dst) {
                             return err(e.to_string());
@@ -363,6 +447,9 @@ impl SystemEnv for MockVaultEnv {
             let enc = self.resolve_path(Path::new(positional[0]));
             let mp = self.resolve_path(Path::new(positional[1]));
             let pw = stdin_data.lines().next().unwrap_or("");
+            if self.state.lock().unwrap().mount_call_count == 1 {
+                self.die_at(Kill::Verifying);
+            }
             let mut st = self.state.lock().unwrap();
             st.mount_call_count += 1;
             if st.fail_on_mount_call == Some(st.mount_call_count) {

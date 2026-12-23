@@ -81,6 +81,12 @@ pub trait SystemEnv: Send + Sync {
         Ok(())
     }
 
+    /// Bytes that an unprivileged process can still write to the filesystem of `path`.
+    fn free_space(&self, path: &Path) -> Result<u64> {
+        let stat = rustix::fs::statvfs(self.resolve_path(path))?;
+        Ok(stat.f_bavail.saturating_mul(stat.f_frsize))
+    }
+
     fn remove_path(&self, path: &Path) -> Result<()> {
         let p = self.resolve_path(path);
         match fs::symlink_metadata(&p) {

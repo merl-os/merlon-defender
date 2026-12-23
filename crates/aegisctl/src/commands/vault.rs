@@ -128,7 +128,7 @@ pub(super) fn vault(engine: &AegisEngine, action: VaultCommands) -> ExitCode {
                 println!("{DIM}No installed Flatpak apps detected.{RESET}");
                 return ExitCode::SUCCESS;
             }
-            use aegis_core::vault_manager::{FlatpakVaultMode, format_bytes};
+            use aegis_core::vault_manager::{FlatpakVaultMode, MigrationStatus, format_bytes};
             println!(
                 "{BOLD}Universal Flatpak Vaulting ({} installed apps):{RESET}\n",
                 apps.len()
@@ -143,6 +143,11 @@ pub(super) fn vault(engine: &AegisEngine, action: VaultCommands) -> ExitCode {
                         }
                     }
                     FlatpakVaultMode::Unprotected => "\x1b[90mUNPROTECTED       \x1b[0m",
+                };
+                let status_badge = match app.migration {
+                    MigrationStatus::None => status_badge,
+                    MigrationStatus::Running => "\x1b[36mENCRYPTING        \x1b[0m",
+                    MigrationStatus::Interrupted => "\x1b[33mINTERRUPTED       \x1b[0m",
                 };
                 let run_tag = if app.running {
                     " \x1b[33m[RUNNING]\x1b[0m"
@@ -168,6 +173,12 @@ pub(super) fn vault(engine: &AegisEngine, action: VaultCommands) -> ExitCode {
                     app.app_id,
                     format_bytes(app.data_size_bytes)
                 );
+                if app.migration == MigrationStatus::Interrupted {
+                    println!(
+                        "                       \x1b[33mUnencrypted data remains. Run `aegisctl vault encrypt {}` to finish.\x1b[0m",
+                        app.app_id
+                    );
+                }
                 if let Some(ref vn) = app.vault_name {
                     println!(
                         "                       {DIM}Vault: {} · Mount: {}{}{RESET}",

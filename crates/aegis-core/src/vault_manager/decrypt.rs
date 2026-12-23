@@ -43,6 +43,15 @@ pub fn decrypt_flatpak_app_with_env(
         };
     }
 
+    if super::journal::status(env, app_id) != super::MigrationStatus::None {
+        return ActionOutcome {
+            action_id,
+            success: false,
+            message: "El cifrado de esta aplicación está a medias. Reanúdalo antes de quitarlo."
+                .into(),
+        };
+    }
+
     let home = env.home_dir();
     let app_dir = home.join(".var/app").join(app_id);
     let real_app_dir = env.resolve_path(&app_dir);

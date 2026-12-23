@@ -1,16 +1,18 @@
 //! Check the bytes that will survive the transition, including empty directories
 //! and symlinks. Never follow a symlink during a comparison.
-use super::{VaultSymlinkRef, filesystem, recovery, runtime};
+use super::journal::{self, Journal};
+use super::{VaultSymlinkRef, filesystem, format_bytes, recovery, runtime};
 use crate::env::SystemEnv;
 use anyhow::{Context, Result, bail, ensure};
 use rustix::fs::{CWD, RenameFlags, renameat_with};
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::Read;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Snapshot([u8; 32]);
 
 pub(super) fn snapshot(root: &Path) -> Result<Snapshot> {
@@ -123,6 +125,7 @@ fn copy(src: &Path, dst: &Path, env: &dyn SystemEnv) -> Result<()> {
     Ok(())
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct Migration {
     source: Snapshot,
     pub encrypted: Snapshot,
@@ -136,6 +139,7 @@ impl Migration {
         source: &Path,
         staging: &Path,
         links: &[VaultSymlinkRef],
+        journal: &mut Journal,
     ) -> Result<Self> {
         let src = env.resolve_path(source);
         let dst = env.resolve_path(staging);
@@ -160,8 +164,8 @@ impl Migration {
         filesystem::rewrite_internal_vault_symlinks(&dst, links)?;
         // Only alter the staged copy. The original Steam profile is kept
         // intact until both the vault and the external library are verified.
-        let games = if id == "com.valvesoftware.Steam" {
-            externalize_games(env, staging)?
+        let games = if moves_games(env, id, staging, journal.state.library)? {
+            Some(externalize_games(env, staging, journal)?)
         } else {
             None
         };
@@ -194,26 +198,107 @@ impl Migration {
     }
 }
 
-fn externalize_games(env: &dyn SystemEnv, staging: &Path) -> Result<Option<(PathBuf, Snapshot)>> {
+const STEAM_GAMES: &str = "data/Steam/steamapps";
+
+/// Whether the installed games go to a library outside the vault. `library` is the inode of
+/// the one that an interrupted attempt created, which can be completed.
+fn moves_games(
+    env: &dyn SystemEnv,
+    id: &str,
+    profile: &Path,
+    library: Option<u64>,
+) -> Result<bool> {
     let home = env.home_dir();
-    let dest = home.join("SteamLibrary");
-    let real_dest = env.resolve_path(&dest);
-    let games = staging.join("data/Steam/steamapps");
-    let real_games = env.resolve_path(&games);
-    if real_dest.symlink_metadata().is_ok()
-        || !filesystem::dir_is_non_empty(&real_games.join("common"))
-        || real_games.canonicalize()? != real_games
-        || env
+    let games = env.resolve_path(&profile.join(STEAM_GAMES));
+    if id != "com.valvesoftware.Steam"
+        || !filesystem::dir_is_non_empty(&games.join("common"))
+        || games.canonicalize()? != games
+    {
+        return Ok(false);
+    }
+    let dest = env.resolve_path(&home.join("SteamLibrary"));
+    if library.is_some() && journal::inode(&dest).ok() == library {
+        return Ok(true);
+    }
+    Ok(dest.symlink_metadata().is_err()
+        && !env
             .read_file(&home.join(".local/share/flatpak/overrides/com.valvesoftware.Steam"))
             .unwrap_or_default()
-            .contains("SteamLibrary")
-    {
-        return Ok(None);
+            .contains("SteamLibrary"))
+}
+
+/// Refuses to start when the encrypted copy would not fit next to the original.
+pub(super) fn require_space(
+    env: &dyn SystemEnv,
+    id: &str,
+    source: &Path,
+    links: &[VaultSymlinkRef],
+    destination: &Path,
+    library: Option<u64>,
+) -> Result<()> {
+    let mut bytes = tree_size(&env.resolve_path(source))?;
+    for link in links {
+        bytes += tree_size(&env.resolve_path(&link.target))?;
     }
+    // Games are copied into the vault first and then to their library.
+    if moves_games(env, id, source, library)? {
+        bytes += tree_size(&env.resolve_path(&source.join(STEAM_GAMES)))?;
+    }
+    let needed = bytes + bytes / 20 + SPARE_BYTES;
+    let free = env.free_space(destination)?;
+    ensure!(
+        free >= needed,
+        "No hay espacio para cifrar sin tocar el original. Hacen falta {} libres y quedan {}.",
+        format_bytes(needed),
+        format_bytes(free)
+    );
+    Ok(())
+}
+
+/// Room left for the rest of the system, on top of the encryption overhead.
+const SPARE_BYTES: u64 = 256 * 1024 * 1024;
+
+fn tree_size(root: &Path) -> Result<u64> {
+    let mut total = 0;
+    let mut pending = vec![root.to_owned()];
+    while let Some(path) = pending.pop() {
+        let Ok(meta) = path.symlink_metadata() else {
+            continue;
+        };
+        if meta.is_dir() {
+            for entry in fs::read_dir(&path)? {
+                pending.push(entry?.path());
+            }
+        } else if meta.is_file() {
+            total += meta.len();
+        }
+    }
+    Ok(total)
+}
+
+/// Makes the copy durable, so that a power cut cannot lose it after the original is removed.
+pub(super) fn sync(path: &Path) -> Result<()> {
+    rustix::fs::syncfs(fs::File::open(path)?).context("No se pudo guardar la copia en el disco")
+}
+
+fn externalize_games(
+    env: &dyn SystemEnv,
+    staging: &Path,
+    journal: &mut Journal,
+) -> Result<(PathBuf, Snapshot)> {
+    let dest = env.home_dir().join("SteamLibrary");
+    let real_dest = env.resolve_path(&dest);
+    let games = staging.join(STEAM_GAMES);
+    let real_games = env.resolve_path(&games);
     let contents = snapshot(&real_games)?;
-    fs::create_dir(&real_dest)?;
+    if journal.state.library.is_none() || journal::inode(&real_dest).ok() != journal.state.library {
+        fs::create_dir(&real_dest)?;
+        journal.state.library = Some(journal::inode(&real_dest)?);
+        journal.save()?;
+    }
     copy(&games, &dest, env)?;
-    verify(&real_dest, contents)?;
+    verify(&real_dest, contents)
+        .with_context(|| format!("Revisa la carpeta {}", real_dest.display()))?;
     fs::remove_dir_all(&real_games)?;
     symlink(&dest, &real_games)?;
     let result = env.run_cmd(
@@ -229,5 +314,6 @@ fn externalize_games(env: &dyn SystemEnv, staging: &Path) -> Result<Option<(Path
         result.success,
         "No se pudo configurar la biblioteca de Steam"
     );
-    Ok(Some((real_dest, contents)))
+    sync(&real_dest)?;
+    Ok((real_dest, contents))
 }

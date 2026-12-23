@@ -3,7 +3,7 @@ use super::launchers::is_launcher_wrapped_with_env;
 use super::plasma::{is_path_mounted_with_env, parse_plasmavaultrc};
 use super::suggestions::load_dismissed_vault_suggestions_with_env;
 use super::validation::validate_flatpak_id;
-use super::{FlatpakAppVaultInfo, FlatpakVaultMode};
+use super::{FlatpakAppVaultInfo, FlatpakVaultMode, MigrationStatus};
 use crate::config::AegisConfig;
 use crate::env::{RealEnv, SystemEnv};
 use crate::wallet;
@@ -94,6 +94,16 @@ pub fn list_flatpak_apps_for_config_with_env(
             .iter()
             .find(|r| r.mount_point == mount_dir_str || r.device == default_enc.to_string_lossy());
 
+        let managed_by_wallet = wallet::is_vault_in_wallet_with_env(app_id, env);
+        let vault_exists = env.path_exists(&default_enc.join("gocryptfs.conf"));
+        let migration = match super::journal::status(env, app_id) {
+            // Without a key or a registration, nobody can open this vault.
+            MigrationStatus::None if vault_exists && direct_rec.is_none() && !managed_by_wallet => {
+                MigrationStatus::Interrupted
+            }
+            status => status,
+        };
+
         let (mode, vault_device, vault_name, vault_open, data_size_bytes) =
             if let Some(rec) = direct_rec {
                 let open = is_path_mounted_with_env(&mount_dir, env);
@@ -112,7 +122,7 @@ pub fn list_flatpak_apps_for_config_with_env(
                     open,
                     dir_size_bounded(&size_path, 4000),
                 )
-            } else if env.path_exists(&default_enc.join("gocryptfs.conf")) {
+            } else if vault_exists && migration == MigrationStatus::None {
                 let open = is_path_mounted_with_env(&mount_dir, env);
                 let size_path = if open
                     && (!env.is_live_desktop()
@@ -146,7 +156,6 @@ pub fn list_flatpak_apps_for_config_with_env(
             .is_ok_and(|apps| apps.contains(app_id));
         let recommended_to_encrypt = recommended_set.contains(app_id);
         let suggestion_dismissed = dismissed_set.contains(app_id);
-        let managed_by_wallet = wallet::is_vault_in_wallet_with_env(app_id, env);
 
         apps.push(FlatpakAppVaultInfo {
             mount_occupied: managed_by_wallet
@@ -172,6 +181,7 @@ pub fn list_flatpak_apps_for_config_with_env(
             recommended_to_encrypt,
             suggestion_dismissed,
             managed_by_wallet,
+            migration,
         });
     }
 
