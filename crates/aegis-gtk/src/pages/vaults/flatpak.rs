@@ -1,6 +1,8 @@
-use crate::ui_helpers::{AppCtx, RefreshSlot, status_pill};
+use crate::diagnostics::row_status;
+use crate::ui_helpers::{AppCtx, RefreshSlot};
 use crate::ui_helpers::{Field, prompt_fields, prompt_single_input};
 use adw::prelude::*;
+use aegis_core::model::Severity;
 use aegis_core::vault_manager::{self, FlatpakAppVaultInfo, FlatpakVaultMode, format_bytes};
 use gtk4 as gtk;
 use libadwaita as adw;
@@ -43,14 +45,15 @@ impl Status {
         }
     }
 
-    fn badge(self, app: &FlatpakAppVaultInfo) -> (&'static str, &'static str) {
+    /// A recommendation is optional: its place in the list and its button already highlight it.
+    fn label(self, app: &FlatpakAppVaultInfo) -> (&'static str, Severity) {
         match self {
-            Self::Review => ("Cifrada", "aegis-pill-warn"),
-            Self::Recommended => ("Cifrado recomendado", "aegis-pill-warn"),
-            Self::Plain => ("Sin cifrar", "aegis-pill-muted"),
-            Self::Encrypted if app.vault_open => ("Cifrada · Abierta", "aegis-pill-accent"),
-            Self::Encrypted if app.running => ("Cifrada · App activa", "aegis-pill-warn"),
-            Self::Encrypted => ("Cifrada", "aegis-pill-ok"),
+            Self::Review => ("Por revisar", Severity::Warn),
+            Self::Recommended => ("Cifrado recomendado", Severity::NotApplicable),
+            Self::Plain => ("Sin cifrar", Severity::NotApplicable),
+            Self::Encrypted if app.vault_open => ("Cifrada · Abierta", Severity::Ok),
+            Self::Encrypted if app.running => ("Cifrada · App activa", Severity::Warn),
+            Self::Encrypted => ("Cifrada", Severity::Ok),
         }
     }
 }
@@ -226,7 +229,9 @@ fn app_row(
         Some(&app.app_id),
         "application-x-executable-symbolic",
     ));
-    let (label, style) = status.badge(app);
+    let (label, severity) = status.label(app);
+    let status_box = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    row_status(&status_box, label, severity);
     row.set_subtitle(&format!(
         "{} · {} aprox.",
         app.app_id,
@@ -245,7 +250,7 @@ fn app_row(
             "Hay archivos fuera de la bóveda."
         });
         row.add_suffix(&review_button(ctx, rh, app));
-        row.add_suffix(&status_pill(label, style));
+        row.add_suffix(&status_box);
         return row;
     }
     if status == Status::Recommended {
@@ -357,7 +362,7 @@ fn app_row(
         row.add_suffix(&encrypt);
         encrypt
     };
-    row.add_suffix(&status_pill(label, style));
+    row.add_suffix(&status_box);
     btn.set_valign(gtk::Align::Center);
     let id = app.app_id.clone();
     let dname = app.name.clone();

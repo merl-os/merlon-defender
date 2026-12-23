@@ -2,9 +2,11 @@ mod backup;
 mod desktop;
 mod flatpak;
 mod monitor;
+use crate::diagnostics::status_text;
 use crate::ui_helpers::Field;
-use crate::ui_helpers::{AppCtx, prompt_two_inputs, status_pill};
+use crate::ui_helpers::{AppCtx, clear_box, prompt_two_inputs, set_css_class};
 use adw::prelude::*;
+use aegis_core::model::Severity;
 use aegis_core::shields::vaults::{VaultMonitorState, load_vault_state};
 use aegis_core::vault_manager::{self, FlatpakAppVaultInfo};
 use aegis_core::vault_monitor;
@@ -23,7 +25,6 @@ pub struct VaultsPage {
 impl VaultsPage {
     pub fn build(ctx: AppCtx) -> Self {
         let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        root.add_css_class("aegis-vaults");
         let stack = adw::ViewStack::builder().vexpand(true).build();
         let section = |name: &str, title: &str, icon: &str| {
             let item = adw::PreferencesPage::new();
@@ -75,11 +76,10 @@ impl VaultsPage {
             .subtitle("Consultando…")
             .build();
         wallet_row.add_prefix(&icon(None, "changes-prevent-symbolic"));
-        let wallet_badge_box = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        wallet_badge_box.set_valign(gtk::Align::Center);
+        let wallet_status = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         let btn_wallet_action = gtk::Button::with_label("Configurar cartera");
         btn_wallet_action.set_valign(gtk::Align::Center);
-        wallet_row.add_suffix(&wallet_badge_box);
+        wallet_row.add_suffix(&wallet_status);
         wallet_row.add_suffix(&btn_wallet_action);
         wallet_group.add(&wallet_row);
         settings.add(&wallet_group);
@@ -91,7 +91,7 @@ impl VaultsPage {
             let ctx = ctx.clone();
             let wallet_state = Rc::clone(&wallet_state);
             let wallet_row = wallet_row.clone();
-            let wallet_badge_box = wallet_badge_box.clone();
+            let wallet_status = wallet_status.clone();
             let btn_wallet_action = btn_wallet_action.clone();
             let rh = Rc::clone(&refresh_holder);
 
@@ -101,13 +101,11 @@ impl VaultsPage {
                       vst: Option<VaultMonitorState>,
                       apps: Vec<FlatpakAppVaultInfo>,
                       config: vault_monitor::VaultAutolockConfig| {
-                    while let Some(ch) = wallet_badge_box.first_child() {
-                        wallet_badge_box.remove(&ch);
-                    }
+                    clear_box(&wallet_status);
                     export_button.set_sensitive(ws.initialized);
                     desktop_controls.render(&ctx, &ws, linked, &apps, &config);
                     if ws.initialized {
-                        wallet_badge_box.append(&status_pill("Configurada", "aegis-pill-ok"));
+                        wallet_status.append(&status_text("Configurada", Severity::Ok));
                         wallet_row.set_title("Cartera de Aegis");
                         wallet_row.set_subtitle(&match ws.managed_vaults.len() {
                             0 => "Aún no hay bóvedas vinculadas.".into(),
@@ -115,13 +113,12 @@ impl VaultsPage {
                             n => format!("Guarda las claves de {n} bóvedas."),
                         });
                         btn_wallet_action.set_label("Cambiar clave");
-                        btn_wallet_action.remove_css_class("suggested-action");
                     } else {
                         wallet_row.set_title("Cartera maestra sin configurar");
                         wallet_row.set_subtitle("Protege tus bóvedas con una sola clave.");
                         btn_wallet_action.set_label("Configurar cartera");
-                        btn_wallet_action.add_css_class("suggested-action");
                     }
+                    set_css_class(&btn_wallet_action, "suggested-action", !ws.initialized);
                     *wallet_state.borrow_mut() = Some(ws.clone());
 
                     monitor.render(&ctx, &rh, &apps, vst.as_ref(), &config);

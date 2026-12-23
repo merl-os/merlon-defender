@@ -1,5 +1,5 @@
 use crate::audit_cache::View;
-use crate::ui_helpers::{AppCtx, clear_box, clear_listbox, status_pill};
+use crate::ui_helpers::{AppCtx, clear_box, clear_listbox};
 use adw::prelude::*;
 use aegis_core::model::{CheckResult, Severity, SystemSnapshot};
 pub use aegis_core::presentation::{
@@ -279,18 +279,7 @@ impl HealthBanner {
                     None => detail,
                 };
                 row.set_subtitle(&subtitle);
-                let icon_name = if chk.status == Severity::Critical {
-                    "dialog-error-symbolic"
-                } else {
-                    "dialog-warning-symbolic"
-                };
-                let icon = gtk::Image::from_icon_name(icon_name);
-                icon.add_css_class(if chk.status == Severity::Critical {
-                    "error"
-                } else {
-                    "warning"
-                });
-                row.add_prefix(&icon);
+                row.add_prefix(&severity_icon(chk.status));
 
                 if let Some((btn_label, action_id)) = quick_action_for_check(&chk) {
                     let btn = gtk::Button::with_label(btn_label);
@@ -319,8 +308,6 @@ impl HealthBanner {
                     row.add_suffix(&btn);
                 }
 
-                let (lbl, css) = severity_pill(chk.status);
-                row.add_suffix(&status_pill(lbl, css));
                 list.append(&row);
             }
         });

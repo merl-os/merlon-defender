@@ -1,6 +1,8 @@
 use super::{Expanded, icon};
-use crate::ui_helpers::{AppCtx, RefreshSlot, clear_box, clear_listbox, status_pill};
+use crate::diagnostics::{row_status, status_text};
+use crate::ui_helpers::{AppCtx, RefreshSlot, clear_box, clear_listbox, set_css_class};
 use adw::prelude::*;
+use aegis_core::model::Severity;
 use aegis_core::shields::vaults::{VaultEntry, VaultMonitorState};
 use aegis_core::vault_manager::{self, FlatpakAppVaultInfo, access::Mode};
 use aegis_core::vault_monitor::VaultAutolockConfig;
@@ -11,7 +13,7 @@ pub(super) struct Panel {
     group: adw::PreferencesGroup,
     list: gtk::ListBox,
     autolock: adw::ActionRow,
-    badge: gtk::Box,
+    status: gtk::Box,
     expanded: Expanded,
     pub new_vault: gtk::Button,
     pub close_all: gtk::Button,
@@ -23,10 +25,10 @@ impl Panel {
         let controls = adw::PreferencesGroup::new();
         let autolock = adw::ActionRow::builder().title("Cierre automático").build();
         autolock.add_prefix(&icon(None, "alarm-symbolic"));
-        let badge = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let status = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         let toggle = gtk::Button::with_label("Pausar");
         toggle.set_valign(gtk::Align::Center);
-        autolock.add_suffix(&badge);
+        autolock.add_suffix(&status);
         autolock.add_suffix(&toggle);
         controls.add(&autolock);
         page.add(&controls);
@@ -41,7 +43,6 @@ impl Panel {
             "Las bóvedas con aplicaciones Flatpak activas se mantendrán abiertas.",
         ));
         let new_vault = gtk::Button::with_label("Nueva bóveda");
-        new_vault.add_css_class("suggested-action");
         actions.append(&close_all);
         actions.append(&new_vault);
         group.set_header_suffix(Some(&actions));
@@ -54,7 +55,7 @@ impl Panel {
             group,
             list,
             autolock,
-            badge,
+            status,
             expanded: Expanded::default(),
             new_vault,
             close_all,
@@ -71,7 +72,7 @@ impl Panel {
         config: &VaultAutolockConfig,
     ) {
         clear_listbox(&self.list);
-        clear_box(&self.badge);
+        clear_box(&self.status);
         self.close_all
             .set_visible(state.is_some_and(|s| s.open_count > 0));
         self.toggle.set_visible(state.is_some());
@@ -79,8 +80,8 @@ impl Panel {
             self.group.set_title("Bóvedas");
             self.autolock
                 .set_subtitle("No se pudo consultar el monitor.");
-            self.badge
-                .append(&status_pill("Sin datos", "aegis-pill-muted"));
+            self.status
+                .append(&status_text("Sin verificar", Severity::Unknown));
             self.list.append(
                 &adw::ActionRow::builder()
                     .title("Estado de las bóvedas no disponible")
@@ -91,7 +92,7 @@ impl Panel {
         };
         if state.autolock_enabled {
             self.toggle.set_label("Pausar");
-            self.badge.append(&status_pill("Activo", "aegis-pill-ok"));
+            self.status.append(&status_text("Activo", Severity::Ok));
             self.autolock.set_subtitle(&format!(
                 "{} s tras el último uso · {} s si se abre sin usarla",
                 config.idle_seconds.max(3),
@@ -99,12 +100,12 @@ impl Panel {
             ));
         } else {
             self.toggle.set_label("Reanudar");
-            self.badge
-                .append(&status_pill("En pausa", "aegis-pill-warn"));
+            self.status.append(&status_text("En pausa", Severity::Warn));
             self.autolock
                 .set_subtitle("Las bóvedas permanecerán abiertas hasta que las cierres.");
         }
         let total = state.vaults.len();
+        set_css_class(&self.new_vault, "suggested-action", total == 0);
         if total == 0 {
             self.group.set_title("Bóvedas");
             self.list.append(&adw::ActionRow::builder().title("Aún no tienes bóvedas")
@@ -154,9 +155,11 @@ impl Panel {
             } else {
                 open_button(ctx, refresh, &vault.device)
             };
-            let (label, style) = activity.badge(vault.access_mode);
+            let (label, severity) = activity.status(vault.access_mode);
+            let status = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            row_status(&status, label, severity);
             row.add_suffix(&action);
-            row.add_suffix(&status_pill(label, style));
+            row.add_suffix(&status);
             if !vault.backend.is_empty() {
                 row.add_row(
                     &adw::ActionRow::builder()
@@ -218,14 +221,17 @@ impl Activity {
         }
     }
 
-    fn badge(self, mode: Option<Mode>) -> (&'static str, &'static str) {
+    /// An open vault is normal use. Only access that Aegis does not control needs review.
+    fn status(self, mode: Option<Mode>) -> (&'static str, Severity) {
+        let monitored = mode == Some(Mode::Monitor);
         match self {
-            Self::AppOnly => ("App activa", "aegis-pill-warn"),
-            Self::InUse if mode == Some(Mode::Monitor) => ("En uso", "aegis-pill-warn"),
-            Self::InUse => ("En uso", "aegis-pill-accent"),
-            Self::Open => ("Abierta", "aegis-pill-warn"),
-            Self::Review => ("Cerrada", "aegis-pill-warn"),
-            Self::Closed => ("Cerrada", "aegis-pill-ok"),
+            Self::AppOnly => ("App activa", Severity::Warn),
+            Self::InUse if monitored => ("En uso", Severity::Warn),
+            Self::Open if monitored => ("Abierta", Severity::Warn),
+            Self::InUse => ("En uso", Severity::Ok),
+            Self::Open => ("Abierta", Severity::Ok),
+            Self::Review => ("Por revisar", Severity::Warn),
+            Self::Closed => ("Cerrada", Severity::Ok),
         }
     }
 
@@ -420,6 +426,16 @@ mod tests {
         assert_eq!(Activity::of(&v, None), Activity::InUse);
         assert!(Activity::InUse < Activity::Open && Activity::Open < Activity::Review);
         assert_eq!(Activity::InUse.description(&v, None), "Editor · 1 proceso");
+    }
+
+    #[test]
+    fn open_vaults_need_review_only_without_access_control() {
+        for activity in [Activity::InUse, Activity::Open] {
+            assert_eq!(activity.status(Some(Mode::Strict)).1, Severity::Ok);
+            assert_eq!(activity.status(Some(Mode::Monitor)).1, Severity::Warn);
+        }
+        assert_eq!(Activity::Review.status(None).1, Severity::Warn);
+        assert_eq!(Activity::Closed.status(None).1, Severity::Ok);
     }
 
     #[test]
