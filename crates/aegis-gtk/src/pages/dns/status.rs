@@ -1,7 +1,9 @@
 use super::recent::render_recent_blocks;
-use crate::ui_helpers::{AppCtx, RefreshSlot, clear_box, status_pill};
+use crate::diagnostics::{row_status, summary_color};
+use crate::ui_helpers::{AppCtx, RefreshSlot, set_css_class};
 use adw::prelude::*;
 use aegis_core::dns_config::{self, BlockyStatus, DnsLiveState, DnsMode};
+use aegis_core::model::Severity;
 use gtk4 as gtk;
 use libadwaita as adw;
 use std::cell::RefCell;
@@ -15,14 +17,13 @@ pub(super) struct Panel {
     switch_tab: Rc<dyn Fn(&str)>,
     hero_icon: gtk::Image,
     hero_row: adw::ActionRow,
-    hero_badge: gtk::Box,
     row_resolution: adw::ActionRow,
-    res_badge: gtk::Box,
+    res_status: gtk::Box,
     row_upstream: adw::ActionRow,
     row_leaks: adw::ActionRow,
-    leaks_badge: gtk::Box,
+    leaks_status: gtk::Box,
     row_filtering: adw::ActionRow,
-    filter_badge: gtk::Box,
+    filter_status: gtk::Box,
     btn_toggle_blocky: gtk::Button,
     filter_controls_row: adw::ActionRow,
     btn_pause_5m: gtk::Button,
@@ -53,9 +54,6 @@ impl Panel {
         hero_icon.set_pixel_size(36);
         hero_row.add_prefix(&hero_icon);
 
-        let hero_badge = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        hero_badge.set_valign(gtk::Align::Center);
-        hero_row.add_suffix(&hero_badge);
         hero_group.add(&hero_row);
         page.add(&hero_group);
 
@@ -73,9 +71,8 @@ impl Panel {
             .activatable(true)
             .build();
         row_resolution.add_prefix(&gtk::Image::from_icon_name("network-workgroup-symbolic"));
-        let res_badge = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        res_badge.set_valign(gtk::Align::Center);
-        row_resolution.add_suffix(&res_badge);
+        let res_status = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        row_resolution.add_suffix(&res_status);
         row_resolution.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
         {
             let sw = Rc::clone(&switch_tab);
@@ -101,9 +98,8 @@ impl Panel {
             .subtitle("Comprobando resolvectl y NetworkManager…")
             .build();
         row_leaks.add_prefix(&gtk::Image::from_icon_name("security-medium-symbolic"));
-        let leaks_badge = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        leaks_badge.set_valign(gtk::Align::Center);
-        row_leaks.add_suffix(&leaks_badge);
+        let leaks_status = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        row_leaks.add_suffix(&leaks_status);
 
         let row_filtering = adw::ActionRow::builder()
             .use_markup(false)
@@ -112,9 +108,8 @@ impl Panel {
             .activatable(true)
             .build();
         row_filtering.add_prefix(&gtk::Image::from_icon_name("security-high-symbolic"));
-        let filter_badge = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        filter_badge.set_valign(gtk::Align::Center);
-        row_filtering.add_suffix(&filter_badge);
+        let filter_status = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        row_filtering.add_suffix(&filter_status);
         row_filtering.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
         {
             let sw = Rc::clone(&switch_tab);
@@ -145,7 +140,7 @@ impl Panel {
         let filter_controls_row = adw::ActionRow::builder()
             .use_markup(false)
             .title("Filtrado en vivo")
-            .subtitle("Pausa temporalmente el bloqueo o recarga las listas configuradas sin reiniciar la red")
+            .subtitle("No reinicia la red")
             .visible(false)
             .build();
         let f_btns = gtk::Box::new(gtk::Orientation::Horizontal, 6);
@@ -266,14 +261,13 @@ impl Panel {
             switch_tab,
             hero_icon,
             hero_row,
-            hero_badge,
             row_resolution,
-            res_badge,
+            res_status,
             row_upstream,
             row_leaks,
-            leaks_badge,
+            leaks_status,
             row_filtering,
-            filter_badge,
+            filter_status,
             btn_toggle_blocky,
             filter_controls_row,
             btn_pause_5m,
@@ -289,8 +283,7 @@ impl Panel {
         let status = st.blocky_status();
 
         // 1. Hero status
-        clear_box(&self.hero_badge);
-        let (headline, sub, pill_txt, pill_css, icon_name, icon_cls) = match (mode, status) {
+        let (headline, sub, icon_name, severity) = match (mode, status) {
             (DnsMode::Blocky, BlockyStatus::Filtering) => (
                 "DNS cifrado y filtrado activo",
                 format!(
@@ -298,10 +291,8 @@ impl Panel {
                     st.settings.resolution.upstream.summary_label(),
                     st.settings.filtering.summary_label()
                 ),
-                "ACTIVO · FILTRANDO",
-                "aegis-pill-ok",
                 "security-high-symbolic",
-                "success",
+                Severity::Ok,
             ),
             (DnsMode::Blocky, BlockyStatus::Disabled) => (
                 "DNS cifrado activo (sin filtrado local)",
@@ -309,10 +300,8 @@ impl Panel {
                     "Blocky cifra y cachea consultas con {} · El filtrado de dominios está desactivado",
                     st.settings.resolution.upstream.summary_label()
                 ),
-                "SOLO CIFRADO",
-                "aegis-pill-ok",
                 "channel-secure-symbolic",
-                "success",
+                Severity::Ok,
             ),
             (DnsMode::Blocky, BlockyStatus::Paused) => {
                 let remaining = st
@@ -324,28 +313,22 @@ impl Panel {
                 (
                     "Filtrado DNS en pausa",
                     format!("El DNS sigue cifrado, pero el bloqueo está pausado ({remaining})"),
-                    "EN PAUSA",
-                    "aegis-pill-warn",
                     "media-playback-pause-symbolic",
-                    "warning",
+                    Severity::Warn,
                 )
             }
             (DnsMode::Blocky, BlockyStatus::ActiveUnknown) => (
                 "Proxy Blocky activo (API sin respuesta)",
                 "El servicio está en marcha, pero no se pudo leer el estado del filtrado".into(),
-                "REVISAR API",
-                "aegis-pill-warn",
                 "dialog-warning-symbolic",
-                "warning",
+                Severity::Warn,
             ),
             (DnsMode::Blocky, BlockyStatus::Stopped) => (
                 "Proxy Blocky detenido",
                 "El modo Blocky está configurado, pero el servicio blocky.service no está activo"
                     .into(),
-                "DETENIDO",
-                "aegis-pill-err",
                 "dialog-error-symbolic",
-                "error",
+                Severity::Critical,
             ),
             (DnsMode::DirectDot, _) => (
                 "DNS cifrado directo (DoT)",
@@ -353,60 +336,33 @@ impl Panel {
                     "systemd-resolved cifra las consultas hacia {} · Blocky desactivado",
                     st.settings.resolution.upstream.summary_label()
                 ),
-                "DOT DIRECTO",
-                "aegis-pill-ok",
                 "channel-secure-symbolic",
-                "success",
+                Severity::Ok,
             ),
             (DnsMode::SystemDhcp, _) => (
                 "DNS automático del router / ISP",
                 "Las consultas DNS usan la red local sin cifrado ni filtrado de Aegis".into(),
-                "SIN CIFRAR",
-                "aegis-pill-warn",
                 "dialog-warning-symbolic",
-                "warning",
+                Severity::Warn,
             ),
         };
 
         self.hero_row.set_title(headline);
         self.hero_row.set_subtitle(&sub);
         self.hero_icon.set_icon_name(Some(icon_name));
-        self.hero_icon.set_css_classes(&[icon_cls]);
-        self.hero_badge.append(&status_pill(pill_txt, pill_css));
+        self.hero_icon
+            .set_css_classes(&[summary_color(severity).unwrap_or("dim-label")]);
 
         // 2. Breakdown rows
-        clear_box(&self.res_badge);
-        let svc_text = match mode {
-            DnsMode::Blocky => {
-                if st.blocky_service_active {
-                    self.res_badge
-                        .append(&status_pill("Blocky activo", "aegis-pill-ok"));
-                    "blocky.service en ejecución"
-                } else {
-                    self.res_badge
-                        .append(&status_pill("Detenido", "aegis-pill-err"));
-                    "blocky.service detenido"
-                }
-            }
-            DnsMode::DirectDot => {
-                if st.resolved_active {
-                    self.res_badge
-                        .append(&status_pill("resolved activo", "aegis-pill-ok"));
-                    "systemd-resolved en ejecución"
-                } else {
-                    self.res_badge
-                        .append(&status_pill("Detenido", "aegis-pill-err"));
-                    "systemd-resolved detenido"
-                }
-            }
-            DnsMode::SystemDhcp => {
-                self.res_badge
-                    .append(&status_pill("Automático", "aegis-pill-muted"));
-                "Gestionado por NetworkManager / DHCP"
-            }
+        let (text, severity) = match mode {
+            DnsMode::Blocky if !st.blocky_service_active => ("Detenida", Severity::Critical),
+            DnsMode::DirectDot if !st.resolved_active => ("Detenida", Severity::Critical),
+            DnsMode::SystemDhcp => ("Automática", Severity::Ok),
+            _ => ("Activa", Severity::Ok),
         };
+        row_status(&self.res_status, text, severity);
         self.row_resolution.set_subtitle(&format!(
-            "{} · {svc_text} · DNS activo: {}",
+            "{} · DNS activo: {}",
             mode.label(),
             st.active_resolved_dns
         ));
@@ -427,89 +383,81 @@ impl Panel {
         };
         self.row_upstream.set_subtitle(&upstream_sub);
 
-        clear_box(&self.leaks_badge);
         let rt = &st.resolved_runtime;
         if mode == DnsMode::SystemDhcp {
-            self.leaks_badge
-                .append(&status_pill("SIN CIFRAR", "aegis-pill-warn"));
+            row_status(&self.leaks_status, "Sin cifrar", Severity::Warn);
             self.row_leaks.set_subtitle(
                 "Modo DHCP activo: NetworkManager entrega el DNS del router directamente",
             );
         } else if !rt.leaked_links.is_empty() {
-            self.leaks_badge
-                .append(&status_pill("FUGA DETECTADA", "aegis-pill-err"));
+            row_status(&self.leaks_status, "Fuga detectada", Severity::Critical);
             self.row_leaks.set_subtitle(&format!(
                 "DNS por interfaz detectado en resolvectl: {}",
                 rt.leaked_links.join(", ")
             ));
         } else if rt.query_ok && rt.nm_leak_protection {
-            self.leaks_badge
-                .append(&status_pill("PROTEGIDO", "aegis-pill-ok"));
+            row_status(&self.leaks_status, "Protegida", Severity::Ok);
             self.row_leaks.set_subtitle(
                 "Sin servidores DNS por interfaz en resolvectl · NetworkManager bloqueado contra fugas",
             );
         } else if rt.nm_leak_protection {
-            self.leaks_badge
-                .append(&status_pill("CONFIGURADO", "aegis-pill-accent"));
+            row_status(&self.leaks_status, "Sin verificar", Severity::Unknown);
             self.row_leaks.set_subtitle(
                 "Protección de NetworkManager activa (no se pudo consultar resolvectl)",
             );
         } else {
-            self.leaks_badge
-                .append(&status_pill("REVISAR", "aegis-pill-warn"));
+            row_status(&self.leaks_status, "Por revisar", Severity::Warn);
             self.row_leaks.set_subtitle(
                 "Falta la regla de bloqueo de DNS en NetworkManager (/etc/NetworkManager/conf.d/10-blocky-dns.conf)",
             );
         }
 
-        clear_box(&self.filter_badge);
         let flt = &st.settings.filtering;
-        let extras = format!(
-            "{} permitidos · {} bloqueos manuales",
-            flt.allowlist.len(),
-            flt.manual_denylist.len()
-        );
+        let sources = match flt.allowlist.len() {
+            0 => flt.summary_label(),
+            1 => format!("{} · 1 dominio permitido", flt.summary_label()),
+            n => format!("{} · {n} dominios permitidos", flt.summary_label()),
+        };
         if mode != DnsMode::Blocky {
-            self.filter_badge
-                .append(&status_pill("INACTIVO", "aegis-pill-muted"));
+            row_status(&self.filter_status, "Inactivo", Severity::NotApplicable);
             self.row_filtering.set_subtitle(&format!(
-                "Requiere Blocky · Preferencia guardada: {} ({extras})",
-                flt.summary_label()
+                "Requiere Blocky · Preferencia guardada: {sources}"
             ));
         } else if !flt.enabled {
-            self.filter_badge
-                .append(&status_pill("DESACTIVADO", "aegis-pill-muted"));
+            row_status(&self.filter_status, "Desactivado", Severity::NotApplicable);
             self.row_filtering
-                .set_subtitle(&format!("Desactivado por el usuario (opcional) · {extras}"));
+                .set_subtitle("Opcional: bloquea anuncios, rastreadores y malware");
+        } else if status == BlockyStatus::Stopped && flt.has_active_sources() {
+            row_status(&self.filter_status, "Sin filtrar", Severity::Warn);
+            self.row_filtering.set_subtitle(&sources);
         } else if status == BlockyStatus::Paused {
-            self.filter_badge
-                .append(&status_pill("EN PAUSA", "aegis-pill-warn"));
-            self.row_filtering
-                .set_subtitle(&format!("{} · {extras}", flt.summary_label()));
+            row_status(&self.filter_status, "En pausa", Severity::Warn);
+            self.row_filtering.set_subtitle(&sources);
+        } else if status == BlockyStatus::ActiveUnknown && flt.has_active_sources() {
+            row_status(&self.filter_status, "Sin verificar", Severity::Unknown);
+            self.row_filtering.set_subtitle(&sources);
         } else if flt.has_active_sources() {
-            self.filter_badge
-                .append(&status_pill("ACTIVO", "aegis-pill-ok"));
-            self.row_filtering
-                .set_subtitle(&format!("{} · {extras}", flt.summary_label()));
+            row_status(&self.filter_status, "Activo", Severity::Ok);
+            self.row_filtering.set_subtitle(&sources);
         } else {
-            self.filter_badge
-                .append(&status_pill("SIN LISTAS", "aegis-pill-warn"));
+            row_status(&self.filter_status, "Sin listas", Severity::Warn);
             self.row_filtering.set_subtitle(
                 "Filtrado activado, pero no has seleccionado ninguna lista ni bloqueo manual",
             );
         }
 
         // 3. Quick controls visibility
-        if st.blocky_service_active {
-            self.btn_toggle_blocky.set_label("Desactivar Blocky");
-            self.btn_toggle_blocky.add_css_class("destructive-action");
-            self.btn_toggle_blocky.remove_css_class("suggested-action");
-        } else {
-            self.btn_toggle_blocky.set_label("Activar Blocky");
-            self.btn_toggle_blocky
-                .remove_css_class("destructive-action");
-            self.btn_toggle_blocky.add_css_class("suggested-action");
-        }
+        self.btn_toggle_blocky
+            .set_label(if st.blocky_service_active {
+                "Desactivar Blocky"
+            } else {
+                "Activar Blocky"
+            });
+        set_css_class(
+            &self.btn_toggle_blocky,
+            "suggested-action",
+            mode == DnsMode::Blocky && !st.blocky_service_active,
+        );
 
         let show_filter_ctrls = st.blocky_service_active && flt.has_active_sources();
         self.filter_controls_row.set_visible(show_filter_ctrls);

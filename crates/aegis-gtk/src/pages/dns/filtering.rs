@@ -520,7 +520,6 @@ impl Panel {
             "Sin listas personalizadas",
             "Pulsa «+ Añadir URL» para añadir una lista HTTPS propia",
             Some("Lista HTTPS personalizada"),
-            None,
             "Eliminar lista",
             move |idx| p_custom.remove_from(idx, |d| &mut d.custom_lists),
         );
@@ -531,7 +530,6 @@ impl Panel {
             "Sin dominios en la lista de permitidos",
             "Añade un dominio aquí si alguna lista bloquea un servicio que necesitas",
             None,
-            Some(("PERMITIDO", "aegis-pill-ok")),
             "Quitar de permitidos",
             move |idx| p_allow.remove_from(idx, |d| &mut d.allowlist),
         );
@@ -542,7 +540,6 @@ impl Panel {
             "Sin dominios bloqueados manualmente",
             "Añade dominios concretos que quieras bloquear siempre en Blocky",
             None,
-            Some(("BLOQUEADO", "aegis-pill-err")),
             "Quitar bloqueo manual",
             move |idx| p_deny.remove_from(idx, |d| &mut d.manual_denylist),
         );

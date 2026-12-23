@@ -1,4 +1,5 @@
-use crate::ui_helpers::{AppCtx, RefreshSlot, clear_listbox, status_pill};
+use crate::diagnostics::value_text;
+use crate::ui_helpers::{AppCtx, RefreshSlot, clear_listbox};
 use adw::prelude::*;
 use aegis_core::dns_config::{self, DnsLiveState};
 use gtk4 as gtk;
@@ -77,7 +78,7 @@ pub(super) fn render_recent_blocks(
             .iter()
             .any(|d| d.eq_ignore_ascii_case(&entry.domain));
         if already_allowed {
-            row.add_suffix(&status_pill("PERMITIDO", "aegis-pill-ok"));
+            row.add_suffix(&value_text("Permitido"));
         } else {
             let allow_btn = gtk::Button::with_label("Permitir");
             allow_btn.set_valign(gtk::Align::Center);

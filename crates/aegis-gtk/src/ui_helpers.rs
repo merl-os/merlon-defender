@@ -196,15 +196,6 @@ impl PageLoader {
     }
 }
 
-/// Small Libadwaita status pill label (`success`, `warning`, `error`, `accent`, `dim`).
-pub fn status_pill(text: &str, style_class: &str) -> gtk::Label {
-    let lbl = gtk::Label::new(Some(text));
-    lbl.add_css_class("aegis-pill");
-    lbl.add_css_class(style_class);
-    lbl.set_valign(gtk::Align::Center);
-    lbl
-}
-
 /// Adds or removes a CSS class.
 pub fn set_css_class(widget: &impl IsA<gtk::Widget>, class: &str, enabled: bool) {
     if enabled {
@@ -366,10 +357,6 @@ pub const AEGIS_GTK_CSS: &str = r#"
     padding: 3px 10px;
     border-radius: 999px;
 }
-.aegis-pill-ok {
-    background-color: alpha(@success_color, 0.18);
-    color: @success_color;
-}
 .aegis-pill-warn {
     background-color: alpha(@warning_color, 0.20);
     color: @warning_color;
@@ -381,10 +368,6 @@ pub const AEGIS_GTK_CSS: &str = r#"
 .aegis-pill-accent {
     background-color: alpha(@accent_bg_color, 0.22);
     color: @accent_color;
-}
-.aegis-pill-muted {
-    background-color: alpha(@window_fg_color, 0.10);
-    color: alpha(@window_fg_color, 0.72);
 }
 .aegis-protection-card {
     padding: 16px 6px;

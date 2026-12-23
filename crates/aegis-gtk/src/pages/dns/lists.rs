@@ -1,4 +1,4 @@
-use crate::ui_helpers::{AppCtx, clear_listbox, prompt_single_input, status_pill};
+use crate::ui_helpers::{AppCtx, clear_listbox, prompt_single_input};
 use adw::prelude::*;
 use gtk4 as gtk;
 use libadwaita as adw;
@@ -25,14 +25,12 @@ pub(super) fn build_list_group(
 }
 
 /// Populates a boxed `ListBox` with removable items (custom URLs, allowlist, or denylist).
-#[allow(clippy::too_many_arguments)]
 pub(super) fn render_removable_list(
     list: &gtk::ListBox,
     items: &[String],
     empty_title: &str,
     empty_subtitle: &str,
     item_subtitle: Option<&str>,
-    badge: Option<(&str, &str)>,
     remove_tooltip: &str,
     on_remove: impl Fn(usize) + Clone + 'static,
 ) {
@@ -53,9 +51,6 @@ pub(super) fn render_removable_list(
             builder = builder.subtitle(sub);
         }
         let row = builder.build();
-        if let Some((lbl, css)) = badge {
-            row.add_suffix(&status_pill(lbl, css));
-        }
         let del = gtk::Button::from_icon_name("user-trash-symbolic");
         del.add_css_class("flat");
         del.set_valign(gtk::Align::Center);

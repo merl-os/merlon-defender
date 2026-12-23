@@ -97,13 +97,7 @@ impl Sidebar {
         let Some(badge) = self.badges.get(id) else {
             return;
         };
-        for cls in [
-            "aegis-pill-ok",
-            "aegis-pill-warn",
-            "aegis-pill-err",
-            "aegis-pill-accent",
-            "aegis-pill-muted",
-        ] {
+        for cls in ["aegis-pill-warn", "aegis-pill-err", "aegis-pill-accent"] {
             badge.remove_css_class(cls);
         }
         if count == 0 {
