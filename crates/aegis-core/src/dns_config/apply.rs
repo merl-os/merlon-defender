@@ -95,7 +95,7 @@ pub fn apply_dns_filtering_with_env(
     )
 }
 
-/// Adds a single domain to `/etc/blocky/allowlist.txt` and refreshes Blocky lists without touching networking.
+/// Adds a single domain to `/etc/blocky/allowlist.txt` and restarts Blocky without touching networking.
 pub fn allow_domain(domain: &str, cfg: &AegisConfig, prefer_pkexec: bool) -> ActionOutcome {
     allow_domain_with_env(domain, cfg, prefer_pkexec, &RealEnv)
 }

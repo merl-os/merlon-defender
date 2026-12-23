@@ -41,22 +41,17 @@ pub(super) fn dns(
     let allowlist = render_allowlist_file(&settings.filtering.allowlist);
     let mut plan = Plan::new(env);
 
+    // The container mounts both files by inode, so it only sees the replaced copies after a restart.
+    let reload = || -> Result<()> {
+        if !live || !blocky_before {
+            return Ok(());
+        }
+        service("restart", "blocky.service")?;
+        super::wait_for_blocky(env, &cfg)
+    };
+
     if scope == DnsApplyScope::AllowlistOnly {
         plan.set("/etc/blocky/allowlist.txt", Some(&allowlist), 0o644)?;
-        let reload = || -> Result<()> {
-            if !live || !blocky_before {
-                return Ok(());
-            }
-            if matches!(
-                env.http_request(&cfg.blocky_api_addr, "POST", "/api/lists/refresh"),
-                Ok((200, _))
-            ) {
-                return Ok(());
-            }
-            service("restart", "blocky.service")?;
-            super::wait_for_blocky(env, &cfg)?;
-            Ok(())
-        };
         return plan.apply(reload, reload);
     }
 
@@ -65,14 +60,6 @@ pub(super) fn dns(
     plan.set("/etc/blocky/allowlist.txt", Some(&allowlist), 0o644)?;
 
     if scope == DnsApplyScope::FilteringOnly {
-        let reload = || -> Result<()> {
-            if !live || !blocky_before {
-                return Ok(());
-            }
-            service("restart", "blocky.service")?;
-            super::wait_for_blocky(env, &cfg)?;
-            Ok(())
-        };
         return plan.apply(reload, reload);
     }
 

@@ -135,7 +135,7 @@ pub enum DnsApplyScope {
     ResolutionOnly,
     /// Apply filtering & domain lists inside Blocky without restarting resolved/NetworkManager.
     FilteringOnly,
-    /// Update `/etc/blocky/allowlist.txt` and refresh Blocky lists live without restarting networking.
+    /// Update `/etc/blocky/allowlist.txt` and restart Blocky without restarting networking.
     AllowlistOnly,
 }
 
