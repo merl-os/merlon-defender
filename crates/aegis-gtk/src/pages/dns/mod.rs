@@ -5,6 +5,7 @@ mod recent;
 mod resolution;
 mod status;
 
+use crate::admin_lock::{self, AdminLock};
 use crate::ui_helpers::{AppCtx, PageLoader, RefreshSlot};
 use adw::prelude::*;
 use aegis_core::dns_config::DnsLiveState;
@@ -17,6 +18,8 @@ use std::sync::Arc;
 
 pub struct DnsPage {
     pub widget: gtk::Box,
+    /// Goes in the header bar while this page is visible.
+    pub lock: AdminLock,
     refresh_fn: Rc<dyn Fn()>,
 }
 
@@ -90,9 +93,16 @@ impl DnsPage {
             Instant::new(ctx.clone(), Rc::clone(&refresh_holder), busy),
         );
 
-        for page in [&resolution_page, &filtering_page] {
-            page.set_sensitive(false);
+        let pages = [resolution_page, filtering_page];
+        for page in &pages {
+            admin_lock::set_editable(page, false);
         }
+        let lock = AdminLock::new(&ctx, "dns", move |unlocked| {
+            for page in &pages {
+                admin_lock::set_editable(page, unlocked);
+            }
+        });
+
         let refresh_fn: Rc<dyn Fn()> = {
             let loader = PageLoader::new(&status_page);
             let ctx = ctx.clone();
@@ -100,6 +110,7 @@ impl DnsPage {
             let status_panel = status_panel.clone();
             let resolution_panel = resolution_panel.clone();
             let filtering_panel = filtering_panel.clone();
+            let lock = lock.clone();
             let health = health.clone();
             let rh = Rc::clone(&refresh_holder);
             Rc::new(move || {
@@ -110,7 +121,7 @@ impl DnsPage {
                 let rp = resolution_panel.clone();
                 let fp = filtering_panel.clone();
                 let banner = read_only.clone();
-                let pages = [resolution_page.clone(), filtering_page.clone()];
+                let lock = lock.clone();
                 loader.load(
                     &ctx,
                     move || (eng.dns_state(), aegis_core::system::unavailable_reason()),
@@ -120,9 +131,7 @@ impl DnsPage {
                         fp.sync_from_live(&st.settings.filtering, st.settings.resolution.mode);
                         *ls.borrow_mut() = Some(st);
                         banner.set_revealed(reason.is_some());
-                        for page in &pages {
-                            page.set_sensitive(reason.is_none());
-                        }
+                        lock.refresh(reason.is_none());
                         if let Some(reason) = reason {
                             banner.set_title(&format!("Ajustes de solo lectura. {reason}."));
                         }
@@ -134,6 +143,7 @@ impl DnsPage {
 
         Self {
             widget: root,
+            lock,
             refresh_fn,
         }
     }

@@ -51,19 +51,33 @@ operations! {
     Bootstrap { skip_packages:bool } => "bootstrap", "Aprovisionar el sistema con paquetes, red, cortafuegos, servicios y ajustes de arranque de Aegis";
 }
 
+/// Operations whose authorization lasts a few minutes, for the process that obtained it.
+/// They belong to settings that the user unlocks once and then changes one by one.
+const RETAINED: &[&str] = &["dns"];
+
+pub fn action_id(operation: &str) -> String {
+    format!("io.github.catunlock.aegis.{operation}")
+}
+
 pub fn policy_xml() -> String {
     let mut xml = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<policyconfig>\n  <vendor>Aegis</vendor>\n",
     );
     for (key, description) in OPERATIONS {
+        let id = action_id(key);
+        let active = if RETAINED.contains(key) {
+            "auth_admin_keep"
+        } else {
+            "auth_admin"
+        };
         xml.push_str(&format!(
-            r#"  <action id="io.github.catunlock.aegis.{key}">
+            r#"  <action id="{id}">
     <description>{description}</description>
     <message>Aegis solicita autorización para esta operación. {description}.</message>
     <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>
-      <allow_active>auth_admin</allow_active>
+      <allow_active>{active}</allow_active>
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">{HELPER}</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">{key}</annotate>
@@ -305,7 +319,10 @@ mod tests {
         let keys: std::collections::BTreeSet<_> = OPERATIONS.iter().map(|(key, _)| key).collect();
         assert_eq!(keys.len(), OPERATIONS.len());
         assert_eq!(policy_xml().matches("exec.argv1").count(), OPERATIONS.len());
-        assert!(!policy_xml().contains("auth_admin_keep"));
+        assert_eq!(
+            policy_xml().matches("auth_admin_keep").count(),
+            RETAINED.len()
+        );
         let dns_req = Request::Dns {
             settings: DnsSettings::default(),
             scope: DnsApplyScope::FilteringOnly,

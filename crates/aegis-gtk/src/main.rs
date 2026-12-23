@@ -1,3 +1,4 @@
+mod admin_lock;
 mod audit_cache;
 mod diagnostics;
 mod navigation;
@@ -98,6 +99,7 @@ fn build_main_window(app: &adw::Application, initial_route: Route) -> WindowHand
     let refresh_btn = gtk::Button::from_icon_name("view-refresh-symbolic");
     refresh_btn.set_tooltip_text(Some("Actualizar esta sección"));
     content_header.pack_end(&refresh_btn);
+    content_header.pack_end(dns_page.lock.widget());
 
     let content_toolbar = adw::ToolbarView::new();
     content_toolbar.add_top_bar(&content_header);
@@ -175,6 +177,15 @@ fn build_main_window(app: &adw::Application, initial_route: Route) -> WindowHand
     ));
     compact.add_setter(&split_view, "collapsed", Some(&true.to_value()));
     window.add_breakpoint(compact);
+    // Only the last breakpoint that matches applies, so this one repeats the setter above.
+    let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+        adw::BreakpointConditionLengthType::MaxWidth,
+        520.0,
+        adw::LengthUnit::Sp,
+    ));
+    narrow.add_setter(&split_view, "collapsed", Some(&true.to_value()));
+    narrow.add_setter(dns_page.lock.label(), "visible", Some(&false.to_value()));
+    window.add_breakpoint(narrow);
 
     window.set_content(Some(&split_view));
 
@@ -272,6 +283,7 @@ fn build_main_window(app: &adw::Application, initial_route: Route) -> WindowHand
         let sb = Rc::clone(&sidebar);
         let ac = Rc::clone(&activity_page);
         let sy = Rc::clone(&system_page);
+        let dns_header = dns_page.lock.widget().clone();
         let refresh_page = Rc::clone(&refresh_page);
 
         Rc::new(move |route: Route| {
@@ -296,6 +308,7 @@ fn build_main_window(app: &adw::Application, initial_route: Route) -> WindowHand
             }
 
             ac.set_visible_page(route.page == "activity");
+            dns_header.set_visible(route.page == "dns");
             stack.set_visible_child_name(route.page);
             let title = sb.titles.get(route.page).copied().unwrap_or("Aegis");
             content_title.set_title(title);

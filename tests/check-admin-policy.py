@@ -13,7 +13,9 @@ for action in policy.findall("action"):
     seen.add(key)
     assert action.attrib["id"] == "io.github.catunlock.aegis." + key
     assert annotations["org.freedesktop.policykit.exec.path"] == "/usr/libexec/aegis-admin"
-    assert action.findtext("defaults/allow_active") == "auth_admin"
+    # Only DNS settings are unlocked for a few minutes instead of asking on every change.
+    expected = "auth_admin_keep" if key == "dns" else "auth_admin"
+    assert action.findtext("defaults/allow_active") == expected
     assert action.findtext("defaults/allow_any") == "no"
     assert action.findtext("defaults/allow_inactive") == "no"
     assert action.findtext("message") and action.findtext("description")
