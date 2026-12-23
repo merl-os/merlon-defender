@@ -1,3 +1,8 @@
+use crate::dns_config::{
+    DnsSettings, NM_BLOCKY_DNS_CONF, render_blocky_config, render_resolved_dropin,
+};
+const BLOCKY_IMAGE: &str = "ghcr.io/0xerr0r/blocky@sha256:04a5467be7b950b04e0070a50bf6d5e8b701f60ca58dc5753f514390dc884092";
+
 use super::files::{write_if_missing, write_managed};
 use super::firewall::physical_interfaces;
 use super::{ExecutedStep, ProvisionOptions};
@@ -13,14 +18,42 @@ pub(super) fn step_blocky(
     env: &dyn SystemEnv,
     opts: &ProvisionOptions,
 ) -> Result<ExecutedStep> {
+    let defaults = DnsSettings::default();
+    let config = render_blocky_config(&defaults, cfg);
+    let resolved =
+        render_resolved_dropin(&defaults, cfg).expect("Blocky usa un archivo de resolved");
+    let dns: std::net::SocketAddrV4 = cfg.blocky_dns_server.parse()?;
+    let api: std::net::SocketAddrV4 = cfg.blocky_api_addr.parse()?;
+    anyhow::ensure!(
+        dns.ip().is_loopback()
+            && api.ip().is_loopback()
+            && dns.port() != 0
+            && api.port() != 0
+            && dns.port() != api.port(),
+        "Direcciones de Blocky no válidas"
+    );
     let mut changed = false;
-    changed |= write_managed(
-        env,
-        Path::new("/etc/blocky/config.yml"),
-        BLOCKY_CONFIG_YML,
-        0o644,
-        opts.dry_run,
-    )?;
+    let yaml = Path::new("/etc/blocky/config.yml");
+    let resolver = Path::new("/etc/systemd/resolved.conf.d/10-blocky.conf");
+    let nm = Path::new("/etc/NetworkManager/conf.d/10-blocky-dns.conf");
+    // A previous choice of DHCP intentionally removes both drop-ins. A
+    // missing file on an existing setup is not consent to re-enable Blocky.
+    let previous = [yaml, resolver, nm].iter().any(|p| env.path_exists(p));
+    let use_blocky = !previous
+        || (env
+            .read_file(resolver)
+            .is_ok_and(|text| text.lines().any(|l| l == format!("DNS={dns}")))
+            && env.path_exists(nm));
+    let quadlet_path = Path::new("/etc/containers/systemd/blocky.container");
+    if previous && !env.path_exists(quadlet_path) {
+        return Ok(preserved(false));
+    }
+    let quadlet = render_blocky_quadlet(profile.uses_selinux_volume_label(), dns, api);
+    changed |= write_managed(env, quadlet_path, &quadlet, 0o644, opts.dry_run)?;
+    if !use_blocky {
+        return Ok(preserved(changed));
+    }
+    changed |= write_if_missing(env, yaml, &config, 0o644, opts.dry_run)?;
     changed |= write_if_missing(
         env,
         Path::new("/etc/blocky/allowlist.txt"),
@@ -29,48 +62,25 @@ pub(super) fn step_blocky(
         opts.dry_run,
     )?;
 
-    let quadlet = render_blocky_quadlet(profile.uses_selinux_volume_label());
-    changed |= write_managed(
-        env,
-        Path::new("/etc/containers/systemd/blocky.container"),
-        &quadlet,
-        0o644,
-        opts.dry_run,
-    )?;
-
     if !opts.dry_run {
-        let _ = env.run_privileged("podman", &["pull", "ghcr.io/0xerr0r/blocky:latest"], false)?;
-        let _ = env.run_privileged("systemctl", &["daemon-reload"], false)?;
-        let _ = env.run_privileged("systemctl", &["restart", "blocky.service"], false)?;
-
-        // Poll Blocky local API before redirecting host DNS so we never strand DNS
+        for (command, args) in [
+            ("podman", &["pull", BLOCKY_IMAGE][..]),
+            ("systemctl", &["daemon-reload"]),
+            ("systemctl", &["restart", "blocky.service"]),
+        ] {
+            let out = env.run_privileged(command, args, false)?;
+            anyhow::ensure!(
+                out.success,
+                "Error al preparar Blocky con {command}. {}",
+                out.stderr.trim()
+            );
+        }
         if !opts.container_mode && !env.is_container_mode() {
-            let mut ready = false;
-            for _ in 0..20 {
-                if let Ok((200, _)) =
-                    env.http_request(&cfg.blocky_api_addr, "GET", "/api/blocking/status")
-                {
-                    ready = true;
-                    break;
-                }
-                std::thread::sleep(std::time::Duration::from_millis(250));
-            }
-            if !ready {
-                anyhow::bail!(
-                    "Blocky failed to answer on {} before switching system DNS",
-                    cfg.blocky_api_addr
-                );
-            }
+            crate::system::wait_for_blocky(env, cfg)?;
         }
     }
 
-    changed |= write_managed(
-        env,
-        Path::new("/etc/systemd/resolved.conf.d/10-blocky.conf"),
-        RESOLVED_BLOCKY_CONF,
-        0o644,
-        opts.dry_run,
-    )?;
+    changed |= write_if_missing(env, resolver, &resolved, 0o644, opts.dry_run)?;
     changed |= write_managed(
         env,
         Path::new("/etc/systemd/resolved.conf.d/20-disable-llmnr.conf"),
@@ -79,13 +89,7 @@ pub(super) fn step_blocky(
         opts.dry_run,
     )?;
     // CRITICAL: both dns=none AND systemd-resolved=false prevent DHCP ISP DNS leaks
-    changed |= write_managed(
-        env,
-        Path::new("/etc/NetworkManager/conf.d/10-blocky-dns.conf"),
-        NM_NO_DNS_CONF,
-        0o644,
-        opts.dry_run,
-    )?;
+    changed |= write_if_missing(env, nm, NM_BLOCKY_DNS_CONF, 0o644, opts.dry_run)?;
 
     if !opts.dry_run {
         // A container's resolver is commonly a bind mount owned by its runtime.
@@ -113,18 +117,35 @@ pub(super) fn step_blocky(
     Ok(ExecutedStep {
         id: "blocky".into(),
         module: "network-dns".into(),
-        description: "Configure Blocky DNS (Quad9 + DNS4EU + HaGeZi PRO++/TIF) and zero-leak systemd-resolved".into(),
+        description: "Configurar Blocky y la resolución local de DNS".into(),
         changed: changed || opts.dry_run,
         skipped: false,
         note: if profile.uses_selinux_volume_label() {
-            Some("Quadlet volumes labeled :ro,Z for SELinux".into())
+            Some("Volúmenes de solo lectura con etiquetado SELinux".into())
         } else {
-            Some("Quadlet volumes mounted :ro (non-SELinux profile)".into())
+            Some("Volúmenes montados en modo de solo lectura".into())
         },
     })
 }
 
-fn render_blocky_quadlet(use_selinux_z: bool) -> String {
+fn preserved(changed: bool) -> ExecutedStep {
+    ExecutedStep {
+        id: "blocky".into(),
+        module: "network-dns".into(),
+        description: "Conservar la configuración DNS existente".into(),
+        changed,
+        skipped: !changed,
+        note: Some("Para modificar el modo DNS, usa la sección de red de Aegis.".into()),
+    }
+}
+
+fn render_blocky_quadlet(
+    use_selinux_z: bool,
+    dns: std::net::SocketAddrV4,
+    api: std::net::SocketAddrV4,
+) -> String {
+    let dns_port = dns.port();
+    let api_port = api.port();
     let label = if use_selinux_z { ":ro,Z" } else { ":ro" };
     format!(
         "[Unit]
@@ -134,14 +155,13 @@ After=network-online.target
 Before=nss-lookup.target
 
 [Container]
-Image=ghcr.io/0xerr0r/blocky:latest
+Image={BLOCKY_IMAGE}
 ContainerName=blocky
-AutoUpdate=registry
 Timezone=local
 DNS=9.9.9.9
-PublishPort=127.0.0.1:5354:5354/udp
-PublishPort=127.0.0.1:5354:5354/tcp
-PublishPort=127.0.0.1:4000:4000/tcp
+PublishPort={dns}:{dns_port}/udp
+PublishPort={dns}:{dns_port}/tcp
+PublishPort={api}:{api_port}/tcp
 Volume=/etc/blocky/config.yml:/app/config.yml{label}
 Volume=/etc/blocky/allowlist.txt:/app/allowlist.txt{label}
 ReadOnly=true
@@ -160,82 +180,67 @@ WantedBy=multi-user.target
     )
 }
 
-const BLOCKY_CONFIG_YML: &str = r#"# yaml-language-server: $schema=https://raw.githubusercontent.com/0xERR0R/blocky/main/docs/config.schema.json
-ports:
-  dns: 5354
-  http: 4000
-
-connectIPVersion: v4
-
-upstreams:
-  init:
-    strategy: fast
-  strategy: parallel_best
-  timeout: 2s
-  groups:
-    default:
-      - https://dns.quad9.net/dns-query
-      - tcp-tls:dns.quad9.net:853
-      - https://protective.joindns4.eu/dns-query
-      - tcp-tls:protective.joindns4.eu:853
-
-bootstrapDns:
-  - upstream: tcp-tls:dns.quad9.net:853
-    ips:
-      - 9.9.9.9
-      - 149.112.112.112
-  - upstream: tcp-tls:protective.joindns4.eu:853
-    ips:
-      - 86.54.11.1
-      - 86.54.11.201
-
-blocking:
-  blockType: zeroIp
-  blockTTL: 1m
-  loading:
-    strategy: fast
-    refreshPeriod: 6h
-    downloads:
-      timeout: 60s
-      attempts: 5
-      cooldown: 10s
-  denylists:
-    strict:
-      - https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/pro.plus-onlydomains.txt
-    security:
-      - https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/tif-onlydomains.txt
-  allowlists:
-    strict:
-      - /app/allowlist.txt
-    security:
-      - /app/allowlist.txt
-  clientGroupsBlock:
-    default:
-      - strict
-      - security
-
-caching:
-  minTime: 5m
-  maxTime: 30m
-  prefetching: true
-  prefetchExpires: 2h
-  prefetchThreshold: 5
-  cacheTimeNegative: 30m
-
-ede:
-  enable: true
-
-log:
-  level: info
-  format: text
-  timestamp: true
-  privacy: false
-"#;
-
 const BLOCKY_ALLOWLIST_TXT: &str = "# Local Blocky allowlist (one domain per line)\n";
-
-const RESOLVED_BLOCKY_CONF: &str = "[Resolve]\nDNS=127.0.0.1:5354\nFallbackDNS=\nDomains=~.\nDNSStubListener=yes\nDNSSEC=no\nCache=no-negative\n";
 
 const RESOLVED_NO_LLMNR_CONF: &str = "[Resolve]\nLLMNR=no\nMulticastDNS=no\n";
 
-const NM_NO_DNS_CONF: &str = "[main]\ndns=none\nsystemd-resolved=false\n";
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dns_config::{
+        CuratedDnsProvider, DnsMode, DnsResolutionSettings, DnsUpstream,
+        apply_dns_settings_with_env,
+    };
+    use crate::env::ChrootFsEnv;
+    #[test]
+    fn bootstrap_respects_dns_choices_and_uses_the_same_renderer() {
+        let dir = tempfile::tempdir().unwrap();
+        let env = ChrootFsEnv::new(dir.path().into(), true, None);
+        let profile = DistroProfile::for_platform(&crate::platform::detect_platform_with_env(&env));
+        let cfg = AegisConfig::default();
+        let apply = || {
+            step_blocky(
+                &cfg,
+                &profile,
+                &env,
+                &ProvisionOptions {
+                    container_mode: true,
+                    ..Default::default()
+                },
+            )
+            .unwrap()
+        };
+        apply();
+        let yaml = Path::new("/etc/blocky/config.yml");
+        let resolved = Path::new("/etc/systemd/resolved.conf.d/10-blocky.conf");
+        assert_eq!(
+            env.read_file(yaml).unwrap(),
+            render_blocky_config(&DnsSettings::default(), &cfg)
+        );
+        for mode in DnsMode::ALL {
+            let settings = DnsSettings {
+                resolution: DnsResolutionSettings {
+                    mode: *mode,
+                    upstream: DnsUpstream::single(CuratedDnsProvider::Cloudflare),
+                    log_privacy: true,
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            assert!(apply_dns_settings_with_env(&settings, &cfg, false, &env).success);
+            apply();
+            assert_eq!(
+                env.read_file(yaml).unwrap(),
+                render_blocky_config(&settings, &cfg)
+            );
+            assert_eq!(
+                env.read_file(resolved).ok(),
+                render_resolved_dropin(&settings, &cfg)
+            );
+            assert_eq!(
+                env.path_exists(Path::new("/etc/NetworkManager/conf.d/10-blocky-dns.conf")),
+                *mode != DnsMode::SystemDhcp
+            );
+        }
+    }
+}

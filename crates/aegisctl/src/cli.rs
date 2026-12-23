@@ -102,7 +102,7 @@ pub(crate) enum Commands {
         #[command(subcommand)]
         action: crate::commands::wallet::WalletCommands,
     },
-    /// Configure Blocky DNS, encrypted DNS protocol (DoH/DoT), upstream provider, and HaGeZi filtering level
+    /// Configure DNS resolution, encrypted protocols (DoH/DoT), upstream providers, and optional domain filtering
     Dns {
         #[command(subcommand)]
         action: crate::commands::dns::DnsCommands,

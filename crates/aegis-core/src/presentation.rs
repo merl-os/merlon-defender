@@ -55,7 +55,7 @@ pub fn area_label_es(page: &str) -> &'static str {
 /// Plain-Spanish title for a security check.
 pub fn check_title_es<'a>(check_id: &str, fallback: &'a str) -> &'a str {
     match check_id {
-        "blocky-status" => "Proxy DNS Blocky y bloqueo de anuncios",
+        "blocky-status" => "Resolución DNS cifrada y filtrado",
         "dns-leaks" => "Protección contra fugas de DNS",
         "warp-tunnel" => "Túnel VPN (Cloudflare WARP)",
         "chrony-nts" => "Reloj autenticado (Chrony NTS)",
@@ -72,27 +72,47 @@ pub fn check_detail_es(check: &CheckResult) -> String {
     let d = check.detail.as_str();
     match check.id.as_str() {
         "blocky-status" if d.contains("PAUSED") => {
-            "El proxy Blocky está activo, pero el bloqueo de anuncios y rastreadores está en pausa."
+            "El proxy Blocky está activo, pero el filtrado de dominios está en pausa.".into()
+        }
+        "blocky-status" if d.contains("local filtering disabled") => {
+            "Proxy Blocky activo con DNS cifrado (filtrado local desactivado intencionadamente)."
                 .into()
         }
+        "blocky-status" if d.contains("Direct DoT mode active") => {
+            "Modo DoT directo activo con systemd-resolved (DNS cifrado sin Blocky).".into()
+        }
+        "blocky-status" if d.contains("System DHCP DNS mode active") => {
+            "El equipo usa el DNS automático del router/ISP sin cifrar (Blocky desactivado).".into()
+        }
+        "blocky-status" if d.contains("systemd-resolved.service is not active") => {
+            "systemd-resolved está detenido mientras el modo DoT directo está configurado.".into()
+        }
         "blocky-status" if d.contains("not active") => {
-            "El servicio blocky.service está detenido; el filtrado DNS local no está activo.".into()
+            "El servicio blocky.service está detenido; el proxy DNS configurado no está activo."
+                .into()
         }
         "blocky-status" if d.contains("unreachable") => {
             format!("Blocky está activo, pero su API local no responde ({d}).")
         }
         "blocky-status" if d.contains("blocking enabled") => {
-            "Activo y bloqueando anuncios y rastreadores correctamente.".into()
+            "Proxy Blocky activo con DNS cifrado y filtrado local en marcha.".into()
+        }
+        "dns-leaks" if d.contains("System DHCP mode active") => {
+            "Modo DHCP del router activo; las consultas DNS salen sin cifrar por la red local."
+                .into()
         }
         "dns-leaks" if d.contains("Per-link DNS") => {
             format!(
-                "Se detectaron servidores DNS por interfaz fuera de Blocky: {}",
+                "Se detectaron servidores DNS por interfaz fuera del DNS cifrado: {}",
                 d.trim_start_matches("Per-link DNS detected:").trim()
             )
         }
         "dns-leaks" if d.contains("not pointing solely") => {
-            "El DNS global de systemd-resolved no apunta exclusivamente al proxy local Blocky."
+            "El DNS global de systemd-resolved no apunta exclusivamente al resolvedor cifrado configurado."
                 .into()
+        }
+        "dns-leaks" if d.contains("exclusively using encrypted DoT") => {
+            "DNS global cifrado por DoT directo sin fugas hacia el proveedor de internet.".into()
         }
         "dns-leaks" if d.contains("Global DNS exclusively") => {
             "DNS global dirigido exclusivamente a Blocky, sin fugas hacia el proveedor.".into()
@@ -134,6 +154,12 @@ pub fn check_remediation_es(check: &CheckResult) -> Option<String> {
         }
         "blocky-status" if d.contains("PAUSED") => {
             "Reanuda el bloqueo de Blocky desde la sección DNS o con el botón rápido."
+        }
+        "blocky-status" if d.contains("System DHCP") => {
+            "Cambia a Blocky o DoT directo en «DNS y filtrado» para cifrar las consultas."
+        }
+        "dns-leaks" if d.contains("System DHCP") => {
+            "Elige Blocky o DoT directo en «DNS y filtrado» cuando salgas del portal cautivo."
         }
         "warp-tunnel" if check.status != Severity::Ok && d.contains("inactive") => {
             "Activa el túnel WARP desde la sección VPN o con el botón rápido."

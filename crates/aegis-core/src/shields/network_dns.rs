@@ -28,113 +28,182 @@ impl Shield for NetworkDnsShield {
     ) -> ShieldReport {
         let mut checks = Vec::new();
         let profile = DistroProfile::for_platform(platform);
+        let dns_state = crate::dns_config::inspect_dns_state_with_env(cfg, env);
+        let dns_mode = dns_state.settings.resolution.mode;
 
-        // 1. Blocky service + API blocking status
-        let blocky_active = env.service_is_active("blocky.service", false);
-        if blocky_active {
-            match env.http_request(&cfg.blocky_api_addr, "GET", "/api/blocking/status") {
-                Ok((200, body)) => {
-                    let enabled = body.contains("\"enabled\":true");
-                    if enabled {
-                        checks.push(CheckResult::ok(
+        // 1. DNS resolver / Blocky service status (adapted to chosen DNS mode)
+        match dns_mode {
+            crate::dns_config::DnsMode::Blocky => {
+                if dns_state.blocky_service_active {
+                    match env.http_request(&cfg.blocky_api_addr, "GET", "/api/blocking/status") {
+                        Ok((200, body)) => {
+                            if !dns_state.settings.filtering.has_active_sources() {
+                                checks.push(CheckResult::ok(
+                                    "blocky-status",
+                                    "Blocky DNS Proxy & Ad-Blocker",
+                                    format!(
+                                        "Active (encrypted DNS proxy; local filtering disabled, API {})",
+                                        cfg.blocky_api_addr
+                                    ),
+                                    25,
+                                ));
+                            } else if body.contains("\"enabled\":true") {
+                                checks.push(CheckResult::ok(
+                                    "blocky-status",
+                                    "Blocky DNS Proxy & Ad-Blocker",
+                                    format!(
+                                        "Active and blocking enabled (API {})",
+                                        cfg.blocky_api_addr
+                                    ),
+                                    25,
+                                ));
+                            } else {
+                                checks.push(CheckResult::warn(
+                                    "blocky-status",
+                                    "Blocky DNS Proxy & Ad-Blocker",
+                                    format!("Service active, but blocking is PAUSED ({body})"),
+                                    "Resume blocking with `aegisctl action blocky-resume`",
+                                    25,
+                                ));
+                            }
+                        }
+                        Ok((code, _)) => checks.push(CheckResult::warn(
                             "blocky-status",
                             "Blocky DNS Proxy & Ad-Blocker",
-                            format!("Active and blocking enabled (API {})", cfg.blocky_api_addr),
+                            format!("Service active, API returned HTTP {code}"),
+                            "Check `sudo journalctl -u blocky.service -n 30`",
                             25,
-                        ));
-                    } else {
-                        checks.push(CheckResult::warn(
+                        )),
+                        Err(e) => checks.push(CheckResult::warn(
                             "blocky-status",
                             "Blocky DNS Proxy & Ad-Blocker",
-                            format!("Service active, but blocking is PAUSED ({body})"),
-                            "Resume blocking with `aegisctl action blocky-resume`",
+                            format!("Service active, API unreachable: {e}"),
+                            "Verify Blocky HTTP port 4000 is published on 127.0.0.1",
                             25,
-                        ));
+                        )),
                     }
-                }
-                Ok((code, _)) => checks.push(CheckResult::warn(
-                    "blocky-status",
-                    "Blocky DNS Proxy & Ad-Blocker",
-                    format!("Service active, API returned HTTP {code}"),
-                    "Check `sudo journalctl -u blocky.service -n 30`",
-                    25,
-                )),
-                Err(e) => checks.push(CheckResult::warn(
-                    "blocky-status",
-                    "Blocky DNS Proxy & Ad-Blocker",
-                    format!("Service active, API unreachable: {e}"),
-                    "Verify Blocky HTTP port 4000 is published on 127.0.0.1",
-                    25,
-                )),
-            }
-        } else {
-            checks.push(CheckResult::critical(
-                "blocky-status",
-                "Blocky DNS Proxy & Ad-Blocker",
-                "blocky.service is not active",
-                "Start Blocky with `sudo systemctl start blocky.service`",
-                25,
-            ));
-        }
-
-        // 2. DNS leak protection (resolvectl dns)
-        match env.run_cmd("resolvectl", &["dns"]) {
-            Ok(out) if out.success => {
-                let mut global_ok = false;
-                let mut leaked_links = Vec::new();
-                for line in out.stdout.lines() {
-                    let trimmed = line.trim();
-                    if let Some(rest) = trimmed.strip_prefix("Global:") {
-                        if rest.trim() == cfg.blocky_dns_server {
-                            global_ok = true;
-                        }
-                    } else if trimmed.starts_with("Link ")
-                        && let Some((link_name, servers)) = trimmed.split_once(':')
-                    {
-                        let s = servers.trim();
-                        if !s.is_empty() {
-                            leaked_links.push(format!("{link_name}: {s}"));
-                        }
-                    }
-                }
-                if global_ok && leaked_links.is_empty() {
-                    checks.push(CheckResult::ok(
-                        "dns-leaks",
-                        "Zero DNS Leaks (systemd-resolved)",
-                        format!(
-                            "Global DNS exclusively set to {}; no per-link ISP DNS",
-                            cfg.blocky_dns_server
-                        ),
+                } else {
+                    checks.push(CheckResult::critical(
+                        "blocky-status",
+                        "Blocky DNS Proxy & Ad-Blocker",
+                        "blocky.service is not active",
+                        "Start Blocky with `sudo systemctl start blocky.service`",
                         25,
                     ));
-                } else if !leaked_links.is_empty() {
-                    checks.push(CheckResult::critical(
-                        "dns-leaks",
-                        "Zero DNS Leaks (systemd-resolved)",
-                        format!("Per-link DNS detected: {}", leaked_links.join(", ")),
-                        "Ensure NetworkManager has `dns=none` and `systemd-resolved=false`, then run `resolvectl revert <iface>`",
+                }
+            }
+            crate::dns_config::DnsMode::DirectDot => {
+                if dns_state.resolved_active {
+                    checks.push(CheckResult::ok(
+                        "blocky-status",
+                        "Encrypted DNS (Direct DoT)",
+                        format!(
+                            "Direct DoT mode active via systemd-resolved ({})",
+                            dns_state.settings.resolution.upstream.summary_label()
+                        ),
                         25,
                     ));
                 } else {
-                    checks.push(CheckResult::warn(
-                        "dns-leaks",
-                        "Zero DNS Leaks (systemd-resolved)",
-                        format!(
-                            "Global DNS is not pointing solely to {}",
-                            cfg.blocky_dns_server
-                        ),
-                        "Check `/etc/systemd/resolved.conf.d/10-blocky.conf`",
+                    checks.push(CheckResult::critical(
+                        "blocky-status",
+                        "Encrypted DNS (Direct DoT)",
+                        "systemd-resolved.service is not active while Direct DoT mode is configured",
+                        "Start systemd-resolved or reconfigure DNS mode in Aegis",
                         25,
                     ));
                 }
             }
-            _ => checks.push(CheckResult::warn(
+            crate::dns_config::DnsMode::SystemDhcp if dns_state.blocky_config_present => {
+                checks.push(CheckResult::warn(
+                    "blocky-status",
+                    "Encrypted DNS Resolver",
+                    "System DHCP DNS mode active (unencrypted router/ISP DNS; Blocky disabled)",
+                    "Switch to Blocky or Direct DoT in DNS & Filtering for encrypted DNS",
+                    25,
+                ));
+            }
+            crate::dns_config::DnsMode::SystemDhcp => {
+                checks.push(CheckResult::critical(
+                    "blocky-status",
+                    "Blocky DNS Proxy & Ad-Blocker",
+                    "blocky.service is not active",
+                    "Provision or enable Blocky / Direct DoT in DNS & Filtering",
+                    25,
+                ));
+            }
+        }
+
+        // 2. DNS leak protection (resolvectl dns)
+        let resolved_rt = &dns_state.resolved_runtime;
+        if dns_mode == crate::dns_config::DnsMode::SystemDhcp && dns_state.blocky_config_present {
+            checks.push(CheckResult::warn(
+                "dns-leaks",
+                "Zero DNS Leaks (systemd-resolved)",
+                "System DHCP mode active; DNS queries use the local router/ISP resolver",
+                "Switch to Blocky or Direct DoT to prevent unencrypted ISP DNS queries",
+                25,
+            ));
+        } else if resolved_rt.query_ok {
+            let global_joined = resolved_rt.global_dns.join(" ");
+            let global_ok = match dns_mode {
+                crate::dns_config::DnsMode::Blocky => global_joined == cfg.blocky_dns_server,
+                crate::dns_config::DnsMode::DirectDot => {
+                    !resolved_rt.global_dns.is_empty()
+                        && resolved_rt
+                            .global_dns
+                            .iter()
+                            .all(|entry| entry.contains('#'))
+                }
+                crate::dns_config::DnsMode::SystemDhcp => false,
+            };
+            if global_ok && resolved_rt.leaked_links.is_empty() {
+                let detail = match dns_mode {
+                    crate::dns_config::DnsMode::Blocky => format!(
+                        "Global DNS exclusively set to {}; no per-link ISP DNS",
+                        cfg.blocky_dns_server
+                    ),
+                    _ => format!(
+                        "Global DNS exclusively using encrypted DoT ({global_joined}); no per-link ISP DNS"
+                    ),
+                };
+                checks.push(CheckResult::ok(
+                    "dns-leaks",
+                    "Zero DNS Leaks (systemd-resolved)",
+                    detail,
+                    25,
+                ));
+            } else if !resolved_rt.leaked_links.is_empty() {
+                checks.push(CheckResult::critical(
+                    "dns-leaks",
+                    "Zero DNS Leaks (systemd-resolved)",
+                    format!("Per-link DNS detected: {}", resolved_rt.leaked_links.join(", ")),
+                    "Ensure NetworkManager has `dns=none` and `systemd-resolved=false`, then run `resolvectl revert <iface>`",
+                    25,
+                ));
+            } else {
+                checks.push(CheckResult::warn(
+                    "dns-leaks",
+                    "Zero DNS Leaks (systemd-resolved)",
+                    format!(
+                        "Global DNS is not pointing solely to expected encrypted resolver ({})",
+                        if dns_mode == crate::dns_config::DnsMode::Blocky {
+                            cfg.blocky_dns_server.as_str()
+                        } else {
+                            "Direct DoT"
+                        }
+                    ),
+                    "Check `/etc/systemd/resolved.conf.d/10-blocky.conf`",
+                    25,
+                ));
+            }
+        } else {
+            checks.push(CheckResult::warn(
                 "dns-leaks",
                 "Zero DNS Leaks (systemd-resolved)",
                 "Could not query `resolvectl dns`",
                 "Verify systemd-resolved.service is running",
                 25,
-            )),
+            ));
         }
 
         // 3. Cloudflare WARP WireGuard tunnel + cgroupv2 bypass slice
@@ -289,17 +358,19 @@ impl Shield for NetworkDnsShield {
         env: &dyn SystemEnv,
     ) -> Option<ActionOutcome> {
         match action_id {
-            "blocky-pause-5m" => {
-                let res = env.http_request(
-                    &cfg.blocky_api_addr,
-                    "GET",
-                    "/api/blocking/disable?duration=5m",
-                );
+            "blocky-pause-5m" | "blocky-pause-15m" => {
+                let mins = if action_id == "blocky-pause-15m" {
+                    15
+                } else {
+                    5
+                };
+                let path = format!("/api/blocking/disable?duration={mins}m");
+                let res = env.http_request(&cfg.blocky_api_addr, "GET", &path);
                 Some(match res {
                     Ok((200, _)) => ActionOutcome {
                         action_id: action_id.into(),
                         success: true,
-                        message: "Blocky DNS blocking paused for 5 minutes.".into(),
+                        message: format!("Filtrado DNS de Blocky pausado durante {mins} minutos."),
                     },
                     Ok((c, b)) => ActionOutcome {
                         action_id: action_id.into(),

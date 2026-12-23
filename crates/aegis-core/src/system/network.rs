@@ -14,24 +14,69 @@ fn local_socket(text: &str) -> Result<std::net::SocketAddrV4> {
     Ok(addr)
 }
 
-pub(super) fn dns(env: &dyn SystemEnv, settings: &DnsSettings, dns: &str, api: &str) -> Result<()> {
+pub(super) fn dns(
+    env: &dyn SystemEnv,
+    settings: &DnsSettings,
+    scope: DnsApplyScope,
+    dns: &str,
+    api: &str,
+) -> Result<()> {
     let (dns, api) = (local_socket(dns)?, local_socket(api)?);
     ensure!(
         dns.port() != api.port(),
         "El puerto de DNS coincide con el de la API"
     );
+    validate_dns_settings(settings).map_err(anyhow::Error::msg)?;
     let cfg = AegisConfig {
         blocky_dns_server: dns.to_string(),
         blocky_api_addr: api.to_string(),
         ..Default::default()
     };
-    let yaml = render_blocky_config(settings, &cfg);
-    let dropin = render_resolved_dropin(settings, &cfg);
+    let live = env.root() == Path::new("/");
+    let blocky_before = live && env.service_is_active("blocky.service", false);
+    let resolved_before = live && env.service_is_active("systemd-resolved.service", false);
+    let nm = live && env.service_is_active("NetworkManager.service", false);
+    let service = |verb, unit| checked(env, "systemctl", &[verb, unit]);
+
+    let allowlist = render_allowlist_file(&settings.filtering.allowlist);
     let mut plan = Plan::new(env);
+
+    if scope == DnsApplyScope::AllowlistOnly {
+        plan.set("/etc/blocky/allowlist.txt", Some(&allowlist), 0o644)?;
+        let reload = || -> Result<()> {
+            if !live || !blocky_before {
+                return Ok(());
+            }
+            if matches!(
+                env.http_request(&cfg.blocky_api_addr, "POST", "/api/lists/refresh"),
+                Ok((200, _))
+            ) {
+                return Ok(());
+            }
+            service("restart", "blocky.service")?;
+            super::wait_for_blocky(env, &cfg)?;
+            Ok(())
+        };
+        return plan.apply(reload, reload);
+    }
+
+    let yaml = render_blocky_config(settings, &cfg);
     plan.set("/etc/blocky/config.yml", Some(&yaml), 0o644)?;
-    plan.update("/etc/blocky/allowlist.txt", 0o644, |old| {
-        Ok(Some(old.unwrap_or_default().into()))
-    })?;
+    plan.set("/etc/blocky/allowlist.txt", Some(&allowlist), 0o644)?;
+
+    if scope == DnsApplyScope::FilteringOnly {
+        let reload = || -> Result<()> {
+            if !live || !blocky_before {
+                return Ok(());
+            }
+            service("restart", "blocky.service")?;
+            super::wait_for_blocky(env, &cfg)?;
+            Ok(())
+        };
+        return plan.apply(reload, reload);
+    }
+
+    let dropin = render_resolved_dropin(settings, &cfg);
     plan.set(
         "/etc/systemd/resolved.conf.d/10-blocky.conf",
         dropin.as_deref(),
@@ -42,16 +87,11 @@ pub(super) fn dns(env: &dyn SystemEnv, settings: &DnsSettings, dns: &str, api: &
         dropin.as_ref().map(|_| NM_BLOCKY_DNS_CONF),
         0o644,
     )?;
-    let live = env.root() == Path::new("/");
-    let blocky_before = live && env.service_is_active("blocky.service", false);
-    let resolved_before = live && env.service_is_active("systemd-resolved.service", false);
-    let nm = live && env.service_is_active("NetworkManager.service", false);
-    let service = |verb, unit| checked(env, "systemctl", &[verb, unit]);
     let activate = || -> Result<()> {
         if !live {
             return Ok(());
         }
-        if settings.mode == DnsMode::Blocky {
+        if settings.resolution.mode == DnsMode::Blocky {
             service("restart", "blocky.service")?;
             super::wait_for_blocky(env, &cfg)?;
         }
@@ -59,7 +99,7 @@ pub(super) fn dns(env: &dyn SystemEnv, settings: &DnsSettings, dns: &str, api: &
         if nm {
             service("reload", "NetworkManager.service")?;
         }
-        if settings.mode != DnsMode::SystemDhcp {
+        if settings.resolution.mode != DnsMode::SystemDhcp {
             let links = env.run_cmd("ip", &["-o", "link", "show", "up"])?;
             ensure!(
                 links.success,
@@ -78,7 +118,7 @@ pub(super) fn dns(env: &dyn SystemEnv, settings: &DnsSettings, dns: &str, api: &
                 }
             }
         }
-        if settings.mode != DnsMode::Blocky && blocky_before {
+        if settings.resolution.mode != DnsMode::Blocky && blocky_before {
             service("stop", "blocky.service")?;
         }
         checked(
@@ -229,7 +269,23 @@ fn rejects_bad_settings_before_mutating_a_sysroot() {
         dns(
             &env,
             &DnsSettings::default(),
+            DnsApplyScope::Full,
             "0.0.0.0:53",
+            "127.0.0.1:4000"
+        )
+        .is_err()
+    );
+    let mut bad_filter = DnsSettings::default();
+    bad_filter
+        .filtering
+        .custom_lists
+        .push("http://127.0.0.1/bad.txt".into());
+    assert!(
+        dns(
+            &env,
+            &bad_filter,
+            DnsApplyScope::FilteringOnly,
+            "127.0.0.1:5354",
             "127.0.0.1:4000"
         )
         .is_err()

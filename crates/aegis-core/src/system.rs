@@ -4,7 +4,7 @@ mod network;
 mod platform;
 mod transaction;
 use crate::{
-    dns_config::DnsSettings,
+    dns_config::{DnsApplyScope, DnsSettings},
     env::{RealEnv, SystemEnv},
     opensnitch_config::OpenSnitchSettings,
     sys::{self, CmdOutput},
@@ -35,7 +35,7 @@ macro_rules! operations {
     }
 }
 operations! {
-    Dns { settings:DnsSettings, dns:String, api:String } => "dns", "Cambiar la configuración DNS y recargar los servicios de red";
+    Dns { settings:DnsSettings, scope:DnsApplyScope, dns:String, api:String } => "dns", "Cambiar la configuración DNS y recargar los servicios de red";
     OpenSnitch { settings:OpenSnitchSettings } => "opensnitch", "Modificar la configuración del cortafuegos OpenSnitch";
     DeleteRule { filename:String } => "delete-rule", "Eliminar una regla de OpenSnitch";
     Cidr { entries:Vec<VpnCidrException>, interface:String } => "vpn-cidr", "Cambiar las redes que omiten la VPN y aplicar las reglas de nftables";
@@ -170,7 +170,12 @@ impl Request {
         use Request::*;
         let user = || caller.context("Esta acción requiere un usuario de escritorio identificado");
         match self {
-            Dns { settings, dns, api } => network::dns(env, &settings, &dns, &api)?,
+            Dns {
+                settings,
+                scope,
+                dns,
+                api,
+            } => network::dns(env, &settings, scope, &dns, &api)?,
             OpenSnitch { settings } => network::opensnitch(env, Some(&settings), None)?,
             DeleteRule { filename } => network::opensnitch(env, None, Some(&filename))?,
             Cidr { entries, interface } => network::cidr(env, &entries, &interface)?,
@@ -296,5 +301,13 @@ mod tests {
         assert_eq!(keys.len(), OPERATIONS.len());
         assert_eq!(policy_xml().matches("exec.argv1").count(), OPERATIONS.len());
         assert!(!policy_xml().contains("auth_admin_keep"));
+        let dns_req = Request::Dns {
+            settings: DnsSettings::default(),
+            scope: DnsApplyScope::FilteringOnly,
+            dns: "127.0.0.1:5354".into(),
+            api: "127.0.0.1:4000".into(),
+        };
+        let encoded = serde_json::to_vec(&dns_req).unwrap();
+        assert!(decode("dns", &encoded).is_ok());
     }
 }

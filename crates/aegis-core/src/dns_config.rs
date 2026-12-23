@@ -3,19 +3,33 @@ mod filters;
 mod inspect;
 mod providers;
 mod render;
+mod validate;
 
-pub use apply::{apply_dns_settings, apply_dns_settings_with_env};
-pub use filters::FilterLevel;
+pub use apply::{
+    allow_domain, allow_domain_with_env, apply_dns_filtering, apply_dns_filtering_with_env,
+    apply_dns_resolution, apply_dns_resolution_with_env, apply_dns_settings,
+    apply_dns_settings_with_env, apply_dns_settings_with_scope,
+    apply_dns_settings_with_scope_and_env,
+};
+pub use filters::{CuratedBlocklist, DnsFilteringSettings, FilterProvider, THREAT_INTEL_TIF_URL};
 pub use inspect::{inspect_dns_state, inspect_dns_state_with_env};
-pub use providers::{DnsProvider, ProviderEndpoint};
-pub use render::{NM_BLOCKY_DNS_CONF, render_blocky_config, render_resolved_dropin};
+pub use providers::{
+    CuratedDnsProvider, CustomUpstream, DnsUpstream, ProviderEndpoint, ResolvedEndpoint,
+};
+pub use render::{
+    NM_BLOCKY_DNS_CONF, render_allowlist_file, render_blocky_config, render_resolved_dropin,
+};
 use serde::{Deserialize, Serialize};
+pub use validate::{
+    MAX_CUSTOM_LISTS, MAX_DOMAIN_ENTRIES, validate_dns_settings, validate_domain_entry,
+    validate_public_https_url, validate_public_ipv4, validate_tls_hostname,
+};
 
 /// High-level DNS operating mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum DnsMode {
-    /// Local Blocky DNS container (127.0.0.1:5354) with encrypted upstreams + HaGeZi filtering + cache.
+    /// Local Blocky DNS container (127.0.0.1:5354) with encrypted upstreams, caching & optional filtering.
     Blocky,
     /// Blocky disabled: `systemd-resolved` sends DNS-over-TLS (port 853) directly to the selected provider.
     DirectDot,
@@ -36,22 +50,22 @@ impl DnsMode {
 
     pub fn label(self) -> &'static str {
         match self {
-            DnsMode::Blocky => "Blocky Local Proxy",
-            DnsMode::DirectDot => "Direct DoT (No Blocky)",
-            DnsMode::SystemDhcp => "System DHCP (ISP)",
+            DnsMode::Blocky => "Proxy local Blocky (recomendado)",
+            DnsMode::DirectDot => "DoT directo con systemd-resolved",
+            DnsMode::SystemDhcp => "DHCP del router / ISP (sin cifrar)",
         }
     }
 
     pub fn description(self) -> &'static str {
         match self {
             DnsMode::Blocky => {
-                "Encrypted DNS + HaGeZi ad/tracker/malware filtering + local caching"
+                "DNS cifrado (DoH/DoT), caché local y filtrado opcional de dominios sin depender del router"
             }
             DnsMode::DirectDot => {
-                "Disables Blocky cleanly and routes encrypted DoT via systemd-resolved (never breaks internet)"
+                "Desactiva Blocky de forma segura y cifra tus consultas por TLS (puerto 853) desde systemd-resolved"
             }
             DnsMode::SystemDhcp => {
-                "Disables Blocky and uses router/ISP DNS automatically (useful for captive portals)"
+                "Desactiva Blocky y usa el DNS automático de la red local (útil para portales cautivos o diagnóstico)"
             }
         }
     }
@@ -95,9 +109,9 @@ impl DnsProtocol {
 
     pub fn label(self) -> &'static str {
         match self {
-            DnsProtocol::DohAndDot => "DoH + DoT (Parallel Best)",
-            DnsProtocol::DohOnly => "DoH Only (HTTPS 443)",
-            DnsProtocol::DotOnly => "DoT Only (TLS 853)",
+            DnsProtocol::DohAndDot => "DoH + DoT (el más rápido en paralelo)",
+            DnsProtocol::DohOnly => "Solo DoH (HTTPS · puerto 443)",
+            DnsProtocol::DotOnly => "Solo DoT (TLS · puerto 853)",
         }
     }
 
@@ -111,27 +125,70 @@ impl DnsProtocol {
     }
 }
 
+/// Scope of a privileged DNS configuration change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DnsApplyScope {
+    /// Update Blocky, systemd-resolved, and NetworkManager together.
+    Full,
+    /// Apply DNS resolution & transport changes (preserving filtering preferences).
+    ResolutionOnly,
+    /// Apply filtering & domain lists inside Blocky without restarting resolved/NetworkManager.
+    FilteringOnly,
+    /// Update `/etc/blocky/allowlist.txt` and refresh Blocky lists live without restarting networking.
+    AllowlistOnly,
+}
+
+/// Independent DNS resolution, transport & privacy settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DnsSettings {
+pub struct DnsResolutionSettings {
     pub mode: DnsMode,
     pub protocol: DnsProtocol,
-    pub provider: DnsProvider,
-    pub filter_level: FilterLevel,
+    pub upstream: DnsUpstream,
     pub log_privacy: bool,
     pub ede_enabled: bool,
 }
 
-impl Default for DnsSettings {
+impl Default for DnsResolutionSettings {
     fn default() -> Self {
         Self {
             mode: DnsMode::Blocky,
             protocol: DnsProtocol::DohAndDot,
-            provider: DnsProvider::Quad9AndDns4Eu,
-            filter_level: FilterLevel::ProPlus,
+            upstream: DnsUpstream::default(),
             log_privacy: false,
             ede_enabled: true,
         }
     }
+}
+
+/// Complete DNS & Filtering configuration composed of two independent sections.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DnsSettings {
+    pub resolution: DnsResolutionSettings,
+    pub filtering: DnsFilteringSettings,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BlockingRuntimeInfo {
+    pub enabled: bool,
+    pub auto_enable_in_secs: Option<u64>,
+    pub disabled_groups: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResolvedRuntimeInfo {
+    pub global_dns: Vec<String>,
+    pub leaked_links: Vec<String>,
+    pub nm_leak_protection: bool,
+    pub query_ok: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecentBlockedDomain {
+    pub timestamp: String,
+    pub domain: String,
+    pub reason: String,
+    pub group: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -139,27 +196,37 @@ pub struct DnsLiveState {
     pub settings: DnsSettings,
     pub blocky_service_active: bool,
     pub blocky_blocking_enabled: Option<bool>,
+    pub blocky_runtime: Option<BlockingRuntimeInfo>,
     pub resolved_active: bool,
     pub active_resolved_dns: String,
+    pub resolved_runtime: ResolvedRuntimeInfo,
     pub blocky_config_present: bool,
+    pub recent_blocked: Vec<RecentBlockedDomain>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BlockyStatus {
     Stopped,
+    /// Blocky is running as an encrypted DNS proxy, with local domain filtering intentionally off.
+    Disabled,
     Filtering,
     Paused,
-    /// The service is running but the blocking setting could not be read.
+    /// The service is running with filtering configured, but the API status could not be read.
     ActiveUnknown,
 }
 
 impl DnsLiveState {
     pub fn blocky_status(&self) -> BlockyStatus {
-        match (self.blocky_service_active, self.blocky_blocking_enabled) {
-            (false, _) => BlockyStatus::Stopped,
-            (true, Some(true)) => BlockyStatus::Filtering,
-            (true, Some(false)) => BlockyStatus::Paused,
-            (true, None) => BlockyStatus::ActiveUnknown,
+        if !self.blocky_service_active {
+            return BlockyStatus::Stopped;
+        }
+        if !self.settings.filtering.has_active_sources() {
+            return BlockyStatus::Disabled;
+        }
+        match self.blocky_blocking_enabled {
+            Some(true) => BlockyStatus::Filtering,
+            Some(false) => BlockyStatus::Paused,
+            None => BlockyStatus::ActiveUnknown,
         }
     }
 }
@@ -179,13 +246,34 @@ mod tests {
                 settings: DnsSettings::default(),
                 blocky_service_active: true,
                 blocky_blocking_enabled: setting,
+                blocky_runtime: None,
                 resolved_active: false,
                 active_resolved_dns: String::new(),
+                resolved_runtime: ResolvedRuntimeInfo::default(),
                 blocky_config_present: false,
+                recent_blocked: Vec::new(),
             };
             assert_eq!(state.blocky_status(), status);
             state.blocky_service_active = false;
             assert_eq!(state.blocky_status(), BlockyStatus::Stopped);
         }
+    }
+
+    #[test]
+    fn active_blocky_without_filtering_reports_disabled() {
+        let mut settings = DnsSettings::default();
+        settings.filtering.enabled = false;
+        let state = DnsLiveState {
+            settings,
+            blocky_service_active: true,
+            blocky_blocking_enabled: Some(true),
+            blocky_runtime: None,
+            resolved_active: true,
+            active_resolved_dns: "127.0.0.1:5354".into(),
+            resolved_runtime: ResolvedRuntimeInfo::default(),
+            blocky_config_present: true,
+            recent_blocked: Vec::new(),
+        };
+        assert_eq!(state.blocky_status(), BlockyStatus::Disabled);
     }
 }

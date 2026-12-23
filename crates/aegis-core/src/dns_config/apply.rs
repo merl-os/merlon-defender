@@ -1,14 +1,24 @@
-use super::DnsSettings;
+use super::{
+    DnsApplyScope, DnsFilteringSettings, DnsResolutionSettings, DnsSettings,
+    inspect_dns_state_with_env, validate_dns_settings, validate_domain_entry,
+};
 use crate::config::AegisConfig;
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;
-/// Valida y aplica los ajustes desde el asistente de administración.
+
+/// Validates and applies a complete DNS + Filtering configuration.
 pub fn apply_dns_settings(
     settings: &DnsSettings,
     cfg: &AegisConfig,
     prefer_pkexec: bool,
 ) -> ActionOutcome {
-    apply_dns_settings_with_env(settings, cfg, prefer_pkexec, &RealEnv)
+    apply_dns_settings_with_scope_and_env(
+        settings,
+        DnsApplyScope::Full,
+        cfg,
+        prefer_pkexec,
+        &RealEnv,
+    )
 }
 
 pub fn apply_dns_settings_with_env(
@@ -17,15 +27,154 @@ pub fn apply_dns_settings_with_env(
     prefer_pkexec: bool,
     env: &dyn SystemEnv,
 ) -> ActionOutcome {
-    crate::watch_guard::begin_maintenance_window_with_env(
-        30,
-        &format!("Aplicando configuración DNS ({})", settings.mode.label()),
+    apply_dns_settings_with_scope_and_env(settings, DnsApplyScope::Full, cfg, prefer_pkexec, env)
+}
+
+pub fn apply_dns_settings_with_scope(
+    settings: &DnsSettings,
+    scope: DnsApplyScope,
+    cfg: &AegisConfig,
+    prefer_pkexec: bool,
+) -> ActionOutcome {
+    apply_dns_settings_with_scope_and_env(settings, scope, cfg, prefer_pkexec, &RealEnv)
+}
+
+pub fn apply_dns_resolution(
+    resolution: &DnsResolutionSettings,
+    cfg: &AegisConfig,
+    prefer_pkexec: bool,
+) -> ActionOutcome {
+    apply_dns_resolution_with_env(resolution, cfg, prefer_pkexec, &RealEnv)
+}
+
+pub fn apply_dns_resolution_with_env(
+    resolution: &DnsResolutionSettings,
+    cfg: &AegisConfig,
+    prefer_pkexec: bool,
+    env: &dyn SystemEnv,
+) -> ActionOutcome {
+    let current = inspect_dns_state_with_env(cfg, env);
+    let merged = DnsSettings {
+        resolution: resolution.clone(),
+        filtering: current.settings.filtering,
+    };
+    apply_dns_settings_with_scope_and_env(
+        &merged,
+        DnsApplyScope::ResolutionOnly,
+        cfg,
+        prefer_pkexec,
+        env,
+    )
+}
+
+pub fn apply_dns_filtering(
+    filtering: &DnsFilteringSettings,
+    cfg: &AegisConfig,
+    prefer_pkexec: bool,
+) -> ActionOutcome {
+    apply_dns_filtering_with_env(filtering, cfg, prefer_pkexec, &RealEnv)
+}
+
+pub fn apply_dns_filtering_with_env(
+    filtering: &DnsFilteringSettings,
+    cfg: &AegisConfig,
+    prefer_pkexec: bool,
+    env: &dyn SystemEnv,
+) -> ActionOutcome {
+    let current = inspect_dns_state_with_env(cfg, env);
+    let merged = DnsSettings {
+        resolution: current.settings.resolution,
+        filtering: filtering.clone(),
+    };
+    apply_dns_settings_with_scope_and_env(
+        &merged,
+        DnsApplyScope::FilteringOnly,
+        cfg,
+        prefer_pkexec,
+        env,
+    )
+}
+
+/// Adds a single domain to `/etc/blocky/allowlist.txt` and refreshes Blocky lists without touching networking.
+pub fn allow_domain(domain: &str, cfg: &AegisConfig, prefer_pkexec: bool) -> ActionOutcome {
+    allow_domain_with_env(domain, cfg, prefer_pkexec, &RealEnv)
+}
+
+pub fn allow_domain_with_env(
+    domain: &str,
+    cfg: &AegisConfig,
+    prefer_pkexec: bool,
+    env: &dyn SystemEnv,
+) -> ActionOutcome {
+    let normalized = match validate_domain_entry(domain) {
+        Ok(d) => d,
+        Err(msg) => {
+            return ActionOutcome {
+                action_id: "dns-allow-domain".into(),
+                success: false,
+                message: msg,
+            };
+        }
+    };
+    let mut settings = inspect_dns_state_with_env(cfg, env).settings;
+    if settings.filtering.allowlist.contains(&normalized) {
+        return ActionOutcome {
+            action_id: "dns-allow-domain".into(),
+            success: true,
+            message: format!("El dominio «{normalized}» ya estaba en la lista de permitidos."),
+        };
+    }
+    settings.filtering.allowlist.push(normalized.clone());
+    let mut out = apply_dns_settings_with_scope_and_env(
+        &settings,
+        DnsApplyScope::AllowlistOnly,
+        cfg,
+        prefer_pkexec,
         env,
     );
-    let action_id = format!("dns-apply-{}", settings.mode.id());
+    if out.success {
+        out.message = format!("Dominio «{normalized}» añadido a permitidos y listas recargadas.");
+    }
+    out
+}
+
+pub fn apply_dns_settings_with_scope_and_env(
+    settings: &DnsSettings,
+    scope: DnsApplyScope,
+    cfg: &AegisConfig,
+    prefer_pkexec: bool,
+    env: &dyn SystemEnv,
+) -> ActionOutcome {
+    let action_id = match scope {
+        DnsApplyScope::Full => format!("dns-apply-{}", settings.resolution.mode.id()),
+        DnsApplyScope::ResolutionOnly => {
+            format!("dns-resolution-{}", settings.resolution.mode.id())
+        }
+        DnsApplyScope::FilteringOnly => "dns-filtering".into(),
+        DnsApplyScope::AllowlistOnly => "dns-allowlist".into(),
+    };
+
+    if let Err(reason) = validate_dns_settings(settings) {
+        return ActionOutcome {
+            action_id,
+            success: false,
+            message: reason,
+        };
+    }
+
+    let window_msg = match scope {
+        DnsApplyScope::FilteringOnly => "Aplicando filtrado DNS en Blocky".to_string(),
+        DnsApplyScope::AllowlistOnly => "Actualizando lista de dominios permitidos".to_string(),
+        DnsApplyScope::Full | DnsApplyScope::ResolutionOnly => format!(
+            "Aplicando configuración DNS ({})",
+            settings.resolution.mode.label()
+        ),
+    };
+    crate::watch_guard::begin_maintenance_window_with_env(30, &window_msg, env);
 
     match (crate::system::Request::Dns {
         settings: settings.clone(),
+        scope,
         dns: cfg.blocky_dns_server.clone(),
         api: cfg.blocky_api_addr.clone(),
     })
@@ -34,13 +183,27 @@ pub fn apply_dns_settings_with_env(
         Ok(o) if o.success => ActionOutcome {
             action_id,
             success: true,
-            message: format!(
-                "DNS actualizado · {} · {} · {} · Filtro {}.",
-                settings.mode.label(),
-                settings.provider.label(),
-                settings.protocol.label(),
-                settings.filter_level.label()
-            ),
+            message: match scope {
+                DnsApplyScope::FilteringOnly => format!(
+                    "Filtrado DNS actualizado · {}.",
+                    settings.filtering.summary_label()
+                ),
+                DnsApplyScope::AllowlistOnly => {
+                    "Lista de dominios permitidos actualizada.".to_string()
+                }
+                DnsApplyScope::ResolutionOnly => format!(
+                    "Resolución DNS actualizada · {} · {} · {}.",
+                    settings.resolution.mode.label(),
+                    settings.resolution.upstream.summary_label(),
+                    settings.resolution.protocol.label(),
+                ),
+                DnsApplyScope::Full => format!(
+                    "DNS actualizado · {} · {} · Filtrado: {}.",
+                    settings.resolution.mode.label(),
+                    settings.resolution.upstream.summary_label(),
+                    settings.filtering.summary_label()
+                ),
+            },
         },
         Ok(o) => ActionOutcome {
             action_id,
