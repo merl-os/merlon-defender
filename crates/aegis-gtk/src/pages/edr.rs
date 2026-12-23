@@ -1,6 +1,7 @@
+use crate::diagnostics::severity_icon;
 use crate::notices;
 use crate::posture::{SensorAction, count_unread_edr, sensor_issues};
-use crate::ui_helpers::{AppCtx, clear_listbox, status_pill};
+use crate::ui_helpers::{AppCtx, clear_listbox};
 use adw::prelude::*;
 use aegis_core::edr::{self, EdrConfig, EdrStatus};
 mod actions;
@@ -9,10 +10,11 @@ mod browser;
 mod lsm;
 pub(crate) mod read_state;
 mod self_test;
+mod sensors;
 use aegis_core::services::{self, ServiceAction, ServiceScope};
 use gtk4 as gtk;
 use libadwaita as adw;
-use lsm::LsmControls;
+use sensors::Sensors;
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -101,17 +103,6 @@ impl EdrPage {
             cards.append(card);
         }
         posture_group.add(&cards);
-        let kernel_group = adw::ExpanderRow::new();
-        kernel_group.set_title("Detalles técnicos");
-        kernel_group.add_row(
-            &adw::ActionRow::builder()
-                .title("Sensores del sistema")
-                .subtitle(
-                    "Registro de actividad · auditd\nVigilancia de procesos · Tetragon (eBPF)",
-                )
-                .build(),
-        );
-        let lsm = LsmControls::new(&kernel_group);
         page.add(&posture_group);
         let attention = adw::PreferencesGroup::new();
         attention.set_title("Requiere tu atención");
@@ -188,65 +179,9 @@ impl EdrPage {
         allow_group.add(&allow_list);
 
         // 5. Kernel Sensors (Layer 1 auditd + Layer 2 Tetragon eBPF)
-        let advanced = adw::ExpanderRow::builder()
-            .title("Configuración avanzada")
-            .subtitle("Sensores del sistema y detalles técnicos")
-            .expanded(false)
-            .build();
-
-        let auditd_row = adw::ExpanderRow::builder().use_markup(false).build();
-        auditd_row.set_title("Registro de actividad");
-        auditd_row.set_subtitle("Comprobando la configuración…");
-        let auditd_badge_box = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        auditd_badge_box.set_valign(gtk::Align::Center);
-        let btn_auditd = gtk::Button::with_label("Instalar reglas");
-        btn_auditd.add_css_class("suggested-action");
-        btn_auditd.set_valign(gtk::Align::Center);
-        let btn_auditd_rm = gtk::Button::with_label("Quitar");
-        btn_auditd_rm.add_css_class("destructive-action");
-        btn_auditd_rm.set_valign(gtk::Align::Center);
-        auditd_row.add_suffix(&auditd_badge_box);
-        let audit_actions = adw::ActionRow::builder()
-            .title("Reglas de auditoría")
-            .build();
-        audit_actions.add_suffix(&btn_auditd_rm);
-        audit_actions.add_suffix(&btn_auditd);
-        auditd_row.add_row(&audit_actions);
-
-        let tetra_row = adw::ExpanderRow::builder().use_markup(false).build();
-        tetra_row.set_title("Vigilancia de procesos");
-        tetra_row.set_subtitle("Comprobando el sensor…");
-        let tetra_badge_box = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        tetra_badge_box.set_valign(gtk::Align::Center);
-        let btn_tetra_deploy = gtk::Button::with_label("Aplicar configuración");
-        btn_tetra_deploy.add_css_class("suggested-action");
-        btn_tetra_deploy.set_valign(gtk::Align::Center);
-        let btn_tetra_svc = gtk::Button::with_label("Iniciar sensor");
-        btn_tetra_svc.set_valign(gtk::Align::Center);
-        tetra_row.add_suffix(&tetra_badge_box);
-        let service = adw::ActionRow::builder()
-            .title("Servicio de vigilancia")
-            .build();
-        service.add_suffix(&btn_tetra_svc);
-        tetra_row.add_row(&service);
-        let policy = adw::ActionRow::builder()
-            .title("Cambios en la detección")
-            .build();
-        policy.add_suffix(&btn_tetra_deploy);
-
-        let sw_tetra_sigkill = adw::SwitchRow::builder().use_markup(false).build();
-        sw_tetra_sigkill.set_title("Bloquear accesos al llavero, SSH y AWS");
-        sw_tetra_sigkill.set_subtitle(
-            "Puede cerrar aplicaciones sin guardar los cambios. Pulsa «Aplicar configuración» para confirmar.",
-        );
-
-        advanced.add_row(&auditd_row);
-        advanced.add_row(&tetra_row);
-        tetra_row.add_row(&sw_tetra_sigkill);
-        tetra_row.add_row(&policy);
-        advanced.add_row(&kernel_group);
+        let sensors = Sensors::new();
         let settings = adw::PreferencesGroup::new();
-        settings.add(&advanced);
+        settings.add(&sensors.advanced);
         page.add(&settings);
         show_rules.set_active(true);
         show_rules
@@ -266,7 +201,7 @@ impl EdrPage {
             let rh = Rc::clone(&refresh_holder);
             let posture_row = posture_row.clone();
 
-            let lsm = lsm.clone();
+            let sensors = sensors.clone();
             let allow_list = allow_list.clone();
             let sw_r1 = sw_r1.clone();
             let sw_r2 = sw_r2.clone();
@@ -275,13 +210,6 @@ impl EdrPage {
             let sw_r5 = sw_r5.clone();
             let sw_r6 = sw_r6.clone();
             let sw_r7 = sw_r7.clone();
-            let sw_tetra_sigkill = sw_tetra_sigkill.clone();
-            let auditd_badge_box = auditd_badge_box.clone();
-            let btn_auditd = btn_auditd.clone();
-            let btn_auditd_rm = btn_auditd_rm.clone();
-            let tetra_badge_box = tetra_badge_box.clone();
-            let btn_tetra_svc = btn_tetra_svc.clone();
-
             Rc::new(move |st: &EdrStatus, unread_edr: usize| {
                 syncing.set(true);
 
@@ -323,33 +251,27 @@ impl EdrPage {
                 posture_row.set_subtitle(&format!("Reglas generales · {mode}"));
                 attention.set_visible(!healthy);
                 clear_listbox(&problems);
+                sensors.update(st, &issues);
                 for issue in issues {
                     let row = adw::ActionRow::builder()
                         .use_markup(false)
                         .title(&issue.title)
                         .subtitle(&issue.detail)
                         .build();
+                    row.add_prefix(&severity_icon(issue.severity));
                     let button = gtk::Button::new();
                     button.set_valign(gtk::Align::Center);
-                    let target = match issue.action {
-                        SensorAction::StartMonitor => None,
-                        SensorAction::Processes => Some((&tetra_row, "Revisar sensor")),
-                        SensorAction::Rules => None,
-                        SensorAction::Audit => Some((&auditd_row, "Ver reglas")),
-                        SensorAction::Restart => Some((&kernel_group, "Ver opciones")),
+                    let sensor = match issue.action {
+                        SensorAction::StartMonitor | SensorAction::Rules => None,
+                        SensorAction::Processes => Some("Revisar sensor"),
+                        SensorAction::Audit => Some("Ver reglas"),
+                        SensorAction::Restart => Some("Ver opciones"),
                     };
-                    if let Some((target, label)) = target {
+                    if let Some(label) = sensor {
                         button.set_label(label);
-                        let parent = advanced.clone();
-                        let target = target.clone();
-                        button.connect_clicked(move |_| {
-                            parent.set_expanded(true);
-                            target.set_expanded(true);
-                            let row = target.clone();
-                            gtk::glib::idle_add_local_once(move || {
-                                row.grab_focus();
-                            });
-                        });
+                        let sensors = sensors.clone();
+                        let action = issue.action.clone();
+                        button.connect_clicked(move |_| sensors.reveal(&action));
                     } else if issue.action == SensorAction::Rules {
                         button.set_label("Elegir detecciones");
                         let tab = show_rules.clone();
@@ -360,6 +282,7 @@ impl EdrPage {
                         });
                     } else {
                         button.set_label("Iniciar monitor");
+                        button.add_css_class("suggested-action");
                         let c = ctx.clone();
                         let refresh = Rc::clone(&rh);
                         button.connect_clicked(move |btn| {
@@ -388,31 +311,6 @@ impl EdrPage {
                     row.set_activatable_widget(Some(&button));
                     problems.append(&row);
                 }
-                auditd_row.set_subtitle(if !st.auditd_active {
-                    "El servicio de auditoría está detenido."
-                } else if !st.auditd_rules_verifiable {
-                    "Verificar las reglas requiere permisos de administrador"
-                } else if st.auditd_rules_installed {
-                    "Archivo de reglas de Aegis instalado"
-                } else {
-                    "Falta el archivo de reglas de Aegis"
-                });
-                let log_warning =
-                    st.tetragon_active && st.tetragon_log != edr::EventLogStatus::Readable;
-                tetra_row.set_subtitle(if !st.tetragon_active { if st.tetragon_policy_installed { "Inicia el sensor para recibir eventos." } else { "Aplica la configuración para instalar el sensor." } } else if log_warning && st.tetragon_log == edr::EventLogStatus::Missing {
-                    "Servicio activo. Aún no hay un archivo de eventos."
-                } else if log_warning {
-                    "No se pueden leer los eventos. Pulsa «Aplicar configuración» para recuperar el acceso."
-                } else if !st.tetragon_policy_installed {
-                    "Falta configurar la detección"
-                } else if st.tetragon_enforce_sigkill {
-                    "Bloqueo automático configurado"
-                } else {
-                    "Solo detección y avisos"
-                });
-
-                lsm.update(st);
-
                 // Rule switches
                 sw_r1.set_active(st.config.rule_cross_vault);
                 sw_r2.set_active(st.config.rule_wallet_access);
@@ -421,7 +319,6 @@ impl EdrPage {
                 sw_r5.set_active(st.config.rule_persistence);
                 sw_r6.set_active(st.config.rule_credentials);
                 sw_r7.set_active(st.config.rule_dns_exfil);
-                sw_tetra_sigkill.set_active(st.config.tetragon_enforce_sigkill);
 
                 // Allowlist
                 clear_listbox(&allow_list);
@@ -459,47 +356,6 @@ impl EdrPage {
                         row.add_suffix(&del);
                         allow_list.append(&row);
                     }
-                }
-
-                // Kernel sensor badges
-                while let Some(ch) = auditd_badge_box.first_child() {
-                    auditd_badge_box.remove(&ch);
-                }
-                auditd_badge_box.append(&if st.auditd_active {
-                    status_pill("Activo", "aegis-pill-ok")
-                } else {
-                    status_pill("Detenido", "aegis-pill-warn")
-                });
-                if !st.auditd_rules_verifiable {
-                    btn_auditd.set_label("Instalar o actualizar");
-                    btn_auditd_rm.set_visible(false);
-                } else if st.auditd_rules_installed {
-                    btn_auditd.set_label("Actualizar reglas");
-                    btn_auditd_rm.set_visible(true);
-                } else {
-                    btn_auditd.set_label("Instalar reglas");
-                    btn_auditd_rm.set_visible(false);
-                }
-
-                while let Some(ch) = tetra_badge_box.first_child() {
-                    tetra_badge_box.remove(&ch);
-                }
-                if st.tetragon_active {
-                    let badge = if log_warning || !st.tetragon_policy_installed {
-                        status_pill("Revisar", "aegis-pill-warn")
-                    } else {
-                        status_pill("Activo", "aegis-pill-ok")
-                    };
-                    tetra_badge_box.append(&badge);
-                    btn_tetra_svc.set_label("Detener sensor");
-                    btn_tetra_svc.set_visible(true);
-                } else if st.tetragon_policy_installed {
-                    tetra_badge_box.append(&status_pill("Detenido", "aegis-pill-warn"));
-                    btn_tetra_svc.set_label("Iniciar sensor");
-                    btn_tetra_svc.set_visible(true);
-                } else {
-                    tetra_badge_box.append(&status_pill("Sin instalar", "aegis-pill-muted"));
-                    btn_tetra_svc.set_visible(false);
                 }
 
                 syncing.set(false);
@@ -575,16 +431,16 @@ impl EdrPage {
         wire_cfg_switch(&sw_r5, |c, v| c.rule_persistence = v);
         wire_cfg_switch(&sw_r6, |c, v| c.rule_credentials = v);
         wire_cfg_switch(&sw_r7, |c, v| c.rule_dns_exfil = v);
-        wire_cfg_switch(&sw_tetra_sigkill, |c, v| c.tetragon_enforce_sigkill = v);
+        wire_cfg_switch(&sensors.enforce, |c, v| c.tetragon_enforce_sigkill = v);
 
-        lsm.connect(&ctx, &refresh_fn);
+        sensors.lsm.connect(&ctx, &refresh_fn);
         actions::Buttons {
             test: btn_selftest,
             ignore: btn_add_ignore,
-            install: btn_auditd,
-            remove: btn_auditd_rm,
-            deploy: btn_tetra_deploy,
-            service: btn_tetra_svc,
+            install: sensors.install,
+            remove: sensors.remove,
+            deploy: sensors.deploy,
+            service: sensors.service,
         }
         .connect(&ctx, live_state, &refresh_fn);
 

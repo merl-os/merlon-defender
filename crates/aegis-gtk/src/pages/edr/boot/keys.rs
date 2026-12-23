@@ -1,6 +1,7 @@
 use super::{count, expired, expiry};
-use crate::ui_helpers::status_pill;
+use crate::diagnostics::{status_text, value_text};
 use aegis_core::boot_trust::secure_boot::{Certificate, Comparison, Database, Overview, Store};
+use aegis_core::model::Severity;
 use gtk4 as gtk;
 use libadwaita::{self as adw, prelude::*};
 
@@ -45,7 +46,8 @@ fn certificate_row(cert: &Certificate) -> adw::ActionRow {
         .unwrap_or_else(|| cert.expires.clone());
     row.set_subtitle(&format!("Fin de validez · {date}"));
     if expired(cert) {
-        row.add_suffix(&status_pill("Fecha vencida", "aegis-pill-warn"));
+        // The firmware ignores this date and it does not revoke the key, so it is not a problem.
+        row.add_suffix(&value_text("Fecha vencida"));
     }
     row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
     let cert = cert.clone();
@@ -125,7 +127,7 @@ fn database_row(db: &Database, has_reference: bool) -> adw::ExpanderRow {
         .build();
     let Some(entries) = &db.entries else {
         row.set_subtitle("No se pudo leer esta lista. Comprueba el acceso a las variables UEFI.");
-        row.add_suffix(&status_pill("Sin verificar", "aegis-pill-muted"));
+        row.add_suffix(&value_text("Sin verificar"));
         return row;
     };
     let past = entries.certificates.iter().filter(|c| expired(c)).count();
@@ -136,13 +138,12 @@ fn database_row(db: &Database, has_reference: bool) -> adw::ExpanderRow {
     } else {
         row.set_subtitle(description);
     }
-    let (label, style) = match db.comparison {
-        Comparison::Changed => ("Cambios".to_string(), "aegis-pill-warn"),
-        Comparison::Unknown if has_reference => ("Sin comparar".to_string(), "aegis-pill-muted"),
-        _ if entries.count() == 0 => ("Vacía".to_string(), "aegis-pill-warn"),
-        _ => (entries.count().to_string(), "aegis-pill-accent"),
-    };
-    row.add_suffix(&status_pill(&label, style));
+    match db.comparison {
+        Comparison::Changed => row.add_suffix(&status_text("Cambios", Severity::Warn)),
+        Comparison::Unknown if has_reference => row.add_suffix(&value_text("Sin comparar")),
+        _ if entries.count() == 0 => row.add_suffix(&status_text("Vacía", Severity::Warn)),
+        _ => row.add_suffix(&value_text(&entries.count().to_string())),
+    }
     for cert in &entries.certificates {
         row.add_row(&certificate_row(cert));
     }
@@ -189,7 +190,6 @@ pub(super) fn show(parent: &gtk::Button, data: &Overview) {
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&adw::HeaderBar::new());
     let page = adw::PreferencesPage::new();
-    page.add_css_class("aegis-boot-status");
     let group = adw::PreferencesGroup::builder()
         .title("Certificados y revocaciones")
         .build();

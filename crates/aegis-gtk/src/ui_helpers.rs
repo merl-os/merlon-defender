@@ -205,8 +205,16 @@ pub fn status_pill(text: &str, style_class: &str) -> gtk::Label {
     lbl
 }
 
+/// Adds or removes a CSS class.
+pub fn set_css_class(widget: &impl IsA<gtk::Widget>, class: &str, enabled: bool) {
+    if enabled {
+        widget.add_css_class(class);
+    } else {
+        widget.remove_css_class(class);
+    }
+}
+
 /// Removes all child widgets from a `gtk::Box`.
-#[allow(dead_code)]
 pub fn clear_box(container: &gtk::Box) {
     while let Some(child) = container.first_child() {
         container.remove(&child);
@@ -378,7 +386,7 @@ pub const AEGIS_GTK_CSS: &str = r#"
     background-color: alpha(@window_fg_color, 0.10);
     color: alpha(@window_fg_color, 0.72);
 }
-.aegis-vaults .aegis-pill, .aegis-boot-status .aegis-pill, .aegis-self-test .aegis-pill {
+.aegis-vaults .aegis-pill {
     font-size: 0.7em;
 }
 .aegis-protection-card {

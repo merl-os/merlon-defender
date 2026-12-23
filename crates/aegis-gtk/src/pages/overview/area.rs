@@ -4,8 +4,9 @@
 //! checks stay gray, and are folded into a single line when something is pending, so the problem
 //! is the first thing shown. Anything else is done in the page of the area, not here.
 use crate::diagnostics::{
-    area_meta, check_detail_es, check_remediation_es, check_title_es, page_label,
-    quick_action_for_check, severity_icon, severity_priority, status_text,
+    area_meta, area_summary, check_detail_es, check_remediation_es, check_title_es, is_settled,
+    needs_review, page_label, quick_action_for_check, severity_icon, severity_priority,
+    status_text, worst,
 };
 use crate::posture::{SensorAction, SensorIssue};
 use crate::ui_helpers::{AppCtx, RefreshSlot};
@@ -25,36 +26,6 @@ struct AreaCheck {
     severity: Severity,
     /// Button label and action ID that fix this finding.
     fix: Option<(&'static str, &'static str)>,
-}
-
-fn needs_review(severity: Severity) -> bool {
-    matches!(severity, Severity::Critical | Severity::Warn)
-}
-
-fn is_settled(severity: Severity) -> bool {
-    matches!(severity, Severity::Ok | Severity::NotApplicable)
-}
-
-fn worst(severities: &[Severity]) -> Severity {
-    severities
-        .iter()
-        .copied()
-        .min_by_key(|severity| severity_priority(*severity))
-        .unwrap_or(Severity::NotApplicable)
-}
-
-/// The single status shown next to the area name.
-fn area_summary(severities: &[Severity]) -> String {
-    let pending = severities.iter().filter(|s| needs_review(**s)).count();
-    let settled = severities.iter().filter(|s| is_settled(**s)).count();
-    let unverified = severities.len() - pending - settled;
-    match (pending, unverified) {
-        (0, 0) if worst(severities) == Severity::NotApplicable => "No aplica".into(),
-        (0, 0) => "Todo correcto".into(),
-        (0, n) => format!("{n} sin verificar"),
-        (n, 0) => format!("{n} por revisar"),
-        (n, m) => format!("{n} por revisar · {m} sin verificar"),
-    }
 }
 
 /// Title of the line that folds the checks with nothing to do.
@@ -330,20 +301,7 @@ pub fn build_sensors_area_row(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use Severity::{Critical, Error, NotApplicable, Ok, Unknown, Warn};
-
-    #[test]
-    fn area_summary_reports_one_status() {
-        assert_eq!(area_summary(&[Ok, Ok, NotApplicable]), "Todo correcto");
-        assert_eq!(area_summary(&[Ok, Warn, Critical]), "2 por revisar");
-        assert_eq!(area_summary(&[Ok, Unknown, Error]), "2 sin verificar");
-        assert_eq!(
-            area_summary(&[Warn, Unknown]),
-            "1 por revisar · 1 sin verificar"
-        );
-        assert_eq!(area_summary(&[NotApplicable]), "No aplica");
-        assert_eq!(area_summary(&[]), "No aplica");
-    }
+    use Severity::{NotApplicable, Ok};
 
     #[test]
     fn folded_line_never_counts_skipped_checks_as_correct() {

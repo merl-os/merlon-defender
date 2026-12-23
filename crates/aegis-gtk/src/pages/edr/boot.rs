@@ -1,9 +1,11 @@
 mod keys;
-use crate::ui_helpers::{RefreshSlot, clear_box, status_pill};
+use crate::diagnostics::status_text;
+use crate::ui_helpers::{RefreshSlot, clear_box};
 use aegis_core::boot_trust::{
     Inventory,
     secure_boot::{Certificate, Comparison, Overview, State, Store},
 };
+use aegis_core::model::Severity;
 use chrono::{NaiveDateTime, Utc};
 use gtk4::{self as gtk, gio, glib};
 use libadwaita::{self as adw, prelude::*};
@@ -17,36 +19,36 @@ pub(super) fn collect() -> Overview {
     Overview::collect(&reference_path())
 }
 
-fn state_text(state: &State) -> (&'static str, &'static str, &'static str) {
+fn state_text(state: &State) -> (&'static str, Severity, &'static str) {
     match state {
         State::Enabled => (
             "Activo",
-            "aegis-pill-ok",
+            Severity::Ok,
             "El firmware comprueba qué software puede arrancar.",
         ),
         State::Disabled => (
             "Desactivado",
-            "aegis-pill-warn",
+            Severity::Warn,
             "El firmware no exige la validación del arranque. Revisa la configuración UEFI.",
         ),
         State::Setup => (
             "Configuración",
-            "aegis-pill-warn",
+            Severity::Warn,
             "UEFI permite cambiar las claves sin autenticar los cambios. Revisa la clave de plataforma.",
         ),
         State::Audit => (
             "Auditoría",
-            "aegis-pill-warn",
+            Severity::Warn,
             "El firmware registra fallos de validación sin impedir el arranque.",
         ),
         State::ShimDisabled => (
             "Revisar",
-            "aegis-pill-warn",
+            Severity::Warn,
             "Secure Boot está activo en UEFI, pero el cargador shim tiene la validación desactivada.",
         ),
         State::Unknown => (
             "Sin verificar",
-            "aegis-pill-muted",
+            Severity::Unknown,
             "No se pudo confirmar el estado. Comprueba el acceso a las variables UEFI y a mokutil.",
         ),
     }
@@ -140,9 +142,8 @@ fn summary(data: &Overview) -> String {
 #[derive(Clone)]
 pub(super) struct Controls {
     state: adw::ActionRow,
-    icon: gtk::Image,
-    ref_badge: gtk::Box,
-    badge: gtk::Box,
+    state_status: gtk::Box,
+    reference_status: gtk::Box,
     keys: adw::ActionRow,
     reference: adw::ExpanderRow,
     save: gtk::Button,
@@ -152,24 +153,20 @@ pub(super) struct Controls {
 
 impl Controls {
     pub fn update(&self, data: Overview) {
-        let (label, style, text) = state_text(&data.state);
+        // Secure Boot decides whether the whole group is correct, so it gets the green check.
+        let (label, severity, text) = state_text(&data.state);
         self.state.set_subtitle(text);
-        self.icon.set_css_classes(&[match data.state {
-            State::Enabled => "success",
-            State::Unknown => "dim-label",
-            _ => "warning",
-        }]);
-        clear_box(&self.ref_badge);
+        clear_box(&self.state_status);
+        self.state_status.append(&status_text(label, severity));
+        clear_box(&self.reference_status);
         if data
             .databases
             .iter()
             .any(|d| d.comparison == Comparison::Changed)
         {
-            self.ref_badge
-                .append(&status_pill("Revisar", "aegis-pill-warn"));
+            self.reference_status
+                .append(&status_text("Por revisar", Severity::Warn));
         }
-        clear_box(&self.badge);
-        self.badge.append(&status_pill(label, style));
         self.keys.set_subtitle(&summary(&data));
         self.reference.set_subtitle(&reference_text(&data));
         self.save.set_visible(
@@ -193,9 +190,8 @@ pub(super) fn group(refresh: RefreshSlot) -> (adw::PreferencesGroup, Controls) {
     let icon = gtk::Image::from_icon_name("security-high-symbolic");
     icon.set_pixel_size(32);
     state.add_prefix(&icon);
-    let badge = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    badge.add_css_class("aegis-boot-status");
-    state.add_suffix(&badge);
+    let state_status = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    state.add_suffix(&state_status);
     group.add(&state);
     let keys = adw::ActionRow::builder()
         .title("Claves y revocaciones")
@@ -222,18 +218,16 @@ pub(super) fn group(refresh: RefreshSlot) -> (adw::PreferencesGroup, Controls) {
     let history = gtk::Image::from_icon_name("document-open-recent-symbolic");
     history.set_pixel_size(32);
     reference.add_prefix(&history);
-    let ref_badge = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    ref_badge.add_css_class("aegis-boot-status");
-    reference.add_suffix(&ref_badge);
+    let reference_status = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    reference.add_suffix(&reference_status);
     group.add(&reference);
     let (save, compare) = inventory_actions(&reference, refresh);
     (
         group,
         Controls {
             state,
-            icon,
-            ref_badge,
-            badge,
+            state_status,
+            reference_status,
             keys,
             reference,
             save,

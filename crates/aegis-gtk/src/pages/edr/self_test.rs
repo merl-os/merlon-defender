@@ -1,6 +1,8 @@
-use crate::ui_helpers::{AppCtx, clear_box, status_pill};
+use crate::diagnostics::{severity_icon, status_text, summary_color, value_text};
+use crate::ui_helpers::{AppCtx, clear_box};
 use aegis_core::edr::self_test::{self, CHECKS, Progress};
 use aegis_core::history::{self, Origin};
+use aegis_core::model::Severity;
 use gtk4::{self as gtk, gio, glib};
 use libadwaita::{self as adw, prelude::*};
 use std::rc::Rc;
@@ -8,7 +10,7 @@ use std::time::{Duration, Instant};
 
 struct Row {
     widget: adw::ActionRow,
-    badge: gtk::Box,
+    status: gtk::Box,
 }
 
 impl Row {
@@ -18,24 +20,36 @@ impl Row {
             .title(CHECKS[index].title)
             .subtitle(CHECKS[index].description)
             .build();
-        let badge = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        badge.set_valign(gtk::Align::Center);
-        widget.add_suffix(&badge);
-        Self { widget, badge }
+        let status = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        status.set_valign(gtk::Align::Center);
+        widget.add_suffix(&status);
+        Self { widget, status }
     }
 
     fn set(&self, index: usize, progress: Option<Progress>) {
-        clear_box(&self.badge);
-        let (label, style, text) = match progress {
-            None => ("Pendiente", "aegis-pill-muted", CHECKS[index].description),
+        clear_box(&self.status);
+        let text = match progress {
+            None => CHECKS[index].description,
             Some(Progress::Running) => {
-                self.badge
+                self.status
                     .append(&gtk::Spinner::builder().spinning(true).build());
-                ("En curso", "aegis-pill-accent", CHECKS[index].description)
+                self.status.append(&value_text("En curso"));
+                CHECKS[index].description
             }
-            Some(Progress::Passed(reason)) => ("Superada", "aegis-pill-ok", reason),
-            Some(Progress::Skipped(reason)) => ("Omitida", "aegis-pill-warn", reason),
-            Some(Progress::Failed(reason)) => ("Fallida", "aegis-pill-err", reason),
+            Some(Progress::Passed(reason)) => {
+                self.status.append(&severity_icon(Severity::Ok));
+                self.status.append(&value_text("Superada"));
+                reason
+            }
+            Some(Progress::Skipped(reason)) => {
+                self.status.append(&value_text("Omitida"));
+                reason
+            }
+            Some(Progress::Failed(reason)) => {
+                self.status
+                    .append(&status_text("Fallida", Severity::Critical));
+                reason
+            }
         };
         if matches!(progress, Some(Progress::Failed(_) | Progress::Skipped(_))) {
             self.widget
@@ -43,24 +57,32 @@ impl Row {
         } else {
             self.widget.set_subtitle(text);
         }
-        self.badge.append(&status_pill(label, style));
     }
 }
 
 struct View {
     rows: Vec<Row>,
     progress: gtk::ProgressBar,
+    result: gtk::Box,
     summary: gtk::Label,
     start: gtk::Button,
     scroll: gtk::ScrolledWindow,
 }
 
 impl View {
+    /// The result of all the tests, next to its summary.
+    fn show_result(&self, severity: Severity) {
+        let icon = severity_icon(severity);
+        icon.set_css_classes(&[summary_color(severity).unwrap_or("dim-label")]);
+        self.result.append(&icon);
+    }
+
     async fn run(&self, ctx: &AppCtx) {
         self.start.set_label("En curso…");
         self.scroll.vadjustment().set_value(0.);
         self.progress.set_fraction(0.);
         self.progress.set_visible(true);
+        clear_box(&self.result);
         for (i, row) in self.rows.iter().enumerate() {
             row.set(i, None);
         }
@@ -98,8 +120,16 @@ impl View {
             self.rows[i].set(i, Some(status));
         }
         match task.await {
-            Ok(outcome) => self.summary.set_text(&outcome.message),
+            Ok(outcome) => {
+                self.summary.set_text(&outcome.message);
+                self.show_result(if outcome.success {
+                    Severity::Ok
+                } else {
+                    Severity::Warn
+                });
+            }
             Err(_) => {
+                self.show_result(Severity::Error);
                 self.summary
                     .set_text("La comprobación se interrumpió. Vuelve a intentarlo.");
                 for (i, row) in self.rows.iter().enumerate().skip(completed) {
@@ -134,7 +164,6 @@ pub(super) fn connect(button: &gtk::Button, ctx: &AppCtx, refresh: Rc<dyn Fn()>)
     content.append(&intro);
     let list = gtk::ListBox::new();
     list.add_css_class("boxed-list");
-    list.add_css_class("aegis-self-test");
     list.set_selection_mode(gtk::SelectionMode::None);
     let rows = (0..CHECKS.len())
         .map(|i| {
@@ -167,6 +196,8 @@ pub(super) fn connect(button: &gtk::Button, ctx: &AppCtx, refresh: Rc<dyn Fn()>)
         .wrap(true)
         .build();
     summary.add_css_class("caption");
+    let result = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    controls.append(&result);
     controls.append(&summary);
     let start = gtk::Button::with_label("Iniciar pruebas");
     start.add_css_class("suggested-action");
@@ -180,6 +211,7 @@ pub(super) fn connect(button: &gtk::Button, ctx: &AppCtx, refresh: Rc<dyn Fn()>)
     let view = Rc::new(View {
         rows,
         progress,
+        result,
         summary,
         start: start.clone(),
         scroll,

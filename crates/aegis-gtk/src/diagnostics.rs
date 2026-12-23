@@ -1,5 +1,5 @@
 use crate::audit_cache::View;
-use crate::ui_helpers::{AppCtx, clear_listbox, status_pill};
+use crate::ui_helpers::{AppCtx, clear_box, clear_listbox, status_pill};
 use adw::prelude::*;
 use aegis_core::model::{CheckResult, Severity, SystemSnapshot};
 pub use aegis_core::presentation::{
@@ -69,6 +69,24 @@ pub fn status_text(text: &str, sev: Severity) -> gtk::Box {
     status
 }
 
+/// Status of one check at the end of its row. Only a problem gets an icon and a color.
+pub fn row_status(slot: &gtk::Box, text: &str, sev: Severity) {
+    clear_box(slot);
+    if needs_review(sev) {
+        slot.append(&status_text(text, sev));
+    } else {
+        slot.append(&value_text(text));
+    }
+}
+
+/// Plain value at the end of a row: a count, a mode or a status with nothing to do.
+pub fn value_text(text: &str) -> gtk::Label {
+    let label = gtk::Label::new(Some(text));
+    label.add_css_class("dim-label");
+    label.set_valign(gtk::Align::Center);
+    label
+}
+
 pub fn severity_priority(status: Severity) -> u8 {
     match status {
         Severity::Critical => 0,
@@ -76,6 +94,36 @@ pub fn severity_priority(status: Severity) -> u8 {
         Severity::Error | Severity::Unknown => 2,
         Severity::Ok => 3,
         Severity::NotApplicable => 4,
+    }
+}
+
+pub fn needs_review(severity: Severity) -> bool {
+    matches!(severity, Severity::Critical | Severity::Warn)
+}
+
+pub fn is_settled(severity: Severity) -> bool {
+    matches!(severity, Severity::Ok | Severity::NotApplicable)
+}
+
+pub fn worst(severities: &[Severity]) -> Severity {
+    severities
+        .iter()
+        .copied()
+        .min_by_key(|severity| severity_priority(*severity))
+        .unwrap_or(Severity::NotApplicable)
+}
+
+/// The single status shown next to the name of an area or a group of checks.
+pub fn area_summary(severities: &[Severity]) -> String {
+    let pending = severities.iter().filter(|s| needs_review(**s)).count();
+    let settled = severities.iter().filter(|s| is_settled(**s)).count();
+    let unverified = severities.len() - pending - settled;
+    match (pending, unverified) {
+        (0, 0) if worst(severities) == Severity::NotApplicable => "No aplica".into(),
+        (0, 0) => "Todo correcto".into(),
+        (0, n) => format!("{n} sin verificar"),
+        (n, 0) => format!("{n} por revisar"),
+        (n, m) => format!("{n} por revisar · {m} sin verificar"),
     }
 }
 
@@ -276,5 +324,24 @@ impl HealthBanner {
                 list.append(&row);
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use Severity::{Critical, Error, NotApplicable, Ok, Unknown, Warn};
+
+    #[test]
+    fn area_summary_reports_one_status() {
+        assert_eq!(area_summary(&[Ok, Ok, NotApplicable]), "Todo correcto");
+        assert_eq!(area_summary(&[Ok, Warn, Critical]), "2 por revisar");
+        assert_eq!(area_summary(&[Ok, Unknown, Error]), "2 sin verificar");
+        assert_eq!(
+            area_summary(&[Warn, Unknown]),
+            "1 por revisar · 1 sin verificar"
+        );
+        assert_eq!(area_summary(&[NotApplicable]), "No aplica");
+        assert_eq!(area_summary(&[]), "No aplica");
     }
 }
