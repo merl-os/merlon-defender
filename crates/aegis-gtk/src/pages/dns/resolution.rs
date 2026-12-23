@@ -1,4 +1,5 @@
-use crate::ui_helpers::{AppCtx, RefreshSlot};
+use super::instant::Instant;
+use crate::ui_helpers::set_css_class;
 use adw::prelude::*;
 use aegis_core::dns_config::{
     self, CuratedDnsProvider, CustomUpstream, DnsFilteringSettings, DnsMode, DnsProtocol,
@@ -8,7 +9,6 @@ use gtk4 as gtk;
 use libadwaita as adw;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::Arc;
 
 #[derive(Clone)]
 pub(super) struct Panel {
@@ -24,22 +24,17 @@ pub(super) struct Panel {
     custom_doh_row: adw::EntryRow,
     custom_dot_row: adw::EntryRow,
     custom_ips_row: adw::EntryRow,
+    /// Confirmed DoH URL, DoT host name and addresses. The rows may hold unconfirmed text.
+    custom_text: Rc<RefCell<[String; 3]>>,
     validation_row: adw::ActionRow,
+    validation_icon: gtk::Image,
     privacy_row: adw::SwitchRow,
     ede_row: adw::SwitchRow,
-    apply_row: adw::ActionRow,
-    btn_reset: gtk::Button,
-    btn_apply: gtk::Button,
-    notify_dirty: Rc<dyn Fn()>,
+    instant: Instant,
 }
 
 impl Panel {
-    pub(super) fn build(
-        page: &adw::PreferencesPage,
-        ctx: AppCtx,
-        refresh_holder: RefreshSlot,
-        notify_dirty: Rc<dyn Fn()>,
-    ) -> Self {
+    pub(super) fn build(page: &adw::PreferencesPage, instant: Instant) -> Self {
         let saved: Rc<RefCell<Option<DnsResolutionSettings>>> = Rc::new(RefCell::new(None));
         let syncing = Rc::new(Cell::new(false));
 
@@ -119,25 +114,27 @@ impl Panel {
 
         let custom_doh_row = adw::EntryRow::builder()
             .title("URL DoH pública (ej. https://dns.ejemplo.org/dns-query)")
+            .show_apply_button(true)
             .visible(false)
             .build();
         let custom_dot_row = adw::EntryRow::builder()
             .title("Hostname TLS para DoT (ej. dns.ejemplo.org)")
+            .show_apply_button(true)
             .visible(false)
             .build();
         let custom_ips_row = adw::EntryRow::builder()
             .title("IPv4 públicas (1 o 2 separadas por coma, ej. 9.9.9.9, 149.112.112.112)")
+            .show_apply_button(true)
             .visible(false)
             .build();
 
         let validation_row = adw::ActionRow::builder()
             .use_markup(false)
-            .title("Revisa los datos del servidor personalizado")
+            .title("Este cambio aún no se ha aplicado")
             .visible(false)
             .build();
-        let warn_icon = gtk::Image::from_icon_name("dialog-warning-symbolic");
-        warn_icon.add_css_class("warning");
-        validation_row.add_prefix(&warn_icon);
+        let validation_icon = gtk::Image::from_icon_name("dialog-warning-symbolic");
+        validation_row.add_prefix(&validation_icon);
 
         upstream_group.add(&upstream_kind_row);
         upstream_group.add(&primary_row);
@@ -175,27 +172,6 @@ impl Panel {
         adv_group.add(&adv_exp);
         page.add(&adv_group);
 
-        // 4. Independent Apply Bar
-        let apply_group = adw::PreferencesGroup::new();
-        let apply_row = adw::ActionRow::builder()
-            .use_markup(false)
-            .title("Guardar resolución DNS")
-            .subtitle("Sin cambios pendientes")
-            .build();
-
-        let btns = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        btns.set_valign(gtk::Align::Center);
-        let btn_reset = gtk::Button::with_label("Restablecer");
-        let btn_apply = gtk::Button::with_label("Aplicar resolución DNS");
-        btn_apply.add_css_class("suggested-action");
-        btn_reset.set_sensitive(false);
-        btn_apply.set_sensitive(false);
-        btns.append(&btn_reset);
-        btns.append(&btn_apply);
-        apply_row.add_suffix(&btns);
-        apply_group.add(&apply_row);
-        page.add(&apply_group);
-
         let panel = Self {
             saved,
             syncing,
@@ -209,119 +185,79 @@ impl Panel {
             custom_doh_row,
             custom_dot_row,
             custom_ips_row,
+            custom_text: Rc::default(),
             validation_row,
+            validation_icon,
             privacy_row,
             ede_row,
-            apply_row,
-            btn_reset,
-            btn_apply,
-            notify_dirty,
+            instant,
         };
 
-        panel.connect_signals(ctx, refresh_holder);
+        panel.connect_signals();
         panel
     }
 
-    fn connect_signals(&self, ctx: AppCtx, refresh_holder: RefreshSlot) {
-        let on_change = {
+    fn connect_signals(&self) {
+        for row in [
+            &self.mode_row,
+            &self.proto_row,
+            &self.upstream_kind_row,
+            &self.primary_row,
+            &self.secondary_row,
+        ] {
             let p = self.clone();
-            move || {
-                if p.syncing.get() {
-                    return;
-                }
-                p.refresh_controls_state();
-            }
-        };
-
-        {
-            let f = on_change.clone();
-            self.mode_row.connect_selected_notify(move |_| f());
+            row.connect_selected_notify(move |_| p.changed());
         }
-        {
-            let f = on_change.clone();
-            self.proto_row.connect_selected_notify(move |_| f());
-        }
-        {
-            let f = on_change.clone();
-            self.upstream_kind_row.connect_selected_notify(move |_| f());
-        }
-        {
-            let f = on_change.clone();
-            self.primary_row.connect_selected_notify(move |_| f());
-        }
-        {
-            let f = on_change.clone();
-            self.secondary_row.connect_selected_notify(move |_| f());
-        }
-        {
-            let f = on_change.clone();
-            self.custom_doh_row.connect_changed(move |_| f());
-        }
-        {
-            let f = on_change.clone();
-            self.custom_dot_row.connect_changed(move |_| f());
-        }
-        {
-            let f = on_change.clone();
-            self.custom_ips_row.connect_changed(move |_| f());
-        }
-        {
-            let f = on_change.clone();
-            self.privacy_row.connect_active_notify(move |_| f());
-        }
-        {
-            let f = on_change.clone();
-            self.ede_row.connect_active_notify(move |_| f());
-        }
-
-        // Reset button
-        {
+        for row in [&self.privacy_row, &self.ede_row] {
             let p = self.clone();
-            self.btn_reset.connect_clicked(move |_| {
-                let current = p.saved.borrow().clone();
-                if let Some(st) = current {
-                    p.load_into_widgets(&st);
-                    p.refresh_controls_state();
-                }
+            row.connect_active_notify(move |_| p.changed());
+        }
+        // Text only counts once it is confirmed with Enter or the button in the row.
+        for (index, row) in self.custom_rows().into_iter().enumerate() {
+            let p = self.clone();
+            row.connect_apply(move |row| {
+                p.custom_text.borrow_mut()[index] = row.text().trim().to_string();
+                p.changed();
             });
         }
+    }
 
-        // Apply resolution button
-        {
-            let p = self.clone();
-            self.btn_apply.connect_clicked(move |btn| {
-                let draft = p.read_draft();
-                let check = DnsSettings {
-                    resolution: draft.clone(),
-                    filtering: DnsFilteringSettings::disabled(),
-                };
-                if let Err(msg) = validate_dns_settings(&check) {
-                    ctx.toast(&msg);
-                    return;
-                }
-                btn.set_sensitive(false);
-                let eng = Arc::clone(&ctx.engine);
-                let c2 = ctx.clone();
-                let rh = Rc::clone(&refresh_holder);
-                let b2 = btn.clone();
-                let p2 = p.clone();
-                ctx.toast("Aplicando resolución DNS vía Polkit…");
-                ctx.spawn_action(
-                    move || dns_config::apply_dns_resolution(&draft, &eng.config, true),
-                    move |out| {
-                        b2.set_sensitive(true);
-                        c2.toast(&out.message);
-                        if out.success {
-                            *p2.saved.borrow_mut() = None;
-                        }
-                        c2.refresh_badges();
-                        if let Some(ref f) = *rh.borrow() {
-                            f();
-                        }
-                    },
-                );
-            });
+    fn custom_rows(&self) -> [&adw::EntryRow; 3] {
+        [
+            &self.custom_doh_row,
+            &self.custom_dot_row,
+            &self.custom_ips_row,
+        ]
+    }
+
+    fn changed(&self) {
+        if self.syncing.get() {
+            return;
         }
+        self.refresh_controls_state();
+        let pending = self.clone();
+        let done = self.clone();
+        self.instant.schedule(
+            move || pending.pending(),
+            dns_config::apply_dns_resolution,
+            move |requested, accepted| {
+                if accepted {
+                    done.saved.replace(Some(requested));
+                    if done.pending().is_some() {
+                        done.changed();
+                    }
+                } else if let Some(saved) = done.saved.borrow().clone() {
+                    done.load_into_widgets(&saved);
+                    done.refresh_controls_state();
+                }
+            },
+        );
+    }
+
+    /// The edited settings, once they differ from the system and are complete.
+    fn pending(&self) -> Option<DnsResolutionSettings> {
+        let draft = self.read_draft();
+        (self.is_dirty() && draft_error(&draft).is_none()).then_some(draft)
     }
 
     pub(super) fn sync_from_live(&self, incoming: &DnsResolutionSettings) {
@@ -336,7 +272,7 @@ impl Panel {
         self.refresh_controls_state();
     }
 
-    pub(super) fn is_dirty(&self) -> bool {
+    fn is_dirty(&self) -> bool {
         let Some(ref saved) = *self.saved.borrow() else {
             return false;
         };
@@ -370,17 +306,18 @@ impl Panel {
                     .unwrap_or(0);
                 self.primary_row.set_selected(p1);
                 self.secondary_row.set_selected(p2);
-                self.custom_doh_row.set_text("");
-                self.custom_dot_row.set_text("");
-                self.custom_ips_row.set_text("");
             }
             DnsUpstream::Custom(c) => {
                 self.upstream_kind_row.set_selected(1);
-                self.custom_doh_row
-                    .set_text(c.doh_url.as_deref().unwrap_or(""));
-                self.custom_dot_row
-                    .set_text(c.dot_hostname.as_deref().unwrap_or(""));
-                self.custom_ips_row.set_text(&c.ipv4_addrs.join(", "));
+                let text = [
+                    c.doh_url.clone().unwrap_or_default(),
+                    c.dot_hostname.clone().unwrap_or_default(),
+                    c.ipv4_addrs.join(", "),
+                ];
+                for (row, value) in self.custom_rows().into_iter().zip(&text) {
+                    row.set_text(value);
+                }
+                self.custom_text.replace(text);
             }
         }
 
@@ -401,11 +338,8 @@ impl Panel {
             .unwrap_or(DnsProtocol::DohAndDot);
 
         let upstream = if self.upstream_kind_row.selected() == 1 {
-            let doh = self.custom_doh_row.text().trim().to_string();
-            let dot = self.custom_dot_row.text().trim().to_string();
-            let ips: Vec<String> = self
-                .custom_ips_row
-                .text()
+            let [doh, dot, ips] = self.custom_text.borrow().clone();
+            let ips: Vec<String> = ips
                 .split([',', ' '])
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
@@ -473,33 +407,30 @@ impl Panel {
             self.provider_info_row.set_subtitle(&desc);
         }
 
-        let check = DnsSettings {
-            resolution: draft.clone(),
-            filtering: DnsFilteringSettings::disabled(),
-        };
-        let validation_err = if is_dhcp {
-            None
-        } else {
-            validate_dns_settings(&check).err()
-        };
-        if let Some(ref err) = validation_err {
-            self.validation_row.set_subtitle(err);
+        if let Some(err) = draft_error(&draft) {
+            self.validation_row.set_subtitle(&err);
             self.validation_row.set_visible(true);
+            // An empty form still waits for its first value, so it is not a mistake.
+            let started = self
+                .custom_text
+                .borrow()
+                .iter()
+                .any(|text| !text.is_empty());
+            set_css_class(&self.validation_icon, "warning", !is_custom || started);
         } else {
             self.validation_row.set_visible(false);
         }
-
-        let dirty = self.is_dirty();
-        self.btn_reset.set_sensitive(dirty);
-        self.btn_apply
-            .set_sensitive(dirty && validation_err.is_none());
-        self.apply_row.set_subtitle(if !dirty {
-            "Sin cambios pendientes"
-        } else if validation_err.is_some() {
-            "Corrige los campos marcados antes de aplicar"
-        } else {
-            "Cambios pendientes en Resolución DNS · Tu configuración de Filtrado se conservará"
-        });
-        (self.notify_dirty)();
     }
+}
+
+/// Why these settings cannot be applied yet.
+fn draft_error(draft: &DnsResolutionSettings) -> Option<String> {
+    if draft.mode == DnsMode::SystemDhcp {
+        return None;
+    }
+    validate_dns_settings(&DnsSettings {
+        resolution: draft.clone(),
+        filtering: DnsFilteringSettings::disabled(),
+    })
+    .err()
 }

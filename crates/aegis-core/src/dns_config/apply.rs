@@ -205,6 +205,12 @@ pub fn apply_dns_settings_with_scope_and_env(
                 ),
             },
         },
+        // pkexec reserves this code for a dismissed authentication dialog.
+        Ok(o) if prefer_pkexec && o.code == 126 => ActionOutcome {
+            action_id,
+            success: false,
+            message: "Cambio cancelado. Se mantiene la configuración anterior.".into(),
+        },
         Ok(o) => ActionOutcome {
             action_id,
             success: false,

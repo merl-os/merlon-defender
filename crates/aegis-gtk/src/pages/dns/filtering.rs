@@ -1,3 +1,4 @@
+use super::instant::Instant;
 use super::lists::{PromptListSpec, build_list_group, prompt_add_item, render_removable_list};
 use crate::ui_helpers::{AppCtx, RefreshSlot};
 use adw::prelude::*;
@@ -10,6 +11,9 @@ use libadwaita as adw;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
+
+const ENABLED_SUBTITLE: &str =
+    "Bloquea anuncios, rastreadores, telemetría o malware según las fuentes elegidas";
 
 #[derive(Clone)]
 pub(super) struct Panel {
@@ -29,10 +33,7 @@ pub(super) struct Panel {
     custom_list: gtk::ListBox,
     allow_list: gtk::ListBox,
     deny_list: gtk::ListBox,
-    apply_row: adw::ActionRow,
-    btn_reset: gtk::Button,
-    btn_apply: gtk::Button,
-    notify_dirty: Rc<dyn Fn()>,
+    instant: Instant,
 }
 
 impl Panel {
@@ -40,7 +41,7 @@ impl Panel {
         page: &adw::PreferencesPage,
         ctx: AppCtx,
         refresh_holder: RefreshSlot,
-        notify_dirty: Rc<dyn Fn()>,
+        instant: Instant,
     ) -> Self {
         let saved: Rc<RefCell<Option<DnsFilteringSettings>>> = Rc::new(RefCell::new(None));
         let draft: Rc<RefCell<DnsFilteringSettings>> =
@@ -73,9 +74,7 @@ impl Panel {
         let sw_enabled = adw::SwitchRow::builder()
             .use_markup(false)
             .title("Activar filtrado de dominios en Blocky")
-            .subtitle(
-                "Bloquea anuncios, rastreadores, telemetría o malware según las fuentes elegidas",
-            )
+            .subtitle(ENABLED_SUBTITLE)
             .build();
         master_group.add(&sw_enabled);
         page.add(&master_group);
@@ -134,26 +133,6 @@ impl Panel {
             "+ Bloquear dominio",
         );
 
-        // 6. Independent Apply Bar
-        let apply_group = adw::PreferencesGroup::new();
-        let apply_row = adw::ActionRow::builder()
-            .use_markup(false)
-            .title("Guardar filtrado y excepciones")
-            .subtitle("Sin cambios pendientes")
-            .build();
-        let btns = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        btns.set_valign(gtk::Align::Center);
-        let btn_reset = gtk::Button::with_label("Restablecer");
-        let btn_apply = gtk::Button::with_label("Aplicar filtrado");
-        btn_apply.add_css_class("suggested-action");
-        btn_reset.set_sensitive(false);
-        btn_apply.set_sensitive(false);
-        btns.append(&btn_reset);
-        btns.append(&btn_apply);
-        apply_row.add_suffix(&btns);
-        apply_group.add(&apply_row);
-        page.add(&apply_group);
-
         let panel = Self {
             ctx: ctx.clone(),
             saved,
@@ -171,10 +150,7 @@ impl Panel {
             custom_list,
             allow_list,
             deny_list,
-            apply_row,
-            btn_reset,
-            btn_apply,
-            notify_dirty,
+            instant,
         };
 
         panel.connect_signals(
@@ -232,7 +208,7 @@ impl Panel {
                     return;
                 }
                 p.draft.borrow_mut().enabled = sw.is_active();
-                p.refresh_ui_state();
+                p.changed();
             });
         }
 
@@ -257,7 +233,7 @@ impl Panel {
                 };
                 p.draft.borrow_mut().curated = next_list;
                 p.populate_level_dropdown(prov, next_list);
-                p.refresh_ui_state();
+                p.changed();
             });
         }
 
@@ -274,7 +250,7 @@ impl Panel {
                     .get(cb.selected() as usize)
                     .copied();
                 p.draft.borrow_mut().curated = selected;
-                p.refresh_ui_state();
+                p.changed();
             });
         }
 
@@ -286,7 +262,7 @@ impl Panel {
                     return;
                 }
                 p.draft.borrow_mut().threat_intel = sw.is_active();
-                p.refresh_ui_state();
+                p.changed();
             });
         }
 
@@ -317,7 +293,7 @@ impl Panel {
                         d.custom_lists.push(url);
                         drop(d);
                         p2.render_lists();
-                        p2.refresh_ui_state();
+                        p2.changed();
                         true
                     },
                 );
@@ -351,7 +327,7 @@ impl Panel {
                         d.allowlist.push(dom);
                         drop(d);
                         p2.render_lists();
-                        p2.refresh_ui_state();
+                        p2.changed();
                         true
                     },
                 );
@@ -385,56 +361,44 @@ impl Panel {
                         d.manual_denylist.push(dom);
                         drop(d);
                         p2.render_lists();
-                        p2.refresh_ui_state();
+                        p2.changed();
                         true
                     },
                 );
             });
         }
+    }
 
-        // Reset button
-        {
-            let p = self.clone();
-            self.btn_reset.connect_clicked(move |_| {
-                let saved = p.saved.borrow().clone();
-                if let Some(st) = saved {
-                    *p.draft.borrow_mut() = st.clone();
-                    p.load_into_widgets(&st);
-                    p.render_lists();
-                    p.refresh_ui_state();
+    fn changed(&self) {
+        self.refresh_ui_state();
+        let pending = self.clone();
+        let done = self.clone();
+        self.instant.schedule(
+            move || pending.pending(),
+            dns_config::apply_dns_filtering,
+            move |requested, accepted| {
+                if accepted {
+                    done.saved.replace(Some(requested));
+                    if done.pending().is_some() {
+                        done.changed();
+                    }
+                } else if let Some(saved) = done.saved.borrow().clone() {
+                    done.load(&saved);
+                    done.refresh_ui_state();
                 }
-            });
-        }
+            },
+        );
+    }
 
-        // Apply filtering button (independent of Resolution DNS!)
-        {
-            let p = self.clone();
-            let rh = Rc::clone(&refresh_holder);
-            self.btn_apply.connect_clicked(move |btn| {
-                let filtering = p.draft.borrow().clone();
-                btn.set_sensitive(false);
-                let eng = Arc::clone(&p.ctx.engine);
-                let c2 = p.ctx.clone();
-                let rh2 = Rc::clone(&rh);
-                let b2 = btn.clone();
-                let p2 = p.clone();
-                p.ctx.toast("Aplicando filtrado DNS en Blocky vía Polkit…");
-                p.ctx.spawn_action(
-                    move || dns_config::apply_dns_filtering(&filtering, &eng.config, true),
-                    move |out| {
-                        b2.set_sensitive(true);
-                        c2.toast(&out.message);
-                        if out.success {
-                            *p2.saved.borrow_mut() = None;
-                        }
-                        c2.refresh_badges();
-                        if let Some(ref f) = *rh2.borrow() {
-                            f();
-                        }
-                    },
-                );
-            });
-        }
+    /// The edited settings, once they differ from the system.
+    fn pending(&self) -> Option<DnsFilteringSettings> {
+        self.is_dirty().then(|| self.draft.borrow().clone())
+    }
+
+    fn load(&self, settings: &DnsFilteringSettings) {
+        self.draft.replace(settings.clone());
+        self.load_into_widgets(settings);
+        self.render_lists();
     }
 
     pub(super) fn sync_from_live(&self, incoming: &DnsFilteringSettings, active_mode: DnsMode) {
@@ -452,14 +416,12 @@ impl Panel {
         };
         if should_reload {
             *self.saved.borrow_mut() = Some(incoming.clone());
-            *self.draft.borrow_mut() = incoming.clone();
-            self.load_into_widgets(incoming);
-            self.render_lists();
+            self.load(incoming);
         }
         self.refresh_ui_state();
     }
 
-    pub(super) fn is_dirty(&self) -> bool {
+    fn is_dirty(&self) -> bool {
         let Some(ref saved) = *self.saved.borrow() else {
             return false;
         };
@@ -508,7 +470,7 @@ impl Panel {
         }
         drop(d);
         self.render_lists();
-        self.refresh_ui_state();
+        self.changed();
     }
 
     fn render_lists(&self) {
@@ -558,16 +520,11 @@ impl Panel {
             self.level_row.set_subtitle("");
         }
 
-        let dirty = self.is_dirty();
-        self.btn_reset.set_sensitive(dirty);
-        self.btn_apply.set_sensitive(dirty);
-        self.apply_row.set_subtitle(if !dirty {
-            "Sin cambios pendientes"
-        } else if draft.enabled && !draft.has_active_sources() {
-            "Aviso: filtrado activado sin fuentes seleccionadas · Solo se recargará Blocky"
-        } else {
-            "Cambios pendientes en Filtrado · Solo se recargará Blocky sin reiniciar la red"
-        });
-        (self.notify_dirty)();
+        self.sw_enabled
+            .set_subtitle(if draft.enabled && !draft.has_active_sources() {
+                "No se bloquea nada todavía: elige un proveedor o añade tus propias listas"
+            } else {
+                ENABLED_SUBTITLE
+            });
     }
 }

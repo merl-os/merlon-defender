@@ -116,6 +116,11 @@ impl Caller {
     }
 }
 
+/// Why the desktop cannot request system changes: a missing or outdated administration package.
+pub fn unavailable_reason() -> Option<String> {
+    preflight(true).err().map(|e| e.to_string())
+}
+
 pub(crate) fn preflight(prefer_pkexec: bool) -> Result<()> {
     sys::trusted_system_file(Path::new(HELPER), true)
         .context("Instala el paquete de administración de Aegis desde una fuente de confianza")?;

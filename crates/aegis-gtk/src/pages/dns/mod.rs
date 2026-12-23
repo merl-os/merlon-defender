@@ -1,4 +1,5 @@
 mod filtering;
+mod instant;
 mod lists;
 mod recent;
 mod resolution;
@@ -8,8 +9,9 @@ use crate::ui_helpers::{AppCtx, PageLoader, RefreshSlot};
 use adw::prelude::*;
 use aegis_core::dns_config::DnsLiveState;
 use gtk4 as gtk;
+use instant::Instant;
 use libadwaita as adw;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -44,27 +46,16 @@ impl DnsPage {
             .margin_bottom(6)
             .build();
 
-        let unsaved_banner = adw::Banner::builder()
-            .title("Tienes cambios sin aplicar en otra sub-pestaña")
-            .button_label("Volver a revisar")
-            .revealed(false)
-            .build();
+        // Without the administration package every change would be rejected.
+        let read_only = adw::Banner::new("");
 
         root.append(&switcher);
         root.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-        root.append(&unsaved_banner);
+        root.append(&read_only);
         root.append(&stack);
-
-        for sub in [&resolution_page, &filtering_page] {
-            status_page
-                .bind_property("sensitive", sub, "sensitive")
-                .sync_create()
-                .build();
-        }
 
         let live_state: Rc<RefCell<Option<DnsLiveState>>> = Rc::new(RefCell::new(None));
         let refresh_holder: RefreshSlot = Rc::new(RefCell::new(None));
-        let pending_target: Rc<RefCell<&'static str>> = Rc::new(RefCell::new("resolution"));
 
         let health = crate::diagnostics::HealthBanner::attach(
             &status_page,
@@ -80,16 +71,6 @@ impl DnsPage {
             })
         };
 
-        let on_dirty_slot: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
-        let notify_dirty: Rc<dyn Fn()> = {
-            let slot = Rc::clone(&on_dirty_slot);
-            Rc::new(move || {
-                if let Some(ref f) = *slot.borrow() {
-                    f();
-                }
-            })
-        };
-
         let status_panel = status::Panel::build(
             &status_page,
             ctx.clone(),
@@ -97,68 +78,21 @@ impl DnsPage {
             Rc::clone(&refresh_holder),
             Rc::clone(&switch_tab),
         );
+        let busy = Rc::new(Cell::new(false));
         let resolution_panel = resolution::Panel::build(
             &resolution_page,
-            ctx.clone(),
-            Rc::clone(&refresh_holder),
-            Rc::clone(&notify_dirty),
+            Instant::new(ctx.clone(), Rc::clone(&refresh_holder), Rc::clone(&busy)),
         );
         let filtering_panel = filtering::Panel::build(
             &filtering_page,
             ctx.clone(),
             Rc::clone(&refresh_holder),
-            Rc::clone(&notify_dirty),
+            Instant::new(ctx.clone(), Rc::clone(&refresh_holder), busy),
         );
 
-        let update_unsaved_banner: Rc<dyn Fn()> = {
-            let stack = stack.clone();
-            let banner = unsaved_banner.clone();
-            let res_panel = resolution_panel.clone();
-            let flt_panel = filtering_panel.clone();
-            let target = Rc::clone(&pending_target);
-            Rc::new(move || {
-                let current = stack
-                    .visible_child_name()
-                    .map(|s| s.to_string())
-                    .unwrap_or_else(|| "status".to_string());
-                let res_dirty = res_panel.is_dirty();
-                let flt_dirty = flt_panel.is_dirty();
-
-                if current != "resolution" && res_dirty && current != "filtering" && flt_dirty {
-                    banner.set_title(
-                        "Tienes cambios sin aplicar en «Resolución DNS» y en «Filtrado»",
-                    );
-                    *target.borrow_mut() = "resolution";
-                    banner.set_revealed(true);
-                } else if current != "resolution" && res_dirty {
-                    banner.set_title("Tienes cambios sin aplicar en «Resolución DNS»");
-                    *target.borrow_mut() = "resolution";
-                    banner.set_revealed(true);
-                } else if current != "filtering" && flt_dirty {
-                    banner.set_title("Tienes cambios sin aplicar en «Filtrado»");
-                    *target.borrow_mut() = "filtering";
-                    banner.set_revealed(true);
-                } else {
-                    banner.set_revealed(false);
-                }
-            })
-        };
-        *on_dirty_slot.borrow_mut() = Some(Rc::clone(&update_unsaved_banner));
-
-        {
-            let update_banner = Rc::clone(&update_unsaved_banner);
-            stack.connect_visible_child_name_notify(move |_| {
-                update_banner();
-            });
+        for page in [&resolution_page, &filtering_page] {
+            page.set_sensitive(false);
         }
-        {
-            let stack = stack.clone();
-            let target = Rc::clone(&pending_target);
-            unsaved_banner.connect_button_clicked(move |_| {
-                stack.set_visible_child_name(*target.borrow());
-            });
-        }
-
         let refresh_fn: Rc<dyn Fn()> = {
             let loader = PageLoader::new(&status_page);
             let ctx = ctx.clone();
@@ -168,7 +102,6 @@ impl DnsPage {
             let filtering_panel = filtering_panel.clone();
             let health = health.clone();
             let rh = Rc::clone(&refresh_holder);
-            let update_banner = Rc::clone(&update_unsaved_banner);
             Rc::new(move || {
                 health.refresh(&ctx, rh.borrow().clone());
                 let eng = Arc::clone(&ctx.engine);
@@ -176,16 +109,23 @@ impl DnsPage {
                 let sp = status_panel.clone();
                 let rp = resolution_panel.clone();
                 let fp = filtering_panel.clone();
-                let ub = Rc::clone(&update_banner);
+                let banner = read_only.clone();
+                let pages = [resolution_page.clone(), filtering_page.clone()];
                 loader.load(
                     &ctx,
-                    move || eng.dns_state(),
-                    move |st| {
+                    move || (eng.dns_state(), aegis_core::system::unavailable_reason()),
+                    move |(st, reason)| {
                         sp.render(&st);
                         rp.sync_from_live(&st.settings.resolution);
                         fp.sync_from_live(&st.settings.filtering, st.settings.resolution.mode);
                         *ls.borrow_mut() = Some(st);
-                        ub();
+                        banner.set_revealed(reason.is_some());
+                        for page in &pages {
+                            page.set_sensitive(reason.is_none());
+                        }
+                        if let Some(reason) = reason {
+                            banner.set_title(&format!("Ajustes de solo lectura. {reason}."));
+                        }
                     },
                 );
             })
