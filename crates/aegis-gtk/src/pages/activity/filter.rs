@@ -3,6 +3,7 @@ use super::model::{LogEntry, LogSeverity, LogSource};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum FilterKind {
     Relevant,
+    Unread,
     All,
     Alerts,
     Changes,
@@ -15,6 +16,7 @@ pub enum FilterKind {
 impl FilterKind {
     pub const ALL_CHIPS: &'static [(Self, &'static str)] = &[
         (Self::Relevant, "Relevantes"),
+        (Self::Unread, "Sin leer"),
         (Self::All, "Todo"),
         (Self::Alerts, "Alertas"),
         (Self::Changes, "Cambios"),
@@ -31,6 +33,7 @@ impl FilterKind {
     pub fn matches(self, entry: &LogEntry) -> bool {
         match self {
             Self::Relevant => !entry.is_live_stream,
+            Self::Unread => entry.unread,
             Self::All => true,
             Self::Alerts => {
                 matches!(entry.severity, LogSeverity::Critical | LogSeverity::Warn)
@@ -45,17 +48,21 @@ impl FilterKind {
     }
 }
 
+/// `open_id` is the entry shown in the detail panel. Opening an entry marks it read, so the
+/// unread filter keeps that one listed until the user leaves it.
 pub fn filter_entries<'a>(
     entries: &'a [LogEntry],
     kind: FilterKind,
     severity: Option<LogSeverity>,
     query: &str,
+    open_id: Option<&str>,
 ) -> Vec<&'a LogEntry> {
     let q = query.trim().to_lowercase();
     let mut items = Vec::new();
 
     for entry in entries {
-        if !kind.matches(entry) {
+        let still_open = kind == FilterKind::Unread && open_id == Some(entry.id.as_str());
+        if !kind.matches(entry) && !still_open {
             continue;
         }
         if let Some(sev) = severity

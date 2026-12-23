@@ -14,6 +14,10 @@ pub(crate) fn resolve_route(raw: &str) -> Route {
             page: "activity",
             subtab: Some("edr"),
         },
+        "activity-unread" => Route {
+            page: "activity",
+            subtab: Some("unread"),
+        },
         "activity-alerts" => Route {
             page: "activity",
             subtab: Some("alerts-only"),
@@ -117,6 +121,13 @@ mod tests {
                 Route {
                     page: "activity",
                     subtab: Some("alerts"),
+                },
+            ),
+            (
+                "activity-unread",
+                Route {
+                    page: "activity",
+                    subtab: Some("unread"),
                 },
             ),
             (

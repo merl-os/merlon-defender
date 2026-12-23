@@ -470,14 +470,47 @@ mod tests {
         let timeline = merge_timeline(&notices, &[], &HashSet::new(), &history, &live);
         assert_eq!(timeline.len(), 3);
 
-        let rel = filter_entries(&timeline, FilterKind::Relevant, None, "");
+        let rel = filter_entries(&timeline, FilterKind::Relevant, None, "", None);
         assert_eq!(rel.len(), 2);
         assert!(rel.iter().all(|e| !e.is_live_stream));
 
-        let all = filter_entries(&timeline, FilterKind::All, None, "");
+        let all = filter_entries(&timeline, FilterKind::All, None, "", None);
         assert_eq!(all.len(), 3);
 
-        let dns = filter_entries(&timeline, FilterKind::Dns, None, "");
+        let dns = filter_entries(&timeline, FilterKind::Dns, None, "", None);
         assert_eq!(dns.len(), 2);
+    }
+
+    #[test]
+    fn unread_filter_keeps_only_unread_entries_and_the_open_one() {
+        let mut read = sample_notice(1_000_000, "vaults", vec![]);
+        read.read = true;
+        let mut resolved = sample_notice(2_000_000, "dns", vec![]);
+        resolved.resolved_at = Some(2_500_000);
+        let notices = vec![read, resolved, sample_notice(3_000_000, "vaults", vec![])];
+        let alerts = vec![sample_edr("alert-1"), sample_edr("alert-2")];
+        let marks = HashSet::from([read_state::key(&alerts[0])]);
+        let timeline = merge_timeline(&notices, &alerts, &marks, &[], &[]);
+        assert_eq!(timeline.len(), 5);
+
+        let unread_ids = |query: &str, open: Option<&str>| -> HashSet<String> {
+            filter_entries(&timeline, FilterKind::Unread, None, query, open)
+                .into_iter()
+                .map(|e| e.id.clone())
+                .collect()
+        };
+        let edr_id = format!("edr:{}", read_state::key(&alerts[1]));
+        let pending = HashSet::from(["notice:3000000".to_string(), edr_id]);
+        assert_eq!(unread_ids("", None), pending);
+
+        // Opening an entry marks it read, but it stays listed while its detail is open.
+        let with_open = unread_ids("", Some("notice:1000000"));
+        assert_eq!(with_open.len(), 3);
+        assert!(with_open.contains("notice:1000000"));
+
+        // Search still applies to the open entry, and other filters ignore it.
+        assert!(unread_ids("inexistente", Some("notice:1000000")).is_empty());
+        let edr = filter_entries(&timeline, FilterKind::Edr, None, "", Some("notice:1000000"));
+        assert_eq!(edr.len(), 2);
     }
 }

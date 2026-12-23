@@ -182,13 +182,25 @@ impl ActivityPage {
                     &data.live_events,
                 );
                 let query = search_query.borrow().clone();
-                let filtered = filter_entries(&merged, fk, severity_filter.get(), &query);
+                let severity = severity_filter.get();
+                let target_id = selected_id.borrow().clone();
+                let filtered = filter_entries(&merged, fk, severity, &query, target_id.as_deref());
 
-                count_label.set_text(&format!("{} entradas", filtered.len()));
+                count_label.set_text(&if fk == FilterKind::Unread {
+                    format!("{} sin leer", filtered.iter().filter(|e| e.unread).count())
+                } else {
+                    format!("{} entradas", filtered.len())
+                });
 
                 let owned: Vec<LogEntry> = filtered.into_iter().cloned().collect();
                 if owned.is_empty() {
-                    let empty = gtk::Label::new(Some("Sin entradas para este filtro"));
+                    let all_read =
+                        fk == FilterKind::Unread && severity.is_none() && query.trim().is_empty();
+                    let empty = gtk::Label::new(Some(if all_read {
+                        "No hay nada sin leer"
+                    } else {
+                        "Sin entradas para este filtro"
+                    }));
                     empty.add_css_class("dim-label");
                     empty.set_margin_top(28);
                     empty.set_margin_bottom(28);
@@ -204,7 +216,6 @@ impl ActivityPage {
                     return;
                 }
 
-                let target_id = selected_id.borrow().clone();
                 let mut row_to_select: Option<(gtk::ListBoxRow, LogEntry)> = None;
 
                 for entry in &owned {
@@ -328,6 +339,7 @@ impl ActivityPage {
             let rebuilding = Rc::clone(&rebuilding);
             let detail = Rc::clone(&detail);
             let render = Rc::clone(&render_list);
+            let fk = Rc::clone(&filter_kind);
             list.connect_row_selected(move |_, opt_row| {
                 if rebuilding.get() {
                     return;
@@ -335,6 +347,9 @@ impl ActivityPage {
                 let Some(row) = opt_row else {
                     *sel_id.borrow_mut() = None;
                     detail.hide();
+                    if fk.get() == FilterKind::Unread {
+                        render();
+                    }
                     return;
                 };
                 let idx = row.index();
@@ -376,11 +391,16 @@ impl ActivityPage {
             let list = list.clone();
             let sel_id = Rc::clone(&selected_id);
             let rebuilding = Rc::clone(&rebuilding);
+            let fk = Rc::clone(&filter_kind);
+            let render = Rc::clone(&render_list);
             detail.set_on_close(move || {
                 rebuilding.set(true);
                 *sel_id.borrow_mut() = None;
                 list.unselect_all();
                 rebuilding.set(false);
+                if fk.get() == FilterKind::Unread {
+                    render();
+                }
             });
         }
         {
@@ -396,9 +416,16 @@ impl ActivityPage {
             let refresh = Rc::clone(&refresh_fn);
             let sync = Rc::clone(&sync_timer);
             let cached = Rc::clone(&cached);
+            let sel_id = Rc::clone(&selected_id);
+            let detail = Rc::clone(&detail);
             btn.connect_toggled(move |b| {
                 if b.is_active() {
                     fk.set(kind);
+                    if kind == FilterKind::Unread {
+                        // Start from unread entries only, without the one left open before.
+                        *sel_id.borrow_mut() = None;
+                        detail.hide();
+                    }
                     if kind.includes_live_stream() && cached.borrow().live_events.is_empty() {
                         refresh(true);
                     } else {
@@ -550,6 +577,7 @@ impl ActivityPage {
     pub fn select_tab(&self, tab: &str) {
         let kind = match tab {
             "edr" => FilterKind::Edr,
+            "unread" => FilterKind::Unread,
             "alerts-only" => FilterKind::Alerts,
             "events" | "all" => FilterKind::All,
             "history" | "changes" => FilterKind::Changes,

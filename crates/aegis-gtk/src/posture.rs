@@ -307,7 +307,6 @@ pub fn compute_posture(
 ) -> PostureReport {
     let edr_alerts = edr.map(|s| s.recent_alerts.as_slice()).unwrap_or(&[]);
     let unread_alerts = collect_unread_alerts(persisted_notices, edr_alerts, edr_read_marks);
-    let unread_edr_count = unread_alerts.iter().filter(|a| a.is_edr).count();
 
     let sensor_issues = edr.map(sensor_issues).unwrap_or_default();
 
@@ -364,8 +363,8 @@ pub fn compute_posture(
         unverified_count,
     );
 
-    let alerts_route = if alerts_count > 0 && unread_edr_count == alerts_count {
-        "activity-edr"
+    let alerts_route = if alerts_count > 0 {
+        "activity-unread"
     } else {
         "activity-alerts"
     };
@@ -480,7 +479,7 @@ mod tests {
         assert_eq!(report.overall_severity, Severity::Critical);
         assert!(report.hero_title.contains("1 alerta sin leer"));
         assert!(report.hero_title.contains("1 sensor por revisar"));
-        assert_eq!(report.alerts_route, "activity-edr");
+        assert_eq!(report.alerts_route, "activity-unread");
         assert_eq!(report.first_posture_target, "edr");
     }
 
@@ -496,6 +495,7 @@ mod tests {
 
         let report = compute_posture(None, Some(&edr), &[], &marks);
         assert_eq!(report.unread_alerts.len(), 0);
+        assert_eq!(report.alerts_route, "activity-alerts");
         assert_eq!(report.posture_issues_count(), 0);
         assert!(!report.has_attention_items());
         assert_eq!(report.overall_severity, Severity::Ok);
