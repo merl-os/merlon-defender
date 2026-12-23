@@ -20,6 +20,7 @@ mod updates;
 mod vaults;
 use crate::alerts::check_edr_alerts;
 use crate::alerts::check_persistence_fim;
+use crate::alerts::protect_autostart;
 use crate::privacy_tasks::check_bluetooth_auto_off;
 use crate::privacy_tasks::spawn_clipboard_autoclear_loop;
 use crate::privacy_tasks::spawn_vault_monitor_loop;
@@ -83,6 +84,7 @@ fn run_once(
     // EDR real-time threat alerts are NEVER suppressed during boot or maintenance
     let (edr_alert_count, last_alert_summary) = check_edr_alerts(state, interactive);
     check_persistence_fim(state, interactive);
+    protect_autostart(state);
     check_ostree_staged(state, interactive);
     check_nvidia_flatpak_sync(state, interactive);
     check_flatpak_updates(state, interactive);
@@ -170,6 +172,9 @@ fn main() {
     // Start integrated Vault Monitor & Auto-Lock loop immediately so vault state is live from second 0
     spawn_vault_monitor_loop(engine.config.clone(), tray.clone());
     unlock::spawn();
+
+    // Before the desktop starts the login entries
+    protect_autostart(&mut state);
 
     // Small startup delay on login so KDE notification daemon is ready
     thread::sleep(Duration::from_secs(5));

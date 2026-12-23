@@ -29,6 +29,7 @@ pub use inventory::{
     list_flatpak_apps, list_flatpak_apps_for_config, list_flatpak_apps_for_config_with_env,
     list_flatpak_apps_with_env,
 };
+pub use launchers::{protect_autostart, protect_autostart_with_env};
 pub(crate) use plasma::{expand_tilde_path, is_path_mounted_with_env};
 pub use plasma::{
     is_vault_mounted, open_vault_by_device, open_vault_by_device_with_env,

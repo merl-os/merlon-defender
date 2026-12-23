@@ -1,6 +1,6 @@
 use super::creation::prompt_password_with_env;
 use super::filesystem::{dir_is_non_empty, unmount_fuse_path_with_env};
-use super::launchers::unwrap_flatpak_launcher_with_env;
+use super::launchers::{unwrap_autostart_with_env, unwrap_flatpak_launcher_with_env};
 use super::migration;
 use super::plasma::{dbus_vault_cmd_with_env, is_path_mounted_with_env, parse_plasmavaultrc};
 use super::registration::{notify_kde_vault_daemon, unregister_from_plasmavaultrc_with_env};
@@ -341,6 +341,7 @@ pub fn decrypt_flatpak_app_with_env(
     }
     notify_kde_vault_daemon(env);
     let _ = unwrap_flatpak_launcher_with_env(app_id, env);
+    unwrap_autostart_with_env(app_id, env);
     // Keep the key if the encrypted files cannot be removed.
     if let Err(e) = fs::remove_dir_all(&real_enc_dir) {
         cleanup_notes.push(format!("carpeta cifrada · {e}"));

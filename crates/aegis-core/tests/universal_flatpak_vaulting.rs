@@ -1,3 +1,5 @@
+#[path = "universal_flatpak_vaulting/autostart.rs"]
+mod autostart;
 #[path = "universal_flatpak_vaulting/environment.rs"]
 mod environment;
 #[path = "universal_flatpak_vaulting/interrupted.rs"]

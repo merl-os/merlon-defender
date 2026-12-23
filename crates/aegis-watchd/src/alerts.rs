@@ -194,6 +194,25 @@ pub(super) fn check_persistence_fim(state: &mut WatchState, interactive: bool) {
     state.persistence_fingerprints = current;
 }
 
+/// Keeps the login entries of encrypted applications behind their vault.
+/// Only what Aegis itself rewrites is left out of the integrity check.
+pub(super) fn protect_autostart(state: &mut WatchState) {
+    let known: Vec<String> = state
+        .persistence_fingerprints
+        .iter()
+        .filter(|(path, fp)| file_fingerprint(std::path::Path::new(path)).as_ref() == Some(fp))
+        .map(|(path, _)| path.clone())
+        .collect();
+    for path in aegis_core::vault_manager::protect_autostart() {
+        let key = path.to_string_lossy().to_string();
+        if known.contains(&key)
+            && let Some(fp) = file_fingerprint(&path)
+        {
+            state.persistence_fingerprints.insert(key, fp);
+        }
+    }
+}
+
 fn lost_log_access(previous: edr::EventLogStatus, current: edr::EventLogStatus) -> bool {
     use edr::EventLogStatus::*;
     matches!(
