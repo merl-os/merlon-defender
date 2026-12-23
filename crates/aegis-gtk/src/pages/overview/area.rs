@@ -5,8 +5,8 @@
 //! is the first thing shown. Anything else is done in the page of the area, not here.
 use crate::diagnostics::{
     area_meta, area_summary, check_detail_es, check_remediation_es, check_title_es, is_settled,
-    needs_review, page_label, quick_action_for_check, severity_icon, severity_priority,
-    status_text, worst,
+    needs_review, page_label, quick_action_for_check, settled_summary, severity_icon,
+    severity_priority, status_text, worst,
 };
 use crate::posture::{SensorAction, SensorIssue};
 use crate::ui_helpers::{AppCtx, RefreshSlot};
@@ -26,23 +26,6 @@ struct AreaCheck {
     severity: Severity,
     /// Button label and action ID that fix this finding.
     fix: Option<(&'static str, &'static str)>,
-}
-
-/// Title of the line that folds the checks with nothing to do.
-fn settled_summary(severities: &[Severity]) -> String {
-    let correct = severities.iter().filter(|s| **s == Severity::Ok).count();
-    let skipped = severities.len() - correct;
-    let correct_text = match correct {
-        1 => "1 comprobación correcta".to_owned(),
-        n => format!("{n} comprobaciones correctas"),
-    };
-    match (correct, skipped) {
-        (_, 0) => correct_text,
-        (0, 1) => "1 comprobación no aplica".into(),
-        (0, n) => format!("{n} comprobaciones no aplican"),
-        (_, 1) => format!("{correct_text} · 1 no aplica"),
-        (_, n) => format!("{correct_text} · {n} no aplican"),
-    }
 }
 
 fn action_button(ctx: &AppCtx, refresh: &RefreshSlot, label: &str, action_id: &str) -> gtk::Button {
@@ -296,23 +279,4 @@ pub fn build_sensors_area_row(
     add_checks(ctx, refresh, &area, checks);
     add_page_link(ctx, &area, "edr");
     (worst(&severities), area)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use Severity::{NotApplicable, Ok};
-
-    #[test]
-    fn folded_line_never_counts_skipped_checks_as_correct() {
-        assert_eq!(settled_summary(&[Ok]), "1 comprobación correcta");
-        assert_eq!(
-            settled_summary(&[Ok, Ok, NotApplicable]),
-            "2 comprobaciones correctas · 1 no aplica"
-        );
-        assert_eq!(
-            settled_summary(&[NotApplicable]),
-            "1 comprobación no aplica"
-        );
-    }
 }

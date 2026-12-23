@@ -1,6 +1,10 @@
-use crate::ui_helpers::{AppCtx, clear_listbox, status_pill};
+use crate::diagnostics::{
+    area_summary, is_settled, row_status, settled_summary, severity_icon, severity_priority,
+    status_text, worst,
+};
+use crate::ui_helpers::{AppCtx, clear_box, clear_listbox};
 use adw::prelude::*;
-use aegis_core::model::{ProvisionStatus, Severity};
+use aegis_core::model::{BiosReport, HsiItem, ProvisionStatus, Severity};
 use gtk4 as gtk;
 use libadwaita as adw;
 use std::rc::Rc;
@@ -37,6 +41,8 @@ impl FirmwarePage {
         hsi_list.add_css_class("boxed-list");
         hsi_list.set_selection_mode(gtk::SelectionMode::None);
         hsi_group.add(&hsi_list);
+        let hsi_status = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        hsi_group.set_header_suffix(Some(&hsi_status));
         page.add(&hsi_group);
         page.add(&maintenance_group(&ctx));
 
@@ -45,10 +51,12 @@ impl FirmwarePage {
             let eng = Arc::clone(&ctx.engine);
             let dmi_list = dmi_list.clone();
             let hsi_list = hsi_list.clone();
+            let hsi_status = hsi_status.clone();
             ctx.spawn_bg(
                 move || eng.inspect_bios(),
                 move |bios| {
                     clear_listbox(&dmi_list);
+                    dmi_list.append(&secure_boot_row(&bios));
                     let rows = [
                         (
                             "Placa base",
@@ -57,14 +65,6 @@ impl FirmwarePage {
                         (
                             "Versión de BIOS",
                             format!("{} ({})", bios.bios_version, bios.bios_date),
-                        ),
-                        (
-                            "Secure Boot",
-                            if bios.secure_boot_enabled {
-                                "Activado (UEFI User Mode)".to_string()
-                            } else {
-                                "Desactivado".to_string()
-                            },
                         ),
                         (
                             "Nivel HSI (fwupd)",
@@ -81,49 +81,23 @@ impl FirmwarePage {
                             },
                         ),
                     ];
-                    for (k, v) in rows {
-                        let r = adw::ActionRow::builder().use_markup(false).build();
-                        r.set_title(k);
-                        r.set_subtitle(&v);
-                        if k == "Secure Boot" {
-                            r.add_suffix(&status_pill(
-                                if bios.secure_boot_enabled {
-                                    "ACTIVO"
-                                } else {
-                                    "INACTIVO"
-                                },
-                                if bios.secure_boot_enabled {
-                                    "aegis-pill-ok"
-                                } else {
-                                    "aegis-pill-err"
-                                },
-                            ));
-                        }
-                        dmi_list.append(&r);
+                    for (title, value) in rows {
+                        dmi_list.append(&text_row(title, &value));
                     }
 
                     clear_listbox(&hsi_list);
+                    clear_box(&hsi_status);
                     if bios.hsi_items.is_empty() {
-                        let r = adw::ActionRow::builder().use_markup(false).build();
-                        r.set_title("Sin comprobaciones HSI disponibles");
-                        r.set_subtitle("Ejecuta `fwupdmgr security` para inspeccionar soporte HSI");
-                        hsi_list.append(&r);
+                        hsi_list.append(&text_row(
+                            "Sin comprobaciones HSI disponibles",
+                            "Ejecuta `fwupdmgr security` para inspeccionar soporte HSI",
+                        ));
                     } else {
-                        for chk in bios.hsi_items {
-                            let r = adw::ActionRow::builder().use_markup(false).build();
-                            r.set_title(&chk.title);
-                            r.set_subtitle(&chk.detail);
-                            let (lbl, css) = match chk.status {
-                                Severity::Ok => ("OK", "aegis-pill-ok"),
-                                Severity::Warn => ("AVISO", "aegis-pill-warn"),
-                                Severity::Critical => ("CRÍTICO", "aegis-pill-err"),
-                                Severity::Unknown => ("Sin datos", "aegis-pill-muted"),
-                                Severity::Error => ("Error", "aegis-pill-muted"),
-                                Severity::NotApplicable => ("N/A", "aegis-pill-muted"),
-                            };
-                            r.add_suffix(&status_pill(lbl, css));
-                            hsi_list.append(&r);
-                        }
+                        let severities: Vec<_> =
+                            bios.hsi_items.iter().map(|item| item.status).collect();
+                        hsi_status
+                            .append(&status_text(&area_summary(&severities), worst(&severities)));
+                        show_hsi_items(&hsi_list, bios.hsi_items);
                     }
                 },
             );
@@ -138,6 +112,68 @@ impl FirmwarePage {
     pub fn refresh(&self) {
         (self.refresh_fn)();
     }
+}
+
+/// Text goes in after construction: until then the row still parses it as markup.
+fn text_row(title: &str, subtitle: &str) -> adw::ActionRow {
+    let row = adw::ActionRow::builder().use_markup(false).build();
+    row.set_title(title);
+    row.set_subtitle(subtitle);
+    row
+}
+
+fn secure_boot_row(bios: &BiosReport) -> adw::ActionRow {
+    let (detail, status, severity) = match (bios.secure_boot_enabled, bios.setup_mode) {
+        (true, false) => (
+            "El firmware comprueba qué software puede arrancar.",
+            "Activo",
+            Severity::Ok,
+        ),
+        (true, true) => (
+            "UEFI permite cambiar las claves sin autenticar los cambios.",
+            "Modo de configuración",
+            Severity::Warn,
+        ),
+        (false, _) => (
+            "Actívalo en la configuración UEFI.",
+            "Desactivado",
+            Severity::Critical,
+        ),
+    };
+    let row = text_row("Secure Boot", detail);
+    row.add_suffix(&status_text(status, severity));
+    row
+}
+
+fn hsi_row(item: &HsiItem) -> adw::ActionRow {
+    let row = text_row(&item.title, &item.detail);
+    row.add_prefix(&severity_icon(item.status));
+    row
+}
+
+/// Pending checks go first. The rest are folded so they do not hide them.
+fn show_hsi_items(list: &gtk::ListBox, mut items: Vec<HsiItem>) {
+    items.sort_by_key(|item| severity_priority(item.status));
+    let (settled, open): (Vec<_>, Vec<_>) =
+        items.into_iter().partition(|item| is_settled(item.status));
+    for item in &open {
+        list.append(&hsi_row(item));
+    }
+    if open.is_empty() || settled.is_empty() {
+        for item in &settled {
+            list.append(&hsi_row(item));
+        }
+        return;
+    }
+    let severities: Vec<_> = settled.iter().map(|item| item.status).collect();
+    let folded = adw::ExpanderRow::builder()
+        .title(settled_summary(&severities))
+        .build();
+    folded.add_prefix(&severity_icon(worst(&severities)));
+    for item in &settled {
+        folded.add_row(&hsi_row(item));
+    }
+    list.append(&folded);
 }
 
 fn maintenance_group(ctx: &AppCtx) -> adw::PreferencesGroup {
@@ -234,28 +270,41 @@ impl PlanPage {
         list.add_css_class("boxed-list");
         list.set_selection_mode(gtk::SelectionMode::None);
         group.add(&list);
+        let summary = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        group.set_header_suffix(Some(&summary));
         page.add(&group);
 
         let refresh_fn: Rc<dyn Fn()> = Rc::new(move || {
             let eng = Arc::clone(&ctx.engine);
             let list = list.clone();
+            let summary = summary.clone();
             ctx.inspect(crate::audit_cache::View::Plan, move |snap| {
                 let steps = eng.provision_plan(&snap);
                 clear_listbox(&list);
+                clear_box(&summary);
+                let pending = steps
+                    .iter()
+                    .filter(|step| step.status == ProvisionStatus::Pending)
+                    .count();
+                summary.append(&match pending {
+                    0 => status_text("Sin pasos pendientes", Severity::Ok),
+                    1 => status_text("1 paso pendiente", Severity::Warn),
+                    n => status_text(&format!("{n} pasos pendientes"), Severity::Warn),
+                });
                 for st in steps {
-                    let row = adw::ActionRow::builder().use_markup(false).build();
-                    row.set_title(&st.title);
                     let sub = match st.lesson_note {
                         Some(note) => format!("{} — Regla clave: {note}", st.summary),
                         None => st.summary,
                     };
-                    row.set_subtitle(&sub);
-                    let (lbl, css) = match st.status {
-                        ProvisionStatus::Applied => ("APLICADO", "aegis-pill-ok"),
-                        ProvisionStatus::Pending => ("PENDIENTE", "aegis-pill-warn"),
-                        ProvisionStatus::Manual => ("MANUAL", "aegis-pill-accent"),
+                    let row = text_row(&st.title, &sub);
+                    let (label, severity) = match st.status {
+                        ProvisionStatus::Applied => ("Aplicado", Severity::Ok),
+                        ProvisionStatus::Pending => ("Pendiente", Severity::Warn),
+                        ProvisionStatus::Manual => ("Manual", Severity::NotApplicable),
                     };
-                    row.add_suffix(&status_pill(lbl, css));
+                    let status = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+                    row_status(&status, label, severity);
+                    row.add_suffix(&status);
                     list.append(&row);
                 }
             });

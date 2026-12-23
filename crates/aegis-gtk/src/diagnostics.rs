@@ -10,17 +10,6 @@ use libadwaita as adw;
 use std::rc::Rc;
 use std::sync::Arc;
 
-pub fn severity_pill(sev: Severity) -> (&'static str, &'static str) {
-    match sev {
-        Severity::Ok => ("OK", "aegis-pill-ok"),
-        Severity::Warn => ("AVISO", "aegis-pill-warn"),
-        Severity::Critical => ("CRÍTICO", "aegis-pill-err"),
-        Severity::Unknown => ("Sin datos", "aegis-pill-muted"),
-        Severity::Error => ("Error", "aegis-pill-muted"),
-        Severity::NotApplicable => ("N/A", "aegis-pill-muted"),
-    }
-}
-
 /// Color class for text and icons. Only findings that need review get one.
 pub fn severity_color(sev: Severity) -> Option<&'static str> {
     match sev {
@@ -124,6 +113,23 @@ pub fn area_summary(severities: &[Severity]) -> String {
         (0, n) => format!("{n} sin verificar"),
         (n, 0) => format!("{n} por revisar"),
         (n, m) => format!("{n} por revisar · {m} sin verificar"),
+    }
+}
+
+/// Title of the line that folds the checks with nothing to do.
+pub fn settled_summary(severities: &[Severity]) -> String {
+    let correct = severities.iter().filter(|s| **s == Severity::Ok).count();
+    let skipped = severities.len() - correct;
+    let correct_text = match correct {
+        1 => "1 comprobación correcta".to_owned(),
+        n => format!("{n} comprobaciones correctas"),
+    };
+    match (correct, skipped) {
+        (_, 0) => correct_text,
+        (0, 1) => "1 comprobación no aplica".into(),
+        (0, n) => format!("{n} comprobaciones no aplican"),
+        (_, 1) => format!("{correct_text} · 1 no aplica"),
+        (_, n) => format!("{correct_text} · {n} no aplican"),
     }
 }
 
@@ -330,5 +336,18 @@ mod tests {
         );
         assert_eq!(area_summary(&[NotApplicable]), "No aplica");
         assert_eq!(area_summary(&[]), "No aplica");
+    }
+
+    #[test]
+    fn folded_line_never_counts_skipped_checks_as_correct() {
+        assert_eq!(settled_summary(&[Ok]), "1 comprobación correcta");
+        assert_eq!(
+            settled_summary(&[Ok, Ok, NotApplicable]),
+            "2 comprobaciones correctas · 1 no aplica"
+        );
+        assert_eq!(
+            settled_summary(&[NotApplicable]),
+            "1 comprobación no aplica"
+        );
     }
 }
