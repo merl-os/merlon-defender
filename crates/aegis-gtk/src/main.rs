@@ -403,6 +403,10 @@ fn build_main_window(app: &adw::Application, initial_route: Route) -> WindowHand
 
     // Select initial page
     navigate(initial_route);
+    // Otherwise the first sidebar row takes the initial focus and also looks selected.
+    if let Some(row) = sidebar.rows.get(initial_route.page) {
+        gtk::prelude::GtkWindowExt::set_focus(&window, Some(row));
+    }
     window.present();
 
     WindowHandle {
