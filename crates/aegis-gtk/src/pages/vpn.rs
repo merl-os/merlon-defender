@@ -1,8 +1,10 @@
+use crate::diagnostics::status_text;
 use crate::ui_helpers::Field;
 use crate::ui_helpers::{
-    AppCtx, clear_listbox, prompt_single_input, prompt_two_inputs, status_pill,
+    AppCtx, clear_box, clear_listbox, prompt_single_input, prompt_two_inputs, set_css_class,
 };
 use adw::prelude::*;
+use aegis_core::model::Severity;
 use aegis_core::vpn_config::{self, VpnLiveState, VpnMode};
 use gtk4 as gtk;
 use libadwaita as adw;
@@ -38,11 +40,10 @@ impl VpnPage {
         status_row.set_title("Túnel WireGuard");
         status_row.set_subtitle("Comprobando estado...");
 
-        let badge_box = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        badge_box.set_valign(gtk::Align::Center);
+        let status = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         let btn_toggle_vpn = gtk::Button::with_label("Desconectar");
         btn_toggle_vpn.set_valign(gtk::Align::Center);
-        status_row.add_suffix(&badge_box);
+        status_row.add_suffix(&status);
         status_row.add_suffix(&btn_toggle_vpn);
 
         let mode_labels: Vec<&str> = VpnMode::ALL.iter().map(|m| m.label()).collect();
@@ -54,11 +55,7 @@ impl VpnPage {
         mode_row.set_model(Some(&gtk::StringList::new(&mode_labels)));
 
         let live_bypass_row = adw::ActionRow::builder().use_markup(false).build();
-        live_bypass_row.set_title("Procesos saliendo fuera de la VPN ahora mismo");
-        live_bypass_row.set_subtitle("Ninguno activo en vpnbypass.slice");
-        let live_pills = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        live_pills.set_valign(gtk::Align::Center);
-        live_bypass_row.add_suffix(&live_pills);
+        live_bypass_row.set_title("Fuera de la VPN ahora mismo");
 
         status_group.add(&status_row);
         status_group.add(&mode_row);
@@ -84,7 +81,6 @@ impl VpnPage {
             "Destinos IPv4/CIDR que saltan el túnel mediante nftables (fwmark 0xca6c, persistente al reiniciar). Las redes locales LAN ya están excluidas automáticamente.",
         ));
         let btn_add_cidr = gtk::Button::with_label("+ Añadir IP / CIDR");
-        btn_add_cidr.add_css_class("suggested-action");
         btn_add_cidr.set_valign(gtk::Align::Center);
         cidr_group.set_header_suffix(Some(&btn_add_cidr));
 
@@ -115,11 +111,10 @@ impl VpnPage {
         let render_state = {
             let ctx = ctx.clone();
             let status_row = status_row.clone();
-            let badge_box = badge_box.clone();
+            let status = status.clone();
             let btn_toggle_vpn = btn_toggle_vpn.clone();
             let mode_row = mode_row.clone();
             let live_bypass_row = live_bypass_row.clone();
-            let live_pills = live_pills.clone();
             let fp_list = fp_list.clone();
             let cidr_list = cidr_list.clone();
             let desk_list = desk_list.clone();
@@ -129,67 +124,35 @@ impl VpnPage {
             Rc::new(move |st: &VpnLiveState| {
                 syncing.set(true);
 
-                while let Some(ch) = badge_box.first_child() {
-                    badge_box.remove(&ch);
-                }
-                let connected = st.active && st.interface_up;
-                if connected {
-                    badge_box.append(&status_pill("CONECTADA", "aegis-pill-ok"));
+                clear_box(&status);
+                status.append(&if st.active && st.interface_up {
+                    status_text("Conectada", Severity::Ok)
                 } else if st.active {
-                    badge_box.append(&status_pill("INICIANDO", "aegis-pill-warn"));
+                    status_text("Iniciando", Severity::Warn)
                 } else {
-                    badge_box.append(&status_pill("DESCONECTADA", "aegis-pill-warn"));
-                }
-
-                status_row.set_title(&format!(
-                    "{} · interfaz `{}`",
-                    st.service_unit, st.interface
-                ));
+                    status_text("Desconectada", Severity::Warn)
+                });
                 status_row.set_subtitle(&format!(
-                    "{} · {} excepciones configuradas ({} apps Flatpak, {} lanzadores, {} IP/CIDR)",
-                    st.mode.label(),
-                    st.total_exception_count(),
-                    st.bypassed_flatpak_count(),
-                    st.bypassed_desktop_count(),
-                    st.cidr_exceptions.len()
+                    "{} · interfaz {}\n{}",
+                    st.service_unit,
+                    st.interface,
+                    exceptions_summary(st)
                 ));
-
-                if st.active {
-                    btn_toggle_vpn.set_label("Desconectar VPN");
-                    btn_toggle_vpn.add_css_class("destructive-action");
-                    btn_toggle_vpn.remove_css_class("suggested-action");
+                btn_toggle_vpn.set_label(if st.active {
+                    "Desconectar VPN"
                 } else {
-                    btn_toggle_vpn.set_label("Conectar VPN");
-                    btn_toggle_vpn.remove_css_class("destructive-action");
-                    btn_toggle_vpn.add_css_class("suggested-action");
-                }
+                    "Conectar VPN"
+                });
+                set_css_class(&btn_toggle_vpn, "suggested-action", !st.active);
 
                 let m_idx = VpnMode::ALL.iter().position(|m| *m == st.mode).unwrap_or(0) as u32;
                 mode_row.set_selected(m_idx);
 
-                // Live bypassing units
-                while let Some(ch) = live_pills.first_child() {
-                    live_pills.remove(&ch);
-                }
-                if st.running_bypass_units.is_empty() {
-                    live_bypass_row.set_subtitle(&format!(
-                        "{} activo · sin procesos abiertos fuera de la VPN ahora mismo",
-                        st.bypass_slice
-                    ));
+                live_bypass_row.set_subtitle(&if st.running_bypass_units.is_empty() {
+                    "Ninguna aplicación".into()
                 } else {
-                    live_bypass_row.set_subtitle(&format!(
-                        "{} unidad(es) en ejecución dentro de {}",
-                        st.running_bypass_units.len(),
-                        st.bypass_slice
-                    ));
-                    for unit in &st.running_bypass_units {
-                        let pretty = unit
-                            .strip_prefix("app-flatpak-")
-                            .and_then(|s| s.rsplit_once('-').map(|(id, _)| id))
-                            .unwrap_or(unit.as_str());
-                        live_pills.append(&status_pill(pretty, "aegis-pill-warn"));
-                    }
-                }
+                    running_names(&st.running_bypass_units)
+                });
 
                 // Flatpak SwitchRows
                 clear_listbox(&fp_list);
@@ -201,12 +164,11 @@ impl VpnPage {
                     for app in &st.flatpak_apps {
                         let sw = adw::SwitchRow::builder().use_markup(false).build();
                         sw.set_title(&app.name);
+                        // The switch already tells which apps skip the VPN.
                         if app.running_in_bypass {
-                            sw.set_subtitle(&format!("{} · EN VIVO fuera de VPN", app.app_id));
-                        } else if app.bypassed {
-                            sw.set_subtitle(&format!("{} · Directo (sin VPN)", app.app_id));
+                            sw.set_subtitle(&format!("{} · Abierta fuera de la VPN", app.app_id));
                         } else {
-                            sw.set_subtitle(&format!("{} · Protegida por VPN", app.app_id));
+                            sw.set_subtitle(&app.app_id);
                         }
                         sw.set_active(app.bypassed);
 
@@ -253,8 +215,6 @@ impl VpnPage {
                         } else {
                             &entry.label
                         });
-                        row.add_suffix(&status_pill("DIRECTO", "aegis-pill-warn"));
-
                         let rm_btn = gtk::Button::from_icon_name("user-trash-symbolic");
                         rm_btn.add_css_class("flat");
                         rm_btn.set_valign(gtk::Align::Center);
@@ -301,15 +261,7 @@ impl VpnPage {
                     for d in &st.desktop_apps {
                         let sw = adw::SwitchRow::builder().use_markup(false).build();
                         sw.set_title(&d.name);
-                        sw.set_subtitle(&format!(
-                            "{} · {}",
-                            d.desktop_file,
-                            if d.bypassed {
-                                "Lanzada fuera de VPN (sin-warp)"
-                            } else {
-                                "Protegida por VPN"
-                            }
-                        ));
+                        sw.set_subtitle(&d.desktop_file);
                         sw.set_active(d.bypassed);
 
                         let fname = d.desktop_file.clone();
@@ -498,5 +450,56 @@ impl VpnPage {
 
     pub fn refresh(&self) {
         (self.refresh_fn)();
+    }
+}
+
+fn exceptions_summary(st: &VpnLiveState) -> String {
+    let parts: Vec<_> = [
+        (st.bypassed_flatpak_count(), "Flatpak"),
+        (st.bypassed_desktop_count(), "lanzadores"),
+        (st.cidr_exceptions.len(), "IP o subredes"),
+    ]
+    .into_iter()
+    .filter(|(count, _)| *count > 0)
+    .map(|(count, kind)| format!("{kind} {count}"))
+    .collect();
+    if parts.is_empty() {
+        "Sin excepciones".into()
+    } else {
+        format!("Excepciones · {}", parts.join(" · "))
+    }
+}
+
+/// Readable names of the systemd units that run outside the VPN, without repeating an app.
+fn running_names(units: &[String]) -> String {
+    let mut names: Vec<_> = units
+        .iter()
+        .map(|unit| {
+            unit.strip_prefix("app-flatpak-")
+                .and_then(|name| name.rsplit_once('-').map(|(id, _)| id))
+                .unwrap_or(unit)
+        })
+        .collect();
+    names.sort_unstable();
+    names.dedup();
+    names.join(", ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::running_names;
+
+    #[test]
+    fn running_apps_are_listed_once_by_name() {
+        let units = [
+            "app-flatpak-org.example.Game-201.scope",
+            "qbittorrent.service",
+            "app-flatpak-org.example.Game-105.scope",
+        ]
+        .map(String::from);
+        assert_eq!(
+            running_names(&units),
+            "org.example.Game, qbittorrent.service"
+        );
     }
 }
