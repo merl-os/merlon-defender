@@ -7,10 +7,15 @@ El perfil `user` funciona sin instalar componentes de sistema. Para aplicar camb
 El administrador de la distribución debe partir de fuentes revisadas y un entorno de compilación de confianza. En Fedora, estos comandos generan un RPM sin instalarlo.
 
 ```sh
-cargo build --release --locked -p aegis-core --bins
-./scripts/package-admin.sh
-rpm -qplv target/aegis-admin-*.rpm
+./scripts/dev-container.sh rpm
+rpm -qplv target/rpm/aegis-admin-*.rpm
 ```
+
+| Paquete | Contenido |
+| --- | --- |
+| `aegis` | Las aplicaciones, los menús de Dolphin y la unidad del vigilante, para todas las cuentas |
+| `aegis-admin` | Lo que necesita privilegios: es el de la tabla de abajo |
+| `aegis-defaults` | Para la imagen de una distribución: activa el vigilante en todas las cuentas y trae la protección del kernel, la MAC aleatoria en la Wi-Fi y los valores de privacidad |
 
 El paquete local no está firmado. Para distribuirlo, verifica y firma el artefacto con el procedimiento habitual de tu distribución. En Fedora Atomic se puede integrar en la imagen del sistema. Con otros empaquetadores se usan las mismas rutas y permisos de la tabla.
 

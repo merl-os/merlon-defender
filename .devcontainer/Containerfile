@@ -11,6 +11,11 @@ RUN dnf install -y \
     gocryptfs fuse3 \
     && dnf clean all
 
+# System packages (scripts/package.sh)
+RUN dnf install -y --setopt=install_weak_deps=False \
+    rpm-build rpmlint desktop-file-utils systemd-rpm-macros \
+    && dnf clean all
+
 # Dedicated cargo cache inside container volume (separate from host ~/.cargo)
 ENV CARGO_HOME=/var/cache/cargo \
     RUST_BACKTRACE=1

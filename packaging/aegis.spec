@@ -1,0 +1,77 @@
+# Built by scripts/package.sh, which leaves in %%{stage} the files to install.
+%global debug_package %{nil}
+
+Name:           aegis
+Version:        0.1.0
+Release:        2%{?dist}
+Summary:        Security center for the Linux desktop
+License:        GPL-3.0-or-later
+URL:            https://github.com/merl-os/merlon-defender
+
+# Encrypted vaults and the isolated viewer.
+Requires:       bubblewrap
+Requires:       fuse3
+Requires:       gocryptfs
+# Clears the clipboard after a while.
+Requires:       wl-clipboard
+Recommends:     %{name}-admin = %{version}-%{release}
+
+%description
+Security monitoring, audit and control for the Linux desktop: control center, command line tool,
+Landlock sandbox, watchdog with a tray icon, and Dolphin menus.
+
+%package admin
+Summary:        Operaciones administrativas y puente de eventos de Aegis
+Requires:       polkit
+Requires:       systemd
+
+%description admin
+Asistente de administración de Aegis, políticas de Polkit y servicio del puente EDR.
+
+%package defaults
+Summary:        Aegis enabled for every account of a distribution
+BuildArch:      noarch
+Requires:       %{name} = %{version}-%{release}
+Requires:       %{name}-admin = %{version}-%{release}
+Requires(post): systemd
+
+%description defaults
+Starts the Aegis watchdog in every account and ships its kernel hardening, Wi-Fi MAC address
+randomization and privacy defaults. Meant for distribution images.
+
+%install
+cp -a %{stage}/. %{buildroot}/
+
+%check
+desktop-file-validate %{buildroot}%{_datadir}/applications/*.desktop
+
+%post defaults
+systemctl --no-reload --global preset aegis-watchd.service || :
+
+%preun defaults
+if [ $1 -eq 0 ]; then systemctl --no-reload --global disable aegis-watchd.service || :; fi
+
+%files
+%license %{_datadir}/licenses/%{name}
+%{_bindir}/aegis-gtk
+%{_bindir}/aegis-run
+%{_bindir}/aegis-watchd
+%{_bindir}/aegisctl
+%{_datadir}/applications/aegis-gtk.desktop
+%{_datadir}/kio/servicemenus/aegis-*.desktop
+/usr/lib/systemd/user/aegis-watchd.service
+
+%files admin
+%license %{_datadir}/licenses/%{name}-admin
+%{_libexecdir}/aegis-admin
+%{_libexecdir}/aegis-edr-bridge
+%{_datadir}/polkit-1/actions/io.github.catunlock.aegis.policy
+
+%files defaults
+%license %{_datadir}/licenses/%{name}-defaults
+/usr/lib/systemd/user-preset/80-aegis.preset
+%config(noreplace) %{_sysconfdir}/sysctl.d/99-aegis-hardening.conf
+%config(noreplace) %{_sysconfdir}/NetworkManager/conf.d/99-aegis-mac-randomization.conf
+%dir %{_sysconfdir}/skel/.config
+%dir %{_sysconfdir}/skel/.config/aegis
+%config(noreplace) %{_sysconfdir}/skel/.config/aegis/privacy.toml

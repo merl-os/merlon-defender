@@ -20,7 +20,12 @@ pub const TETRAGON_KEYRING_ALLOWED_REL_BINARIES: &[&str] = &[
 ];
 
 /// Root-owned system Aegis binaries also allowed to read `~/.local/share/aegis/keyrings`.
-pub const TETRAGON_KEYRING_ALLOWED_SYS_BINARIES: &[&str] = &["/usr/local/bin/aegisctl"];
+pub const TETRAGON_KEYRING_ALLOWED_SYS_BINARIES: &[&str] = &[
+    "/usr/bin/aegisctl",
+    "/usr/bin/aegis-gtk",
+    "/usr/bin/aegis-watchd",
+    "/usr/local/bin/aegisctl",
+];
 
 /// System binaries allowed by the Tetragon eBPF policy to open protected `~/.ssh/` files.
 pub const TETRAGON_SSH_ALLOWED_BINARIES: &[&str] = &[

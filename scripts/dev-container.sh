@@ -11,6 +11,7 @@
 #   ./scripts/dev-container.sh shell              # Open isolated shell inside /workspace
 #   ./scripts/dev-container.sh test [--offline]   # Run `cargo test --workspace`
 #   ./scripts/dev-container.sh release [--offline]# Build release binaries of main workspace
+#   ./scripts/dev-container.sh rpm [--offline]    # Build the system packages into target/rpm
 #   ./scripts/dev-container.sh gtk [--offline]    # Build `crates/aegis-gtk` release binary
 #   ./scripts/dev-container.sh exec [--offline] -- <cmd...>
 
@@ -98,6 +99,15 @@ case "${CMD}" in
       run_in_container 0 cargo build -p aegis-gtk --release
     fi
     ;;
+  rpm)
+    podman image exists "${IMAGE_NAME}" || "$0" build
+    if [[ "${OFFLINE}" -eq 1 ]]; then
+      run_in_container 0 cargo build --offline --locked --workspace --release
+    else
+      run_in_container 0 cargo build --locked --workspace --release
+    fi
+    run_in_container 0 ./scripts/package.sh
+    ;;
   exec)
     run_in_container 0 "${ARGS[@]}"
     ;;
@@ -108,6 +118,7 @@ Aegis Isolated Devcontainer (Podman)
   ./scripts/dev-container.sh shell [--offline]     Interactive isolated shell (no \$HOME, no D-Bus)
   ./scripts/dev-container.sh test [--offline]      Run cargo test --workspace
   ./scripts/dev-container.sh release [--offline]   Build main workspace release binaries
+  ./scripts/dev-container.sh rpm [--offline]       Build the system packages into target/rpm
   ./scripts/dev-container.sh gtk [--offline]       Build aegis-gtk (GTK4 + Libadwaita) release binary
   ./scripts/dev-container.sh exec [--offline] -- <cmd>
 EOF

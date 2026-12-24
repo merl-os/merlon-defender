@@ -32,6 +32,9 @@ pub struct DolphinMenusStatus {
     pub entries: Vec<DolphinMenuEntry>,
 }
 
+/// Where the system package installs the same menus, for every account.
+pub const SYSTEM_SERVICEMENUS_DIR: &str = "/usr/share/kio/servicemenus";
+
 pub fn servicemenus_dir(home: &Path) -> PathBuf {
     home.join(".local/share/kio/servicemenus")
 }
@@ -141,7 +144,15 @@ pub fn dolphin_menus_status() -> DolphinMenusStatus {
 }
 
 pub fn dolphin_menus_status_with_env(env: &dyn SystemEnv) -> DolphinMenusStatus {
-    let dir = servicemenus_dir(&env.home_dir());
+    let user_dir = servicemenus_dir(&env.home_dir());
+    let system_dir = PathBuf::from(SYSTEM_SERVICEMENUS_DIR);
+    let complete = |dir: &Path| MENU_FILES.iter().all(|f| env.path_exists(&dir.join(f)));
+    // The ones of the account win, as they do for KDE.
+    let dir = if !complete(&user_dir) && complete(&system_dir) {
+        system_dir
+    } else {
+        user_dir
+    };
     let mut entries = Vec::with_capacity(MENU_FILES.len());
     for &name in MENU_FILES {
         let p = dir.join(name);

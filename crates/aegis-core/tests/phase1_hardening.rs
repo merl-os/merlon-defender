@@ -137,6 +137,21 @@ fn dolphin_menus_install_status_and_uninstall_roundtrip() {
     assert_eq!(removed, desktop_menus::MENU_FILES.len());
     assert!(!desktop_menus::dolphin_menus_status_with_env(&env).all_installed);
 
+    // The system package installs them for every account.
+    let system_dir = root.join("usr/share/kio/servicemenus");
+    fs::create_dir_all(&system_dir).unwrap();
+    for file in desktop_menus::MENU_FILES {
+        fs::write(system_dir.join(file), "").unwrap();
+    }
+    let packaged = desktop_menus::dolphin_menus_status_with_env(&env);
+    assert!(packaged.all_installed);
+    assert_eq!(packaged.directory, desktop_menus::SYSTEM_SERVICEMENUS_DIR);
+    // Removing the ones of the account never touches the ones of the system.
+    assert_eq!(
+        desktop_menus::uninstall_dolphin_menus_with_env(&env).unwrap(),
+        0
+    );
+
     let _ = fs::remove_dir_all(&root);
 }
 
