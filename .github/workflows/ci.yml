@@ -137,15 +137,15 @@ jobs:
       matrix:
         include:
           - distro: kinoite
-            image: registry.fedoraproject.org/fedora:latest
+            image: registry.fedoraproject.org/fedora-toolbox:45
           - distro: fedora
-            image: registry.fedoraproject.org/fedora:latest
+            image: registry.fedoraproject.org/fedora-toolbox:45
           - distro: ubuntu
             image: docker.io/library/ubuntu:24.04
           - distro: cachyos
             image: docker.io/library/archlinux:latest
           - distro: bluefin
-            image: registry.fedoraproject.org/fedora:latest
+            image: registry.fedoraproject.org/fedora-toolbox:45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

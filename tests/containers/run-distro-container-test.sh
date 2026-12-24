@@ -83,12 +83,9 @@ if [[ "$CONTAINER_ENGINE" != "podman" && "$CONTAINER_ENGINE" != "docker" ]]; the
     exit 1
 fi
 
+# The plain fedora image has neither setpriv nor python3, which the checks below use.
 if [[ -z "$BASE_TOOLBOX_IMAGE" ]]; then
-    if [[ "$CONTAINER_ENGINE" == "podman" ]] && podman image exists registry.fedoraproject.org/fedora-toolbox:45 2>/dev/null; then
-        BASE_TOOLBOX_IMAGE="registry.fedoraproject.org/fedora-toolbox:45"
-    else
-        BASE_TOOLBOX_IMAGE="registry.fedoraproject.org/fedora:latest"
-    fi
+    BASE_TOOLBOX_IMAGE="registry.fedoraproject.org/fedora-toolbox:45"
 fi
 
 if [[ -z "$AEGISCTL_BIN" ]]; then
