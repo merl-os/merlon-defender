@@ -21,6 +21,22 @@ pub fn mark_entry_read(entry: &LogEntry) {
     }
 }
 
+pub fn build_empty_row(all_read: bool) -> gtk::ListBoxRow {
+    let empty = gtk::Label::new(Some(if all_read {
+        "No hay nada sin leer"
+    } else {
+        "Sin entradas para este filtro"
+    }));
+    empty.add_css_class("dim-label");
+    empty.set_margin_top(28);
+    empty.set_margin_bottom(28);
+    gtk::ListBoxRow::builder()
+        .selectable(false)
+        .activatable(false)
+        .child(&empty)
+        .build()
+}
+
 pub fn confirm_clear_log(ctx: &AppCtx, on_cleared: impl Fn() + 'static) {
     let dialog = adw::AlertDialog::new(
         Some("¿Limpiar el registro de Aegis?"),

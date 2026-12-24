@@ -12,11 +12,11 @@ use aegis_core::history::Entry as HistoryEntry;
 use aegis_core::model::ActivityEvent;
 use aegis_core::notices as core_notices;
 use detail_panel::DetailPanel;
-use filter::{FilterKind, filter_entries};
+use filter::{FilterKind, build_filter_chips, filter_entries};
 use gtk4::{self as gtk, glib};
 use libadwaita as adw;
 use model::{LogEntry, LogSeverity, merge_timeline};
-use row::{build_log_row, confirm_clear_log, mark_entry_read};
+use row::{build_empty_row, build_log_row, confirm_clear_log, mark_entry_read};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -92,29 +92,7 @@ impl ActivityPage {
         row_top.append(&btn_clear);
 
         let row_chips = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        let chips_box = gtk::Box::new(gtk::Orientation::Horizontal, 4);
-        let mut filter_buttons = HashMap::new();
-        let mut first_chip: Option<gtk::ToggleButton> = None;
-        for &(kind, label) in FilterKind::ALL_CHIPS {
-            let btn = gtk::ToggleButton::with_label(label);
-            btn.add_css_class("flat");
-            btn.add_css_class("aegis-chip");
-            if let Some(ref group_head) = first_chip {
-                btn.set_group(Some(group_head));
-            } else {
-                btn.set_active(true);
-                first_chip = Some(btn.clone());
-            }
-            chips_box.append(&btn);
-            filter_buttons.insert(kind, btn);
-        }
-
-        let chips_scroll = gtk::ScrolledWindow::builder()
-            .hscrollbar_policy(gtk::PolicyType::Automatic)
-            .vscrollbar_policy(gtk::PolicyType::Never)
-            .hexpand(true)
-            .child(&chips_box)
-            .build();
+        let (chips_scroll, filter_buttons) = build_filter_chips();
 
         let count_label = gtk::Label::new(None);
         count_label.add_css_class("caption");
@@ -196,20 +174,7 @@ impl ActivityPage {
                 if owned.is_empty() {
                     let all_read =
                         fk == FilterKind::Unread && severity.is_none() && query.trim().is_empty();
-                    let empty = gtk::Label::new(Some(if all_read {
-                        "No hay nada sin leer"
-                    } else {
-                        "Sin entradas para este filtro"
-                    }));
-                    empty.add_css_class("dim-label");
-                    empty.set_margin_top(28);
-                    empty.set_margin_bottom(28);
-                    let row = gtk::ListBoxRow::builder()
-                        .selectable(false)
-                        .activatable(false)
-                        .child(&empty)
-                        .build();
-                    list.append(&row);
+                    list.append(&build_empty_row(all_read));
                     visible_entries.borrow_mut().clear();
                     detail.hide();
                     rebuilding.set(false);

@@ -1,4 +1,6 @@
 use super::model::{LogEntry, LogSeverity, LogSource};
+use gtk4::{self as gtk, prelude::*};
+use std::collections::HashMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum FilterKind {
@@ -46,6 +48,35 @@ impl FilterKind {
             Self::Edr => entry.source == LogSource::Edr,
         }
     }
+}
+
+/// Builds the scrollable row of filter buttons, with the first one active.
+pub fn build_filter_chips() -> (gtk::ScrolledWindow, HashMap<FilterKind, gtk::ToggleButton>) {
+    let chips_box = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+    let mut filter_buttons = HashMap::new();
+    let mut first_chip: Option<gtk::ToggleButton> = None;
+    for &(kind, label) in FilterKind::ALL_CHIPS {
+        let btn = gtk::ToggleButton::with_label(label);
+        btn.add_css_class("flat");
+        btn.add_css_class("aegis-chip");
+        if let Some(ref group_head) = first_chip {
+            btn.set_group(Some(group_head));
+        } else {
+            btn.set_active(true);
+            first_chip = Some(btn.clone());
+        }
+        chips_box.append(&btn);
+        filter_buttons.insert(kind, btn);
+    }
+
+    let chips_scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Automatic)
+        .vscrollbar_policy(gtk::PolicyType::Never)
+        .hexpand(true)
+        .child(&chips_box)
+        .build();
+
+    (chips_scroll, filter_buttons)
 }
 
 /// `open_id` is the entry shown in the detail panel. Opening an entry marks it read, so the
