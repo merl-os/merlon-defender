@@ -1,33 +1,48 @@
-# Control experimental de bóvedas Flatpak
+# Experimental access control for Flatpak vaults
 
-En **Bóvedas → Mis bóvedas**, despliega una bóveda directa gestionada por la cartera de AEGIS y elige su modo en **Acceso a los datos**. El cambio necesita la aplicación y la bóveda cerradas. Si están abiertas, AEGIS pide confirmación para cerrarlas antes. La selección se guarda en `~/.config/aegis/vault-access/ID.mode` y se aplica al siguiente montaje iniciado por AEGIS.
+In **Bóvedas → Mis bóvedas** (Vaults → My vaults), expand a direct vault managed by the wallet and choose its mode in **Acceso a los datos**
+(Data access). The change needs the app and the vault to be closed; if they are open, you are asked to confirm before they are closed. The
+choice is stored in `~/.config/aegis/vault-access/ID.mode` and applies to the next mount started by Merlon Defender.
 
-| Modo | Efecto |
+| Mode | Effect |
 |---|---|
-| Monitorización (`monitor`) | Comportamiento inicial con gocryptfs del sistema y las alertas configuradas en el EDR. |
-| Interactivo (`interactive`) | KDialog pide permiso para solicitudes externas. Cancelar, esperar 20 segundos o no disponer de diálogo deniega el acceso. La decisión se recuerda hasta 30 segundos para el proceso solicitante. En la apertura privada se aplica el modo estricto. |
-| Estricto (`strict`) | El sistema de archivos comprueba la identidad de la aplicación antes de abrir archivos y directorios. Los procesos sin identidad coincidente reciben un error de permisos. |
+| Monitor (`monitor`) | The initial behaviour, with the gocryptfs of the system and the alerts set in the EDR. |
+| Interactive (`interactive`) | KDialog asks for permission for external requests. Cancelling, waiting 20 seconds or having no dialog denies access. The decision is remembered for up to 30 seconds for the process that asked. In a private opening, strict mode applies. |
+| Strict (`strict`) | The file system checks the identity of the app before opening files and folders. Processes without a matching identity get a permission error. |
 
 ```sh
 aegisctl vault access com.valvesoftware.Steam
 aegisctl vault access com.valvesoftware.Steam strict
-# Para volver al comportamiento anterior con la bóveda cerrada
+# To go back to the previous behaviour, with the vault closed
 aegisctl vault access com.valvesoftware.Steam monitor
 ```
 
-La consulta muestra la política configurada. Comprueba el montaje del escritorio con `findmnt -M "$HOME/.var/app/ID" -o FSTYPE`. Los modos protegidos usan `fuse.gocryptfs-strict` o `fuse.gocryptfs-interactive`. Una apertura privada queda fuera del espacio de montaje del escritorio. Para quitar el cifrado permanentemente hay que volver antes a monitorización.
+The query shows the configured policy. Check the desktop mount with `findmnt -M "$HOME/.var/app/ID" -o FSTYPE`. The protected modes use
+`fuse.gocryptfs-strict` or `fuse.gocryptfs-interactive`. A private opening is outside the mount namespace of the desktop. To remove the
+encryption permanently, go back to monitor first.
 
-## Alcance
+## Scope
 
-El componente compara los metadatos de solo lectura de Flatpak y el registro de instancia. Las decisiones se asocian al identificador de tarea de FUSE, inicio, ejecutable y espacio de montaje. El propietario se vuelve a validar después de cinco segundos. Los hilos de una aplicación pueden generar solicitudes distintas. Solo se permite un diálogo simultáneo por montaje.
+The component compares the read-only metadata of Flatpak and the instance registry. Decisions are tied to the FUSE task identifier, its
+start time, its executable and its mount namespace. The owner is validated again after five seconds. The threads of an app may cause
+separate requests. Only one dialog per mount is allowed at a time.
 
-El control se aplica en las operaciones de apertura, creación y modificación indicadas en `hooks.py`. Incluye excepciones para la preparación de directorios por Flatpak, bubblewrap y el portal y para la caché del cargador en `.ld.so`. En Steam, Flatpak y bubblewrap pueden consultar el destino de los enlaces de perfil `data`, `config` y `cache`. Flatpak también necesita resolver los enlaces directos de `usr/etc` de Steam Runtime al preparar el entorno del cliente y los juegos. Estas excepciones solo cubren la lectura del destino del enlace. Bubblewrap también puede abrir en modo de solo lectura el archivo de bloqueo `usr/.ref` de esos entornos durante el arranque. Los nombres y atributos básicos pueden seguir visibles. El permiso concedido a un archivo ya abierto sigue vigente hasta su cierre. El modo estricto no impide que una aplicación autorizada comparta información.
+The control applies to the open, create and modify operations listed in `hooks.py`. It has exceptions for the folders prepared by Flatpak,
+bubblewrap and the portal, and for the loader cache in `.ld.so`. In Steam, Flatpak and bubblewrap may read the target of the `data`, `config`
+and `cache` profile links. Flatpak also needs to resolve the direct links of `usr/etc` in the Steam Runtime when it prepares the environment
+of the client and the games. These exceptions only cover reading the target of the link. Bubblewrap can also open the lock file `usr/.ref`
+of those environments read-only during startup. Names and basic attributes may still be visible. Permission granted to a file that is
+already open lasts until it is closed. Strict mode does not prevent an authorised app from sharing information.
 
-La configuración, los ejecutables y el llavero pertenecen al usuario. Este control no constituye una política obligatoria global contra código que controle esa cuenta o tenga privilegios administrativos. Los montajes externos de Plasma Vault, aplicaciones que accedan a otras copias y archivos externos quedan fuera del control de AEGIS. Utiliza datos de prueba antes de adoptar el modo estricto con una aplicación nueva.
+The configuration, the executables and the keyring belong to the user. This control is not a global mandatory policy against code that
+controls that account or has administrator privileges. External Plasma Vault mounts, apps that access other copies, and external files are
+outside its reach. Use test data before adopting strict mode with a new app.
 
-## Construcción y verificación
+## Building and verifying
 
-El script compila un binario independiente a partir del commit fijado de gocryptfs 2.6.1 con la implementación criptográfica de Go. No cambia el formato del disco. Requiere Git, Go, Python 3, compilador de C y FUSE. El binario local requiere reconstrucción al actualizar la base o sus dependencias.
+The script builds a separate binary from the pinned commit of gocryptfs 2.6.1, with the Go implementation of the cryptography. It does not
+change the format on disk. It needs Git, Go, Python 3, a C compiler and FUSE. The local binary has to be rebuilt when the base or its
+dependencies are updated.
 
 ```sh
 git clone --depth=1 --branch v2.6.1 https://github.com/rfjakob/gocryptfs.git /tmp/aegis-gocryptfs-src
@@ -37,4 +52,6 @@ install -Dm755 ./aegis-gocryptfs ~/.local/lib/aegis/aegis-gocryptfs
 install -Dm644 /tmp/aegis-gocryptfs-src/LICENSE ~/.local/lib/aegis/gocryptfs.LICENSE
 ```
 
-La prueba necesita un Flatpak instalado en el sistema con shell y grep. Sustituye el comando de inicio del cliente por una prueba de archivos sobre un perfil temporal. Comprueba lectura y escritura del propietario, denegación de lectura, listado y borrado en el escritorio y reapertura con gocryptfs estándar.
+The test needs a Flatpak installed in the system with a shell and grep. It replaces the startup command of the client with a file test on a
+temporary profile. It checks that the owner can read and write, that reading, listing and deleting are denied on the desktop, and that the
+vault can be reopened with the standard gocryptfs.

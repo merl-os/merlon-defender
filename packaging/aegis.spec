@@ -21,12 +21,12 @@ Security monitoring, audit and control for the Linux desktop: control center, co
 Landlock sandbox, watchdog with a tray icon, and Dolphin menus.
 
 %package admin
-Summary:        Operaciones administrativas y puente de eventos de Aegis
+Summary:        Administrative operations and event bridge of Aegis
 Requires:       polkit
 Requires:       systemd
 
 %description admin
-Asistente de administración de Aegis, políticas de Polkit y servicio del puente EDR.
+Administration helper of Aegis, Polkit policies and the service of the EDR bridge.
 
 %package defaults
 Summary:        Aegis enabled for every account of a distribution

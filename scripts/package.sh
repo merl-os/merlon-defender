@@ -11,7 +11,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [[ $(id -u) == 0 ]]; then
-    echo "Construye el paquete desde una cuenta sin privilegios." >&2
+    echo "Build the package from an unprivileged account." >&2
     exit 1
 fi
 top=$(mktemp -d "$PWD/target/aegis-rpm-XXXXXXXX")
@@ -28,7 +28,7 @@ mv "$home"/.config/systemd/user/*.service "$stage/usr/lib/systemd/user/"
 mv "$home/.config/aegis" "$stage/etc/skel/.config/"
 rmdir "$home/.config/systemd/user"
 if leftovers=$(find "$home" -type f | grep .); then
-    printf 'El instalador escribe ficheros que el paquete no recoge:\n%s\n' "$leftovers" >&2
+    printf 'The installer writes files that the package does not include:\n%s\n' "$leftovers" >&2
     exit 1
 fi
 rm -rf "$home"

@@ -10,53 +10,53 @@ use std::process::{ExitCode, ExitStatus};
 #[command(
     name = "aegis-run",
     version,
-    about = "Ejecuta cualquier comando o binario dentro de una sandbox nativa Linux Landlock sin root"
+    about = "Run any command or binary inside a native Linux Landlock sandbox, without root"
 )]
 struct Cli {
-    /// Perfil de aislamiento: strict (por defecto), dev, media
+    /// Isolation profile: strict (default), dev, media
     #[arg(long, short = 'p', default_value = "strict")]
     profile: String,
 
-    /// Ruta adicional permitida en solo lectura (repetible)
+    /// Additional path allowed read-only (repeatable)
     #[arg(long = "ro")]
     ro_paths: Vec<PathBuf>,
 
-    /// Ruta adicional permitida en lectura y escritura (repetible)
+    /// Additional path allowed for reading and writing (repeatable)
     #[arg(long = "rw")]
     rw_paths: Vec<PathBuf>,
 
-    /// Puerto TCP saliente permitido (repetible)
+    /// Outbound TCP port allowed (repeatable)
     #[arg(long = "allow-tcp")]
     allow_tcp: Vec<u16>,
 
-    /// Permitir TCP y UDP sin restricciones de puerto. Se mantiene el aislamiento de sockets Unix
+    /// Allow TCP and UDP without port restrictions. Unix sockets are still isolated
     #[arg(long)]
     allow_net: bool,
 
-    /// Usar un hogar temporal que se borra al terminar y mostrar errores gráficos (Dolphin)
+    /// Use a temporary home that is deleted at the end, and show graphical errors (Dolphin)
     #[arg(long)]
     desktop: bool,
 
     #[arg(long, hide = true)]
     private_tmp: bool,
 
-    /// Imprimir la política efectiva en stderr antes de ejecutar (modo diagnóstico)
+    /// Print the effective policy on stderr before running (diagnosis mode)
     #[arg(long)]
     audit: bool,
 
-    /// Mostrar la política resuelta en JSON o texto sin ejecutar el comando
+    /// Show the resolved policy as JSON or text without running the command
     #[arg(long)]
     dry_run: bool,
 
-    /// Salida JSON (para --info o --dry-run)
+    /// JSON output (for --info or --dry-run)
     #[arg(long)]
     json: bool,
 
-    /// Mostrar versión de Landlock ABI del kernel y perfiles disponibles
+    /// Show the Landlock ABI version of the kernel and the available profiles
     #[arg(long)]
     info: bool,
 
-    /// Comando y argumentos a ejecutar dentro de la sandbox (tras `--`)
+    /// Command and arguments to run inside the sandbox (after `--`)
     #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
     command: Vec<String>,
 }

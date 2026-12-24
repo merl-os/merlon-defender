@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Ejecuta RQuickShare (Samsung Quick Share) aislado dentro de Bubblewrap (bwrap):
-# - Prefiere el binario inmutable provisto por OSTree (/usr/bin/r-quick-share o /usr/bin/rquickshare)
-#   para eliminar updaters mutables en espacio de usuario.
-# - Fallback temporal al AppImage extraído en ~/.local/share/rquickshare/app/AppRun mientras
-#   no esté en la capa OSTree/bootc.
-# - Sin acceso al $HOME real (ni ~/Vaults, ni ~/.var/app, ni ~/.config/plasmavaultrc)
-# - Solo acceso R/W a ~/Descargas y a su propio estado/caché
-# - Wayland puro (sin X11), D-Bus de sesión (tray/notificaciones) y BlueZ (BLE)
-# - Red LAN filtrada por OpenSnitch (solo LAN + mDNS) y firewalld
+# Runs RQuickShare (Samsung Quick Share) isolated inside Bubblewrap (bwrap):
+# - Prefers the immutable binary from OSTree (/usr/bin/r-quick-share or /usr/bin/rquickshare),
+#   to avoid updaters that can be modified in user space.
+# - Temporarily falls back to the AppImage extracted in ~/.local/share/rquickshare/app/AppRun
+#   while it is not in the OSTree/bootc layer.
+# - No access to the real $HOME (no ~/Vaults, ~/.var/app or ~/.config/plasmavaultrc)
+# - Read and write access only to the downloads folder and to its own state and cache
+# - Pure Wayland (no X11), session D-Bus (tray and notifications) and BlueZ (BLE)
+# - LAN filtered by OpenSnitch (LAN and mDNS only) and firewalld
 
 set -euo pipefail
 
-HOME_DIR="${HOME:?HOME no está definido}"
+HOME_DIR="${HOME:?HOME is not set}"
 APP_ROOT="${HOME_DIR}/.local/share/rquickshare"
 STATE_DIR="${HOME_DIR}/.local/share/dev.mandre.rquickshare"
 CACHE_DIR="${HOME_DIR}/.cache/rquickshare"
@@ -21,7 +21,7 @@ RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 mkdir -p "${STATE_DIR}" "${CACHE_DIR}" "${DOWNLOADS_DIR}"
 
 if ! command -v bwrap >/dev/null 2>&1; then
-  echo "ERROR: bubblewrap (bwrap) no está instalado." >&2
+  echo "ERROR: bubblewrap (bwrap) is not installed." >&2
   exit 1
 fi
 
@@ -35,7 +35,7 @@ elif [[ -x "${APP_ROOT}/app/AppRun" ]]; then
   TARGET_BIN="${APP_ROOT}/app/AppRun"
   BIND_APP_ROOT=1
 else
-  echo "ERROR: No se encontró RQuickShare ni en /usr/bin (OSTree) ni en ${APP_ROOT}/app/AppRun." >&2
+  echo "ERROR: RQuickShare was not found in /usr/bin (OSTree) or in ${APP_ROOT}/app/AppRun." >&2
   exit 1
 fi
 
@@ -77,23 +77,23 @@ if [[ "${BIND_APP_ROOT}" -eq 1 ]]; then
   BWRAP_ARGS+=(--ro-bind "${APP_ROOT}" "${APP_ROOT}")
 fi
 
-# GPU aceleración para WebKitGTK
+# GPU acceleration for WebKitGTK
 [[ -d /dev/dri ]] && BWRAP_ARGS+=(--dev-bind /dev/dri /dev/dri)
-# Wayland (sin exponer X11)
+# Wayland (X11 is not exposed)
 if [[ -n "${WAYLAND_DISPLAY:-}" && -S "${RUNTIME_DIR}/${WAYLAND_DISPLAY}" ]]; then
   BWRAP_ARGS+=(--ro-bind "${RUNTIME_DIR}/${WAYLAND_DISPLAY}" "${RUNTIME_DIR}/${WAYLAND_DISPLAY}")
   BWRAP_ARGS+=(--setenv WAYLAND_DISPLAY "${WAYLAND_DISPLAY}")
 fi
-# D-Bus de sesión (icono en bandeja KDE + notificaciones)
+# Session D-Bus (KDE tray icon and notifications)
 if [[ -S "${RUNTIME_DIR}/bus" ]]; then
   BWRAP_ARGS+=(--ro-bind "${RUNTIME_DIR}/bus" "${RUNTIME_DIR}/bus")
   BWRAP_ARGS+=(--setenv DBUS_SESSION_BUS_ADDRESS "unix:path=${RUNTIME_DIR}/bus")
 fi
-# D-Bus del sistema (BlueZ para descubrimiento Bluetooth BLE de Samsung Quick Share)
+# System D-Bus (BlueZ, for the Bluetooth LE discovery of Samsung Quick Share)
 if [[ -S /run/dbus/system_bus_socket ]]; then
   BWRAP_ARGS+=(--ro-bind /run/dbus/system_bus_socket /run/dbus/system_bus_socket)
 fi
-# Tema y fuentes (solo lectura, opcional)
+# Theme and fonts (read only, optional)
 [[ -d "${HOME_DIR}/.config/fontconfig" ]] && BWRAP_ARGS+=(--ro-bind "${HOME_DIR}/.config/fontconfig" "${HOME_DIR}/.config/fontconfig")
 [[ -d "${HOME_DIR}/.config/gtk-3.0" ]] && BWRAP_ARGS+=(--ro-bind "${HOME_DIR}/.config/gtk-3.0" "${HOME_DIR}/.config/gtk-3.0")
 

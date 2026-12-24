@@ -1,34 +1,51 @@
-# Administración de Aegis
+# Administration
 
-El perfil `user` funciona sin instalar componentes de sistema. Para aplicar cambios de red, protección del kernel, auditoría o aprovisionamiento desde los perfiles `recommended` y `full`, instala el paquete de administración de la misma versión en la imagen o el sistema. Las consultas y las operaciones de las bóvedas se ejecutan con tu cuenta.
+The `user` profile works without installing any system component. To apply network changes, kernel protection, auditing or
+provisioning from the `recommended` and `full` profiles, install the administration package of the same version in the image
+or the system. Queries and vault operations run with your own account.
 
-## Construcción y despliegue
+## Building and deploying
 
-El administrador de la distribución debe partir de fuentes revisadas y un entorno de compilación de confianza. En Fedora, estos comandos generan un RPM sin instalarlo.
+Whoever maintains the distribution should start from reviewed sources and a trusted build environment. On Fedora, these
+commands build the RPMs without installing them.
 
 ```sh
 ./scripts/dev-container.sh rpm
 rpm -qplv target/rpm/aegis-admin-*.rpm
 ```
 
-| Paquete | Contenido |
+| Package | Contents |
 | --- | --- |
-| `aegis` | Las aplicaciones, los menús de Dolphin y la unidad del vigilante, para todas las cuentas |
-| `aegis-admin` | Lo que necesita privilegios: es el de la tabla de abajo |
-| `aegis-defaults` | Para la imagen de una distribución: activa el vigilante en todas las cuentas y trae la protección del kernel, la MAC aleatoria en la Wi-Fi y los valores de privacidad |
+| `aegis` | The apps, the Dolphin menus and the watchdog unit, for every account |
+| `aegis-admin` | What needs privileges: the files in the table below |
+| `aegis-defaults` | For the image of a distribution: enables the watchdog in every account and brings the kernel protection, the random Wi-Fi MAC and the privacy defaults |
 
-El paquete local no está firmado. Para distribuirlo, verifica y firma el artefacto con el procedimiento habitual de tu distribución. En Fedora Atomic se puede integrar en la imagen del sistema. Con otros empaquetadores se usan las mismas rutas y permisos de la tabla.
+The local package is not signed. To distribute it, verify and sign the artifact with the usual procedure of your
+distribution. On Fedora Atomic it can be part of the system image. Other packagers should use the same paths and
+permissions as in the table.
 
-| Ruta | Permisos | Contenido |
+| Path | Permissions | Contents |
 | --- | --- | --- |
-| `/usr/libexec/aegis-admin` | root, 0755 | Asistente de una sola operación |
-| `/usr/libexec/aegis-edr-bridge` | root, 0755 | Servicio de lectura del registro de Tetragon |
-| `/usr/share/polkit-1/actions/io.github.catunlock.aegis.policy` | root, 0644 | Salida de `aegis-admin --print-policy` |
+| `/usr/libexec/aegis-admin` | root, 0755 | Helper for a single operation |
+| `/usr/libexec/aegis-edr-bridge` | root, 0755 | Service that reads the Tetragon log |
+| `/usr/share/polkit-1/actions/io.github.catunlock.aegis.policy` | root, 0644 | Output of `aegis-admin --print-policy` |
 
-La instalación de usuario nunca copia programas a esas rutas. Si falta el asistente, el instalador avisa antes de modificar el escritorio. La actualización del paquete conserva las unidades existentes. Para migrar un puente anterior, vuelve a aplicar la política de Tetragon desde Aegis y comprueba la unidad con `systemctl cat aegis-edr-bridge.service`.
+A user installation never copies programs to those paths. If the helper is missing, the installer says so before
+changing the desktop. Updating the package keeps the existing units. To migrate an older bridge, apply the Tetragon
+policy again from the app and check the unit with `systemctl cat aegis-edr-bridge.service`.
 
-## Autorización y límites
+## Authorisation and limits
 
-La interfaz usa las anotaciones de [pkexec](https://polkit.pages.freedesktop.org/polkit/pkexec.1.html) para asociar cada operación con su propio mensaje. Se solicita autenticación de administrador en una sesión local activa. Se pide en cada operación, salvo en los ajustes de DNS: el botón «Desbloquear» de la barra de título los habilita unos minutos, solo para el proceso de Aegis que lo pidió, y «Bloquear» retira el permiso al momento. La CLI permite usar sudo. El asistente exige coincidencia entre la acción y la solicitud recibida por la entrada estándar. Reconstruye las rutas, los archivos y los comandos a partir de las opciones admitidas. La identidad de la cuenta se consulta mediante el UID de Polkit o sudo. La fase de sistema del aprovisionamiento lee exclusivamente `/etc/aegis/aegis.toml`.
+The interface uses the annotations of [pkexec](https://polkit.pages.freedesktop.org/polkit/pkexec.1.html) to give each
+operation its own message. Administrator authentication is requested in an active local session. It is asked for every
+operation, except for the DNS settings: the unlock button in the title bar enables them for a few minutes, only for the
+process that asked for it, and the lock button withdraws the permission right away. The CLI can use sudo. The helper
+requires the action to match the request it receives on standard input. It rebuilds paths, files and commands from
+the options it accepts. The identity of the account is looked up through the UID from Polkit or sudo. The system phase of
+provisioning only reads `/etc/aegis/aegis.toml`.
 
-El plan de cambios de DNS, OpenSnitch, excepciones CIDR, auditoría y ajustes de arranque verifica los archivos antes y después de publicarlos. Conserva los originales durante la operación y los repone si falla la aplicación. Si detecta una edición posterior, conserva la copia y avisa para que puedas revisarla. Es una reversión ante errores detectados durante la ejecución. Un apagado inesperado o la modificación de un parámetro del kernel en memoria puede requerir intervención. El estado del servicio DNS y de la API local se comprueba sin consultar dominios externos.
+The change plan for DNS, OpenSnitch, CIDR exceptions, auditing and boot settings verifies the files before and after
+publishing them. It keeps the originals during the operation and puts them back if applying the change fails. If it finds
+a later edit, it keeps the copy and tells you so that you can review it. This is a rollback for errors detected while
+running: an unexpected shutdown, or changing a kernel parameter in memory, may need manual work. The state of the DNS
+service and of the local API is checked without querying external domains.

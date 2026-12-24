@@ -1,98 +1,119 @@
-# Aegis — Hoja de Ruta de Seguridad, Integración Upstream y Distribución Propia
+# Security roadmap
 
-> Plan maestro actualizado bajo dos principios rectores:
-> 1. **Upstream-First (no reinventar la rueda):** delegar la fontanería de bajo nivel en herramientas estándar auditadas de Linux y `systemd` (`homectl`, `systemd-creds`, `systemd-run`, `run0`, `Landlock`, `USBGuard`, `bootc`, `cosign`, `Tetragon`).
-> 2. **Frictionless by Design:** que la seguridad avanzada funcione de forma transparente en el escritorio (menús contextuales en Dolphin, notificaciones en 1 clic, desbloqueo TPM2 + PIN, cero fatiga de popups).
+Two principles guide the plan:
 
----
+1. **Upstream first.** Leave the low-level plumbing to standard, audited tools of Linux and `systemd` (`homectl`, `systemd-creds`,
+   `systemd-run`, `run0`, Landlock, USBGuard, `bootc`, `cosign`, Tetragon).
+2. **Frictionless by design.** Advanced security has to work transparently on the desktop: Dolphin menus, one-click notifications, TPM2 and PIN
+   unlock, and no popup fatigue.
 
-## 1. Posicionamiento frente al Estado del Arte
+## 1. Where it stands
 
-| Capacidad | **Aegis + Kinoite (actual)** | **secureblue** | **Qubes OS** | **Spectrum OS** | **Kicksecure** |
+| Capability | **Merlon Defender on Kinoite** | **secureblue** | **Qubes OS** | **Spectrum OS** | **Kicksecure** |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **SO Inmutable / Atómico** | Sí (OSTree / bootc) | Sí (OCI firmado `cosign`) | Por templates VM | Sí (Nix + squashfs) | No (Debian) |
-| **Aislamiento de apps** | Flatpak + Bubblewrap + SELinux | Flatpak endurecido + SELinux | VMs Xen completas | MicroVMs KVM + Wayland | AppArmor / usuarios |
-| **Cifrado por app en reposo + autocierre** | **Sí (`gocryptfs` + `oo7` + `vault-autolockd`)** | No (solo LUKS global) | Separación de discos por VM | Por VM | No (solo LUKS) |
-| **Firewall de salida por aplicación** | **Sí (OpenSnitch modo `deny`)** | No (solo `firewalld` `drop` entrada) | Por VM (`sys-firewall`) | Por VM | Limitado |
-| **VPN global + split-tunnel + DoH/Adblock** | **Sí (WARP + `vpnbypass.slice` + Blocky)** | Unbound DoT/DNSSEC | Via `sys-vpn` por VM | Manual | Tor por defecto |
-| **EDR por capas + FIM + Tetragon** | **Sí (7 reglas + FIM + `auditd` + Tetragon)** | No | No | No | No |
-| **Hardening de memoria & SUID** | Estándar (`glibc` + `sudo`) | **`hardened_malloc` + `run0` (sin SUID)** | Depende de la VM | Estándar | Parcial |
-| **NVIDIA / Gaming (Steam + Proton) / UX** | **Nativo, sin pérdidas** | Requiere relajar defensas | Muy limitado | Experimental | Limitado |
-| **Centro de Control gráfico modular** | **Sí (GTK4/Libadwaita + CLI)** | Solo CLI (`ujust`) | Qube Manager | Mínimo | Ninguno |
+| **Immutable or atomic OS** | Yes (OSTree / bootc) | Yes (OCI signed with `cosign`) | Through VM templates | Yes (Nix + squashfs) | No (Debian) |
+| **App isolation** | Flatpak + Bubblewrap + SELinux | Hardened Flatpak + SELinux | Full Xen VMs | KVM MicroVMs + Wayland | AppArmor / users |
+| **Encryption at rest per app, with auto-lock** | **Yes (`gocryptfs` + `oo7`)** | No (global LUKS only) | Separate disks per VM | Per VM | No (LUKS only) |
+| **Outbound firewall per app** | **Yes (OpenSnitch in `deny` mode)** | No (inbound `firewalld` `drop` only) | Per VM (`sys-firewall`) | Per VM | Limited |
+| **Global VPN + split tunnel + DoH/ad blocking** | **Yes (WARP + `vpnbypass.slice` + Blocky)** | Unbound DoT/DNSSEC | Through `sys-vpn` per VM | Manual | Tor by default |
+| **Layered EDR + file integrity + Tetragon** | **Yes (7 rules + `auditd` + Tetragon)** | No | No | No | No |
+| **Memory and SUID hardening** | Standard (`glibc` + `sudo`) | **`hardened_malloc` + `run0` (no SUID)** | Depends on the VM | Standard | Partial |
+| **NVIDIA and gaming (Steam + Proton)** | **Native** | Requires relaxing defences | Very limited | Experimental | Limited |
+| **Modular graphical control centre** | **Yes (GTK4/Libadwaita + CLI)** | CLI only (`ujust`) | Qube Manager | Minimal | None |
 
----
+This is our own reading of other projects, which change over time. Corrections are welcome.
 
-## 2. Mapa Upstream-First: Qué delegar vs. Qué aporta Aegis
+## 2. What is left to upstream and what we add
 
-| Capa / Problema | Herramienta upstream nativa | Valor añadido de **Aegis** (*frictionless*) |
+| Layer or problem | Upstream tool | What Merlon Defender adds |
 | :--- | :--- | :--- |
-| **Cifrado de `$HOME` + borrado de clave al suspender** | **`homectl` (`systemd-homed`)** + **`systemd-cryptenroll`** | Integración limpia con SELinux en la distro `bootc`, gestión visual de TPM2 + PIN, FIDO2 y claves de recuperación. |
-| **Protección de la Master Key (`oo7`) con TPM2 + PIN** | **`systemd-creds`** (`--with-key=tpm2`) + **`oo7`** | `aegis-vaultd` custodia el keyring en `/var/lib/aegis/` (`root:root 0600`), desbloquea con **TPM2 + PIN** (y biometría opcional si hay hardware) y caché temporal en memoria `mlock`. |
-| **Apertura privada de Flatpak** | **Mount namespaces** y **gocryptfs** | [Abrir en privado](PRIVATE_VAULTS.md) mantiene el montaje fuera del escritorio durante ese arranque. La opción es experimental y los lanzadores ordinarios siguen usando el montaje compartido. |
-| **Aislamiento de apps de escritorio** | **Flatpak** + **Bubblewrap (`bwrap`)** + **XDG Portals** | Endurecimiento automático, sugerencias en 1 clic y bóvedas directas sin symlinks. |
-| **Aislamiento de CLIs / descargas** | **Linux Landlock LSM** + **`systemd-run`** (`ProtectHome=`, `PrivateNetwork=`) | **`aegis-run`** con perfiles listos (`strict`, `dev`, `media`), diagnóstico `--audit` y **menús contextuales en KDE Dolphin**. |
-| **Entorno de desarrollo aislado** | **Podman** / **Devcontainer** (`--cap-drop=ALL`, sin `$HOME`) | Plantillas listas (`.devcontainer/` + `scripts/dev-container.sh`) con modo `--offline` (`--network=none`) y `ssh-agent` con confirmación. |
-| **Elevación sin SUID** | **`run0`** (`systemd`) | Reemplazar `pkexec`/`sudo` en las acciones administrativas de Aegis y retirar bits SUID en la imagen `bootc`. |
-| **Protección USB / BadUSB** | **`USBGuard`** | Notificaciones interactivas (*Permitir esta vez / Confiar siempre / Bloquear*) y vista en el Centro de Control. |
-| **EDR y auditoría del kernel** | **`auditd`** + **Cilium Tetragon (eBPF)** | Correlación inteligente en `aegis-watchd`, reglas `AEGIS-EDR-001..007`, FIM en `$HOME` y contención en 1 clic. |
-| **Memoria y SO inmutable firmado** | **`hardened_malloc`** + **`bootc` / OCI** + **`cosign`** + **`fwupd`** | Imagen propia firmada criptográficamente, exclusión automática de `hardened_malloc` para juegos/Proton y panel de firmware. |
+| **Encrypting `$HOME` and wiping the key on suspend** | **`homectl` (`systemd-homed`)** and **`systemd-cryptenroll`** | Clean integration with SELinux in the `bootc` distribution, and visual management of TPM2 + PIN, FIDO2 and recovery keys. |
+| **Protecting the master key with TPM2 + PIN** | **`systemd-creds`** (`--with-key=tpm2`) and **`oo7`** | `aegis-vaultd` guards the keyring in `/var/lib/aegis/` (`root:root 0600`), unlocks it with **TPM2 + PIN** (and optional biometrics) and keeps a temporary `mlock` cache in memory. |
+| **Opening a Flatpak in private** | **Mount namespaces** and **gocryptfs** | [Private opening](PRIVATE_VAULTS.md) keeps the mount outside the desktop during that run. It is experimental, and ordinary launchers still use the shared mount. |
+| **Isolating desktop apps** | **Flatpak**, **Bubblewrap** and **XDG portals** | Automatic hardening, one-click suggestions and direct vaults without symbolic links. |
+| **Isolating command line tools and downloads** | **Landlock** and **`systemd-run`** (`ProtectHome=`, `PrivateNetwork=`) | **`aegis-run`** with ready-made profiles (`strict`, `dev`, `media`), `--audit` diagnosis and **Dolphin menus**. |
+| **Isolated development environment** | **Podman** and **dev containers** (`--cap-drop=ALL`, no `$HOME`) | Ready-made templates (`.devcontainer/` and `scripts/dev-container.sh`) with an `--offline` mode and `ssh-agent` with confirmation. |
+| **Elevation without SUID** | **`run0`** (`systemd`) | Replace `pkexec` and `sudo` in our administrative actions, and remove SUID bits in the `bootc` image. |
+| **USB protection (BadUSB)** | **USBGuard** | Interactive notifications (allow once, always trust, block) and a view in the control centre. |
+| **EDR and kernel auditing** | **`auditd`** and **Cilium Tetragon (eBPF)** | Correlation in `aegis-watchd`, the `AEGIS-EDR-001..007` rules, file integrity in `$HOME` and one-click containment. |
+| **Memory and a signed immutable OS** | **`hardened_malloc`**, **`bootc`/OCI**, **`cosign`** and **`fwupd`** | A signed image of our own, automatic exclusion of `hardened_malloc` for games and Proton, and a firmware panel. |
 
-### Nota arquitectónica sobre `homectl` (`systemd-homed`) y el Punto 1
-* **`homectl`** protege todo tu `$HOME` cuando el equipo está **apagado, bloqueado o suspendido** (borra automáticamente la clave LUKS de RAM al entrar en `suspend` y soporta TPM2/FIDO2).
-* **Aegis** ofrece [montajes privados opcionales](PRIVATE_VAULTS.md) para aplicaciones Flatpak, aislamiento con Landlock y monitorización mediante Aegis EDR. El servicio privilegiado de custodia de claves sigue pendiente.
-* Ambas capas son **complementarias**; en Fedora Atomic `systemd-homed` requiere `authselect enable-feature with-systemd-homed` y contexto SELinux explícito (`defcontext=system_u:object_r:user_home_dir_t:s0`), que dejaremos preconfigurado en la imagen `bootc`.
+`homectl` protects the whole `$HOME` when the computer is **off, locked or suspended**: it wipes the LUKS key from memory on suspend and supports
+TPM2 and FIDO2. Merlon Defender adds [optional private mounts](PRIVATE_VAULTS.md) for Flatpak apps, isolation with Landlock, and monitoring. The
+privileged service that guards the keys is still pending. Both layers are **complementary**. On Fedora Atomic, `systemd-homed` needs
+`authselect enable-feature with-systemd-homed` and an explicit SELinux context (`defcontext=system_u:object_r:user_home_dir_t:s0`), which the
+`bootc` image will bring already set.
 
----
+## 3. A frictionless experience
 
-## 3. Experiencia *Frictionless* (Integración nativa KDE Plasma / Dolphin)
+1. **Dolphin menus** (`/usr/share/kio/servicemenus/`):
+   - On binaries, AppImages and scripts: run isolated, with or without network → `aegis-run`.
+   - On downloaded files (PDF, images, videos): open in an isolated viewer without network → a throwaway sandbox without `$HOME` or internet.
+   - On any personal folder: protect it in an encrypted vault → created in one click and linked to the master wallet.
+   - On `.desktop` apps: exclude from the VPN, or encrypt the data of this app.
+2. **Fewer passwords, more protection:** replace typing a long passphrase over and over with **TPM2 and a short PIN**, with optional fingerprint
+   or FIDO2, and a temporary cache in `aegis-vaultd`.
+3. **Notifications you can act on, without manual configuration:**
+   - Sensitive Flatpak apps that are not encrypted *(done)*.
+   - New USB devices through USBGuard (allow once, trust, block).
+   - Critical EDR and file integrity alerts with buttons to review or contain them *(done)*.
 
-1. **Menús contextuales en KDE Dolphin (`/usr/share/kio/servicemenus/`):**
-   * **Sobre binarios / AppImages / scripts:** *"Ejecutar aislado con Aegis (sin red)"* / *"Ejecutar aislado con Aegis (con red)"* → `aegis-run`.
-   * **Sobre archivos descargados (PDF, imágenes, vídeos):** *"Abrir en visor aislado sin red"* → sandbox efímero sin `$HOME` ni internet.
-   * **Sobre cualquier carpeta personal:** *"Proteger carpeta en bóveda cifrada Aegis"* → creación en 1 clic ligada a la cartera maestra `oo7`.
-   * **Sobre aplicaciones `.desktop`:** *"Excluir de la VPN (vpnbypass)"* / *"Cifrar datos de esta app"*.
-2. **Menos contraseñas, mayor protección:**
-   * Sustituir teclear una passphrase larga repetidamente por **TPM2 + PIN corto** (y soporte opcional de huella/FIDO2) con caché temporal en `aegis-vaultd`.
-3. **Notificaciones accionables (cero configuración manual):**
-   * Apps Flatpak sensibles sin cifrar *(ya implementado)*.
-   * Dispositivos USB nuevos vía `USBGuard` (permitir una vez / confiar / bloquear).
-   * Alertas críticas EDR / FIM con botones directos de revisión o contención *(ya implementado en `aegis-watchd` y `aegis-edr`)*.
+## 4. Phases
 
----
+### Phase 1: the current host, the CLI and the interface
 
-## 4. Hoja de Ruta Priorizada por Fases
+- [x] **Layered EDR engine (`AEGIS-EDR-001..007`)**, file integrity of persistence points and its interface.
+- [x] **Isolated Podman dev container** (`.devcontainer/` and `--offline`).
+- [x] **Full catalogue of features** ([Features](FEATURES.md)).
+- [x] **`aegis-run` with Landlock and Dolphin menus** (`strict`, `dev`, `media`, `--audit`, `aegisctl open-isolated` and
+  `aegisctl desktop-menus`).
+- [x] **`sysctl` hardening** (`aegisctl harden`): `kernel.yama.ptrace_scope=2`, `kptr_restrict=2`, `dmesg_restrict=1`,
+  `unprivileged_bpf_disabled=1`, `bpf_jit_harden=2`, `io_uring_disabled=2`.
+- [x] **IPv6 leak check and random MAC** (`aegisctl harden ipv6-check` and `mac-randomization`), and **RQuickShare ready for immutable delivery**
+  (`scripts/r-quick-share-bwrap` prefers `/usr/bin/r-quick-share` over updaters that the user can modify).
+- [x] **Automatic clearing of the clipboard and Bluetooth on demand** (`aegisctl privacy` and `aegis-watchd`).
 
-### Fase 1 — Consolidación en Host actual y Aegis CLI/GUI
-- [x] **Motor EDR por capas (`AEGIS-EDR-001..007`) + FIM de persistencia + UI `aegis-edr` / `EdrPage`** *(completado)*.
-- [x] **Devcontainer aislado Podman (`.devcontainer/` + `--offline`)** *(completado)*.
-- [x] **Catálogo completo de características (`docs/FEATURES.md`)** *(completado)*.
-- [x] **Wrapper `aegis-run` con Linux Landlock (en Rust) + Menús contextuales de KDE Dolphin** (`strict`, `dev`, `media`, modo `--audit`, `aegisctl open-isolated` y `aegisctl desktop-menus`) *(completado)*.
-- [x] **Hardening `sysctl` gestionado por Aegis (`aegisctl harden`):** `kernel.yama.ptrace_scope=2`, `kptr_restrict=2`, `dmesg_restrict=1`, `unprivileged_bpf_disabled=1`, `bpf_jit_harden=2`, `io_uring_disabled=2` *(completado)*.
-- [x] **Comprobación anti-fugas IPv6 y MAC randomization (`aegisctl harden ipv6-check` / `mac-randomization`)** + **RQuickShare listo para entrega inmutable vía OSTree** (`scripts/r-quick-share-bwrap` priorizando `/usr/bin/r-quick-share` en lugar de updaters mutables en usuario) *(completado)*.
-- [x] **Auto-limpieza del portapapeles (30 s) y Bluetooth bajo demanda / auto-apagado** (`aegisctl privacy` + `aegis-watchd`) *(completado)*.
+### Flatpak apps encrypted by default
 
-### Cifrado por defecto de las aplicaciones Flatpak
-Las aplicaciones empezarán cifradas y descifrar será una excepción que pide el usuario. Fuera de los navegadores se usa **Monitorización**, que protege los datos con la bóveda cerrada. Los navegadores usan **Estricto** porque guardan sesiones, cookies y contraseñas. Las tareas siguen el orden de implementación.
+Apps will start out encrypted, and decrypting will be an exception that the user asks for. Outside browsers the mode is **Monitor**, which
+protects the data while the vault is closed. Browsers use **Strict** because they hold sessions, cookies and passwords. The tasks follow the
+order of implementation.
 
-- [x] **Migración reanudable:** cada fase queda anotada junto a las bóvedas, sin claves. Si se interrumpe, Aegis muestra la aplicación como «Cifrado interrumpido» y, al reanudar, repite la copia si el perfil original no se ha movido, termina el cambio si la bóveda se comprueba de nuevo, o devuelve el original a su sitio. La clave se guarda antes de sustituir el perfil y se comprueba el espacio libre antes de empezar.
-- [ ] **Cartera en la inicialización:** crear la clave maestra y exigir una copia de recuperación comprobada antes de cifrar. Crear, comprobar y restaurar copias ya funciona, pero es opcional.
-- [ ] **Aplicaciones existentes:** migrarlas una a una con progreso. Ofrecer excluir las muy pesadas y las que arrancan con la sesión, que necesitan la cartera desbloqueada.
-- [ ] **Aplicaciones nuevas:** crear la bóveda antes del primer arranque con la cartera vinculada al escritorio. El Flatpak de Fedora no incluye la [comprobación previa de Aegis](../integrations/flatpak/README.md), así que hay que cubrir la apertura inmediata tras instalar.
-- [ ] **Modo según la aplicación:** aplicar Estricto a los navegadores e instalar `aegis-gocryptfs` con Aegis. Monitorización solo será un aviso en un navegador, tanto en la auditoría como en la interfaz.
-- [ ] **Interfaz:** mostrar «Cifrada» como estado normal y «Sin cifrar» como excepción con **Volver a cifrar**. Retirar «Cifrado recomendado» y sus avisos. **Descifrar** explicará qué se pierde y cambiará el modo Estricto sin pasos manuales.
-- [ ] **Compartir datos sin descifrar:** autorizar a otra aplicación en una bóveda en modo Estricto. Hoy ese modo solo admite a la propietaria e Interactivo concede permisos de 30 segundos.
+- [x] **Resumable migration:** each phase is recorded next to the vaults, without keys. If it is interrupted, the app is shown as such and, when
+  resumed, the copy is repeated if the original profile has not moved, the change is finished if the vault passes the checks again, or the
+  original is put back in its place. The key is stored before the profile is replaced, and free space is checked before starting.
+- [ ] **Wallet during setup:** create the master key and require a verified recovery backup before encrypting. Creating, verifying and restoring
+  backups already works, but is optional.
+- [ ] **Existing apps:** migrate them one by one with progress. Offer to leave out very large ones and those that start with the session, which need
+  the wallet to be unlocked.
+- [ ] **New apps:** create the vault before the first run, with the wallet linked to the desktop. The Flatpak in Fedora does not include our
+  [preflight check](../integrations/flatpak/README.md), so opening an app right after installing it has to be covered.
+- [ ] **Mode for each app:** apply Strict to browsers and install `aegis-gocryptfs` with the packages. Monitor will only be a warning in a browser,
+  both in the audit and in the interface.
+- [ ] **Interface:** show “Encrypted” as the normal state and “Not encrypted” as an exception with a button to encrypt it again. Decrypting will
+  explain what is lost and leave Strict mode without manual steps.
+- [ ] **Sharing data without decrypting:** allow another app into a vault in Strict mode. Today that mode only accepts its owner, and Interactive
+  grants permission for 30 seconds.
 
-### Fase 2 — Separación de privilegios, TPM2 + PIN y Periféricos
-- [ ] **Demonio `aegis-vaultd` + `systemd-creds` (TPM2 + PIN / biometría opcional):** mover el keyring `oo7` a `/var/lib/aegis/keyrings/<uid>/` (`root:root 0600`) con caché segura en memoria `mlock` y comunicación D-Bus/Polkit.
-- [x] **Montaje privado bajo demanda** para Flatpak desde GTK y CLI.
-- [ ] **Integración general de los montajes privados** con lanzadores, enlaces, activación D-Bus y gestión de instancias.
-- [ ] **Integración de `USBGuard` en Aegis:** notificaciones interactivas contra BadUSB y vista de dispositivos confiables en GTK4.
-- [x] **Centro de control nativo en GTK4 y Libadwaita** con `aegis-gtk` como interfaz oficial.
+### Phase 2: privilege separation, TPM2 + PIN and peripherals
 
-### Fase 3 — Distribución Propia Inmutable (`bootc` / OCI basada en Fedora Atomic)
-- [ ] **Imagen OCI `bootc` firmada con `cosign`:** instalar todos los binarios y lanzadores de Aegis en `/usr/bin/` (partición inmutable de solo lectura) y verificar criptográficamente las actualizaciones.
-- [ ] **`homectl` (`systemd-homed`) preconfigurado de fábrica:** `$HOME` cifrado con LUKS2 + Btrfs, SELinux integrado, borrado de clave al suspender y soporte nativo de TPM2 + PIN / FIDO2.
-- [ ] **Adopción de `run0` y eliminación de SUID:** migrar flujos de elevación de `sudo`/`pkexec` a `systemd` `run0` (patrón `secureblue`).
-- [ ] **`hardened_malloc` selectivo:** activado globalmente con perfil de exclusión automática para Steam/Proton y cargas de gaming.
-- [ ] **Protección DMA, Kernel y Disco:** `iommu=force`, `efi=disable_early_pci_dma`, blacklist de módulos legacy (`firewire-core`, `cramfs`, `hfsplus`, `udf`), `zram` sin swap en disco y **LUKS2 + TPM2 measured boot + PIN**.
-- [ ] **Aislamiento de escritorio avanzado:** Xwayland bajo demanda (juegos/Proton), navegador endurecido con perfiles separados (Banca vs. General en bóvedas distintas) y soporte opcional de **MicroVMs KVM** bajo demanda para perfiles críticos.
+- [ ] **`aegis-vaultd` and `systemd-creds`** (TPM2 + PIN, optional biometrics): move the keyring to `/var/lib/aegis/keyrings/<uid>/`
+  (`root:root 0600`), with a safe `mlock` cache in memory and D-Bus/Polkit communication.
+- [x] **Private mounts on demand** for Flatpak, from the interface and the CLI.
+- [ ] **Full integration of private mounts** with launchers, links, D-Bus activation and instance management.
+- [ ] **USBGuard:** interactive notifications against BadUSB and a view of trusted devices.
+- [x] **Native control centre in GTK4 and Libadwaita**, with `aegis-gtk` as the official interface.
+
+### Phase 3: an immutable distribution of our own
+
+It is being built in [merlon-os](https://github.com/merl-os/merlon-os).
+
+- [ ] **Signed `bootc` OCI image:** every binary and launcher in the read-only `/usr/bin/`, and updates verified cryptographically.
+- [ ] **`systemd-homed` preconfigured:** `$HOME` encrypted with LUKS2 and Btrfs, SELinux, the key wiped on suspend, and native support for TPM2 +
+  PIN and FIDO2.
+- [ ] **`run0` instead of SUID:** move elevation away from `sudo` and `pkexec`, as secureblue does.
+- [ ] **Selective `hardened_malloc`:** on globally, with an automatic exclusion profile for Steam, Proton and games.
+- [ ] **DMA, kernel and disk protection:** `iommu=force`, `efi=disable_early_pci_dma`, a blocklist of legacy modules (`firewire-core`, `cramfs`,
+  `hfsplus`, `udf`), `zram` without swap on disk, and **LUKS2 + TPM2 measured boot + PIN**.
+- [ ] **Advanced desktop isolation:** Xwayland on demand (games and Proton), a hardened browser with separate profiles (banking and general in
+  different vaults), and optional **KVM MicroVMs** for critical profiles.

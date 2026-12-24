@@ -1,11 +1,9 @@
-# Apertura bajo demanda en Flatpak 1.18.6
+# Opening vaults on demand in Flatpak 1.18.6
 
-Parche experimental para el cliente y la biblioteca de Flatpak 1.18.6
-(`7a986ba376d9e2fd8857b0afcdf5d171ef733b1f`). Requiere compilar Flatpak.
-El paquete oficial de Fedora no incluye este cambio.
+An experimental patch for the Flatpak 1.18.6 client and library (`7a986ba376d9e2fd8857b0afcdf5d171ef733b1f`). It requires building
+Flatpak. The official Fedora package does not include this change.
 
-Desde la raíz de Aegis con un árbol limpio de esa versión en `$src` se puede
-preparar la compilación con estas órdenes.
+From the root of this repository, with a clean tree of that version in `$src`, prepare the build with these commands.
 
 ```sh
 bash integrations/flatpak/test.sh
@@ -18,24 +16,17 @@ ninja -C "$src/build" app/flatpak
 "$src/build/app/flatpak" --aegis-vault-api
 ```
 
-La prueba del componente requiere un usuario sin privilegios, un compilador C
-y las cabeceras de GIO. Para distribuir el cambio hay que mantener el cliente
-y libflatpak en la misma versión parcheada y volver a probar cada actualización.
+The component test needs an unprivileged user, a C compiler and the GIO headers. To distribute the change, keep the client and libflatpak
+on the same patched version and test every update again.
 
-## Funcionamiento y límites
+## How it works and its limits
 
-- Se consulta la carpeta `~/.local/share/plasma-vault/flatpak-ID.enc`
-  antes de migrar o crear los datos. Si está ausente se sigue el flujo normal.
-  Mantén el almacenamiento cifrado disponible. La ausencia de la carpeta
-  no permite distinguir una bóveda perdida de una aplicación sin cifrar.
-- Para una bóveda existente se espera a que `~/.local/bin/aegisctl vault
-  prepare-flatpak ID` compruebe el registro y el montaje. Si falla, se
-  interrumpe el lanzamiento. Solo se pasa el identificador de la app.
-- Aegis omite la creación de lanzadores al detectar la respuesta
-  `aegis-vault-v1` de `/usr/bin/flatpak --aegis-vault-api`. Conserva los
-  lanzadores anteriores. Antes de volver a un cliente sin parche hay que
-  restaurar la apertura desde el lanzador para las nuevas bóvedas.
-- El cifrado cubre `~/.var/app/ID`. Las instalaciones de usuario y sistema
-  del mismo ID comparten esos datos. Los archivos externos permanecen fuera.
-  La comprobación ocurre al lanzar la aplicación. No garantiza que el montaje
-  siga presente si se desmonta después, ni controla procesos ya arrancados.
+- The folder `~/.local/share/plasma-vault/flatpak-ID.enc` is checked before migrating or creating the data. If it is missing, the normal
+  flow goes on. Keep the encrypted storage available: a missing folder cannot tell a lost vault from an app that is not encrypted.
+- For an existing vault, it waits until `~/.local/bin/aegisctl vault prepare-flatpak ID` checks the registry and the mount. If that fails,
+  the launch is stopped. Only the identifier of the app is passed.
+- Merlon Defender does not create launchers when `/usr/bin/flatpak --aegis-vault-api` answers `aegis-vault-v1`. It keeps the previous
+  launchers. Before going back to an unpatched client, restore opening from the launcher for the new vaults.
+- The encryption covers `~/.var/app/ID`. User and system installations of the same ID share those data. External files are left out. The
+  check takes place when the app is launched: it does not guarantee that the mount is still there if it is unmounted later, and does not
+  control processes that are already running.

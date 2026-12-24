@@ -141,7 +141,10 @@ pub(crate) enum MountOccupancy {
 /// the configured benign mount-artifact rules (read-only; never mutates disk).
 pub(super) fn has_unexpected_files(app_id: &str, mount: &Path, cfg: &AegisConfig) -> bool {
     let rules = effective_rules(cfg);
-    matches!(classify_mount(app_id, mount, &rules), MountOccupancy::Occupied)
+    matches!(
+        classify_mount(app_id, mount, &rules),
+        MountOccupancy::Occupied
+    )
 }
 
 /// Safely removes known benign integrator artifacts from a closed, registered
@@ -287,11 +290,7 @@ fn matches_any_rule(
     if candidates.is_empty() {
         return false;
     }
-    let max_limit = candidates
-        .iter()
-        .map(|r| r.max_bytes)
-        .max()
-        .unwrap_or(0);
+    let max_limit = candidates.iter().map(|r| r.max_bytes).max().unwrap_or(0);
     let Ok(bytes) = read_regular_nofollow(abs, max_limit) else {
         return false;
     };

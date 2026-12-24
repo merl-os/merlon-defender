@@ -7,10 +7,8 @@ struct TempDir(PathBuf);
 impl TempDir {
     fn new(tag: &str) -> Self {
         let n = SEQ.fetch_add(1, Ordering::Relaxed);
-        let p = std::env::temp_dir().join(format!(
-            "aegis-artifacts-{tag}-{}-{n}",
-            std::process::id()
-        ));
+        let p =
+            std::env::temp_dir().join(format!("aegis-artifacts-{tag}-{}-{n}", std::process::id()));
         fs::create_dir_all(&p).unwrap();
         Self(p)
     }

@@ -43,7 +43,8 @@ impl ServicesPage {
 
         let row_top = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         let search_entry = gtk::SearchEntry::new();
-        search_entry.set_placeholder_text(Some("Buscar servicio o descripción (blocky, warp, smb…)"));
+        search_entry
+            .set_placeholder_text(Some("Buscar servicio o descripción (blocky, warp, smb…)"));
         search_entry.set_hexpand(true);
 
         let scope_combo = gtk::DropDown::from_strings(&["Ámbito: todos", "Sistema", "Usuario"]);

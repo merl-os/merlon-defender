@@ -20,4 +20,4 @@ for action in policy.findall("action"):
     assert action.findtext("defaults/allow_inactive") == "no"
     assert action.findtext("message") and action.findtext("description")
 assert {"dns", "opensnitch", "tetragon", "audit-on", "audit-off", "bootstrap", "lsm"} <= seen
-print(f"Se comprobaron {len(seen)} acciones de Polkit.")
+print(f"Checked {len(seen)} Polkit actions.")

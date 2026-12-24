@@ -1,14 +1,12 @@
-# Comprobaciones de integración continua
+# Continuous integration
 
-El flujo de GitHub Actions comprueba la sintaxis de los scripts de instalación,
-desarrollo y pruebas de contenedores. También revisa espacios en blanco,
-formato de Rust, compilación, Clippy, pruebas y binarios de distribución.
+The GitHub Actions workflow checks the syntax of the installation, development and container test scripts. It also checks
+whitespace, Rust formatting, the build, Clippy, the tests and the distribution binaries.
 
-## Reproducir las comprobaciones
+## Running the checks yourself
 
-Desde la raíz del repositorio, con Rust estable, Clippy, rustfmt, Python 3,
-Git y las dependencias nativas de la aplicación instaladas, ejecuta cada
-comando en el entorno de desarrollo.
+From the root of the repository, with stable Rust, Clippy, rustfmt, Python 3, Git and the native dependencies of the app
+installed, run each command in the development environment.
 
 ```bash
 git diff --check HEAD
@@ -20,22 +18,15 @@ cargo build --release --locked -p aegisctl
 bash tests/containers/check-cli-regressions.sh target/release/aegisctl
 ```
 
-El comprobador de formato compara con el commit indicado. Con `HEAD` revisa
-los cambios locales en archivos que Git ya conoce. Añade los archivos nuevos
-al índice para incluirlos. Cada archivo nuevo se comprueba completo. En
-archivos existentes se señalan las diferencias de rustfmt que afectan a
-líneas añadidas o modificadas. El comprobador no escribe en el proyecto.
+The format checker compares with the given commit. With `HEAD` it checks the local changes in files that Git already
+knows; add new files to the index to include them. New files are checked whole. In existing files it reports the rustfmt
+differences that affect added or modified lines. The checker writes nothing to the project.
 
-En las solicitudes de cambios se compara con el commit de destino. En los
-envíos se usa el commit anterior del evento. Si esa referencia no está
-disponible, se usa el padre de HEAD. Para ramas anteriores a la adopción
-del comprobador, el formato se exige desde el commit que lo incorpora.
-`cargo fmt --all -- --check` permite consultar el estado de todo el proyecto.
+Pull requests are compared with the target commit. Pushes use the previous commit of the event; if that reference is
+not available, the parent of HEAD is used. On branches older than the checker, the format is required from the commit that
+introduced it. `cargo fmt --all -- --check` shows the state of the whole project.
 
-Los diagnósticos de Clippy de las categorías `correctness` y `suspicious`
-bloquean la compilación. Los demás avisos conservan su nivel normal.
+Clippy diagnostics in the `correctness` and `suspicious` categories fail the build. All others keep their normal level.
 
-La prueba de regresión de la CLI usa un directorio de usuario temporal.
-Verifica la configuración de ejemplo, el código de salida y la omisión de
-valores en los diagnósticos JSON, y la conservación de informes existentes
-cuando se solicita un escudo desconocido.
+The CLI regression test uses a temporary user folder. It verifies the example configuration, the exit code, that values are
+left out of the JSON diagnostics, and that existing reports are kept when an unknown shield is requested.

@@ -128,10 +128,7 @@ fn describe(rule: &str, process: &str, path: &str, killed: bool) -> AlertMessage
         return access("Llavero de Aegis", "el llavero de Aegis");
     }
     if (tetra || rule == "AEGIS-EDR-006") && path.ends_with("/.ssh/known_hosts") && !killed {
-        return AlertMessage::new(
-            "Datos SSH",
-            &format!("{process} consultó known_hosts."),
-        );
+        return AlertMessage::new("Datos SSH", &format!("{process} consultó known_hosts."));
     }
     if tetra || rule == "AEGIS-EDR-006" {
         for (dir, label, subject) in [

@@ -1,87 +1,108 @@
-# Aegis Security Center
+# Merlon Defender
 
-Modular Linux security monitoring, audit, and control suite built in **Rust** (`aegis-core` + `aegisctl` CLI + `aegis-run` Landlock sandbox + `aegis-watchd` watchdog/tray + **`aegis-gtk`** native GTK4/Libadwaita desktop app).
+[![CI](https://github.com/merl-os/merlon-defender/actions/workflows/ci.yml/badge.svg)](https://github.com/merl-os/merlon-defender/actions/workflows/ci.yml)
 
-Designed to be distro-agnostic and UI-agnostic (so future frontends such as Qt can plug into `aegis-core`) via layered TOML configuration (`/etc/aegis/aegis.toml` → `~/.config/aegis/aegis.toml`).
+The security centre of [MerlOS](https://github.com/merl-os/merlon-os), which also works on other Linux distributions. It checks
+how the computer is protected, isolates programs, encrypts the data of each app and watches for threats. Written in Rust, with a
+native GTK4 and Libadwaita interface.
 
-## Workspace Layout
+![The overview page](docs/screenshot.png)
 
-- `crates/aegis-core`: Shared modular engine
-  - `Shield` trait (`network-dns`, `firewalls`, `hardware-firmware`, `vaults`, `isolation`, `system-updates`)
-  - Multi-distro profile engine (`distro.rs`): supports **Fedora Kinoite** (`rpm-ostree` + `firewalld` + SELinux), **Fedora Workstation** (`dnf`/`dnf5` + `firewalld` + SELinux), **Ubuntu** (`apt` + `ufw` + AppArmor + `/etc/chrony/chrony.conf`), **CachyOS** (`pacman` + `ufw` + `sdboot-manage`/Limine/GRUB), and **Bluefin Dakota** (`bootc`/`composefs` image-mode + `nftables` + `/etc/aegis/bootc/` staging without `dnf`/`rpm-ostree`)
-  - Layered config (`AegisConfig`), `SystemEnv`/`ChrootFsEnv` sysroot & container abstraction (`--root`, `--container-mode`), and platform auto-detection
-  - Clean-slate provisioning engine (`provisioner.rs`) + declarative installer (`installer.rs` / `install.sh`)
-  - Native Linux Landlock sandbox (`landlock_sandbox.rs`), KDE Dolphin ServiceMenus (`desktop_menus.rs`), kernel `sysctl` / IPv6 / MAC hardening (`hardening.rs`), privacy controls (`privacy.rs`), layered EDR (`edr.rs`), native Rust vault monitor (`vault_monitor.rs`), `oo7` Master Wallet (`wallet.rs`), and boot/maintenance coordination (`watch_guard.rs`)
-- `crates/aegisctl`: Command-line tool (`status`, `audit`, `actions`, `action`, `bootstrap`, `install`, `uninstall`, `dns`, `vpn`, `opensnitch`, `edr`, `services`, `vault`, `wallet`, `harden`, `privacy`, `desktop-menus`, `open-isolated`, `bios`, `activity`, `plan`, `watch`).
-- `crates/aegis-run`: Zero-dependency Linux Landlock CLI sandbox (`strict`, `dev`, `media` profiles, `--audit`, `--dry-run`, `--info`).
-- `crates/aegis-watchd`: Lightweight background user watchdog (`aegis-watchd.service`) with native KDE Plasma System Tray icon (`StatusNotifierItem` + `DBusMenu`), clickable desktop notifications, integrated Rust Vault Monitor & Auto-Lock, boot warm-up grace, maintenance-window debouncing, persistence FIM, clipboard auto-clear, and Bluetooth auto-off.
-- `crates/aegis-gtk`: Default native **GTK4 + Libadwaita** single-instance Control Center (`io.aegis.ControlCenter`) following the desktop Light/Dark scheme via XDG Portal, with Spanish UI, native `AdwAlertDialog` prompts, `--page <section>` routing, and `--toggle` minimize/restore for tray clicks.
+> **Good to know**
+> - It was born as *Aegis*, and still uses that name in the app, the commands and the packages.
+> - The app is in Spanish for now, and the output of the commands mixes English and Spanish. A full translation is pending.
+> - It is under active development. Changes to the network, the firewall and the kernel are real: try `--dry-run` first.
 
-## Instalación rápida (1 comando)
+## What it does
 
-Para instalar Aegis sobre tu distribución Linux actual (Fedora Kinoite/Silverblue, Fedora Workstation, Ubuntu, CachyOS o Bluefin Dakota):
+- **Audit.** Six shields (network and DNS, firewalls, hardware and firmware, vaults, isolation, system and updates) with a
+  [score from 0 to 100](docs/AUDIT_SCORING.md) and Markdown or JSON reports.
+- **Isolation.** `aegis-run` runs any program in a Landlock sandbox, also from the Dolphin menus.
+- **Encrypted vaults.** Each Flatpak app can keep its data in its own `gocryptfs` vault, which locks itself, with a
+  [single master password](docs/DESKTOP_WALLET.md).
+- **Threat detection.** Live rules for credential theft, persistence and exfiltration, plus optional `auditd` and Tetragon (eBPF)
+  sensors, [boot integrity and a browser credential shield](docs/BOOT_AND_BROWSERS.md).
+- **Network.** Encrypted DNS with filtering, global VPN with exceptions per app, outbound firewall, and which domains each app uses.
+- **Hardening and privacy.** Kernel `sysctl` settings, random Wi-Fi MAC, clipboard clearing and Bluetooth on demand.
 
-```bash
-# Asistente interactivo (compila en Devcontainer aislado si faltan binarios)
-./install.sh
+The [full list of features](docs/FEATURES.md) has the details and the limits of each one.
 
-# O directamente sin interacción:
-./install.sh --profile recommended --yes   # Apps + aegis-run + watchd + Dolphin + privacidad + sysctl + MAC random
-./install.sh --profile full --yes          # Todo lo anterior + aprovisionamiento completo (Blocky, WARP, OpenSnitch, firewall)
-./install.sh --profile user --yes          # Solo espacio de usuario (sin root)
-./install.sh --dry-run                     # Vista previa sin modificar nada
-./install.sh --uninstall                   # Desinstalación limpia (conserva bóvedas y cartera oo7)
+| Distribution | Profile |
+| --- | --- |
+| Fedora Kinoite and Silverblue | `rpm-ostree`, `firewalld`, SELinux |
+| Fedora Workstation | `dnf`, `firewalld`, SELinux |
+| Ubuntu | `apt`, `ufw`, AppArmor |
+| CachyOS | `pacman`, `ufw`, `sdboot-manage`/Limine/GRUB |
+| Bluefin Dakota | `bootc`/`composefs`, `nftables` |
+
+## Install
+
+MerlOS already includes it. On other distributions you need Podman, or Rust and the GTK4 and Libadwaita headers.
+
+```sh
+git clone https://github.com/merl-os/merlon-defender.git && cd merlon-defender
+./scripts/dev-container.sh build    # once: prepares the build container (needs the network)
+./install.sh --dry-run              # shows what it would do, without changing anything
+./install.sh                        # asks what to install; builds it first if needed
 ```
 
-Los perfiles `recommended` y `full` requieren el [paquete de administración de Aegis](docs/ADMINISTRATION.md). El perfil `user` instala las herramientas de escritorio sin privilegios. Consulta también cómo [guardar y recuperar las claves de tus bóvedas](docs/DESKTOP_WALLET.md).
+| Profile | What it installs |
+| --- | --- |
+| `--profile user` | The apps, `aegis-run`, the watchdog and the Dolphin menus, for your account and without root |
+| `--profile recommended` | The above, kernel hardening and random Wi-Fi MAC |
+| `--profile full` | The above, and full provisioning: Blocky, WARP, OpenSnitch, Chrony and the firewall |
 
+Add `--yes` to skip the questions. `recommended` and `full` need the [administration package](docs/ADMINISTRATION.md). `aegis-run`
+needs Landlock ABI 10 or later: check it with `aegis-run --info`. `./install.sh --uninstall` removes everything except your vaults and
+your wallet.
 
-`aegis-run` requiere Landlock ABI 10 o superior. Comprueba la compatibilidad con `aegis-run --info`. Consulta los [perfiles de aislamiento, las fases de instalación y los límites de la reversión](docs/FEATURES.md).
+For a distribution, `./scripts/dev-container.sh rpm` builds the `aegis`, `aegis-admin` and `aegis-defaults` packages in `target/rpm`.
 
-## Building (Isolated Devcontainer)
+## Use
 
-```bash
+```sh
+aegis-gtk                            # the security centre
+aegisctl status                      # summary of the shields
+aegisctl audit --markdown --output report.md
+aegisctl plan                        # what is left to fix, and how
+aegis-run --profile strict -- ./program
+aegisctl vault --help                # also: dns, vpn, opensnitch, edr, harden, privacy, wallet…
+```
+
+Settings are read from `/etc/aegis/aegis.toml` and then `~/.config/aegis/aegis.toml`: see [Configuration](docs/CONFIGURATION.md).
+
+## Development
+
+| Folder | Contents |
+| --- | --- |
+| `crates/aegis-core` | The engine: shields, distribution profiles, provisioning, vaults, EDR |
+| `crates/aegisctl` | The command line tool |
+| `crates/aegis-run` | The Landlock sandbox |
+| `crates/aegis-watchd` | The user watchdog and its tray icon |
+| `crates/aegis-gtk` | The interface |
+| `integrations` | Experimental changes to [Flatpak](integrations/flatpak/README.md) and [gocryptfs](integrations/gocryptfs/README.md) |
+| `packaging` | The RPM packages |
+| `tests` | Container matrix, vault round trip, and red and purple team tests |
+
+Everything is built in a container that only sees this repository: no `$HOME`, vaults or D-Bus.
+
+```sh
 ./scripts/dev-container.sh test --offline
 ./scripts/dev-container.sh release --offline
-./install.sh --profile recommended --yes
+tests/containers/run-distro-container-test.sh --matrix   # installs and rolls back on the five profiles
 ```
 
-## Integration Tests & Container Matrix
+CI runs the same checks on every push: see [Continuous integration](docs/CI.md).
 
-```bash
-# Rust from-zero multi-distro simulation + regression suite (all 5 distros)
-toolbox run -c aegis-dev bash -c "cd ~/Proyectos/merlon/merlon-defender && cargo test --workspace"
+## Documentation
 
-# Ephemeral container lifecycle tests (auto-detects podman/docker; supports --engine and --base-image)
-~/Proyectos/merlon/merlon-defender/tests/containers/run-distro-container-test.sh --distro kinoite
-~/Proyectos/merlon/merlon-defender/tests/containers/run-distro-container-test.sh --matrix
-# Select Docker / custom base image (as used in GitHub Actions `.github/workflows/ci.yml`)
-~/Proyectos/merlon/merlon-defender/tests/containers/run-distro-container-test.sh --engine docker --distro ubuntu --base-image docker.io/library/ubuntu:24.04
-# Optional online native-image mode (Fedora, Ubuntu 24.04, Arch/CachyOS, Bluefin Dakota)
-~/Proyectos/merlon/merlon-defender/tests/containers/run-distro-container-test.sh --matrix --native-image
-```
+- [Features](docs/FEATURES.md) and [security roadmap](docs/SECURITY_ROADMAP.md)
+- [Configuration](docs/CONFIGURATION.md), [administration and packages](docs/ADMINISTRATION.md), and [local history and undo](docs/OPERATION_HISTORY.md)
+- [Vaults and the desktop keyring](docs/DESKTOP_WALLET.md), and [opening an app in private](docs/PRIVATE_VAULTS.md)
+- [Boot integrity and browsers](docs/BOOT_AND_BROWSERS.md)
+- [Audit scoring](docs/AUDIT_SCORING.md)
+- [Optional build with hardened_malloc](docs/HARDENED_MALLOC.md)
 
-## GitHub Actions CI
+## Licence
 
-`.github/workflows/ci.yml` runs on `push` (`main`, `master`, `v*`), `pull_request`, and `workflow_dispatch`:
-- `build-and-test`: compiles the full workspace (`--locked`), runs the 8 Rust integration/regression tests, smoke-tests `aegisctl`, and uploads `aegisctl` as an artifact.
-- `container-matrix`: runs `tests/containers/run-distro-container-test.sh --engine docker` against all 5 distro profiles (`kinoite`, `fedora`, `ubuntu`, `cachyos`, `bluefin`).
-
-## Quick Usage
-
-```bash
-aegisctl status
-aegisctl audit
-aegisctl audit --markdown --output report.md
-aegisctl bootstrap --dry-run
-aegisctl activity
-aegisctl bios
-aegisctl plan
-aegisctl actions
-aegisctl action blocky-pause-5m
-aegis-gtk
-```
-
-## Integridad del arranque y navegadores
-
-Consulta la [guía de referencia, detección y comparación antes y después de migrar](docs/boot-browser.md).
+GPL-3.0-or-later.

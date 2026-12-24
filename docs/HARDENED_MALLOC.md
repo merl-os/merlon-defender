@@ -1,8 +1,11 @@
-# Compilación opcional con hardened_malloc
+# Optional build with hardened_malloc
 
-En Linux x86_64 con glibc, este paquete enlaza directamente aegisctl, aegis-gtk y aegis-watchd con [hardened_malloc](https://github.com/GrapheneOS/hardened_malloc). Deja fuera aegis-run. No modifica LD_PRELOAD ni el cargador del sistema, por lo que los juegos lanzados como ejecutables independientes no heredan esta configuración.
+On x86_64 Linux with glibc, this build links aegisctl, aegis-gtk and aegis-watchd directly with
+[hardened_malloc](https://github.com/GrapheneOS/hardened_malloc). aegis-run is left out. It changes neither LD_PRELOAD nor the
+system loader, so games launched as separate executables do not inherit it.
 
-Desde la raíz del proyecto, con las dependencias de desarrollo de Aegis y GTK, Rust, GCC, Make, Git con firma SSH, OpenSSH, tar y binutils disponibles, ejecuta lo siguiente.
+From the root of the project, with the development dependencies of the project and GTK, Rust, GCC, Make, Git with SSH signatures,
+OpenSSH, tar and binutils available:
 
 ```bash
 git clone --branch 14 --depth 1 https://github.com/GrapheneOS/hardened_malloc.git ../hardened_malloc
@@ -11,8 +14,13 @@ bash scripts/build-hardened-aegis.sh ../hardened_malloc ../aegis-hardened
 ../aegis-hardened/bin/aegisctl --version
 ```
 
-El directorio de salida debe ser nuevo. El script comprueba la firma de la etiqueta 14 y el identificador del commit, extrae el código de Git y compila sin optimizaciones específicas de la CPU. Se desactiva la extensión de operadores C++ new/delete por compatibilidad con el compilador usado en las pruebas. Cargo usa el perfil hardened y las dependencias descargadas previamente.
+The output folder must be new. The script checks the signature of tag 14 and the commit identifier, extracts the code from Git
+and builds it without CPU-specific optimisations. The C++ new/delete operators are turned off for compatibility with the
+compiler used in the tests. Cargo uses the hardened profile and the dependencies downloaded before.
 
-Conserva juntos los directorios bin y lib/aegis bajo un mismo prefijo privado. El script solo genera el paquete. Para actualizar una instalación, guarda primero una copia de los ejecutables, instala la biblioteca y su licencia antes de reemplazar los tres binarios y reinicia los procesos afectados. Una instalación convencional puede sustituir esos binarios y perder el enlace opcional.
+Keep the bin and lib/aegis folders together under the same private prefix. The script only builds the package. To update an
+installation, first keep a copy of the executables, install the library and its licence before replacing the three binaries, and
+restart the affected processes. A regular installation may replace those binaries and lose the optional link.
 
-Comprueba que libhardened_malloc.so sea la primera dependencia NEEDED de cada ejecutable con `readelf -d`. Para revertir el cambio, restaura los tres ejecutables originales y reinicia los procesos antes de retirar la biblioteca.
+Check with `readelf -d` that libhardened_malloc.so is the first NEEDED dependency of each executable. To undo the change,
+restore the three original executables and restart the processes before removing the library.

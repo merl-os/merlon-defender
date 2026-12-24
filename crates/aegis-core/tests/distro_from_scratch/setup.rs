@@ -7,7 +7,7 @@ impl SimLinuxEnv {
         let _ = fs::remove_dir_all(&root_dir);
         fs::create_dir_all(&root_dir).expect("create sim root");
 
-        let user = "alberto".to_string();
+        let user = "tester".to_string();
         let home = match distro {
             DistroKind::BluefinClassic | DistroKind::FedoraKinoite | DistroKind::Bluefin => {
                 PathBuf::from(format!("/var/home/{user}"))

@@ -318,7 +318,7 @@ mod tests {
 
     #[test]
     fn qbittorrent_quadlet_is_rootless_hardened_and_localhost_webui() {
-        let rendered = render_qbittorrent_quadlet("vpnbypass.slice", "/var/home/alberto/Descargas");
+        let rendered = render_qbittorrent_quadlet("vpnbypass.slice", "/var/home/user/Descargas");
         assert!(rendered.contains("UserNS=keep-id"));
         assert!(rendered.contains("SecurityLabelDisable=true"));
         assert!(rendered.contains("ReadOnly=true"));
@@ -328,24 +328,14 @@ mod tests {
         assert!(rendered.contains("PublishPort=18730:18730/tcp"));
         assert!(rendered.contains("PublishPort=18730:18730/udp"));
         assert!(rendered.contains("Slice=vpnbypass.slice"));
-        assert!(
-            rendered.contains("Volume=/var/home/alberto/Descargas:/var/home/alberto/Descargas")
-        );
+        assert!(rendered.contains("Volume=/var/home/user/Descargas:/var/home/user/Descargas"));
     }
 
     #[test]
     fn posix_username_validator_blocks_shell_injection() {
-        assert!(validate_posix_username("alberto").is_ok());
+        assert!(validate_posix_username("user").is_ok());
         assert!(validate_posix_username("_svc-user_1").is_ok());
-        for bad in [
-            "",
-            "-root",
-            "alberto$(id)",
-            "a\"b",
-            "user;rm",
-            "User",
-            "a/b",
-        ] {
+        for bad in ["", "-root", "user$(id)", "a\"b", "user;rm", "User", "a/b"] {
             assert!(
                 validate_posix_username(bad).is_err(),
                 "expected err for {bad}"

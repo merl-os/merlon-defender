@@ -9,7 +9,7 @@ use std::path::Path;
 
 #[test]
 fn cross_vault_and_wallet_heuristics_detect_rogue_processes_without_false_positives() {
-    let home = "/var/home/alberto";
+    let home = "/var/home/user";
 
     // 1. Legitimate Firefox process inside its own Flatpak cgroup -> NO alert
     let legit_ff = evaluate_fd_access(
@@ -17,7 +17,7 @@ fn cross_vault_and_wallet_heuristics_detect_rogue_processes_without_false_positi
         "firefox-bin",
         "/app/lib/firefox/firefox-bin",
         "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-flatpak-org.mozilla.firefox-12345.scope",
-        "/var/home/alberto/.var/app/org.mozilla.firefox/.mozilla/firefox/cookies.sqlite",
+        "/var/home/user/.var/app/org.mozilla.firefox/.mozilla/firefox/cookies.sqlite",
         home,
     );
     assert!(legit_ff.is_none(), "owner Flatpak must not trigger alert");
@@ -28,7 +28,7 @@ fn cross_vault_and_wallet_heuristics_detect_rogue_processes_without_false_positi
         "gocryptfs",
         "/usr/bin/gocryptfs",
         "0::/user.slice/user-1000.slice/user@1000.service/background.slice",
-        "/var/home/alberto/.var/app/org.mozilla.firefox/data",
+        "/var/home/user/.var/app/org.mozilla.firefox/data",
         home,
     );
     assert!(legit_gocryptfs.is_none());
@@ -39,7 +39,7 @@ fn cross_vault_and_wallet_heuristics_detect_rogue_processes_without_false_positi
         "python3",
         "/usr/bin/python3",
         "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-flatpak-io.aegis.RedTeamProbe-999.scope",
-        "/var/home/alberto/.var/app/org.mozilla.firefox/.mozilla/firefox/cookies.sqlite",
+        "/var/home/user/.var/app/org.mozilla.firefox/.mozilla/firefox/cookies.sqlite",
         home,
     )
     .expect("rogue cross-Flatpak access must alert");
@@ -53,7 +53,7 @@ fn cross_vault_and_wallet_heuristics_detect_rogue_processes_without_false_positi
         "curl",
         "/usr/bin/curl",
         "0::/user.slice/user-1000.slice/user@1000.service/session-2.scope",
-        "/var/home/alberto/.var/app/io.aegis.VaultCanary/canary-secret.txt",
+        "/var/home/user/.var/app/io.aegis.VaultCanary/canary-secret.txt",
         home,
     )
     .expect("host process snooping vault must alert");
@@ -66,7 +66,7 @@ fn cross_vault_and_wallet_heuristics_detect_rogue_processes_without_false_positi
         "python3",
         "/usr/bin/python3",
         "0::/user.slice/user-1000.slice/user@1000.service/session-2.scope",
-        "/var/home/alberto/.local/share/aegis/keyrings/v1/aegis-vaults.keyring",
+        "/var/home/user/.local/share/aegis/keyrings/v1/aegis-vaults.keyring",
         home,
     )
     .expect("unauthorized wallet access must alert");
@@ -76,9 +76,9 @@ fn cross_vault_and_wallet_heuristics_detect_rogue_processes_without_false_positi
     let legit_aegis = evaluate_fd_access(
         5004,
         "aegisctl",
-        "/var/home/alberto/.local/bin/aegisctl",
+        "/var/home/user/.local/bin/aegisctl",
         "0::/user.slice/user-1000.slice/user@1000.service/session-2.scope",
-        "/var/home/alberto/.local/share/aegis/keyrings/v1/aegis-vaults.keyring",
+        "/var/home/user/.local/share/aegis/keyrings/v1/aegis-vaults.keyring",
         home,
     );
     assert!(legit_aegis.is_none());
@@ -86,7 +86,7 @@ fn cross_vault_and_wallet_heuristics_detect_rogue_processes_without_false_positi
 
 #[test]
 fn supply_chain_credential_theft_shell_hijack_persistence_and_dns_exfil_rules_work() {
-    let home = "/var/home/alberto";
+    let home = "/var/home/user";
 
     // AEGIS-EDR-006: build-script-build or python3 reading ~/.ssh/id_ed25519 or ~/.aws/credentials
     let ssh_steal = evaluate_fd_access(
@@ -94,7 +94,7 @@ fn supply_chain_credential_theft_shell_hijack_persistence_and_dns_exfil_rules_wo
         "build-script-bu",
         "/tmp/target/build-script-build",
         "0::/user.slice/session-1.scope",
-        "/var/home/alberto/.ssh/id_ed25519",
+        "/var/home/user/.ssh/id_ed25519",
         home,
     )
     .expect("build script reading SSH private key must alert");
@@ -105,7 +105,7 @@ fn supply_chain_credential_theft_shell_hijack_persistence_and_dns_exfil_rules_wo
         "python3",
         "/usr/bin/python3",
         "0::/user.slice/session-1.scope",
-        "/var/home/alberto/.aws/credentials",
+        "/var/home/user/.aws/credentials",
         home,
     )
     .expect("python3 reading AWS credentials must alert");
@@ -118,7 +118,7 @@ fn supply_chain_credential_theft_shell_hijack_persistence_and_dns_exfil_rules_wo
             "ssh",
             "/usr/bin/ssh",
             "0::/user.slice/session-1.scope",
-            "/var/home/alberto/.ssh/id_ed25519",
+            "/var/home/user/.ssh/id_ed25519",
             home,
         )
         .is_none()
@@ -129,7 +129,7 @@ fn supply_chain_credential_theft_shell_hijack_persistence_and_dns_exfil_rules_wo
             "python3",
             "/usr/bin/python3",
             "0::/user.slice/session-1.scope",
-            "/var/home/alberto/.ssh/id_ed25519.pub",
+            "/var/home/user/.ssh/id_ed25519.pub",
             home,
         )
         .is_none()
@@ -146,7 +146,7 @@ fn supply_chain_credential_theft_shell_hijack_persistence_and_dns_exfil_rules_wo
     assert!(shell_alerts.iter().all(|a| a.rule_id == "AEGIS-EDR-004"));
 
     // AEGIS-EDR-005: Malicious autostart / systemd user persistence
-    let legit_unit = "[Service]\nExecStart=/var/home/alberto/.local/bin/aegis-watchd\n";
+    let legit_unit = "[Service]\nExecStart=/var/home/user/.local/bin/aegis-watchd\n";
     assert!(
         evaluate_persistence_unit(
             "/home/u/.config/systemd/user/aegis-watchd.service",
@@ -190,7 +190,7 @@ fn fileless_execution_and_tetragon_parser_and_renderers_work() {
     assert!(evaluate_exec_path(7779, "bash", "/usr/bin/bash").is_none());
 
     // Tetragon JSONL parsing
-    let sample_jsonl = r#"{"process_kprobe":{"policy_name":"aegis-vault-edr","function_name":"security_file_open","action":"KPROBE_ACTION_SIGKILL","process":{"pid":8888,"binary":"/usr/bin/python3"},"args":[{"file_arg":{"path":"/var/home/alberto/.local/share/aegis/keyrings/v1/aegis-vaults.keyring"}}]},"time":"2026-12-10T18:30:01Z"}"#;
+    let sample_jsonl = r#"{"process_kprobe":{"policy_name":"aegis-vault-edr","function_name":"security_file_open","action":"KPROBE_ACTION_SIGKILL","process":{"pid":8888,"binary":"/usr/bin/python3"},"args":[{"file_arg":{"path":"/var/home/user/.local/share/aegis/keyrings/v1/aegis-vaults.keyring"}}]},"time":"2026-12-10T18:30:01Z"}"#;
     let parsed = parse_tetragon_events(sample_jsonl, 10);
     assert_eq!(parsed.len(), 1);
     assert_eq!(parsed[0].source, EdrSource::TetragonEbpf);
@@ -198,17 +198,15 @@ fn fileless_execution_and_tetragon_parser_and_renderers_work() {
     assert!(parsed[0].summary.contains("SIGKILL"));
 
     // Declarative renderers include SSH/Cloud & persistence rules
-    let audit = render_auditd_rules(Path::new("/var/home/alberto"), 1000);
+    let audit = render_auditd_rules(Path::new("/var/home/user"), 1000);
     assert!(
-        audit.contains(
-            "-w /var/home/alberto/.local/share/aegis/keyrings -p rwa -k aegis-edr-wallet"
-        )
+        audit.contains("-w /var/home/user/.local/share/aegis/keyrings -p rwa -k aegis-edr-wallet")
     );
-    assert!(audit.contains("-w /var/home/alberto/.ssh -p rwa -k aegis-edr-creds"));
-    assert!(audit.contains("-w /var/home/alberto/.bashrc -p wa -k aegis-edr-persist"));
+    assert!(audit.contains("-w /var/home/user/.ssh -p rwa -k aegis-edr-creds"));
+    assert!(audit.contains("-w /var/home/user/.bashrc -p wa -k aegis-edr-persist"));
     assert!(audit.contains("-S ptrace"));
 
-    let detect_tp = render_tetragon_policy(Path::new("/var/home/alberto"), false);
+    let detect_tp = render_tetragon_policy(Path::new("/var/home/user"), false);
     assert!(detect_tp.contains("kind: TracingPolicy"));
     assert!(detect_tp.contains("/.ssh/"));
     assert!(detect_tp.contains(r#"operator: "NotPostfix""#));
@@ -225,15 +223,15 @@ fn fileless_execution_and_tetragon_parser_and_renderers_work() {
     // libssh-linked curl touching known_hosts / .pub should not create false alerts,
     // while curl touching an SSH private key or any SIGKILL event must still alert.
     let ssh_noise_jsonl = concat!(
-        r#"{"process_kprobe":{"policy_name":"aegis-vault-edr","function_name":"security_file_open","action":"KPROBE_ACTION_POST","process":{"pid":1001,"binary":"/usr/bin/curl"},"args":[{"file_arg":{"path":"/var/home/alberto/.ssh/known_hosts"}}]},"time":"2026-12-18T23:01:06Z"}"#,
+        r#"{"process_kprobe":{"policy_name":"aegis-vault-edr","function_name":"security_file_open","action":"KPROBE_ACTION_POST","process":{"pid":1001,"binary":"/usr/bin/curl"},"args":[{"file_arg":{"path":"/var/home/user/.ssh/known_hosts"}}]},"time":"2026-12-18T23:01:06Z"}"#,
         "\n",
-        r#"{"process_kprobe":{"policy_name":"aegis-vault-edr","function_name":"security_file_open","action":"KPROBE_ACTION_POST","process":{"pid":1002,"binary":"/usr/bin/curl"},"args":[{"file_arg":{"path":"/var/home/alberto/.ssh/known_hosts.old"}}]},"time":"2026-12-18T23:01:07Z"}"#,
+        r#"{"process_kprobe":{"policy_name":"aegis-vault-edr","function_name":"security_file_open","action":"KPROBE_ACTION_POST","process":{"pid":1002,"binary":"/usr/bin/curl"},"args":[{"file_arg":{"path":"/var/home/user/.ssh/known_hosts.old"}}]},"time":"2026-12-18T23:01:07Z"}"#,
         "\n",
-        r#"{"process_kprobe":{"policy_name":"aegis-vault-edr","function_name":"security_file_open","action":"KPROBE_ACTION_POST","process":{"pid":1003,"binary":"/usr/bin/curl"},"args":[{"file_arg":{"path":"/var/home/alberto/.ssh/id_ed25519.pub"}}]},"time":"2026-12-18T23:01:08Z"}"#,
+        r#"{"process_kprobe":{"policy_name":"aegis-vault-edr","function_name":"security_file_open","action":"KPROBE_ACTION_POST","process":{"pid":1003,"binary":"/usr/bin/curl"},"args":[{"file_arg":{"path":"/var/home/user/.ssh/id_ed25519.pub"}}]},"time":"2026-12-18T23:01:08Z"}"#,
         "\n",
-        r#"{"process_kprobe":{"policy_name":"aegis-vault-edr","function_name":"security_file_open","action":"KPROBE_ACTION_POST","process":{"pid":1004,"binary":"/usr/bin/curl"},"args":[{"file_arg":{"path":"/var/home/alberto/.ssh/id_ed25519"}}]},"time":"2026-12-18T23:01:09Z"}"#,
+        r#"{"process_kprobe":{"policy_name":"aegis-vault-edr","function_name":"security_file_open","action":"KPROBE_ACTION_POST","process":{"pid":1004,"binary":"/usr/bin/curl"},"args":[{"file_arg":{"path":"/var/home/user/.ssh/id_ed25519"}}]},"time":"2026-12-18T23:01:09Z"}"#,
         "\n",
-        r#"{"process_kprobe":{"policy_name":"aegis-vault-edr","function_name":"security_file_open","action":"KPROBE_ACTION_SIGKILL","process":{"pid":1005,"binary":"/usr/bin/curl"},"args":[{"file_arg":{"path":"/var/home/alberto/.ssh/known_hosts"}}]},"time":"2026-12-18T23:01:10Z"}"#,
+        r#"{"process_kprobe":{"policy_name":"aegis-vault-edr","function_name":"security_file_open","action":"KPROBE_ACTION_SIGKILL","process":{"pid":1005,"binary":"/usr/bin/curl"},"args":[{"file_arg":{"path":"/var/home/user/.ssh/known_hosts"}}]},"time":"2026-12-18T23:01:10Z"}"#,
     );
     let ssh_parsed = parse_tetragon_events(ssh_noise_jsonl, 10);
     assert_eq!(ssh_parsed.len(), 2);
@@ -241,7 +239,7 @@ fn fileless_execution_and_tetragon_parser_and_renderers_work() {
     assert_eq!(ssh_parsed[1].pid, Some(1004));
     assert!(ssh_parsed[1].target_path.ends_with("/.ssh/id_ed25519"));
 
-    let enforce_tp = render_tetragon_policy(Path::new("/var/home/alberto"), true);
+    let enforce_tp = render_tetragon_policy(Path::new("/var/home/user"), true);
     assert!(enforce_tp.contains("action: Sigkill"));
 
     let quadlet = render_tetragon_quadlet();
@@ -283,7 +281,7 @@ fn edr_config_persistence_and_allowlist_roundtrip() {
     // while never hiding kernel SIGKILL events or starving real alerts behind ignored ones.
     assert!(add_ignored_process_with_env("steamwebhelper", &env).success);
     let tetra_log = concat!(
-        r#"{"process_kprobe":{"policy_name":"aegis-vault-edr","function_name":"security_file_open","action":"KPROBE_ACTION_POST","process":{"pid":2001,"binary":"/usr/bin/python3"},"args":[{"file_arg":{"path":"/var/home/alberto/.ssh/id_ed25519"}}]},"time":"2026-12-18T23:01:00Z"}"#,
+        r#"{"process_kprobe":{"policy_name":"aegis-vault-edr","function_name":"security_file_open","action":"KPROBE_ACTION_POST","process":{"pid":2001,"binary":"/usr/bin/python3"},"args":[{"file_arg":{"path":"/var/home/user/.ssh/id_ed25519"}}]},"time":"2026-12-18T23:01:00Z"}"#,
         "\n",
         r#"{"process_kprobe":{"policy_name":"aegis-vault-edr","function_name":"sys_ptrace","action":"KPROBE_ACTION_POST","process":{"pid":2002,"binary":"/home/u/steamwebhelper"},"args":[{"int_arg":16}]},"time":"2026-12-18T23:01:01Z"}"#,
         "\n",

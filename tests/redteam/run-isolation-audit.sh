@@ -386,7 +386,7 @@ for r in rows:
     lines.append(f"| **{r['id']}**: {r['label']} | " + " | ".join(cells) + " |")
 
 lines.append("")
-lines.append("## Detalle por escenario")
+lines.append("## Details by scenario")
 for r in rows:
     lines.append(f"\n### {r['id']} — {r['label']}")
     for key, label in cols:

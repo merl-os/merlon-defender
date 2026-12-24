@@ -140,7 +140,7 @@ fn test_opts() -> ProvisionOptions {
         dry_run: false,
         container_mode: false,
         skip_packages: false,
-        target_user: "alberto".into(),
+        target_user: "tester".into(),
     }
 }
 

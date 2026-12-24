@@ -11,49 +11,49 @@ use std::{io::BufRead, path::PathBuf, process::ExitCode};
 
 #[derive(Subcommand)]
 pub(crate) enum WalletCommands {
-    /// Muestra el estado de la cartera y las bóvedas vinculadas
+    /// Show the state of the wallet and the linked vaults
     Status {
-        /// Muestra el estado en JSON
+        /// Show the state as JSON
         #[arg(long)]
         json: bool,
     },
-    /// Configura la cartera con una clave maestra
+    /// Set up the wallet with a master key
     Init {
-        /// Lee la clave maestra de la entrada estándar
+        /// Read the master key from standard input
         #[arg(long)]
         password_stdin: bool,
     },
-    /// Cambia la clave maestra y conserva las claves de las bóvedas
+    /// Change the master key and keep the vault keys
     ChangePassword,
-    /// Verifica la clave maestra y muestra las bóvedas vinculadas
+    /// Verify the master key and show the linked vaults
     List {
-        /// Lee la clave maestra de la entrada estándar
+        /// Read the master key from standard input
         #[arg(long)]
         password_stdin: bool,
     },
-    /// Añade a la cartera la contraseña de una bóveda existente
+    /// Add the password of an existing vault to the wallet
     Enroll { vault_id: String },
-    /// Crea una copia cifrada de las claves en un archivo nuevo. Los datos se copian aparte
+    /// Create an encrypted backup of the keys in a new file. The data has to be copied separately
     Export {
         archivo: PathBuf,
-        /// Tres líneas con la clave maestra, contraseña de recuperación y confirmación
+        /// Three lines with the master key, the recovery password and its confirmation
         #[arg(long)]
         password_stdin: bool,
     },
-    /// Comprueba la copia sin modificar la cartera
+    /// Verify the backup without changing the wallet
     Verify {
         archivo: PathBuf,
-        /// Una línea con la contraseña de recuperación
+        /// One line with the recovery password
         #[arg(long)]
         password_stdin: bool,
     },
-    /// Restaura las claves desde una copia y configura una nueva clave maestra
+    /// Restore the keys from a backup and set a new master key
     Restore {
         archivo: PathBuf,
-        /// Tres líneas con la contraseña de recuperación, nueva clave maestra y confirmación
+        /// Three lines with the recovery password, the new master key and its confirmation
         #[arg(long)]
         password_stdin: bool,
-        /// Permite sustituir la cartera actual y conserva el archivo cifrado anterior
+        /// Allow replacing the current wallet; the previous encrypted file is kept
         #[arg(long)]
         replace: bool,
     },

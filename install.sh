@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Aegis Security Center — Instalador oficial multi-distribución
-# Compatible con Fedora Kinoite/Silverblue, Fedora Workstation, Ubuntu, CachyOS y Bluefin Dakota.
+# Aegis Security Center: official multi-distribution installer
+# Works on Fedora Kinoite/Silverblue, Fedora Workstation, Ubuntu, CachyOS and Bluefin Dakota.
 #
-# Uso rápido:
+# Quick usage:
 #   ./install.sh                           # Asistente interactivo
-#   ./install.sh --profile recommended -y  # Instalación recomendada sin preguntar
-#   ./install.sh --profile full -y         # Instalación + hardening completo de distribución
-#   ./install.sh --profile user -y         # Solo espacio de usuario (sin root)
-#   ./install.sh --dry-run                 # Vista previa sin modificar nada
-#   ./install.sh --uninstall               # Desinstalación limpia (conserva bóvedas cifradas)
+#   ./install.sh --profile recommended -y  # Recommended installation, without asking
+#   ./install.sh --profile full -y         # Installation and full hardening of the distribution
+#   ./install.sh --profile user -y         # User space only (no root)
+#   ./install.sh --dry-run                 # Preview, without changing anything
+#   ./install.sh --uninstall               # Clean removal (keeps the encrypted vaults)
 
 set -euo pipefail
 
@@ -50,28 +50,28 @@ log_verbose() {
 
 usage() {
   cat <<EOF
-Aegis Security Center — Instalador oficial
+Aegis Security Center — official installer
 
-Uso:
-  ./install.sh [opciones]
+Usage:
+  ./install.sh [options]
 
-Opciones:
-  --profile <user|recommended|full>  Perfil de instalación (sin interacción si pasas --yes)
-  -v, --verbose                      Salida detallada archivo por archivo y comando por comando
-  -q, --quiet                        Salida mínima (solo errores y resultado final)
-  -y, --yes                          No pedir confirmación interactiva
-  --dry-run                          Mostrar todo lo que se haría sin modificar el sistema
-  --rebuild                          Forzar recompilación release antes de instalar
-  --bin-dir <ruta>                   Directorio destino de binarios (por defecto: ~/.local/bin)
-  --clipboard <segundos>             Auto-limpieza de portapapeles (por defecto: 30; 0 desactiva)
-  --bluetooth-auto-off <minutos>     Auto-apagado Bluetooth inactivo (por defecto: 10; 0 desactiva)
-  --skip-dolphin-menus               No instalar menús contextuales de KDE Dolphin
-  --skip-packages                    En perfil full, omitir instalación de paquetes del SO
-  --pkexec                           Usar Polkit (pkexec) en lugar de sudo
-  --uninstall                        Desinstalar Aegis (nunca borra bóvedas ni cartera oo7)
-  --with-system                      Con --uninstall, retirar también sysctl y MAC randomization
-  --purge-config                     Con --uninstall, retirar también ~/.config/aegis
-  -h, --help                         Mostrar esta ayuda
+Options:
+  --profile <user|recommended|full>  Installation profile (asks nothing if you pass --yes)
+  -v, --verbose                      Detailed output, file by file and command by command
+  -q, --quiet                        Minimal output (only errors and the final result)
+  -y, --yes                          Do not ask for confirmation
+  --dry-run                          Show everything that would be done without changing the system
+  --rebuild                          Force a release build before installing
+  --bin-dir <path>                   Target folder for the binaries (default: ~/.local/bin)
+  --clipboard <seconds>              Clear the clipboard automatically (default: 30; 0 turns it off)
+  --bluetooth-auto-off <minutes>     Turn off idle Bluetooth (default: 10; 0 turns it off)
+  --skip-dolphin-menus               Do not install the KDE Dolphin menus
+  --skip-packages                    In the full profile, do not install packages of the OS
+  --pkexec                           Use Polkit (pkexec) instead of sudo
+  --uninstall                        Uninstall Aegis (never deletes vaults or the oo7 wallet)
+  --with-system                      With --uninstall, also remove sysctl and MAC randomization
+  --purge-config                     With --uninstall, also remove ~/.config/aegis
+  -h, --help                         Show this help
 EOF
 }
 
@@ -142,7 +142,7 @@ while [[ $# -gt 0 ]]; do
       exit 0
       ;;
     *)
-      echo -e "${RED}Opción desconocida:${RESET} $1" >&2
+      echo -e "${RED}Unknown option:${RESET} $1" >&2
       usage >&2
       exit 1
       ;;
@@ -150,8 +150,8 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ "${EUID}" -eq 0 ]]; then
-  echo -e "${RED}[ERR]${RESET} No ejecutes ./install.sh directamente como root." >&2
-  echo "      Ejecútalo con tu usuario normal; Aegis pedirá autorización para cada operación de sistema." >&2
+  echo -e "${RED}[ERR]${RESET} Do not run ./install.sh directly as root." >&2
+  echo "      Run it as your normal user; Aegis asks for authorisation for each system operation." >&2
   exit 1
 fi
 
@@ -161,49 +161,49 @@ if [[ -r /etc/os-release ]]; then
   source /etc/os-release
   OS_PRETTY="${PRETTY_NAME:-Linux}"
 fi
-DESKTOP="${XDG_CURRENT_DESKTOP:-desconocido}"
+DESKTOP="${XDG_CURRENT_DESKTOP:-unknown}"
 KERNEL_VER="$(uname -r)"
 LANDLOCK_ACTIVE="no"
 if [[ -x "${SCRIPT_DIR}/target/release/aegis-run" ]] && "${SCRIPT_DIR}/target/release/aegis-run" --info 2>/dev/null | grep -q "activo"; then
   LL_VER="$("${SCRIPT_DIR}/target/release/aegis-run" --info 2>/dev/null | awk '/Kernel Landlock ABI/ {print $5}')"
-  LANDLOCK_ACTIVE="sí (ABI ${LL_VER:-activo})"
+  LANDLOCK_ACTIVE="yes (ABI ${LL_VER:-active})"
 elif [[ -r /sys/kernel/security/lsm ]] && grep -qw landlock /sys/kernel/security/lsm; then
-  LANDLOCK_ACTIVE="sí (LSM activo)"
+  LANDLOCK_ACTIVE="yes (LSM active)"
 fi
 
 echo -e "${BOLD}${CYAN}╔══════════════════════════════════════════════════════════════╗${RESET}"
-echo -e "${BOLD}${CYAN}║               AEGIS SECURITY CENTER — INSTALADOR             ║${RESET}"
+echo -e "${BOLD}${CYAN}║               AEGIS SECURITY CENTER — INSTALLER              ║${RESET}"
 echo -e "${BOLD}${CYAN}╚══════════════════════════════════════════════════════════════╝${RESET}"
-echo -e "  Sistema     : ${BOLD}${OS_PRETTY}${RESET}"
+echo -e "  System      : ${BOLD}${OS_PRETTY}${RESET}"
 echo -e "  Kernel      : ${KERNEL_VER} · Landlock: ${LANDLOCK_ACTIVE}"
-echo -e "  Escritorio  : ${DESKTOP}"
-echo -e "  Destino     : ${BIN_DIR}"
+echo -e "  Desktop     : ${DESKTOP}"
+echo -e "  Target      : ${BIN_DIR}"
 echo
 
-# Detectar directorio de binarios precompilados o compilar automáticamente
-log_phase "[Paso 1/3] Comprobando binarios de Aegis..."
+# Find the folder with prebuilt binaries, or build them automatically
+log_phase "[Step 1/3] Checking the Aegis binaries..."
 SOURCE_BIN_DIR=""
 if [[ "${REBUILD}" -eq 0 ]]; then
   if [[ -x "${SCRIPT_DIR}/target/release/aegisctl" ]]; then
     SOURCE_BIN_DIR="${SCRIPT_DIR}/target/release"
-    log_verbose "Encontrados binarios release precompilados en ${SOURCE_BIN_DIR}"
+    log_verbose "Found prebuilt release binaries in ${SOURCE_BIN_DIR}"
   elif [[ -x "${SCRIPT_DIR}/bin/aegisctl" ]]; then
     SOURCE_BIN_DIR="${SCRIPT_DIR}/bin"
-    log_verbose "Encontrados binarios precompilados en ${SOURCE_BIN_DIR}"
+    log_verbose "Found prebuilt binaries in ${SOURCE_BIN_DIR}"
   fi
 fi
 
 build_aegis() {
-  echo -e "    Compilando Aegis Security Center en modo release (esto puede tardar unos segundos)..."
+  echo -e "    Building Aegis Security Center in release mode (this may take a while)..."
   if [[ -x "${SCRIPT_DIR}/scripts/dev-container.sh" ]] && command -v podman >/dev/null 2>&1; then
     if podman image exists localhost/aegis-devcontainer:f45 2>/dev/null; then
-      echo -e "    ${DIM}Usando Devcontainer aislado Podman (sin acceso a \$HOME)...${RESET}"
+      echo -e "    ${DIM}Using the isolated Podman dev container (without access to \$HOME)...${RESET}"
       log_verbose "\$ ${SCRIPT_DIR}/scripts/dev-container.sh release --offline"
       if "${SCRIPT_DIR}/scripts/dev-container.sh" release --offline; then
         SOURCE_BIN_DIR="${SCRIPT_DIR}/target/release"
         return 0
       fi
-      echo -e "    ${YELLOW}Reintentando compilación en Devcontainer con red...${RESET}"
+      echo -e "    ${YELLOW}Trying the build again in the dev container, with network...${RESET}"
       "${SCRIPT_DIR}/scripts/dev-container.sh" release
       SOURCE_BIN_DIR="${SCRIPT_DIR}/target/release"
       return 0
@@ -211,39 +211,39 @@ build_aegis() {
   fi
 
   if command -v cargo >/dev/null 2>&1; then
-    echo -e "    ${DIM}Compilando con cargo local...${RESET}"
+    echo -e "    ${DIM}Building with the local cargo...${RESET}"
     log_verbose "\$ cargo build --release --workspace"
     (cd "${SCRIPT_DIR}" && cargo build --release --workspace)
     SOURCE_BIN_DIR="${SCRIPT_DIR}/target/release"
     return 0
   fi
 
-  echo -e "${RED}[ERR]${RESET} No hay binarios precompilados ni se encontró \`cargo\` o Devcontainer Podman." >&2
-  echo "      Instala Rust (rustup) o construye el Devcontainer con ./scripts/dev-container.sh build." >&2
+  echo -e "${RED}[ERR]${RESET} There are no prebuilt binaries, and neither \`cargo\` nor the Podman dev container was found." >&2
+  echo "      Install Rust (rustup) or build the dev container with ./scripts/dev-container.sh build." >&2
   exit 1
 }
 
 if [[ "${UNINSTALL}" -eq 0 && -z "${SOURCE_BIN_DIR}" ]]; then
   build_aegis
 elif [[ "${UNINSTALL}" -eq 0 && "${QUIET}" -eq 0 ]]; then
-  echo -e "    ${GREEN}[OK]${RESET} Usando binarios compilados en ${DIM}${SOURCE_BIN_DIR}${RESET}"
+  echo -e "    ${GREEN}[OK]${RESET} Using the binaries built in ${DIM}${SOURCE_BIN_DIR}${RESET}"
 fi
 echo
 
-# Menú interactivo cuando no se especificó perfil ni --uninstall
+# Interactive menu when neither a profile nor --uninstall was given
 if [[ "${UNINSTALL}" -eq 0 && -z "${PROFILE}" ]]; then
   if [[ -t 0 && "${ASSUME_YES}" -eq 0 ]]; then
-    echo -e "${BOLD}Elige el modo de instalación:${RESET}"
-    echo -e "  ${BOLD}1)${RESET} ${GREEN}Recomendado${RESET} (por defecto)"
-    echo -e "     ${DIM}Apps + aegis-run (Landlock) + aegis-watchd + menús KDE Dolphin + privacidad (30s/10m)${RESET}"
-    echo -e "     ${DIM}+ hardening sysctl del kernel + MAC randomization Wi-Fi (requiere el paquete aegis-admin).${RESET}"
-    echo -e "  ${BOLD}2)${RESET} ${CYAN}Completo (nueva distribución desde cero)${RESET}"
-    echo -e "     ${DIM}Todo lo anterior + Blocky DoH/DoT, Chrony NTS, WARP, firewall drop/deny, OpenSnitch y Flatpak.${RESET}"
-    echo -e "  ${BOLD}3)${RESET} Solo usuario ${DIM}(sin contraseña de administrador; no toca /etc)${RESET}"
-    echo -e "  ${BOLD}4)${RESET} Vista previa (--dry-run del perfil Recomendado sin modificar nada)"
+    echo -e "${BOLD}Choose the installation mode:${RESET}"
+    echo -e "  ${BOLD}1)${RESET} ${GREEN}Recommended${RESET} (default)"
+    echo -e "     ${DIM}Apps + aegis-run (Landlock) + aegis-watchd + KDE Dolphin menus + privacy (30s/10m)${RESET}"
+    echo -e "     ${DIM}+ kernel sysctl hardening + Wi-Fi MAC randomization (needs the aegis-admin package).${RESET}"
+    echo -e "  ${BOLD}2)${RESET} ${CYAN}Full (a new distribution from scratch)${RESET}"
+    echo -e "     ${DIM}All of the above + Blocky DoH/DoT, Chrony NTS, WARP, drop/deny firewall, OpenSnitch and Flatpak.${RESET}"
+    echo -e "  ${BOLD}3)${RESET} User only ${DIM}(no administrator password; does not touch /etc)${RESET}"
+    echo -e "  ${BOLD}4)${RESET} Preview (--dry-run of the Recommended profile, without changing anything)"
     echo -e "  ${BOLD}5)${RESET} Desinstalar Aegis"
     echo
-    read -r -p "Selección [1]: " CHOICE
+    read -r -p "Choice [1]: " CHOICE
     CHOICE="${CHOICE:-1}"
     case "${CHOICE}" in
       1) PROFILE="recommended" ;;
@@ -252,7 +252,7 @@ if [[ "${UNINSTALL}" -eq 0 && -z "${PROFILE}" ]]; then
       4) PROFILE="recommended"; DRY_RUN=1 ;;
       5) UNINSTALL=1 ;;
       *)
-        echo -e "${RED}Opción inválida.${RESET}" >&2
+        echo -e "${RED}Invalid choice.${RESET}" >&2
         exit 1
         ;;
     esac
@@ -261,7 +261,7 @@ if [[ "${UNINSTALL}" -eq 0 && -z "${PROFILE}" ]]; then
   fi
 fi
 
-# Localizar ejecutable aegisctl para orquestar la instalación/desinstalación
+# Find the aegisctl executable that drives the installation or removal
 AEGISCTL_BIN=""
 if [[ -n "${SOURCE_BIN_DIR}" && -x "${SOURCE_BIN_DIR}/aegisctl" ]]; then
   AEGISCTL_BIN="${SOURCE_BIN_DIR}/aegisctl"
@@ -284,41 +284,41 @@ if [[ "${UNINSTALL}" -eq 1 ]]; then
   [[ "${QUIET}" -eq 1 ]] && ARGS+=(--quiet)
 
   if [[ "${ASSUME_YES}" -eq 0 && "${DRY_RUN}" -eq 0 && -t 0 ]]; then
-    echo -e "${YELLOW}Se desinstalarán los binarios, lanzadores, watchdog y menús de Dolphin.${RESET}"
-    echo -e "${DIM}(Tus bóvedas cifradas ~/Vaults y cartera maestra oo7 NO se tocarán).${RESET}"
-    read -r -p "¿Continuar? [s/N]: " CONF
+    echo -e "${YELLOW}The binaries, launchers, watchdog and Dolphin menus will be uninstalled.${RESET}"
+    echo -e "${DIM}(Your encrypted vaults in ~/Vaults and the oo7 master wallet will NOT be touched).${RESET}"
+    read -r -p "Continue? [y/N]: " CONF
     if [[ ! "${CONF}" =~ ^[sSyY]$ ]]; then
-      echo "Cancelado."
+      echo "Cancelled."
       exit 0
     fi
   fi
 
-  log_phase "[Paso 2/2] Ejecutando desinstalación de Aegis..."
+  log_phase "[Step 2/2] Uninstalling Aegis..."
   log_verbose "\$ ${AEGISCTL_BIN} ${ARGS[*]}"
   "${AEGISCTL_BIN}" "${ARGS[@]}"
   exit 0
 fi
 
-# Confirmación amigable en modo interactivo
+# Friendly confirmation in interactive mode
 if [[ "${ASSUME_YES}" -eq 0 && "${DRY_RUN}" -eq 0 && -t 0 ]]; then
   echo
-  echo -e "Se instalará Aegis con perfil ${BOLD}${PROFILE}${RESET} desde ${DIM}${SOURCE_BIN_DIR}${RESET}:"
-  echo -e "  • Binarios y lanzadores en ${BIN_DIR} y ~/.local/share/applications"
-  echo -e "  • Servicio de usuario aegis-watchd.service"
-  [[ "${SKIP_DOLPHIN}" -eq 0 ]] && echo -e "  • Menús contextuales de KDE Dolphin (Landlock + Visor aislado + Bóvedas)"
-  echo -e "  • Privacidad: auto-limpieza portapapeles=${CLIPBOARD_SECS}s, auto-apagado Bluetooth=${BT_AUTO_OFF_MINS}m"
+  echo -e "Aegis will be installed with the ${BOLD}${PROFILE}${RESET} profile from ${DIM}${SOURCE_BIN_DIR}${RESET}:"
+  echo -e "  • Binaries and launchers in ${BIN_DIR} and ~/.local/share/applications"
+  echo -e "  • User service aegis-watchd.service"
+  [[ "${SKIP_DOLPHIN}" -eq 0 ]] && echo -e "  • KDE Dolphin menus (Landlock + isolated viewer + vaults)"
+  echo -e "  • Privacy: clear the clipboard=${CLIPBOARD_SECS}s, turn off Bluetooth=${BT_AUTO_OFF_MINS}m"
   if [[ "${PROFILE}" == "recommended" || "${PROFILE}" == "full" ]]; then
-    echo -e "  • Hardening sysctl (/etc/sysctl.d/99-aegis-hardening.conf) + MAC randomization Wi-Fi"
+    echo -e "  • sysctl hardening (/etc/sysctl.d/99-aegis-hardening.conf) + Wi-Fi MAC randomization"
   fi
   if [[ "${PROFILE}" == "full" ]]; then
-    echo -e "  • Aprovisionamiento completo de distro (Blocky DNS, WARP, Firewall, OpenSnitch, Chrony NTS)"
+    echo -e "  • Full provisioning of the distribution (Blocky DNS, WARP, firewall, OpenSnitch, Chrony NTS)"
   fi
-  echo -e "  ${DIM}(Consejo: usa \`./install.sh --verbose\` para ver cada fichero y comando en detalle)${RESET}"
+  echo -e "  ${DIM}(Tip: use \`./install.sh --verbose\` to see each file and command in detail)${RESET}"
   echo
-  read -r -p "¿Proceder con la instalación? [S/n]: " CONF
-  CONF="${CONF:-S}"
+  read -r -p "Proceed with the installation? [Y/n]: " CONF
+  CONF="${CONF:-Y}"
   if [[ ! "${CONF}" =~ ^[sSyY]$ ]]; then
-    echo "Instalación cancelada."
+    echo "Installation cancelled."
     exit 0
   fi
 fi
@@ -339,15 +339,15 @@ ARGS=(
 [[ "${QUIET}" -eq 1 ]] && ARGS+=(--quiet)
 
 echo
-log_phase "[Paso 2/3] Aplicando instalación (perfil: ${PROFILE})..."
+log_phase "[Step 2/3] Installing (profile: ${PROFILE})..."
 log_verbose "\$ ${AEGISCTL_BIN} ${ARGS[*]}"
 "${AEGISCTL_BIN}" "${ARGS[@]}"
 
 if [[ "${DRY_RUN}" -eq 0 ]]; then
   echo
-  log_phase "[Paso 3/3] Verificación del estado final del sistema..."
+  log_phase "[Step 3/3] Checking the final state of the system..."
   if [[ ":${PATH}:" != *":${BIN_DIR}:"* ]]; then
-    echo -e "${YELLOW}[AVISO]${RESET} Añade ${BOLD}${BIN_DIR}${RESET} a tu PATH para usar \`aegisctl\` y \`aegis-run\` desde cualquier terminal:"
+    echo -e "${YELLOW}[NOTE]${RESET} Add ${BOLD}${BIN_DIR}${RESET} to your PATH to use \`aegisctl\` and \`aegis-run\` from any terminal:"
     echo "        export PATH=\"${BIN_DIR}:\$PATH\""
   fi
   echo
@@ -357,8 +357,8 @@ if [[ "${DRY_RUN}" -eq 0 ]]; then
   echo
   "${BIN_DIR}/aegisctl" privacy status 2>/dev/null || true
   echo
-  echo -e "${BOLD}${GREEN}✓ Aegis Security Center instalado correctamente.${RESET}"
+  echo -e "${BOLD}${GREEN}✓ Aegis Security Center has been installed.${RESET}"
 else
   echo
-  log_phase "[Paso 3/3] Vista previa completada (no se ha modificado ningún archivo)."
+  log_phase "[Step 3/3] Preview finished (no file has been changed)."
 fi

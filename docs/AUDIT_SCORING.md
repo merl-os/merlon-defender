@@ -1,48 +1,40 @@
-# Puntuación y cobertura de auditoría
+# Audit scoring and coverage
 
-La cobertura mide cuántas comprobaciones aplicables se pudieron evaluar.
-Por ejemplo, con ocho resultados conocidos, uno desconocido, un error y dos
-comprobaciones no aplicables, la cobertura es 8/10.
+Coverage measures how many of the applicable checks could be evaluated. For example, with eight known results, one
+unknown, one error and two checks that do not apply, the coverage is 8/10.
 
-En JSON, el objeto `coverage` contiene `evaluated`, `unknown`, `errors` y
-`not_applicable`. El denominador suma los tres primeros campos. Una cobertura
-de 0/0 indica que no hay comprobaciones aplicables.
+In JSON, the `coverage` object holds `evaluated`, `unknown`, `errors` and `not_applicable`. The denominator is the sum of
+the first three. A coverage of 0/0 means that there are no applicable checks.
 
-Cada escudo calcula una media ponderada de los resultados conocidos.
-OK aporta 100 puntos, WARN aporta 50 y CRITICAL aporta 0. La puntuación
-global promedia los escudos con puntuación, dando el mismo peso a cada uno.
-Ambas medias se redondean al entero más cercano, con los empates hacia arriba.
+Each shield computes a weighted average of the known results. OK is worth 100 points, WARN 50 and CRITICAL 0. The
+overall score is the average of the shields that have a score, all with the same weight. Both averages are rounded to the
+nearest integer, with ties rounded up.
 
-Los campos JSON `overall_score` y `shields[].score` admiten un entero entre
-0 y 100 o `null` cuando no hay resultados con peso positivo. Las vistas
-muestran «—» en ese caso. Una puntuación de 100 con cobertura parcial
-solo describe las comprobaciones que se pudieron evaluar.
+The JSON fields `overall_score` and `shields[].score` hold an integer between 0 and 100, or `null` when there are no
+results with a positive weight. The views show “—” in that case. A score of 100 with partial coverage only describes the
+checks that could be evaluated.
 
-## Estados y automatización
+## States and automation
 
-Los comandos `aegisctl status` y `aegisctl audit` usan el primer estado
-presente de esta tabla, en orden de prioridad.
+`aegisctl status` and `aegisctl audit` use the first state of this table that is present, in order of priority.
 
-| Estado JSON | Significado | Código de salida |
+| JSON state | Meaning | Exit code |
 | --- | --- | --- |
-| critical | Hay un resultado crítico | 2 |
-| warn | Hay una advertencia | 1 |
-| error | Falló una comprobación | 3 |
-| unknown | Faltan datos para evaluar una comprobación | 3 |
-| ok | Las comprobaciones aplicables son satisfactorias | 0 |
-| notapplicable | No hay comprobaciones aplicables | 3 |
+| critical | There is a critical result | 2 |
+| warn | There is a warning | 1 |
+| error | A check failed to run | 3 |
+| unknown | There is not enough data to evaluate a check | 3 |
+| ok | The applicable checks are satisfactory | 0 |
+| notapplicable | There are no applicable checks | 3 |
 
-Para detectar auditorías incompletas incluso cuando haya avisos o resultados
-críticos, consulta también `coverage.errors` y `coverage.unknown`.
+To detect incomplete audits even when there are warnings or critical results, also look at `coverage.errors` and
+`coverage.unknown`.
 
-## Auditoría de un escudo
+## Auditing a single shield
 
-Con `aegisctl audit --shield network-dns`, el motor ejecuta únicamente el
-escudo solicitado. La puntuación, la cobertura, el estado y el código de
-salida corresponden a ese escudo en la terminal, en JSON y en Markdown.
-El resumen adicional de BIOS se incluye en Markdown para la auditoría
-completa y para `--shield hardware-firmware`.
+With `aegisctl audit --shield network-dns`, the engine runs only the requested shield. The score, the coverage, the state
+and the exit code are those of that shield in the terminal, in JSON and in Markdown. The additional BIOS summary is
+included in Markdown for the full audit and for `--shield hardware-firmware`.
 
-Si el identificador es desconocido, el comando termina con código 64 antes
-de iniciar la inspección o escribir el archivo indicado en `--output`.
-Consulta los identificadores disponibles con `aegisctl audit --help`.
+If the identifier is unknown, the command ends with code 64 before starting the inspection or writing the file given in
+`--output`. See the available identifiers with `aegisctl audit --help`.

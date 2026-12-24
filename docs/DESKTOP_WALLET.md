@@ -1,35 +1,53 @@
-# Abrir bóvedas con el llavero del escritorio
+# Opening vaults with the desktop keyring
 
-En **Bóvedas → Cartera y acceso**, inicializa tu cartera de Aegis si aún no existe. Pulsa **Vincular** e introduce la clave maestra de Aegis en la ventana local. Aegis verifica la clave antes de guardarla en la colección predeterminada de Secret Service. Otras aplicaciones con permiso de lectura en esa colección podrían acceder a la clave.
+The app is in Spanish for now; its labels are given as they appear, with the English meaning in brackets.
 
-Al abrir una bóveda vinculada, Aegis consulta el llavero si la sesión gráfica local está activa y desbloqueada. Se requiere que logind y el servicio de bloqueo de pantalla confirmen ese estado. Si el llavero está cerrado, la comprobación falla o la clave ha cambiado, sigue disponible la apertura manual. Una contraseña explícita en la CLI tiene prioridad.
+In **Bóvedas → Cartera y acceso** (Vaults → Wallet and access), set up your wallet if you have none yet. Press **Vincular** (Link)
+and enter the master key in the local window. The key is verified before it is stored in the default collection of the Secret
+Service. Other apps allowed to read that collection could access the key.
 
-Por defecto se abre cada bóveda bajo demanda. Para abrir algunas al volver al escritorio, expande **Abrir al desbloquear la sesión** y activa las que necesites. La selección se guarda en `~/.config/vault-autolock.json` sin claves. Desvincular la cartera borra esa selección.
+When a linked vault is opened, the keyring is queried if the local graphical session is active and unlocked. Both logind and
+the screen locking service must confirm that state. If the keyring is locked, the check fails or the key has changed, you can
+still open the vault by hand. A password given explicitly in the CLI takes priority.
 
-El monitor `aegis-watchd` escucha el paso de pantalla bloqueada a desbloqueada en KDE. Al iniciar el monitor o iniciar sesión no se abren bóvedas. Las que abre siguen abiertas aunque el monitor se reinicie o se actualice. Si cierras una manualmente, se mantiene cerrada hasta el siguiente desbloqueo. Para el montaje automático se requiere una bóveda gocryptfs registrada por Aegis, con la ubicación prevista de Plasma y un destino vacío. Si el llavero está cerrado o el destino está ocupado, el monitor omite la apertura y muestra un aviso sin solicitar contraseñas.
+By default each vault is opened on demand. To open some of them when you return to the desktop, expand **Abrir al desbloquear la
+sesión** (Open when the session is unlocked) and turn on the ones you need. The choice is stored in
+`~/.config/vault-autolock.json`, without keys. Unlinking the wallet deletes that choice.
 
-Bloquear la pantalla no fuerza el desmontaje de aplicaciones en uso. El autocierre de las bóvedas ya montadas sigue su propia configuración. Las operaciones de descifrado permanente y cambio de contraseña conservan la confirmación manual.
+`aegis-watchd` listens for the screen being unlocked in KDE. No vaults are opened when the monitor starts or when you sign in.
+Those it opens stay open even if the monitor is restarted or updated. If you close one by hand, it stays closed until the next
+unlock. Automatic mounting needs a gocryptfs vault registered by Merlon Defender, with the location Plasma expects and an empty
+target. If the keyring is locked or the target is in use, the monitor skips it and shows a notice without asking for
+passwords.
 
-Para retirar la copia del llavero, usa **Desvincular**. Si cambias la clave maestra, desvincula y vuelve a vincular la cartera con la nueva clave. Si el proveedor de Secret Service no está disponible, utiliza su gestor de contraseñas para eliminar la entrada «Aegis · Bóvedas».
+Locking the screen does not force apps in use to unmount. The auto-close of mounted vaults follows its own settings. Permanent
+decryption and changing the password still need your confirmation.
 
-## Comprobar la apertura
+## Recovering the vault keys
 
-Selecciona una bóveda cerrada, bloquea y desbloquea el escritorio y actualiza **Bóvedas**. El apartado **Abrir al desbloquear la sesión** muestra la hora del último intento y el número de bóvedas abiertas, ya abiertas y pendientes. El resumen se guarda en `$XDG_RUNTIME_DIR/aegis-vault-unlock.json` durante la sesión, sin nombres ni rutas de bóvedas. Si no has seleccionado ninguna, el monitor no intenta abrirlas.
+In **Bóvedas → Cartera y acceso → Recuperación de la cartera** (Vaults → Wallet and access → Wallet recovery), choose **Crear
+copia** (Create backup). Choose a new file on another device and confirm a password other than the master key. Store them
+separately. Use **Comprobar** (Verify) to check that you can open the backup and read its keys. Renew it whenever you add or
+change keys.
 
-## Recuperar las claves de las bóvedas
+The backup holds the keys of the wallet. Also keep the encrypted folders of the closed vaults, including their
+`gocryptfs.conf` file, and the configuration of the mount points. Verifying the wallet does not open each vault or verify the
+data. An old backup may hold a previous key of a vault that was created again with the same name.
 
-En **Bóvedas → Cartera y acceso → Recuperación de la cartera**, elige **Crear copia**. Selecciona un archivo nuevo en otro dispositivo y confirma una contraseña diferente de la clave maestra. Guárdala por separado. Usa **Comprobar** para verificar que puedes abrir la copia y leer sus claves. Renueva la copia al añadir o cambiar claves.
+To recover access, choose **Restaurar** (Restore), open the backup with its password and confirm a new master key. If there is
+already a wallet, you are asked before it is replaced, and the previous encrypted file is kept in
+`~/.local/share/aegis/keyrings/v1/`. The replacement is rejected if the backup lacks any identifier in the local index. Check the
+vaults before removing the previous wallet. If you had linked the wallet to the desktop, unlink it and link it again.
 
-La copia contiene las claves de la cartera. Guarda también los directorios cifrados de las bóvedas cerradas, incluido su archivo `gocryptfs.conf`, y la configuración de los puntos de montaje. La comprobación de la cartera no abre cada bóveda ni verifica los datos. Una copia antigua puede contener una clave anterior de una bóveda recreada con el mismo nombre.
-
-Para recuperar el acceso, selecciona **Restaurar**, abre la copia con su contraseña y confirma una clave maestra nueva. Si ya hay una cartera, Aegis solicita su sustitución y conserva el archivo cifrado anterior en `~/.local/share/aegis/keyrings/v1/`. Rechaza la sustitución si la copia omite algún identificador del índice local. Revisa las bóvedas antes de retirar la cartera anterior. Si habías vinculado la cartera al escritorio, desvincúlala y vuelve a vincularla.
-
-Las mismas acciones están disponibles en la terminal.
+The same actions are available in the terminal.
 
 ```sh
-aegisctl wallet export /ruta/a/cartera-aegis.keyring
-aegisctl wallet verify /ruta/a/cartera-aegis.keyring
-aegisctl wallet restore /ruta/a/cartera-aegis.keyring
+aegisctl wallet export /path/to/wallet-backup.keyring
+aegisctl wallet verify /path/to/wallet-backup.keyring
+aegisctl wallet restore /path/to/wallet-backup.keyring
 ```
 
-Para sustituir una cartera existente, añade `--replace` a `restore`. Para automatizarlo, `--password-stdin` lee una línea por contraseña. En la exportación se leen la clave maestra, la contraseña de recuperación y su repetición. La comprobación lee solo la contraseña de recuperación. La restauración lee esa contraseña y dos veces la nueva clave maestra. Los espacios cuentan. Evita escribir secretos como argumentos o en el historial del shell.
+To replace an existing wallet, add `--replace` to `restore`. For automation, `--password-stdin` reads one line per password. The
+export reads the master key, the recovery password and its repetition. The verification only reads the recovery password. The
+restoration reads that password and then the new master key twice. Spaces count. Avoid writing secrets as arguments or in the
+shell history.

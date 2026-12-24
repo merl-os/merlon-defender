@@ -6,7 +6,7 @@ scratch=$(mktemp -d)
 export HOME="$scratch"
 cleanup() {
     if grep -Fq "$scratch/" /proc/self/mountinfo; then
-        echo "Queda un montaje en $scratch. Se conserva la prueba." >&2
+        echo "There is still a mount in $scratch. The test folder is kept." >&2
         return
     fi
     python3 -c 'import shutil,sys; shutil.rmtree(sys.argv[1])' "$scratch"

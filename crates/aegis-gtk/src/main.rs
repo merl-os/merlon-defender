@@ -220,7 +220,8 @@ fn build_main_window(app: &adw::Application, initial_route: Route) -> WindowHand
                             .unwrap_or_default()
                             .into_iter()
                             .collect();
-                    let unread = posture::collect_unread_alerts(&persisted, &st.recent_alerts, &marks);
+                    let unread =
+                        posture::collect_unread_alerts(&persisted, &st.recent_alerts, &marks);
                     let sensors = posture::sensor_issues(&st);
                     let unread_count = unread.len();
                     let unread_crit = unread.iter().any(|a| a.severity == Severity::Critical);

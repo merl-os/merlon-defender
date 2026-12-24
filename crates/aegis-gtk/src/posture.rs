@@ -460,7 +460,7 @@ mod tests {
             pid: Some(1234),
             process_name: "cat".into(),
             exe_path: "/usr/bin/cat".into(),
-            target_path: "/var/home/alberto/.ssh/id_ed25519".into(),
+            target_path: "/var/home/user/.ssh/id_ed25519".into(),
             summary: "Acceso detectado por Tetragon".into(),
             detail: "security_file_open".into(),
             recommended_action: "Revisar".into(),

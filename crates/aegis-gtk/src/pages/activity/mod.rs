@@ -555,8 +555,10 @@ impl ActivityPage {
 
     pub fn focus_notice(&self, time: i64) {
         *self.selected_id.borrow_mut() = Some(format!("notice:{time}"));
-        if !matches!(self.filter_kind.get(), FilterKind::Relevant | FilterKind::All)
-            && let Some(btn) = self.filter_buttons.get(&FilterKind::Relevant)
+        if !matches!(
+            self.filter_kind.get(),
+            FilterKind::Relevant | FilterKind::All
+        ) && let Some(btn) = self.filter_buttons.get(&FilterKind::Relevant)
         {
             btn.set_active(true);
         }
