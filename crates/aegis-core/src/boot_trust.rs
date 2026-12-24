@@ -1,5 +1,7 @@
 //! Read-only host measurements. Local snapshots are evidence, not attestation.
+mod review;
 pub mod secure_boot;
+pub use review::Review;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -17,6 +19,8 @@ pub struct Inventory {
     pub modules: BTreeMap<String, String>,
 }
 const UNKNOWN: &str = "sin verificar";
+/// Kernel options without the ones that change with each system version.
+const OPTIONS: &str = "Opciones de arranque";
 
 fn run(program: &str, args: &[&str]) -> Option<String> {
     let out = Command::new(program)
@@ -32,6 +36,17 @@ fn digest(path: &str) -> String {
     run("sha256sum", &[path])
         .and_then(|v| v.split_whitespace().next().map(str::to_owned))
         .unwrap_or_else(|| UNKNOWN.into())
+}
+fn boot_options(cmdline: &str) -> String {
+    cmdline
+        .split_whitespace()
+        .filter(|option| {
+            !["BOOT_IMAGE=", "ostree=", "initrd="]
+                .iter()
+                .any(|prefix| option.starts_with(prefix))
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 impl Inventory {
     pub fn collect() -> Self {
@@ -55,6 +70,12 @@ impl Inventory {
             );
         }
         data.insert("cmdline SHA256".into(), digest("/proc/cmdline"));
+        data.insert(
+            OPTIONS.into(),
+            fs::read_to_string("/proc/cmdline")
+                .map(|s| boot_options(&s))
+                .unwrap_or_else(|_| UNKNOWN.into()),
+        );
         data.insert(
             "Secure Boot".into(),
             run("mokutil", &["--sb-state"]).unwrap_or_else(|| UNKNOWN.into()),
@@ -164,7 +185,9 @@ impl Inventory {
             ("Módulo ", &old.modules, &self.modules),
         ] {
             for key in before.keys().chain(after.keys()).collect::<BTreeSet<_>>() {
-                if before.get(key) != after.get(key) {
+                // References saved by older versions do not have this field.
+                let missing = key == OPTIONS && !old.fields.contains_key(OPTIONS);
+                if before.get(key) != after.get(key) && !missing {
                     let get = |map: &BTreeMap<String, String>| {
                         map.get(key).cloned().unwrap_or_else(|| "ausente".into())
                     };

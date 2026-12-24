@@ -18,7 +18,7 @@ aegisctl edr boot --save "$HOME/kinoite-antes.json"
 aegisctl edr boot --compare "$HOME/kinoite-antes.json"
 ```
 
-La comparación devuelve 0 si los datos coinciden, 2 si cambiaron y 1 si falló la operación de archivo. Dos valores sin verificar pueden coincidir. Revisa los campos desconocidos antes de confiar en el resultado. Los argumentos de arranque y las variables EFI se comparan por SHA-256. El inventario utiliza los nombres de /proc/modules y consulta los firmantes declarados por modinfo en disco. No verifica el código cargado en memoria. Los datos de origen y digest de imagen tampoco validan por sí mismos la firma del proveedor.
+La comparación devuelve 0 si los datos coinciden, 2 si cambiaron y 1 si falló la operación de archivo. Dos valores sin verificar pueden coincidir. Revisa los campos desconocidos antes de confiar en el resultado. La línea de arranque y las variables EFI se comparan por SHA-256. La referencia guarda además las opciones de arranque en texto, sin las que cambian con cada versión del sistema. El inventario utiliza los nombres de /proc/modules y consulta los firmantes declarados por modinfo en disco. No verifica el código cargado en memoria. Los datos de origen y digest de imagen tampoco validan por sí mismos la firma del proveedor.
 
 ## 2. Revisar la detección
 
@@ -38,7 +38,7 @@ Tras revisar las plantillas, `aegisctl edr install-auditd` y `aegisctl edr stage
 
 Bluefin Classic utiliza el perfil Fedora Atomic para paquetes y argumentos del kernel y los temporizadores de actualización de Bluefin. Dakota conserva su perfil de imagen bootc. Comprueba la variante, el origen de la imagen, NVIDIA, las claves y los servicios antes de aceptar cambios.
 
-Pulsa **Comparar**. Con la referencia predeterminada, aegis-watchd compara al iniciar y cada 15 minutos. Un módulo puede aparecer por conectar un periférico. Revisa los cambios antes de archivar la referencia y guardar otra. El monitor puede perder cambios transitorios. Un atacante con control del kernel o de la cuenta puede manipular estas mediciones locales.
+Pulsa **Comparar**. El resultado muestra primero lo que hay que revisar y después lo que explica una actualización del sistema: la versión, el kernel y los módulos de un firmante que ya estaba en la referencia. Fedora firma los módulos de cada kernel con una clave nueva del mismo nombre, así que una clave distinta solo se acepta si el kernel también cambió. Con la referencia predeterminada, aegis-watchd compara al iniciar y cada 15 minutos, y avisa solo si queda algo por revisar. Un módulo puede aparecer por conectar un periférico. Revisa los cambios antes de archivar la referencia y guardar otra. El monitor puede perder cambios transitorios. Un atacante con control del kernel o de la cuenta puede manipular estas mediciones locales.
 
 ## 4. Escudo de credenciales del navegador
 

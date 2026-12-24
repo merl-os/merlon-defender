@@ -2,7 +2,7 @@ mod keys;
 use crate::diagnostics::status_text;
 use crate::ui_helpers::{RefreshSlot, clear_box};
 use aegis_core::boot_trust::{
-    Inventory,
+    Inventory, Review,
     secure_boot::{Certificate, Comparison, Overview, State, Store},
 };
 use aegis_core::model::Severity;
@@ -237,6 +237,27 @@ pub(super) fn group(refresh: RefreshSlot) -> (adw::PreferencesGroup, Controls) {
     )
 }
 
+fn comparison(review: &Review) -> String {
+    let pending: Vec<_> = review
+        .pending
+        .iter()
+        .map(|(_, text)| text.clone())
+        .collect();
+    let sections: Vec<_> = [
+        ("Por revisar", &pending),
+        ("Por la actualización del sistema", &review.update),
+    ]
+    .into_iter()
+    .filter(|(_, lines)| !lines.is_empty())
+    .map(|(title, lines)| format!("{title}\n{}", lines.join("\n")))
+    .collect();
+    if sections.is_empty() {
+        "Sin cambios en los datos disponibles".into()
+    } else {
+        sections.join("\n\n")
+    }
+}
+
 fn inventory_actions(
     reference: &adw::ExpanderRow,
     refresh: RefreshSlot,
@@ -282,14 +303,7 @@ fn inventory_actions(
                             })?;
                             Ok(format!("Referencia guardada en {}", path.display()))
                         }
-                        2 => {
-                            let changes = current.changes(&Inventory::load(&path)?);
-                            Ok(if changes.is_empty() {
-                                "Sin cambios en los datos disponibles".into()
-                            } else {
-                                changes.join("\n")
-                            })
-                        }
+                        2 => Ok(comparison(&current.review(&Inventory::load(&path)?))),
                         _ => Ok(current
                             .fields
                             .iter()
@@ -365,6 +379,21 @@ mod tests {
         assert!(reference_text(&data).contains("permisos"));
         data.reference = Err(std::io::ErrorKind::NotFound.into());
         assert!(reference_text(&data).contains("Sin referencia"));
+    }
+
+    #[test]
+    fn a_comparison_puts_what_needs_review_first() {
+        let mut review = Review::default();
+        assert!(comparison(&review).starts_with("Sin cambios"));
+        review.update.push("Kernel · a → b".into());
+        assert!(!comparison(&review).contains("Por revisar"));
+        review
+            .pending
+            .push(("db".into(), "db SHA256 · c → d".into()));
+        assert_eq!(
+            comparison(&review),
+            "Por revisar\ndb SHA256 · c → d\n\nPor la actualización del sistema\nKernel · a → b"
+        );
     }
 
     #[test]
