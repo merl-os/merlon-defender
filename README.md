@@ -50,15 +50,15 @@ Los perfiles `recommended` y `full` requieren el [paquete de administración de 
 
 ```bash
 # Rust from-zero multi-distro simulation + regression suite (all 5 distros)
-toolbox run -c aegis-dev bash -c "cd ~/Proyectos/aegis && cargo test --workspace"
+toolbox run -c aegis-dev bash -c "cd ~/Proyectos/merlon/merlon-defender && cargo test --workspace"
 
 # Ephemeral container lifecycle tests (auto-detects podman/docker; supports --engine and --base-image)
-~/Proyectos/aegis/tests/containers/run-distro-container-test.sh --distro kinoite
-~/Proyectos/aegis/tests/containers/run-distro-container-test.sh --matrix
+~/Proyectos/merlon/merlon-defender/tests/containers/run-distro-container-test.sh --distro kinoite
+~/Proyectos/merlon/merlon-defender/tests/containers/run-distro-container-test.sh --matrix
 # Select Docker / custom base image (as used in GitHub Actions `.github/workflows/ci.yml`)
-~/Proyectos/aegis/tests/containers/run-distro-container-test.sh --engine docker --distro ubuntu --base-image docker.io/library/ubuntu:24.04
+~/Proyectos/merlon/merlon-defender/tests/containers/run-distro-container-test.sh --engine docker --distro ubuntu --base-image docker.io/library/ubuntu:24.04
 # Optional online native-image mode (Fedora, Ubuntu 24.04, Arch/CachyOS, Bluefin Dakota)
-~/Proyectos/aegis/tests/containers/run-distro-container-test.sh --matrix --native-image
+~/Proyectos/merlon/merlon-defender/tests/containers/run-distro-container-test.sh --matrix --native-image
 ```
 
 ## GitHub Actions CI

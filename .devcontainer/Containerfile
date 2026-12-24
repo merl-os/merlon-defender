@@ -1,5 +1,5 @@
 # Isolated Aegis Development Container (Fedora 45 — matches Kinoite host runtime)
-# Mounts ONLY ~/Proyectos/aegis at /workspace (NEVER mounts $HOME, vaults, oo7 wallet, or D-Bus).
+# Mounts ONLY ~/Proyectos/merlon/merlon-defender at /workspace (NEVER mounts $HOME, vaults, oo7 wallet, or D-Bus).
 FROM registry.fedoraproject.org/fedora:45
 
 RUN dnf install -y \
