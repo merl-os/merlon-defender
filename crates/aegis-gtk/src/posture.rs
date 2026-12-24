@@ -100,10 +100,13 @@ pub fn notice_matches_edr(notice: &Notice, alert: &EdrAlert) -> bool {
     if !notice.rules.iter().any(|r| r == &alert.rule_id) {
         return false;
     }
-    if !alert.target_path.is_empty() && notice.details.contains(&alert.target_path) {
-        return true;
-    }
-    !alert.process_name.is_empty() && notice.details.contains(&alert.process_name)
+    // Another process can touch the same file, so one event of the notice must have both.
+    let has = |event: &str, value: &str| !value.is_empty() && event.contains(value);
+    let same_event = |event: &str| {
+        (alert.target_path.is_empty() || has(event, &alert.target_path))
+            && (has(event, &alert.exe_path) || has(event, &alert.process_name))
+    };
+    notice.details.split("\n\n").any(same_event)
 }
 
 /// Evaluates real health problems on active/deployed EDR sensors (never nags for optional
@@ -525,6 +528,43 @@ mod tests {
         let report = compute_posture(None, Some(&edr), &[read_notice], &HashSet::new());
         assert!(report.unread_alerts.is_empty());
         assert_eq!(report.overall_severity, Severity::Ok);
+    }
+
+    #[test]
+    fn a_notice_does_not_take_the_alert_of_another_process() {
+        let event = |name: &str, exe: &str| {
+            format!(
+                "Archivos SSH · TETRAGON:aegis-vault-edr · PID 9\n{name} solicitó acceso.\n{exe}\n/home/u/.ssh/id"
+            )
+        };
+        let mut notice = Notice {
+            title: "Archivos SSH".into(),
+            body: "find solicitó acceso.".into(),
+            page: "edr".into(),
+            critical: true,
+            review: true,
+            rules: vec!["TETRAGON:aegis-vault-edr".into()],
+            details: event("find", "/usr/bin/find"),
+            time: 1000,
+            check_id: None,
+            resolved_at: None,
+            read: true,
+            edr_ids: vec!["t-4".into()],
+        };
+        let mut alert = sample_edr_alert("t-5");
+        alert.target_path = "/home/u/.ssh/id".into();
+        assert!(!notice_matches_edr(&notice, &alert));
+        // The same process again is the same matter.
+        alert.process_name = "find".into();
+        alert.exe_path = "/usr/bin/find".into();
+        assert!(notice_matches_edr(&notice, &alert));
+        // Both values are there, but in different events of the group.
+        notice.details = [
+            event("find", "/usr/bin/find").replace("/home/u/.ssh/id", "/home/u/.aws/key"),
+            event("cat", "/usr/bin/cat"),
+        ]
+        .join("\n\n");
+        assert!(!notice_matches_edr(&notice, &alert));
     }
 
     #[test]

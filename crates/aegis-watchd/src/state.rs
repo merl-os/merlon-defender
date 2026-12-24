@@ -23,6 +23,9 @@ pub(super) struct WatchState {
     pub(super) notified_vault_suggestions: BTreeSet<String>,
     #[serde(default)]
     pub(super) notified_edr_alerts: BTreeSet<String>,
+    /// Whether `notified_edr_alerts` also has the alerts that did not fit in a notice.
+    #[serde(default)]
+    pub(super) edr_seen_beyond_window: bool,
     #[serde(default)]
     pub(super) tetragon_log: aegis_core::edr::EventLogStatus,
     #[serde(default)]

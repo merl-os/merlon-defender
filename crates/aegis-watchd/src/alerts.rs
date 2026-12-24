@@ -1,8 +1,10 @@
+mod seen;
+
 use crate::notifications::notify_full;
 use crate::state::WatchState;
 use aegis_core::edr;
+use seen::{LIVE_WINDOW, prioritize, take_new};
 use std::collections::BTreeMap;
-use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
 
@@ -27,34 +29,28 @@ pub(super) fn check_edr_alerts(
         );
     }
     state.tetragon_log = log;
-    // Keep the normal live window and include recent blocks even amid a burst of opens.
-    let mut index = 0;
-    alerts.retain(|a| {
-        index += 1;
-        index <= 10 || a.tetragon_killed()
-    });
-    alerts.sort_by_key(|a| {
-        (
-            !a.tetragon_killed(),
-            a.severity != aegis_core::model::Severity::Critical,
-        )
-    });
+    // The log could be read, so an alert that is gone from it is resolved. A failed read proves nothing.
+    let complete = log == edr::EventLogStatus::Readable || log == edr::EventLogStatus::Missing;
+    if !std::mem::replace(&mut state.edr_seen_beyond_window, true) {
+        // Older versions only remembered the first ones. Do not announce the rest now.
+        let older = alerts
+            .iter()
+            .skip(LIVE_WINDOW)
+            .filter(|a| !a.tetragon_killed());
+        state
+            .notified_edr_alerts
+            .extend(older.map(|a| a.id.clone()));
+    }
+    let mut new = take_new(&alerts, &mut state.notified_edr_alerts, complete);
+    prioritize(&mut new);
+    prioritize(&mut alerts);
     let count = alerts.len();
     let first_summary = alerts.first().map(|a| {
         let m = a.message();
         format!("{} · {}", m.title, m.body)
     });
-    let current_ids: BTreeSet<String> = alerts.iter().map(|a| a.id.clone()).collect();
-    // Clear resolved alerts only when Tetragon log was readable (never prune on transient read errors)
-    if log == edr::EventLogStatus::Readable || log == edr::EventLogStatus::Missing {
-        state
-            .notified_edr_alerts
-            .retain(|id| current_ids.contains(id));
-    }
 
-    let mut new = alerts
-        .into_iter()
-        .filter(|a| state.notified_edr_alerts.insert(a.id.clone()));
+    let mut new = new.into_iter();
     if let Some(alert) = new.next() {
         let message = alert.message();
         let all = std::iter::once(alert).chain(new).collect::<Vec<_>>();
