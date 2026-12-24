@@ -2,7 +2,7 @@ use super::EdrAlert;
 use super::access::{evaluate_access, extract_flatpak_id_from_cgroup};
 use super::browser::ProfileOwners;
 use super::config::load_edr_config_with_env;
-use super::dns::analyze_dns_exfiltration;
+use super::dns::{analyze_dns_exfiltration, uses_radicle};
 use super::heuristics::{evaluate_exec_path, evaluate_persistence_unit, evaluate_shell_dotfile};
 use crate::env::SystemEnv;
 use std::collections::HashSet;
@@ -165,7 +165,7 @@ pub(super) fn scan_with_owners(env: &dyn SystemEnv, owners: &ProfileOwners) -> V
         )
         && out.success
     {
-        for alert in analyze_dns_exfiltration(&out.stdout) {
+        for alert in analyze_dns_exfiltration(&out.stdout, uses_radicle(env)) {
             push_if_enabled(alert, &mut alerts, &mut seen_ids);
         }
     }

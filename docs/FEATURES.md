@@ -85,7 +85,7 @@
   * `AEGIS-EDR-004`: secuestro de shell / `sudo` hijack (`alias sudo=`, `LD_PRELOAD`, `curl|sh`, `/dev/tcp/`) en `~/.bashrc`, `~/.zshrc` y `~/.profile`.
   * `AEGIS-EDR-005`: persistencia sospechosa en `~/.config/autostart` y `~/.config/systemd/user` + **FIM ligero** de cambios en dotfiles, autostart, servicios de usuario y `~/.local/bin`.
   * `AEGIS-EDR-006`: robo de credenciales de desarrollo/nube (`~/.ssh`, `~/.aws`, `~/.kube`, `~/.git-credentials`, `~/.cargo/credentials*`, `~/.pypirc`, `~/.npmrc`) con listas blancas específicas por credencial.
-  * `AEGIS-EDR-007`: detección de posible exfiltración / tunneling DNS de alta entropía en logs de Blocky.
+  * `AEGIS-EDR-007`: detección de posible exfiltración / tunneling DNS de alta entropía en logs de Blocky. Si el usuario tiene Radicle, admite hasta 3 direcciones de nodo mal formadas (`<id>@<host>`) por dominio.
   * Configuración persistente por regla y lista blanca de procesos en `~/.config/aegis/edr.toml`, contención 1-clic (`kill -9`) y autoprueba Purple Team de 7 tests (`aegisctl edr self-test`).
 * **Capa 1 — Reglas de kernel `auditd`:** generador e instalador 1-clic de `/etc/audit/rules.d/99-aegis-edr.rules` (`aegisctl edr install-auditd`).
 * **Capa 2 — Cilium Tetragon eBPF:** generador y despliegue de `TracingPolicy` (`Detect-Only` o `Enforce SIGKILL`) + Quadlet Podman (`aegis-tetragon.container`) + lector JSON integrado en `Live Activity`.

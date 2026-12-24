@@ -166,7 +166,7 @@ fn supply_chain_credential_theft_shell_hijack_persistence_and_dns_exfil_rules_wo
 Dec 10 21:00:01 ryzen blocky[123]: query question_name=cdn.fedoraproject.org. response_reason=RESOLVED
 Dec 10 21:00:02 ryzen blocky[123]: query question_name=4a9f8c21e7b305d6f1a2c84e90b7d312f6e8a4c9b1d2e3f4a5b6c7d8.exfil-drop.example. response_reason=RESOLVED
 ";
-    let dns_alerts = analyze_dns_exfiltration(blocky_log);
+    let dns_alerts = analyze_dns_exfiltration(blocky_log, false);
     assert_eq!(dns_alerts.len(), 1);
     assert_eq!(dns_alerts[0].rule_id, "AEGIS-EDR-007");
     assert!(dns_alerts[0].summary.contains("exfil-drop.example"));
