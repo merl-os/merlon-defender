@@ -1,4 +1,5 @@
 use super::identify::{AppKey, AppKind, from_cgroup};
+use super::sockets::{self, Cgroups};
 use super::{Connection, Route};
 use crate::config::AegisConfig;
 use crate::env::SystemEnv;
@@ -7,11 +8,11 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::Path;
 
-/// Reads the open sockets. It keeps the program names already found, because asking for them
-/// makes `ss` walk every process.
+/// Reads the open sockets. It keeps the control groups and the program names already found.
 pub struct Sampler {
     interface: String,
     bypass_slice: String,
+    cgroups: Cgroups,
     programs: HashMap<String, String>,
     vpn_was_off: bool,
     /// Sockets opened before the VPN started. They keep the address of the local network.
@@ -22,16 +23,9 @@ struct Socket<'a> {
     local: IpAddr,
     peer: IpAddr,
     cgroup: &'a str,
-    program: Option<&'a str>,
+    inode: u32,
     /// Both ends and the unit, to recognize the same socket in another listing.
     id: String,
-}
-
-fn address(endpoint: &str) -> Option<IpAddr> {
-    let (host, _) = endpoint.rsplit_once(':')?;
-    let host = host.split('%').next()?;
-    let host = host.trim_start_matches('[').trim_end_matches(']');
-    host.parse::<IpAddr>().ok().map(|ip| ip.to_canonical())
 }
 
 /// Whether the address is on the internet and not on this computer or its local networks.
@@ -57,23 +51,6 @@ fn is_remote(ip: IpAddr) -> bool {
     }
 }
 
-fn parse_socket(line: &str) -> Option<Socket<'_>> {
-    let mut fields = line.split_whitespace().skip(4);
-    let (local, peer) = (fields.next()?, fields.next()?);
-    let cgroup = line.split_once(" cgroup:")?.1.split_whitespace().next()?;
-    let program = line
-        .split_once("users:((\"")
-        .and_then(|(_, rest)| rest.split_once("\",pid="))
-        .map(|(name, _)| name);
-    Some(Socket {
-        local: address(local)?,
-        peer: address(peer).filter(|ip| is_remote(*ip))?,
-        cgroup,
-        program,
-        id: format!("{cgroup} {local} {peer}"),
-    })
-}
-
 fn contains(cidr: &str, ip: IpAddr) -> bool {
     let IpAddr::V4(ip) = ip else { return false };
     let (net, bits) = cidr.split_once('/').unwrap_or((cidr, "32"));
@@ -89,6 +66,7 @@ impl Sampler {
         Self {
             interface: cfg.warp_interface.clone(),
             bypass_slice: cfg.bypass_slice.clone(),
+            cgroups: Cgroups::default(),
             programs: HashMap::new(),
             vpn_was_off: false,
             before_vpn: HashSet::new(),
@@ -115,33 +93,44 @@ impl Sampler {
 
     /// `None` if the sockets could not be read.
     pub fn sample(&mut self, env: &dyn SystemEnv, now: i64) -> Option<Vec<Connection>> {
-        let list = |options: &str| {
-            env.run_cmd("ss", &[options, "--cgroup"])
-                .ok()
-                .filter(|out| out.success)
-                .map(|out| out.stdout)
-        };
-        let text = list("-Htun")?;
-        let sockets: Vec<_> = text.lines().filter_map(parse_socket).collect();
+        let mut open = sockets::read().ok()?;
+        open.retain(|s| is_remote(s.peer.ip()));
+        self.cgroups.learn(open.iter().map(|s| s.cgroup));
+        Some(self.connections(&open, sockets::program, env, now))
+    }
 
-        let unnamed: BTreeSet<&str> = sockets
+    fn connections(
+        &mut self,
+        open: &[sockets::Socket],
+        program: impl Fn(&str, u32) -> Option<String>,
+        env: &dyn SystemEnv,
+        now: i64,
+    ) -> Vec<Connection> {
+        let sockets: Vec<_> = open
+            .iter()
+            .filter_map(|s| {
+                let cgroup = self.cgroups.path(s.cgroup)?;
+                Some(Socket {
+                    local: s.local.ip(),
+                    peer: s.peer.ip(),
+                    cgroup,
+                    inode: s.inode,
+                    id: format!("{cgroup} {} {}", s.local, s.peer),
+                })
+            })
+            .collect();
+
+        let unnamed: Vec<_> = sockets
             .iter()
             .filter(|s| from_cgroup(s.cgroup).is_none())
-            .map(|s| s.id.as_str())
             .collect();
-        self.programs.retain(|id, _| unnamed.contains(id.as_str()));
-        if unnamed.iter().any(|id| !self.programs.contains_key(*id)) {
-            let detailed = list("-Htunp").unwrap_or_default();
-            for socket in detailed.lines().filter_map(parse_socket) {
-                if let Some(program) = socket.program
-                    && unnamed.contains(socket.id.as_str())
-                {
-                    self.programs.insert(socket.id, program.into());
-                }
-            }
+        let ids: BTreeSet<&str> = unnamed.iter().map(|s| s.id.as_str()).collect();
+        self.programs.retain(|id, _| ids.contains(id.as_str()));
+        for socket in unnamed {
             // Processes of other users have no name here. Do not ask again for them.
-            for id in &unnamed {
-                self.programs.entry((*id).into()).or_default();
+            if !self.programs.contains_key(&socket.id) {
+                let name = program(socket.cgroup, socket.inode).unwrap_or_default();
+                self.programs.insert(socket.id.clone(), name);
             }
         }
 
@@ -158,7 +147,7 @@ impl Sampler {
             .read_file(Path::new(VPN_CIDRS_CONF_PATH))
             .map(|text| parse_cidr_exceptions(&text))
             .unwrap_or_default();
-        let connections = sockets
+        sockets
             .iter()
             .map(|socket| {
                 let excluded = || {
@@ -187,8 +176,7 @@ impl Sampler {
                     last: now,
                 }
             })
-            .collect();
-        Some(connections)
+            .collect()
     }
 }
 
@@ -196,8 +184,8 @@ impl Sampler {
 mod tests {
     use super::*;
     use crate::sys::CmdOutput;
+    use std::cell::Cell;
     use std::path::PathBuf;
-    use std::sync::Mutex;
 
     const APPS: &str = "/user.slice/user-1000.slice/user@1000.service/app.slice";
     const TAB: &str = "app-org.kde.konsole-5866.scope/tab(74765).scope";
@@ -205,7 +193,6 @@ mod tests {
     struct Fake {
         vpn: bool,
         cidrs: &'static str,
-        calls: Mutex<Vec<String>>,
     }
 
     impl SystemEnv for Fake {
@@ -236,50 +223,59 @@ mod tests {
         fn http_request(&self, _: &str, _: &str, _: &str) -> anyhow::Result<(u16, String)> {
             unreachable!("reading sockets needs no network")
         }
-        fn run_cmd(&self, program: &str, args: &[&str]) -> anyhow::Result<CmdOutput> {
-            self.calls
-                .lock()
-                .unwrap()
-                .push(format!("{program} {}", args[0]));
-            let users = if args[0].contains('p') {
-                r#"users:(("claude",pid=74831,fd=20)) "#
-            } else {
-                ""
-            };
-            let stdout = match program {
-                "ip" => {
-                    "8: warp    inet 172.16.0.2/32 scope global warp\\  valid_lft forever\n".into()
-                }
-                _ => format!(
-                    "tcp ESTAB 0 0 172.16.0.2:5000 192.0.2.10:443 {users}cgroup:{APPS}/{TAB}\n\
-                     udp ESTAB 0 0 [::ffff:192.168.1.40]:7000 [::ffff:192.0.2.20]:443 cgroup:{APPS}/app-flatpak-org.test.App-1.scope\n\
-                     tcp SYN-SENT 0 1 172.16.0.2:5001 192.0.2.30:443 cgroup:/user.slice/user-1000.slice/user@1000.service/vpnbypass.slice/qbittorrent.service/runtime\n\
-                     udp ESTAB 0 0 192.168.1.40%enp7s0:68 192.168.1.1:67 cgroup:/system.slice/NetworkManager.service\n\
-                     tcp UNCONN 0 0 127.0.0.1:5354 0.0.0.0:* cgroup:/system.slice/blocky.service\n\
-                     tcp TIME-WAIT 0 0 172.16.0.2:5002 192.0.2.40:443\n"
-                ),
-            };
+        fn run_cmd(&self, program: &str, _: &[&str]) -> anyhow::Result<CmdOutput> {
+            assert_eq!(program, "ip");
             Ok(CmdOutput {
-                success: program != "ip" || self.vpn,
+                success: self.vpn,
                 code: 0,
-                stdout,
+                stdout: "8: warp    inet 172.16.0.2/32 scope global warp\\  valid_lft forever\n"
+                    .into(),
                 stderr: String::new(),
             })
         }
     }
 
     fn fake(vpn: bool, cidrs: &'static str) -> Fake {
-        Fake {
-            vpn,
-            cidrs,
-            calls: Mutex::default(),
-        }
+        Fake { vpn, cidrs }
+    }
+
+    fn sampler() -> Sampler {
+        let mut sampler = Sampler::new(&AegisConfig::default());
+        sampler.cgroups = Cgroups::known(&[
+            (1, &format!("{APPS}/{TAB}")),
+            (2, &format!("{APPS}/app-flatpak-org.test.App-1.scope")),
+            (
+                3,
+                "/user.slice/user-1000.slice/user@1000.service/vpnbypass.slice/qbittorrent.service/runtime",
+            ),
+        ]);
+        sampler
+    }
+
+    fn open() -> Vec<sockets::Socket> {
+        [
+            ("172.16.0.2:5000", "192.0.2.10:443", 1),
+            ("192.168.1.40:7000", "192.0.2.20:443", 2),
+            ("172.16.0.2:5001", "192.0.2.30:443", 3),
+            // Its control group is gone.
+            ("172.16.0.2:5002", "192.0.2.40:443", 4),
+        ]
+        .map(|(local, peer, cgroup)| sockets::Socket {
+            local: local.parse().unwrap(),
+            peer: peer.parse().unwrap(),
+            inode: 20,
+            cgroup,
+        })
+        .to_vec()
+    }
+
+    fn claude(_: &str, inode: u32) -> Option<String> {
+        (inode == 20).then(|| "claude".into())
     }
 
     fn routes(env: &Fake) -> Vec<(String, Route)> {
-        Sampler::new(&AegisConfig::default())
-            .sample(env, 1)
-            .unwrap()
+        sampler()
+            .connections(&open(), claude, env, 1)
             .into_iter()
             .map(|c| (c.app.id, c.route))
             .collect()
@@ -306,8 +302,8 @@ mod tests {
 
     #[test]
     fn connections_from_before_the_vpn_are_not_a_leak() {
-        let mut sampler = Sampler::new(&AegisConfig::default());
-        let mut route = |vpn| sampler.sample(&fake(vpn, ""), 1).unwrap()[1].route;
+        let mut sampler = sampler();
+        let mut route = |vpn| sampler.connections(&open(), claude, &fake(vpn, ""), 1)[1].route;
         // Without an earlier sample, nothing says that the connection is older.
         assert_eq!(route(true), Route::Outside);
         assert_eq!(route(false), Route::NoVpn);
@@ -316,15 +312,23 @@ mod tests {
     }
 
     #[test]
-    fn processes_are_listed_only_for_new_unnamed_sockets() {
-        let env = fake(true, "");
-        let mut sampler = Sampler::new(&AegisConfig::default());
+    fn programs_are_looked_up_only_for_new_unnamed_sockets() {
+        let asked = Cell::new(0);
+        let mut sampler = sampler();
         for now in 1..4 {
-            assert_eq!(sampler.sample(&env, now).unwrap()[0].app.id, "claude");
+            let found = sampler.connections(
+                &open(),
+                |cgroup, _| {
+                    assert!(cgroup.ends_with(TAB));
+                    asked.set(asked.get() + 1);
+                    (now == 1).then(|| "claude".into())
+                },
+                &fake(true, ""),
+                now,
+            );
+            assert_eq!(found[0].app.id, "claude");
         }
-        let calls = env.calls.lock().unwrap();
-        assert_eq!(calls.iter().filter(|c| *c == "ss -Htunp").count(), 1);
-        assert_eq!(calls.iter().filter(|c| *c == "ss -Htun").count(), 3);
+        assert_eq!(asked.get(), 1);
     }
 
     #[test]

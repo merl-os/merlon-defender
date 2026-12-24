@@ -7,6 +7,7 @@ mod identify;
 mod queries;
 mod report;
 mod sample;
+mod sockets;
 
 pub(crate) use identify::unescape;
 pub use identify::{AppKey, AppKind};

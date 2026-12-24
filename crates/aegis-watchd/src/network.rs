@@ -3,7 +3,7 @@ use aegis_core::config::AegisConfig;
 use aegis_core::env::RealEnv;
 use std::{thread, time::Duration};
 
-/// Short enough to catch most connections. Each sample takes about 60 ms of CPU.
+/// Short enough to catch most connections.
 const SAMPLE: Duration = Duration::from_secs(5);
 const SAMPLES_PER_SAVE: usize = 3;
 
