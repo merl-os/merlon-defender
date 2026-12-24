@@ -14,6 +14,7 @@ mod network;
 mod notifications;
 mod privacy_tasks;
 mod shields;
+mod startup;
 mod state;
 mod tray;
 mod unlock;
@@ -169,6 +170,10 @@ fn main() {
 
     // Spawn native KDE Plasma System Tray icon (StatusNotifierItem + DBusMenu) immediately
     let tray = tray::spawn_tray();
+
+    // It has to be waiting before the desktop starts the login entries
+    let config = engine.config.clone();
+    thread::spawn(move || startup::watch(config));
 
     // Start integrated Vault Monitor & Auto-Lock loop immediately so vault state is live from second 0
     spawn_vault_monitor_loop(engine.config.clone(), tray.clone());

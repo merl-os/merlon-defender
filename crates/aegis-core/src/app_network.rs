@@ -8,6 +8,7 @@ mod queries;
 mod report;
 mod sample;
 
+pub(crate) use identify::unescape;
 pub use identify::{AppKey, AppKind};
 pub use queries::Queries;
 pub use report::{AppActivity, Domain, Report, build};

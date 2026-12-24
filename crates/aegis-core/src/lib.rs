@@ -25,6 +25,7 @@ pub mod provisioner;
 pub mod report;
 pub mod services;
 pub mod shields;
+pub mod startup;
 pub mod sys;
 pub mod system;
 pub mod vault_manager;
