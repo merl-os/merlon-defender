@@ -6,6 +6,7 @@ mod inspection;
 mod paths;
 mod validation;
 pub(crate) use cidr::render_cidr_systemd_service;
+pub(crate) use discovery::desktop_entry;
 
 pub use applications::{
     set_desktop_vpn_bypass, set_desktop_vpn_bypass_with_env, set_flatpak_vpn_bypass,

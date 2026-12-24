@@ -168,6 +168,7 @@ pub fn area_meta<'a>(
 
 pub fn page_label(page: &str) -> &'static str {
     match page {
+        "connections" => "Conexiones",
         "dns" => "DNS y filtrado",
         "vpn" => "VPN",
         "opensnitch" => "Cortafuegos",

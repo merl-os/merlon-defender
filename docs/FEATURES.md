@@ -43,6 +43,12 @@
 * **Excepciones de apps nativas (`.desktop`):** envuelve o revierte lanzadores con `sin-warp` (sin root).
 * **Excepciones por destino IPv4 / CIDR persistentes:** tabla `nftables` `inet aegis_vpn_cidrs` (`fwmark 0xca6c`) + unidad `aegis-vpn-cidrs.service`.
 
+### Conexiones por aplicación (`app_network.rs` · `aegis-watchd` · página **Conexiones** de `aegis-gtk`)
+* **Qué dominios usa cada aplicación, sin root:** el registro de Blocky no indica quién pregunta porque las consultas pasan por `systemd-resolved`. Aegis cruza las direcciones que devolvió cada consulta con los sockets abiertos de cada aplicación. Si varios dominios comparten dirección, marca el resultado como probable.
+* **Ruta de cada aplicación:** por la VPN, excluida por el usuario o fuera de la VPN sin estar excluida, que es lo único que pide revisión.
+* **Límites:** `aegis-watchd` mira los sockets cada 5 segundos, así que una conexión más breve puede quedar sin aplicación. Las consultas bloqueadas o sin dirección aparecen aparte porque nadie llega a conectarse.
+* **Privacidad:** el registro solo guarda aplicaciones, direcciones y horas en `$XDG_RUNTIME_DIR/aegis/connections.json`, con permisos 0600, y desaparece al apagar el equipo.
+
 ### OpenSnitch Outbound App Firewall (`opensnitch_config.rs` · `aegisctl opensnitch` · `aegis-opensnitch`)
 * **Control del demonio y UI:** iniciar/detener/reiniciar `opensnitch.service` (o `opensnitchd.service`), activar/desactivar arranque al inicio y lanzar `opensnitch-ui`.
 * **Edición JSON no destructiva de `/etc/opensnitchd/default-config.json`:** `DefaultAction` (`deny`/`allow`/`reject`), `DefaultDuration` (`once`/`until restart`/`always`), `ProcMonitorMethod` (`ebpf`/`proc`/`audit`), `Firewall` (`nftables`/`iptables`), `InterceptUnknown`, `QueueBypass`, `EnableChecksums`, `FlushConnsOnStart` y `LogLevel`.

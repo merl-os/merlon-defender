@@ -30,6 +30,10 @@ pub(crate) fn resolve_route(raw: &str) -> Route {
             page: "activity",
             subtab: Some("history"),
         },
+        "connections" | "conexiones" => Route {
+            page: "connections",
+            subtab: None,
+        },
         "dns" | "blocky" => Route {
             page: "dns",
             subtab: None,
@@ -209,6 +213,7 @@ mod tests {
         assert_eq!(normalize_page_id(" Amenazas "), "edr");
         assert_eq!(normalize_page_id("firewall"), "opensnitch");
         assert_eq!(normalize_page_id("bios"), "system");
+        assert_eq!(normalize_page_id("conexiones"), "connections");
         assert_eq!(normalize_page_id("unknown"), "overview");
     }
 }

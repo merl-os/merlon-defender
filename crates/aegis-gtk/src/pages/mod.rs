@@ -1,4 +1,5 @@
 pub mod activity;
+pub mod connections;
 pub mod dns;
 pub mod edr;
 pub mod firmware;

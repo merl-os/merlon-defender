@@ -16,6 +16,7 @@ use gtk4::gio;
 use libadwaita as adw;
 use navigation::{Route, parse_cli_from_args, resolve_route};
 use pages::activity::ActivityPage;
+use pages::connections::ConnectionsPage;
 use pages::dns::DnsPage;
 use pages::edr::{EdrPage, read_state};
 use pages::opensnitch::OpenSnitchPage;
@@ -65,7 +66,7 @@ fn build_main_window(app: &adw::Application, initial_route: Route) -> WindowHand
     let toast_overlay = adw::ToastOverlay::new();
     let ctx = AppCtx::new(engine, window.clone(), toast_overlay.clone());
 
-    // Content stack (8 focused sections)
+    // Content stack (9 focused sections)
     let stack = gtk::Stack::new();
     stack.set_hhomogeneous(false);
     stack.set_transition_type(gtk::StackTransitionType::Crossfade);
@@ -75,6 +76,7 @@ fn build_main_window(app: &adw::Application, initial_route: Route) -> WindowHand
     let activity_page = Rc::new(ActivityPage::build(ctx.clone()));
     let edr_page = Rc::new(EdrPage::build(ctx.clone()));
     let vaults_page = Rc::new(VaultsPage::build(ctx.clone()));
+    let connections_page = Rc::new(ConnectionsPage::build(ctx.clone()));
     let dns_page = Rc::new(DnsPage::build(ctx.clone()));
     let vpn_page = Rc::new(VpnPage::build(ctx.clone()));
     let opensnitch_page = Rc::new(OpenSnitchPage::build(ctx.clone()));
@@ -84,6 +86,7 @@ fn build_main_window(app: &adw::Application, initial_route: Route) -> WindowHand
     stack.add_named(&activity_page.widget, Some("activity"));
     stack.add_named(&edr_page.widget, Some("edr"));
     stack.add_named(&vaults_page.widget, Some("vaults"));
+    stack.add_named(&connections_page.widget, Some("connections"));
     stack.add_named(&dns_page.widget, Some("dns"));
     stack.add_named(&vpn_page.widget, Some("vpn"));
     stack.add_named(&opensnitch_page.widget, Some("opensnitch"));
@@ -254,6 +257,7 @@ fn build_main_window(app: &adw::Application, initial_route: Route) -> WindowHand
         let ac = Rc::clone(&activity_page);
         let ed = Rc::clone(&edr_page);
         let va = Rc::clone(&vaults_page);
+        let co = Rc::clone(&connections_page);
         let dn = Rc::clone(&dns_page);
         let vp = Rc::clone(&vpn_page);
         let os = Rc::clone(&opensnitch_page);
@@ -266,6 +270,7 @@ fn build_main_window(app: &adw::Application, initial_route: Route) -> WindowHand
                 "activity" => ac.refresh(),
                 "edr" => ed.refresh(),
                 "vaults" => va.refresh(),
+                "connections" => co.refresh(),
                 "dns" => dn.refresh(),
                 "vpn" => vp.refresh(),
                 "opensnitch" => os.refresh(),

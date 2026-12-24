@@ -6,7 +6,8 @@ use crate::env::SystemEnv;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-fn parse_desktop_name(content: &str, fallback: &str) -> String {
+/// Value of a key in the main group of a desktop file.
+pub(crate) fn desktop_entry(content: &str, key: &str) -> Option<String> {
     let mut in_entry = false;
     for line in content.lines() {
         let t = line.trim();
@@ -14,14 +15,20 @@ fn parse_desktop_name(content: &str, fallback: &str) -> String {
             in_entry = t == "[Desktop Entry]";
             continue;
         }
-        if in_entry && let Some(name) = t.strip_prefix("Name=") {
-            let n = name.trim();
-            if !n.is_empty() {
-                return n.to_string();
-            }
+        if in_entry
+            && let Some((name, value)) = t.split_once('=')
+            && name.trim_end() == key
+            && !value.trim().is_empty()
+        {
+            return Some(value.trim().to_string());
         }
     }
-    fallback.trim_end_matches(".desktop").to_string()
+    None
+}
+
+fn parse_desktop_name(content: &str, fallback: &str) -> String {
+    desktop_entry(content, "Name")
+        .unwrap_or_else(|| fallback.trim_end_matches(".desktop").to_string())
 }
 
 fn desktop_has_sin_warp(content: &str) -> bool {

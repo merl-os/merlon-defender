@@ -10,6 +10,7 @@
 
 mod alerts;
 mod boot;
+mod network;
 mod notifications;
 mod privacy_tasks;
 mod shields;
@@ -171,6 +172,8 @@ fn main() {
 
     // Start integrated Vault Monitor & Auto-Lock loop immediately so vault state is live from second 0
     spawn_vault_monitor_loop(engine.config.clone(), tray.clone());
+    let config = engine.config.clone();
+    thread::spawn(move || network::watch(config));
     unlock::spawn();
 
     // Before the desktop starts the login entries

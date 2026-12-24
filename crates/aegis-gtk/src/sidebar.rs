@@ -45,6 +45,12 @@ const SECTIONS: &[Section] = &[
         "Red",
         &[
             (
+                "connections",
+                "Conexiones",
+                "network-transmit-receive-symbolic",
+                "aplicaciones dominios consultas dns trafico internet quien",
+            ),
+            (
                 "dns",
                 "DNS y filtrado",
                 "network-server-symbolic",
@@ -204,7 +210,7 @@ mod tests {
                 assert_eq!(crate::navigation::normalize_page_id(id), id);
             }
         }
-        assert_eq!(ids.len(), 8);
+        assert_eq!(ids.len(), 9);
         assert_eq!(normalize("BÓVEDAS"), "bovedas");
     }
 }

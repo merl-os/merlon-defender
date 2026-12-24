@@ -1,4 +1,5 @@
 pub mod activity;
+pub mod app_network;
 pub mod bios;
 pub mod boot_trust;
 pub mod config;

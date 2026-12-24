@@ -25,6 +25,7 @@ pub use config::{
     save_edr_config, save_edr_config_with_env,
 };
 pub use dns::analyze_dns_exfiltration;
+pub(crate) use dns::{is_encoded_name, uses_radicle};
 pub use events::parse_tetragon_events;
 pub use heuristics::{evaluate_exec_path, evaluate_persistence_unit, evaluate_shell_dotfile};
 pub use integration::{
