@@ -68,6 +68,15 @@ pub fn row_status(slot: &gtk::Box, text: &str, sev: Severity) {
     }
 }
 
+/// Shows why a status set with [`row_status`] needs review when hovering over any part of it.
+pub fn explain_status(slot: &gtk::Box, reason: &str) {
+    slot.set_tooltip_text(Some(reason));
+    // The icon's own tooltip only names the severity and would hide the reason.
+    if let Some(icon) = slot.first_child().and_then(|status| status.first_child()) {
+        icon.set_tooltip_text(None);
+    }
+}
+
 /// Plain value at the end of a row: a count, a mode or a status with nothing to do.
 pub fn value_text(text: &str) -> gtk::Label {
     let label = gtk::Label::new(Some(text));

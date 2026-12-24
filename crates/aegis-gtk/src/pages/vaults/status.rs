@@ -1,6 +1,10 @@
 use aegis_core::model::Severity;
 use aegis_core::vault_manager::{FlatpakAppVaultInfo, FlatpakVaultMode, MigrationStatus};
 
+/// Why an application that runs while its vault is closed needs review.
+pub(super) const APP_ONLY: &str =
+    "Sin montar en el escritorio. La aplicación puede conservar acceso a los datos.";
+
 // Sort issues and suggestions before the rest of the catalogue.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Status {

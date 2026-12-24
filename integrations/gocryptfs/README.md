@@ -1,6 +1,6 @@
 # Control experimental de bóvedas Flatpak
 
-En **Bóvedas → Acceso a los datos de Flatpak**, selecciona una bóveda directa gestionada por la cartera de AEGIS. Cierra la aplicación y desmonta la bóveda antes de cambiar su política. La selección se guarda en `~/.config/aegis/vault-access/ID.mode` y se aplica al siguiente montaje iniciado por AEGIS.
+En **Bóvedas → Mis bóvedas**, despliega una bóveda directa gestionada por la cartera de AEGIS y elige su modo en **Acceso a los datos**. El cambio necesita la aplicación y la bóveda cerradas. Si están abiertas, AEGIS pide confirmación para cerrarlas antes. La selección se guarda en `~/.config/aegis/vault-access/ID.mode` y se aplica al siguiente montaje iniciado por AEGIS.
 
 | Modo | Efecto |
 |---|---|

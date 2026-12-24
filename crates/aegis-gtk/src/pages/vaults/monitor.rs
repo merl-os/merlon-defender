@@ -1,5 +1,6 @@
-use super::{Expanded, icon};
-use crate::diagnostics::{row_status, status_text};
+use super::status::APP_ONLY;
+use super::{Expanded, access, icon};
+use crate::diagnostics::{explain_status, needs_review, row_status, status_text};
 use crate::ui_helpers::{AppCtx, RefreshSlot, clear_box, clear_listbox, set_css_class};
 use adw::prelude::*;
 use aegis_core::model::Severity;
@@ -144,8 +145,18 @@ impl Panel {
                 .title("Ubicación")
                 .subtitle(&vault.mount_point)
                 .build();
+            let configured = access::configured(app);
+            let mode = configured.as_ref().and_then(|m| m.as_ref().ok()).copied();
+            row.add_row(&access::row(ctx, refresh, vault, app, configured));
             row.add_row(&location);
-            row.set_subtitle(&activity.description(vault, app));
+            let exposure = access::exposure(vault, app, mode);
+            let mut detail = activity.description(vault, app);
+            let mut reason = detail.clone();
+            if let Some(exposure) = exposure {
+                detail = format!("{detail}\n{exposure}");
+                reason = access::advice(exposure, mode);
+            }
+            row.set_subtitle(&detail);
             let running = app.filter(|a| a.running);
             let action = if vault.open || running.is_some() {
                 close_button(ctx, refresh, &vault.device, running)
@@ -155,9 +166,12 @@ impl Panel {
             } else {
                 open_button(ctx, refresh, &vault.device)
             };
-            let (label, severity) = activity.status(vault.access_mode);
+            let (label, severity) = activity.status(exposure.is_some());
             let status = gtk::Box::new(gtk::Orientation::Horizontal, 0);
             row_status(&status, label, severity);
+            if needs_review(severity) {
+                explain_status(&status, &reason);
+            }
             row.add_suffix(&action);
             row.add_suffix(&status);
             if !vault.backend.is_empty() {
@@ -221,13 +235,12 @@ impl Activity {
         }
     }
 
-    /// An open vault is normal use. Only access that Aegis does not control needs review.
-    fn status(self, mode: Option<Mode>) -> (&'static str, Severity) {
-        let monitored = mode == Some(Mode::Monitor);
+    /// An open vault is normal use. Only access that Aegis does not control needs review, and
+    /// then the status names that problem instead of the use.
+    fn status(self, exposed: bool) -> (&'static str, Severity) {
         match self {
             Self::AppOnly => ("App activa", Severity::Warn),
-            Self::InUse if monitored => ("En uso", Severity::Warn),
-            Self::Open if monitored => ("Abierta", Severity::Warn),
+            Self::InUse | Self::Open if exposed => ("Acceso sin limitar", Severity::Warn),
             Self::InUse => ("En uso", Severity::Ok),
             Self::Open => ("Abierta", Severity::Ok),
             Self::Review => ("Por revisar", Severity::Warn),
@@ -237,10 +250,7 @@ impl Activity {
 
     fn description(self, v: &VaultEntry, app: Option<&FlatpakAppVaultInfo>) -> String {
         match self {
-            Self::AppOnly => {
-                "Sin montar en el escritorio. La aplicación puede conservar acceso a los datos."
-                    .into()
-            }
+            Self::AppOnly => APP_ONLY.into(),
             Self::Review => "Hay archivos fuera de la bóveda.".into(),
             Self::Closed => match app {
                 Some(a) => format!(
@@ -251,15 +261,10 @@ impl Activity {
             },
             Self::Open | Self::InUse => {
                 let mut parts = Vec::new();
-                if let Some(mode) = v.access_mode {
-                    parts.push(
-                        match mode {
-                            Mode::Strict => "Acceso estricto",
-                            Mode::Interactive => "Acceso interactivo",
-                            Mode::Monitor => "Solo monitorización",
-                        }
-                        .to_string(),
-                    );
+                match v.access_mode {
+                    Some(Mode::Strict) => parts.push("Acceso estricto".to_owned()),
+                    Some(Mode::Interactive) => parts.push("Acceso interactivo".to_owned()),
+                    Some(Mode::Monitor) | None => {}
                 }
                 if !v.apps.is_empty() {
                     let own_name = app.and_then(|a| a.app_id.rsplit('.').next());
@@ -431,11 +436,14 @@ mod tests {
     #[test]
     fn open_vaults_need_review_only_without_access_control() {
         for activity in [Activity::InUse, Activity::Open] {
-            assert_eq!(activity.status(Some(Mode::Strict)).1, Severity::Ok);
-            assert_eq!(activity.status(Some(Mode::Monitor)).1, Severity::Warn);
+            let (normal, severity) = activity.status(false);
+            assert_eq!(severity, Severity::Ok);
+            let (exposed, severity) = activity.status(true);
+            assert_eq!(severity, Severity::Warn);
+            assert_ne!(normal, exposed);
         }
-        assert_eq!(Activity::Review.status(None).1, Severity::Warn);
-        assert_eq!(Activity::Closed.status(None).1, Severity::Ok);
+        assert_eq!(Activity::Review.status(false).1, Severity::Warn);
+        assert_eq!(Activity::Closed.status(false).1, Severity::Ok);
     }
 
     #[test]

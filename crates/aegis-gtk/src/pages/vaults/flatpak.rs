@@ -1,5 +1,5 @@
-use super::status::Status;
-use crate::diagnostics::row_status;
+use super::status::{APP_ONLY, Status};
+use crate::diagnostics::{explain_status, row_status};
 use crate::ui_helpers::{AppCtx, RefreshSlot};
 use crate::ui_helpers::{Field, prompt_fields, prompt_single_input};
 use adw::prelude::*;
@@ -188,6 +188,10 @@ fn app_row(
         app.app_id,
         format_bytes(app.data_size_bytes)
     ));
+    if status == Status::Encrypted && app.running && !app.vault_open {
+        row.set_subtitle(APP_ONLY);
+        explain_status(&status_box, APP_ONLY);
+    }
     let info = adw::ActionRow::builder()
         .title("Datos de la aplicación")
         .subtitle(&app.mount_point)

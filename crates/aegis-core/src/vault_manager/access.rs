@@ -2,6 +2,7 @@
 //! retries with stock gocryptfs when the guard is missing or fails.
 use super::{is_path_mounted_with_env, session, validate_flatpak_id};
 use crate::env::{RealEnv, SystemEnv};
+use crate::model::ActionOutcome;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -69,18 +70,45 @@ pub fn guard_path() -> PathBuf {
     RealEnv.home_dir().join(".local/lib/aegis/aegis-gocryptfs")
 }
 
-pub fn set_mode(id: &str, mode: Mode) -> Result<(), String> {
-    let (home, device, mount) = session::direct_paths(id)?;
-    let _guard = session::lock_device(&device)?;
-    if is_path_mounted_with_env(&mount, &RealEnv) || !super::runtime::stopped(&RealEnv, id)? {
-        return Err("Cierra la aplicación y la bóveda antes de cambiar el acceso.".into());
-    }
+/// Whether this computer has what the mode needs to mount a vault.
+fn available(mode: Mode) -> Result<(), String> {
     if mode != Mode::Monitor && !guard_path().is_file() {
         return Err("Falta instalar aegis-gocryptfs.".into());
     }
     if mode == Mode::Interactive && !Path::new("/usr/bin/kdialog").is_file() {
         return Err("El modo interactivo requiere KDialog.".into());
     }
+    Ok(())
+}
+
+/// With `close`, asks the application to quit and closes its vault before saving the mode.
+/// Only pass it after an explicit user confirmation.
+pub fn change_mode(device: &str, id: &str, mode: Mode, close: bool) -> ActionOutcome {
+    let result = available(mode).and_then(|()| {
+        if close {
+            let closed = super::close_after_app_exit(device, id);
+            if !closed.success {
+                return Err(closed.message);
+            }
+        }
+        set_mode(id, mode)
+    });
+    ActionOutcome {
+        action_id: "vault-access".into(),
+        success: result.is_ok(),
+        message: result
+            .err()
+            .unwrap_or_else(|| "Acceso guardado. Se aplicará al volver a abrir la bóveda.".into()),
+    }
+}
+
+pub fn set_mode(id: &str, mode: Mode) -> Result<(), String> {
+    let (home, device, mount) = session::direct_paths(id)?;
+    let _guard = session::lock_device(&device)?;
+    if is_path_mounted_with_env(&mount, &RealEnv) || !super::runtime::stopped(&RealEnv, id)? {
+        return Err("Cierra la aplicación y la bóveda antes de cambiar el acceso.".into());
+    }
+    available(mode)?;
     let file = path(&home, id)?;
     fs::create_dir_all(file.parent().unwrap())
         .and_then(|_| crate::local_file::replace(&file, mode.label().as_bytes()))
