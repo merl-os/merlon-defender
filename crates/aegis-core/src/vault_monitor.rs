@@ -5,7 +5,8 @@
 //! `aegisctl`, and the KDE System Tray icon:
 //! - Detects open `gocryptfs` / FUSE vaults from `~/.config/plasmavaultrc` + `/proc/mounts`.
 //! - Scans `/proc/<pid>` (`cgroup`, `fd`, `cwd`, `maps`) by `st_dev` with zero subprocesses to
-//!   identify which apps are currently using each open vault.
+//!   identify which apps are currently using each open vault. While one known process keeps using
+//!   it, only that process is checked.
 //! - Automatically closes idle vaults after `idle_seconds` (once all apps exit) or `grace_seconds`
 //!   (if opened with no app accessing it), and publishes atomic JSON state at
 //!   `$XDG_RUNTIME_DIR/vault-monitor.json`.
@@ -22,11 +23,10 @@ pub use autolock::{
     load_autolock_config_with_env, save_autolock_config, save_autolock_config_with_env,
     toggle_autolock, toggle_autolock_with_env,
 };
-pub use scan::scan_vault_apps;
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// Closes all currently mounted vaults configured in `~/.config/plasmavaultrc`.
 pub fn close_all_open_vaults() -> ActionOutcome {
@@ -110,7 +110,12 @@ fn mounted_fuse_paths_with_env(
     set
 }
 
-const AUTO_CLOSE_RETRY_SECS: u64 = 15;
+const AUTO_CLOSE_RETRY: Duration = Duration::from_secs(15);
+/// How often the list of applications is renewed while nothing else asks for it.
+const RENEW: Duration = Duration::from_secs(30);
+/// Flatpak says that the application runs, but none of its processes shows the vault. It may use a
+/// private portal, so only asking again tells when it ends.
+const ASK_FLATPAK: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone)]
 struct VaultIdleTracker {
@@ -118,6 +123,48 @@ struct VaultIdleTracker {
     had_apps: bool,
     empty_since: Option<Instant>,
     last_close_attempt: Option<Instant>,
+    looked: Option<Instant>,
+    usage: scan::Usage,
+    /// Whether Flatpak says that the application of the vault runs.
+    running: bool,
+}
+
+impl VaultIdleTracker {
+    fn new(now: Instant) -> Self {
+        Self {
+            opened_at: now,
+            had_apps: false,
+            empty_since: None,
+            last_close_attempt: None,
+            looked: None,
+            usage: scan::Usage::default(),
+            running: false,
+        }
+    }
+
+    /// Whether every process has to be checked again. A vault that may close is always checked,
+    /// so it never closes with old information.
+    fn must_look(&self, now: Instant, autolock: bool, mount: &Path) -> bool {
+        let Some(looked) = self.looked else {
+            return true;
+        };
+        let wait = if self.usage.witness.is_some() {
+            RENEW
+        } else if self.running {
+            ASK_FLATPAK
+        } else if !autolock {
+            RENEW
+        } else if self.last_close_attempt.is_some() {
+            AUTO_CLOSE_RETRY
+        } else {
+            Duration::ZERO
+        };
+        now.duration_since(looked) >= wait
+            || self
+                .usage
+                .witness
+                .is_some_and(|pid| !scan::still_uses(pid, mount))
+    }
 }
 
 /// Stateful native Vault Monitor & Auto-Lock engine hosted inside `aegis-watchd`.
@@ -129,6 +176,45 @@ pub struct VaultMonitorEngine {
 impl VaultMonitorEngine {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Finds out who uses the open vaults, if what is already known may have changed.
+    fn look(
+        &mut self,
+        open: &[(&vault_manager::PlasmaVaultRecord, PathBuf)],
+        now: Instant,
+        autolock: bool,
+        env: &dyn SystemEnv,
+    ) {
+        for (v, _) in open {
+            self.trackers
+                .entry(v.device.clone())
+                .or_insert_with(|| VaultIdleTracker::new(now));
+        }
+        if !open
+            .iter()
+            .any(|(v, mount)| self.trackers[&v.device].must_look(now, autolock, mount))
+        {
+            return;
+        }
+        let mounts: Vec<&Path> = open.iter().map(|(_, mount)| mount.as_path()).collect();
+        let home = env.home_dir();
+        let running = std::cell::OnceCell::new();
+        for ((v, _), usage) in open.iter().zip(scan::scan(&mounts)) {
+            let Some(tracker) = self.trackers.get_mut(&v.device) else {
+                continue;
+            };
+            tracker.running = usage.witness.is_none()
+                && env.is_live_desktop()
+                && vault_manager::runtime::app_id(&home, v).is_some_and(|id| {
+                    running
+                        .get_or_init(|| vault_manager::runtime::RunningApps::query(env))
+                        .as_ref()
+                        .map_or(true, |ids| ids.contains(id))
+                });
+            tracker.usage = usage;
+            tracker.looked = Some(now);
+        }
     }
 
     /// Runs one lightweight scan & auto-lock tick, writes `$XDG_RUNTIME_DIR/vault-monitor.json`,
@@ -149,20 +235,30 @@ impl VaultMonitorEngine {
         let rc_content = env.read_file(&rc_path).unwrap_or_default();
         let vaults_cfg = vault_manager::parse_plasmavaultrc(&rc_content);
 
-        let running = env
-            .is_live_desktop()
-            .then(|| vault_manager::runtime::RunningApps::query(env));
+        let open_mount = |v: &vault_manager::PlasmaVaultRecord| {
+            let mp = expand_tilde(&v.mount_point, &env.home_dir());
+            let canon = fs::canonicalize(env.resolve_path(&mp)).unwrap_or_else(|_| mp.clone());
+            let mode = mounts.get(&canon).or_else(|| mounts.get(&mp)).copied();
+            (mp, canon, mode)
+        };
+        if !env.is_container_mode() {
+            let open: Vec<_> = vaults_cfg
+                .iter()
+                .filter_map(|v| {
+                    let (_, canon, mode) = open_mount(v);
+                    mode.map(|_| (v, canon))
+                })
+                .collect();
+            self.look(&open, now, autolock, env);
+        }
         let mut vault_states = Vec::with_capacity(vaults_cfg.len());
         let mut open_count = 0usize;
         let mut total_apps = 0usize;
         let mut auto_closed = Vec::new();
 
         for v in vaults_cfg {
-            let mp = expand_tilde(&v.mount_point, &env.home_dir());
-            let mp_canon = fs::canonicalize(env.resolve_path(&mp)).unwrap_or_else(|_| mp.clone());
-            let mounted = mounts.get(&mp_canon).or_else(|| mounts.get(&mp));
-
-            if mounted.is_none() {
+            let (mp, _, mounted) = open_mount(&v);
+            let Some(access_mode) = mounted else {
                 self.trackers.remove(&v.device);
                 vault_states.push(VaultEntry {
                     name: v.name,
@@ -175,33 +271,18 @@ impl VaultMonitorEngine {
                     closing_in: None,
                 });
                 continue;
-            }
-
-            let apps = if env.is_container_mode() {
-                Vec::new()
-            } else {
-                scan_vault_apps(&mp_canon)
             };
 
             let st = self
                 .trackers
                 .entry(v.device.clone())
-                .or_insert_with(|| VaultIdleTracker {
-                    opened_at: now,
-                    had_apps: false,
-                    empty_since: None,
-                    last_close_attempt: None,
-                });
+                .or_insert_with(|| VaultIdleTracker::new(now));
+            let apps = st.usage.apps.clone();
 
             let mut closing_in: Option<i64> = None;
             let mut still_open = true;
 
-            let busy = vault_manager::runtime::app_id(&env.home_dir(), &v).is_some_and(|id| {
-                running
-                    .as_ref()
-                    .is_some_and(|ids| ids.as_ref().map_or(true, |ids| ids.contains(id)))
-            });
-            if busy || !apps.is_empty() {
+            if st.running || !apps.is_empty() {
                 st.had_apps = true;
                 st.empty_since = None;
                 st.last_close_attempt = None;
@@ -218,7 +299,7 @@ impl VaultMonitorEngine {
                 } else {
                     let retry_ready = st
                         .last_close_attempt
-                        .is_none_or(|t| now.duration_since(t).as_secs() >= AUTO_CLOSE_RETRY_SECS);
+                        .is_none_or(|t| now.duration_since(t) >= AUTO_CLOSE_RETRY);
                     if retry_ready {
                         st.last_close_attempt = Some(now);
                         let res = vault_manager::close_vault_by_device_with_env(&v.device, env);
@@ -251,7 +332,7 @@ impl VaultMonitorEngine {
                 mount_point: mp.to_string_lossy().to_string(),
                 backend: v.backend,
                 open: still_open,
-                access_mode: mounted.copied().flatten().filter(|_| still_open),
+                access_mode: access_mode.filter(|_| still_open),
                 apps: if still_open { apps } else { Vec::new() },
                 closing_in: if still_open { closing_in } else { None },
             });
@@ -291,5 +372,33 @@ impl VaultMonitorEngine {
         }
 
         (state, auto_closed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_vault_is_checked_again_only_when_something_may_have_changed() {
+        let start = Instant::now();
+        let after = |secs| start + Duration::from_secs(secs);
+        let mount = Path::new("/nonexistent");
+        let mut tracker = VaultIdleTracker::new(start);
+        assert!(tracker.must_look(start, false, mount));
+        tracker.looked = Some(start);
+        // Nobody uses it, so it may close at any moment.
+        assert!(tracker.must_look(after(3), true, mount));
+        assert!(!tracker.must_look(after(3), false, mount));
+        assert!(tracker.must_look(after(30), false, mount));
+        tracker.last_close_attempt = Some(start);
+        assert!(!tracker.must_look(after(14), true, mount));
+        assert!(tracker.must_look(after(15), true, mount));
+        tracker.running = true;
+        assert!(!tracker.must_look(after(9), true, mount));
+        assert!(tracker.must_look(after(10), true, mount));
+        // The process that used it is gone.
+        tracker.usage.witness = Some(u32::MAX);
+        assert!(tracker.must_look(after(1), true, mount));
     }
 }

@@ -1,8 +1,8 @@
 use crate::shields::vaults::VaultAppEntry;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fs;
 use std::os::unix::fs::MetadataExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 const IGNORE_COMMS: &[&str] = &[
     "gocryptfs",
@@ -99,109 +99,184 @@ fn dev_major_minor(dev: u64) -> (u64, u64) {
     (major, minor)
 }
 
-/// Scans `/proc/<pid>` for live processes accessing `mount_point` (via Flatpak cgroup, open FDs,
-/// working directory, or memory-mapped files) with zero subprocesses.
-pub fn scan_vault_apps(mount_point: &Path) -> Vec<VaultAppEntry> {
-    let Ok(meta) = fs::metadata(mount_point) else {
-        return Vec::new();
-    };
-    let target_dev = meta.dev();
-    let (maj, min) = dev_major_minor(target_dev);
-    let target_hex_dev = format!("{maj:02x}:{min:02x}");
-    let fp_needle = flatpak_id_for_mount(mount_point).map(|id| format!("app-flatpak-{id}-"));
-    let my_uid = crate::sys::current_uid();
-    let my_pid = std::process::id();
+/// How to recognize that a process uses a vault.
+struct Vault {
+    dev: u64,
+    /// The device as `/proc/<pid>/maps` writes it.
+    mapped: String,
+    /// Control group of the Flatpak that owns it.
+    scope: Option<String>,
+}
 
-    let mut grouped: BTreeMap<String, (BTreeSet<u32>, usize)> = BTreeMap::new();
-
-    let Ok(entries) = fs::read_dir("/proc") else {
-        return Vec::new();
-    };
-
-    for entry in entries.flatten() {
-        let fname = entry.file_name();
-        let Some(pid_str) = fname.to_str() else {
-            continue;
-        };
-        let Ok(pid) = pid_str.parse::<u32>() else {
-            continue;
-        };
-        if pid == my_pid {
-            continue;
-        }
-        let pdir = entry.path();
-        let Ok(pmeta) = fs::metadata(&pdir) else {
-            continue;
-        };
-        if pmeta.uid() != my_uid {
-            continue;
-        }
-        let Ok(comm_raw) = fs::read_to_string(pdir.join("comm")) else {
-            continue;
-        };
-        let comm = comm_raw.trim();
-        if IGNORE_COMMS.contains(&comm) {
-            continue;
-        }
-
-        let mut handles = 0usize;
-
-        // 0. Flatpak app cgroup check
-        if let Some(ref needle) = fp_needle
-            && let Ok(cg) = fs::read_to_string(pdir.join("cgroup"))
-            && cg.contains(needle.as_str())
-        {
-            handles += 1;
-        }
-
-        // 1. Open file descriptors
-        if let Ok(fds) = fs::read_dir(pdir.join("fd")) {
-            for fd in fds.flatten() {
-                if let Ok(m) = fs::metadata(fd.path())
-                    && m.dev() == target_dev
-                {
-                    handles += 1;
-                }
-            }
-        }
-
-        // 2. Current working directory
-        if let Ok(m) = fs::metadata(pdir.join("cwd"))
-            && m.dev() == target_dev
-        {
-            handles += 1;
-        }
-
-        // 3. Memory-mapped files (SQLite/caches)
-        if handles == 0
-            && let Ok(maps) = fs::read_to_string(pdir.join("maps"))
-        {
-            for line in maps.lines() {
-                if let Some(dev_col) = line.split_whitespace().nth(3)
-                    && dev_col == target_hex_dev
-                {
-                    handles += 1;
-                    break;
-                }
-            }
-        }
-
-        if handles > 0 {
-            let app = friendly_app_name(&pdir, comm);
-            let slot = grouped.entry(app).or_insert_with(|| (BTreeSet::new(), 0));
-            slot.0.insert(pid);
-            slot.1 += handles;
-        }
+impl Vault {
+    fn new(mount_point: &Path) -> Option<Self> {
+        let dev = fs::metadata(mount_point).ok()?.dev();
+        let (major, minor) = dev_major_minor(dev);
+        Some(Self {
+            dev,
+            mapped: format!("{major:02x}:{minor:02x}"),
+            scope: flatpak_id_for_mount(mount_point).map(|id| format!("app-flatpak-{id}-")),
+        })
     }
 
-    let mut result: Vec<VaultAppEntry> = grouped
-        .into_iter()
-        .map(|(name, (pids, handles))| VaultAppEntry {
-            name,
-            processes: pids.len(),
-            handles,
+    fn owns(&self, cgroup: &str) -> bool {
+        self.scope
+            .as_ref()
+            .is_some_and(|scope| cgroup.contains(scope))
+    }
+
+    fn is_mapped_by(&self, process: &Path) -> bool {
+        fs::read_to_string(process.join("maps")).is_ok_and(|maps| {
+            maps.lines()
+                .any(|line| line.split_whitespace().nth(3) == Some(self.mapped.as_str()))
         })
-        .collect();
-    result.sort_by(|a, b| b.handles.cmp(&a.handles).then_with(|| a.name.cmp(&b.name)));
-    result
+    }
+}
+
+/// Devices of the working directory and the open files.
+fn open_devices(process: &Path) -> impl Iterator<Item = u64> {
+    let files = fs::read_dir(process.join("fd")).into_iter().flatten();
+    std::iter::once(process.join("cwd"))
+        .chain(files.flatten().map(|fd| fd.path()))
+        .filter_map(|path| fs::metadata(path).ok())
+        .map(|meta| meta.dev())
+}
+
+/// Who uses a vault.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Usage {
+    pub(super) apps: Vec<VaultAppEntry>,
+    /// The process with the most open files. While it keeps using the vault, the vault is in use
+    /// and there is no need to look at the others.
+    pub(super) witness: Option<u32>,
+}
+
+/// Whether the process uses the vault now. The number may belong to another one that came later.
+pub(super) fn still_uses(pid: u32, mount_point: &Path) -> bool {
+    let process = Path::new("/proc").join(pid.to_string());
+    Vault::new(mount_point).is_some_and(|vault| {
+        fs::read_to_string(process.join("cgroup")).is_ok_and(|cgroup| vault.owns(&cgroup))
+            || open_devices(&process).any(|dev| dev == vault.dev)
+            || vault.is_mapped_by(&process)
+    })
+}
+
+/// Processes of the user that can hold a vault open, with their names.
+fn processes() -> Vec<(u32, PathBuf, String)> {
+    let my_uid = crate::sys::current_uid();
+    let my_pid = std::process::id();
+    let entries = fs::read_dir("/proc").into_iter().flatten().flatten();
+    entries
+        .filter_map(|entry| {
+            let pid = entry.file_name().to_str()?.parse::<u32>().ok()?;
+            if pid == my_pid || entry.metadata().ok()?.uid() != my_uid {
+                return None;
+            }
+            let path = entry.path();
+            let comm = fs::read_to_string(path.join("comm"))
+                .ok()?
+                .trim()
+                .to_owned();
+            (!IGNORE_COMMS.contains(&comm.as_str())).then_some((pid, path, comm))
+        })
+        .collect()
+}
+
+/// Looks for the processes that use each vault, by the control group of its Flatpak, the open
+/// files and the working directory. It walks `/proc` once for all of them.
+///
+/// Mapped files are only checked for a vault that nobody seems to use, because the kernel takes
+/// longer to list them than everything else.
+pub(super) fn scan(mount_points: &[&Path]) -> Vec<Usage> {
+    let vaults: Vec<_> = mount_points.iter().map(|mount| Vault::new(mount)).collect();
+    let processes = processes();
+    let mut found: Vec<Vec<(usize, usize)>> = vec![Vec::new(); vaults.len()];
+    for (index, (_, path, _)) in processes.iter().enumerate() {
+        let cgroup = fs::read_to_string(path.join("cgroup")).unwrap_or_default();
+        let mut handles: Vec<usize> = vaults
+            .iter()
+            .map(|vault| vault.as_ref().is_some_and(|v| v.owns(&cgroup)).into())
+            .collect();
+        for dev in open_devices(path) {
+            for (count, vault) in handles.iter_mut().zip(&vaults) {
+                *count += usize::from(vault.as_ref().is_some_and(|v| v.dev == dev));
+            }
+        }
+        for (users, count) in found.iter_mut().zip(handles) {
+            if count > 0 {
+                users.push((index, count));
+            }
+        }
+    }
+    vaults
+        .iter()
+        .zip(found)
+        .map(|(vault, mut users)| {
+            if users.is_empty()
+                && let Some(vault) = vault
+            {
+                users = (0..processes.len())
+                    .filter(|index| vault.is_mapped_by(&processes[*index].1))
+                    .map(|index| (index, 1))
+                    .collect();
+            }
+            let witness = users.iter().max_by_key(|(_, count)| *count);
+            let mut grouped: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+            for (index, count) in &users {
+                let (_, path, comm) = &processes[*index];
+                let app = grouped.entry(friendly_app_name(path, comm)).or_default();
+                app.0 += 1;
+                app.1 += count;
+            }
+            let mut apps: Vec<_> = grouped
+                .into_iter()
+                .map(|(name, (processes, handles))| VaultAppEntry {
+                    name,
+                    processes,
+                    handles,
+                })
+                .collect();
+            apps.sort_by(|a, b| b.handles.cmp(&a.handles).then_with(|| a.name.cmp(&b.name)));
+            Usage {
+                apps,
+                witness: witness.map(|(index, _)| processes[*index].0),
+            }
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::process::{Command, Stdio};
+
+    /// `/dev/shm` is a file system of its own, so its device identifies who uses it.
+    #[test]
+    fn a_witness_is_found_and_stops_counting_when_it_ends() {
+        let Ok(dir) = tempfile::tempdir_in("/dev/shm") else {
+            return;
+        };
+        let file = fs::File::create(dir.path().join("open")).unwrap();
+        let mut child = Command::new("sleep")
+            .arg("30")
+            .stdin(Stdio::from(file))
+            .spawn()
+            .unwrap();
+        let elsewhere = Path::new("/proc");
+        let usages = scan(&[dir.path(), elsewhere]);
+        assert_eq!(usages.len(), 2);
+        assert!(usages[0].apps.iter().any(|app| app.name == "sleep"));
+        assert!(usages[0].witness.is_some());
+        assert!(still_uses(child.id(), dir.path()));
+        assert!(!still_uses(child.id(), Path::new("/sys")));
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert!(!still_uses(child.id(), dir.path()));
+    }
+
+    #[test]
+    fn a_missing_mount_point_has_no_users() {
+        let usages = scan(&[Path::new("/nonexistent")]);
+        assert!(usages[0].apps.is_empty() && usages[0].witness.is_none());
+    }
 }
