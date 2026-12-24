@@ -6,7 +6,7 @@ Al abrir una bóveda vinculada, Aegis consulta el llavero si la sesión gráfica
 
 Por defecto se abre cada bóveda bajo demanda. Para abrir algunas al volver al escritorio, expande **Abrir al desbloquear la sesión** y activa las que necesites. La selección se guarda en `~/.config/vault-autolock.json` sin claves. Desvincular la cartera borra esa selección.
 
-El monitor `aegis-watchd` escucha el paso de pantalla bloqueada a desbloqueada en KDE. Al iniciar el monitor o iniciar sesión no se abren bóvedas. Si cierras una manualmente, se mantiene cerrada hasta el siguiente desbloqueo. Para el montaje automático se requiere una bóveda gocryptfs registrada por Aegis, con la ubicación prevista de Plasma y un destino vacío. Si el llavero está cerrado o el destino está ocupado, el monitor omite la apertura y muestra un aviso sin solicitar contraseñas.
+El monitor `aegis-watchd` escucha el paso de pantalla bloqueada a desbloqueada en KDE. Al iniciar el monitor o iniciar sesión no se abren bóvedas. Las que abre siguen abiertas aunque el monitor se reinicie o se actualice. Si cierras una manualmente, se mantiene cerrada hasta el siguiente desbloqueo. Para el montaje automático se requiere una bóveda gocryptfs registrada por Aegis, con la ubicación prevista de Plasma y un destino vacío. Si el llavero está cerrado o el destino está ocupado, el monitor omite la apertura y muestra un aviso sin solicitar contraseñas.
 
 Bloquear la pantalla no fuerza el desmontaje de aplicaciones en uso. El autocierre de las bóvedas ya montadas sigue su propia configuración. Las operaciones de descifrado permanente y cambio de contraseña conservan la confirmación manual.
 

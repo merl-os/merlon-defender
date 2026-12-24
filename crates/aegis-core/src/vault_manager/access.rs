@@ -127,7 +127,17 @@ pub(super) fn for_mount(mount: &Path) -> Result<Mode, String> {
     )
 }
 
-pub(super) fn mount(mode: Mode, device: &Path, target: &Path, key: &str) -> bool {
+/// Who keeps the vault open after mounting it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Keeper {
+    /// The unit of this process, so the vault lasts as long as the application that uses it.
+    Caller,
+    /// A unit of its own. systemd ends every process of a service that stops, so a vault opened by
+    /// the watchdog would otherwise vanish when it restarts, even with files being written.
+    Itself,
+}
+
+pub(super) fn mount(mode: Mode, device: &Path, target: &Path, key: &str, keeper: Keeper) -> bool {
     let program = guard_path();
     let policy = format!("AEGIS_VAULT_ACCESS={}", mode.label());
     let device = device.to_string_lossy();
@@ -143,6 +153,14 @@ pub(super) fn mount(mode: Mode, device: &Path, target: &Path, key: &str) -> bool
         "/usr/bin/env"
     };
     args.extend(["-q", device.as_ref(), mount.as_ref()]);
+    let command = match keeper {
+        Keeper::Caller => command,
+        Keeper::Itself => {
+            let scope = ["--user", "--scope", "--collect", "--quiet", "--", command];
+            args.splice(0..0, scope);
+            "/usr/bin/systemd-run"
+        }
+    };
     RealEnv
         .run_cmd_with_stdin(command, &args, &format!("{key}\n"))
         .is_ok_and(|out| out.success)
@@ -161,4 +179,34 @@ fn invalid_policy_does_not_downgrade() {
     fs::write(file, "").unwrap();
     assert!(read(&home, "org.example.App").is_err());
     fs::remove_dir_all(home).unwrap();
+}
+
+/// Run it on a desktop session with gocryptfs. It only uses a temporary vault.
+#[test]
+#[ignore = "requires FUSE and a systemd user session"]
+fn a_vault_of_its_own_does_not_belong_to_the_unit_that_opened_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (device, target) = (dir.path().join("enc"), dir.path().join("mnt"));
+    fs::create_dir(&device).unwrap();
+    fs::create_dir(&target).unwrap();
+    let init = ["-q", "-init", "-scryptn", "10", device.to_str().unwrap()];
+    let out = RealEnv.run_cmd_with_stdin("gocryptfs", &init, "key\n");
+    assert!(out.unwrap().success);
+    let unit_of = |pid: &str| fs::read_to_string(format!("/proc/{pid}/cgroup")).unwrap();
+    let close = || {
+        let target = target.to_str().unwrap();
+        RealEnv
+            .run_cmd("fusermount3", &["-u", target])
+            .unwrap()
+            .success
+    };
+    for (keeper, shared) in [(Keeper::Caller, true), (Keeper::Itself, false)] {
+        assert!(!mount(Mode::Monitor, &device, &target, "wrong", keeper));
+        assert!(mount(Mode::Monitor, &device, &target, "key", keeper));
+        let found = RealEnv.run_cmd("pgrep", &["-f", device.to_str().unwrap()]);
+        let pids = found.unwrap().stdout;
+        let same = pids.lines().any(|pid| unit_of(pid) == unit_of("self"));
+        assert!(close());
+        assert_eq!(same, shared, "{pids}");
+    }
 }

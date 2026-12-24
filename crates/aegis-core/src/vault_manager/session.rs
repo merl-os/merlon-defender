@@ -1,5 +1,6 @@
 //! Noninteractive opening after a local screen unlock. Only enrolled vaults
 //! with a matching Plasma registration and a free mount point are eligible.
+use super::access::Keeper;
 use super::{PlasmaVaultRecord, is_path_mounted_with_env, parse_plasmavaultrc, registration};
 use crate::env::{RealEnv, SystemEnv};
 use crate::{vault_monitor, wallet};
@@ -146,7 +147,7 @@ fn open_ids(ids: std::collections::BTreeSet<String>) -> (usize, usize) {
             skipped += 1;
             continue;
         }
-        if mount_empty(&device, &mount, &key) {
+        if mount_empty(&device, &mount, &key, Keeper::Itself) {
             opened += 1;
         } else {
             skipped += 1;
@@ -158,10 +159,11 @@ fn open_ids(ids: std::collections::BTreeSet<String>) -> (usize, usize) {
     (opened, skipped)
 }
 
-fn mount_empty(device: &Path, mount: &Path, key: &str) -> bool {
+fn mount_empty(device: &Path, mount: &Path, key: &str, keeper: Keeper) -> bool {
     // Omit -nonempty so a concurrently started application cannot have
     // new files hidden by a mount.
-    super::access::for_mount(mount).is_ok_and(|mode| super::access::mount(mode, device, mount, key))
+    super::access::for_mount(mount)
+        .is_ok_and(|mode| super::access::mount(mode, device, mount, key, keeper))
 }
 
 /// Host-side preflight. Never resolve a display name or fall back to another vault.
@@ -197,7 +199,7 @@ pub(super) fn prepare_with_password(id: &str, password: Option<String>) -> Resul
             .ok_or("Missing vault key")?,
         None => direct_key(id)?,
     };
-    if ready(&home, &device, &mount) && mount_empty(&device, &mount, &key) {
+    if ready(&home, &device, &mount) && mount_empty(&device, &mount, &key, Keeper::Caller) {
         registration::notify_kde_vault_daemon(&RealEnv);
     }
     if mounted() {
@@ -382,7 +384,7 @@ mod fuse {
                 .success
         );
         assert!(ready(&home, &device, &mount));
-        assert!(mount_empty(&device, &mount, &key));
+        assert!(mount_empty(&device, &mount, &key, Keeper::Caller));
         assert!(matching_mount(
             &fs::read_to_string("/proc/self/mounts").unwrap(),
             &device,
@@ -396,7 +398,7 @@ mod fuse {
                 .success
         );
         assert!(!mount.join("example").exists());
-        assert!(mount_empty(&device, &mount, &key));
+        assert!(mount_empty(&device, &mount, &key, Keeper::Caller));
         assert!(matching_mount(
             &fs::read_to_string("/proc/self/mounts").unwrap(),
             &device,
