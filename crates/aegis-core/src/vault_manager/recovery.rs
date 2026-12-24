@@ -1,11 +1,10 @@
 //! Interactive recovery for closed, registered Flatpak vaults.
 //! The caller holds the device lock throughout the prompt and exchange.
-use super::session;
+use super::{migration, session};
 use std::{
     fs, io,
     os::unix::fs::{DirBuilderExt, MetadataExt},
     path::{Path, PathBuf},
-    process::Command,
 };
 
 pub(super) fn occupied(path: &Path) -> bool {
@@ -82,17 +81,7 @@ fn exchange(
     builder.create(&backup)?;
     verify()?;
     // One atomic swap. Never copy across filesystems or merge profiles.
-    if !Command::new("/usr/bin/mv")
-        .args(["--exchange", "--no-copy", "-T", "--"])
-        .arg(mount)
-        .arg(&backup)
-        .status()?
-        .success()
-    {
-        return Err(io::Error::other(
-            "No se pudo intercambiar la carpeta de forma atómica.",
-        ));
-    }
+    migration::exchange(mount, &backup).map_err(io::Error::other)?;
     Ok(backup)
 }
 
