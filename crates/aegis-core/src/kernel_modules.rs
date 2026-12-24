@@ -1,7 +1,10 @@
 //! What the file of a kernel module declares.
 //!
 //! `modinfo` unpacks the whole module to read a few lines. For the NVIDIA one that takes more
-//! than half a second and 130 MB, so the answer is kept while the file is the same.
+//! than half a second and 130 MB. So the signature of a large module is read from its last part,
+//! and the answer is kept while the file is the same.
+mod signature;
+
 use crate::env::SystemEnv;
 use crate::memo::{Stamp, stamp};
 use std::collections::BTreeMap;
@@ -10,7 +13,8 @@ use std::sync::{Mutex, PoisonError};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct ModuleInfo {
-    pub(crate) version: String,
+    /// Only if `modinfo` was needed. A module in use has it in `/sys/module`.
+    pub(crate) version: Option<String>,
     /// Empty if the module is not signed.
     pub(crate) signer: String,
     pub(crate) sig_key: String,
@@ -34,7 +38,7 @@ fn parse(text: &str) -> ModuleInfo {
             .to_owned()
     };
     ModuleInfo {
-        version: field("version:"),
+        version: Some(field("version:")).filter(|v| !v.is_empty()),
         signer: field("signer:"),
         sig_key: field("sig_key:"),
     }
@@ -80,7 +84,14 @@ pub(crate) fn info(env: &dyn SystemEnv, name: &str) -> Option<ModuleInfo> {
         .ok()
         .and_then(|text| find(&text, &name.replace('-', "_")).map(|path| dir.join(path)));
     let file = path.as_deref().and_then(stamp);
-    let info = ask(env, name)?;
+    let info = match path.as_deref().and_then(signature::read) {
+        Some((signer, sig_key)) => ModuleInfo {
+            version: None,
+            signer,
+            sig_key,
+        },
+        None => ask(env, name)?,
+    };
     if let Some(path) = path {
         let entry = Known {
             index,
@@ -115,7 +126,7 @@ mod tests {
         let info = parse(
             "filename: /x.ko\nversion:        620.85\nsrcversion:     AB\nsigner:  Fedora key\nsig_key:  01:02\n",
         );
-        assert_eq!(info.version, "620.85");
+        assert_eq!(info.version.as_deref(), Some("620.85"));
         assert_eq!(
             (info.signer, info.sig_key),
             ("Fedora key".into(), "01:02".into())

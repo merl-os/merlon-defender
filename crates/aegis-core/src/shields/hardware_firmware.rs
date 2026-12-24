@@ -86,8 +86,9 @@ impl Shield for HardwareFirmwareShield {
         if platform.gpu_vendor == "nvidia" {
             let module = crate::kernel_modules::info(env, "nvidia").unwrap_or_default();
             let signer = module.signer;
-            let version = Some(module.version)
-                .filter(|v| !v.is_empty())
+            let version = env
+                .read_file_trimmed(Path::new("/sys/module/nvidia/version"))
+                .or(module.version)
                 .unwrap_or_else(|| "?".into());
 
             if !signer.is_empty() {
