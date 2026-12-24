@@ -172,6 +172,8 @@ impl<'a> Monitor<'a> {
     }
 
     fn sample(&mut self, groups: &mut BTreeMap<GroupId, Group>, now: u64) {
+        // Read once, or what is looked at last would seem to have appeared first.
+        let clock = SystemTime::now();
         for group in groups.values_mut() {
             group.present = false;
         }
@@ -201,7 +203,7 @@ impl<'a> Monitor<'a> {
                     Group {
                         app,
                         autostart,
-                        born: now.saturating_sub(self.age_ms(&path)),
+                        born: now.saturating_sub(self.age_ms(&path, clock)),
                         pids: BTreeSet::new(),
                         curve: Curve::default(),
                         disk_known,
@@ -225,7 +227,7 @@ impl<'a> Monitor<'a> {
         }
     }
 
-    fn age_ms(&self, path: &Path) -> u64 {
+    fn age_ms(&self, path: &Path, clock: SystemTime) -> u64 {
         let created = std::fs::metadata(self.env.resolve_path(path))
             .ok()
             .and_then(|meta| {
@@ -236,7 +238,7 @@ impl<'a> Monitor<'a> {
                 UNIX_EPOCH.checked_add(since)
             });
         created
-            .and_then(|at| SystemTime::now().duration_since(at).ok())
+            .and_then(|at| clock.duration_since(at).ok())
             .map(|age| age.as_millis() as u64)
             .filter(|ms| *ms <= LATE_MS)
             .unwrap_or(0)
