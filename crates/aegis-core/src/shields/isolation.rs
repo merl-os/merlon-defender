@@ -40,7 +40,7 @@ impl Shield for IsolationShield {
             let mut weak_browsers = Vec::new();
 
             for app_id in &cfg.hardened_browser_flatpaks {
-                match env.run_cmd("flatpak", &["override", "--user", "--show", app_id]) {
+                match crate::memo::flatpak_override(env, app_id) {
                     Ok(out) if out.success => {
                         let txt = out.stdout;
                         let no_home = txt.contains("!home");
@@ -80,7 +80,7 @@ impl Shield for IsolationShield {
             let mut ok_apps = Vec::new();
             let mut weak_apps = Vec::new();
             for app_id in &cfg.hardened_app_flatpaks {
-                match env.run_cmd("flatpak", &["override", "--user", "--show", app_id]) {
+                match crate::memo::flatpak_override(env, app_id) {
                     Ok(out) if out.success && out.stdout.contains("!host") => {
                         ok_apps.push(app_id.clone())
                     }

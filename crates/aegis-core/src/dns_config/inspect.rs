@@ -288,25 +288,11 @@ pub(crate) fn inspect_resolved_runtime(env: &dyn SystemEnv) -> ResolvedRuntimeIn
 }
 
 fn collect_recent_blocked(env: &dyn SystemEnv, limit: usize) -> Vec<RecentBlockedDomain> {
-    let Ok(out) = env.run_cmd(
-        "journalctl",
-        &[
-            "-u",
-            "blocky.service",
-            "-n",
-            "120",
-            "--no-pager",
-            "-o",
-            "short-iso",
-        ],
-    ) else {
+    let Some(log) = crate::journal::recent(env, "blocky.service", 120, "short-iso") else {
         return Vec::new();
     };
-    if !out.success {
-        return Vec::new();
-    }
     let mut results = Vec::new();
-    for line in out.stdout.lines().rev() {
+    for line in log.lines().rev() {
         let Some(ev) = crate::activity::parse_blocky_line(line) else {
             continue;
         };

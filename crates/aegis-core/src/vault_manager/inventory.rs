@@ -29,13 +29,9 @@ pub fn list_flatpak_apps_for_config_with_env(
     cfg: &AegisConfig,
     env: &dyn SystemEnv,
 ) -> Vec<FlatpakAppVaultInfo> {
-    let Ok(out) = env.run_cmd(
-        "flatpak",
-        &[
-            "list",
-            "--app",
-            "--columns=application,name,version,installation",
-        ],
+    let Ok(out) = crate::memo::flatpak_list(
+        env,
+        &["--app", "--columns=application,name,version,installation"],
     ) else {
         return Vec::new();
     };

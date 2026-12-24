@@ -84,17 +84,10 @@ impl Shield for HardwareFirmwareShield {
 
         // 3. NVIDIA signed kernel module (only if NVIDIA GPU present)
         if platform.gpu_vendor == "nvidia" {
-            let signer = env
-                .run_cmd("modinfo", &["-F", "signer", "nvidia"])
-                .ok()
-                .filter(|o| o.success)
-                .map(|o| o.stdout.trim().to_string())
-                .unwrap_or_default();
-            let version = env
-                .run_cmd("modinfo", &["-F", "version", "nvidia"])
-                .ok()
-                .filter(|o| o.success)
-                .map(|o| o.stdout.trim().to_string())
+            let module = crate::kernel_modules::info(env, "nvidia").unwrap_or_default();
+            let signer = module.signer;
+            let version = Some(module.version)
+                .filter(|v| !v.is_empty())
                 .unwrap_or_else(|| "?".into());
 
             if !signer.is_empty() {
@@ -123,11 +116,11 @@ impl Shield for HardwareFirmwareShield {
                     "org.freedesktop.Platform.GL.nvidia-{}",
                     host_ver.replace('.', "-")
                 );
-                let flatpak_rts = env
-                    .run_cmd("flatpak", &["list", "--runtime", "--columns=application"])
-                    .ok()
-                    .map(|o| o.stdout)
-                    .unwrap_or_default();
+                let flatpak_rts =
+                    crate::memo::flatpak_list(env, &["--runtime", "--columns=application"])
+                        .ok()
+                        .map(|o| o.stdout)
+                        .unwrap_or_default();
 
                 if flatpak_rts.lines().any(|l| l.trim() == expected_rt) {
                     checks.push(CheckResult::ok(

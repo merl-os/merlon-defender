@@ -125,24 +125,7 @@ pub fn inspect_with_env(cfg: &AegisConfig, env: &dyn SystemEnv, recorded: Option
     if !watching && let Some(sample) = Sampler::new(cfg).sample(env, now) {
         observed.merge(sample, now);
     }
-    let log = env
-        .run_cmd(
-            "journalctl",
-            &[
-                "-u",
-                "blocky.service",
-                "-b",
-                "-n",
-                "20000",
-                "--no-pager",
-                "-o",
-                "cat",
-            ],
-        )
-        .ok()
-        .filter(|out| out.success)
-        .map(|out| out.stdout)
-        .unwrap_or_default();
+    let log = crate::journal::since_boot(env, "blocky.service", 20_000, "cat").unwrap_or_default();
     let mut report = build(&observed, &Queries::parse(&log));
     report.watching = watching;
     let radicle = crate::edr::uses_radicle(env);

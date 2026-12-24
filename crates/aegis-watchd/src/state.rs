@@ -26,6 +26,9 @@ pub(super) struct WatchState {
     /// Whether `notified_edr_alerts` also has the alerts that did not fit in a notice.
     #[serde(default)]
     pub(super) edr_seen_beyond_window: bool,
+    /// When the last container update of this boot ended, in µs. 0 if there was none.
+    #[serde(skip)]
+    pub(super) podman_update_ended: u64,
     #[serde(default)]
     pub(super) tetragon_log: aegis_core::edr::EventLogStatus,
     #[serde(default)]

@@ -1,7 +1,6 @@
 use crate::config::AegisConfig;
 use crate::model::{ActivityEvent, ActivitySource, Severity};
 use crate::shields::vaults::load_vault_state;
-use crate::sys::run_cmd;
 use chrono::{DateTime, Local, NaiveDateTime, TimeZone};
 use std::fs;
 use std::path::Path;
@@ -63,21 +62,11 @@ pub fn collect_activity(cfg: &AegisConfig, limit: usize) -> Vec<ActivityEvent> {
     }
 
     // 2. Recent Blocky blocked DNS queries and daemon warnings/errors from journalctl
-    if let Ok(out) = run_cmd(
-        "journalctl",
-        &[
-            "-u",
-            "blocky.service",
-            "-n",
-            "200",
-            "--no-pager",
-            "-o",
-            "short-iso",
-        ],
-    ) && out.success
+    if let Some(log) =
+        crate::journal::recent(&crate::env::RealEnv, "blocky.service", 200, "short-iso")
     {
         let mut blocky_events = Vec::new();
-        for line in out.stdout.lines().rev() {
+        for line in log.lines().rev() {
             if let Some(ev) = parse_blocky_line(line) {
                 blocky_events.push(ev);
                 if blocky_events.len() >= per_source {

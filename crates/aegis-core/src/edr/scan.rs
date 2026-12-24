@@ -151,21 +151,9 @@ pub(super) fn scan_with_owners(env: &dyn SystemEnv, owners: &ProfileOwners) -> V
     // 4. DNS exfiltration / tunneling heuristic via Blocky journal (AEGIS-EDR-007)
     if cfg.rule_dns_exfil
         && env.root() == Path::new("/")
-        && let Ok(out) = env.run_cmd(
-            "journalctl",
-            &[
-                "-u",
-                "blocky.service",
-                "-n",
-                "200",
-                "--no-pager",
-                "-o",
-                "short",
-            ],
-        )
-        && out.success
+        && let Some(log) = crate::journal::recent(env, "blocky.service", 200, "short")
     {
-        for alert in analyze_dns_exfiltration(&out.stdout, uses_radicle(env)) {
+        for alert in analyze_dns_exfiltration(&log, uses_radicle(env)) {
             push_if_enabled(alert, &mut alerts, &mut seen_ids);
         }
     }

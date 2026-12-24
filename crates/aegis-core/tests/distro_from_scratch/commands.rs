@@ -123,12 +123,12 @@ impl SimLinuxEnv {
                 }
             }
             "modinfo" => {
-                if args.contains(&"version") {
-                    self.ok_out("620.73.04\n")
-                } else if args.contains(&"nvidia") {
-                    self.ok_out("Aegis MOK Secure Boot Signer\n")
+                if args.contains(&"nvidia") {
+                    self.ok_out(
+                        "version:        620.73.04\nsigner:         Aegis MOK Secure Boot Signer\n",
+                    )
                 } else {
-                    self.ok_out("Fedora Kernel\n")
+                    self.ok_out("signer:         Fedora Kernel\n")
                 }
             }
             "hostname" => self.ok_out("aegis-sim\n"),

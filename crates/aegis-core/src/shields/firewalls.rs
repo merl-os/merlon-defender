@@ -6,6 +6,51 @@ use crate::model::{
 use crate::shields::Shield;
 use std::path::Path;
 
+/// Asks FirewallD without `firewall-cmd`, which starts Python each time.
+fn firewalld_call(env: &dyn SystemEnv, interface: &str, method: &str) -> Option<serde_json::Value> {
+    let out = env
+        .run_cmd(
+            "busctl",
+            &[
+                "--system",
+                "--auto-start=no",
+                "--timeout=5s",
+                "--json=short",
+                "call",
+                "org.fedoraproject.FirewallD1",
+                "/org/fedoraproject/FirewallD1",
+                interface,
+                method,
+            ],
+        )
+        .ok()
+        .filter(|out| out.success)?;
+    let mut reply: serde_json::Value = serde_json::from_str(&out.stdout).ok()?;
+    Some(reply.get_mut("data")?.get_mut(0)?.take())
+}
+
+/// Default zone and the interfaces and sources of the active ones.
+fn firewalld_zones(env: &dyn SystemEnv) -> (String, String) {
+    const FIREWALLD: &str = "org.fedoraproject.FirewallD1";
+    if env.is_live_desktop()
+        && let Some(serde_json::Value::String(default)) =
+            firewalld_call(env, FIREWALLD, "getDefaultZone")
+        && let Some(active) =
+            firewalld_call(env, "org.fedoraproject.FirewallD1.zone", "getActiveZones")
+    {
+        return (default, active.to_string());
+    }
+    let ask = |option| {
+        env.run_cmd("firewall-cmd", &[option])
+            .map(|out| out.stdout)
+            .unwrap_or_default()
+    };
+    (
+        ask("--get-default-zone").trim().to_owned(),
+        ask("--get-active-zones"),
+    )
+}
+
 pub struct FirewallsShield;
 
 impl FirewallsShield {
@@ -27,16 +72,7 @@ impl FirewallsShield {
                     );
                 }
 
-                let def_zone = env
-                    .run_cmd("firewall-cmd", &["--get-default-zone"])
-                    .ok()
-                    .map(|o| o.stdout.trim().to_string())
-                    .unwrap_or_default();
-                let active_zones = env
-                    .run_cmd("firewall-cmd", &["--get-active-zones"])
-                    .ok()
-                    .map(|o| o.stdout)
-                    .unwrap_or_default();
+                let (def_zone, active_zones) = firewalld_zones(env);
                 let trusted_ok = cfg
                     .expected_trusted_sources
                     .iter()

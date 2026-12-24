@@ -58,8 +58,7 @@ pub(super) fn detect_method(env: &dyn SystemEnv) -> Option<KargsMethod> {
 pub(super) fn next_boot_cmdline(env: &dyn SystemEnv, method: KargsMethod) -> Option<String> {
     match method {
         // Shows the pending deployment when one is staged, else the booted one.
-        KargsMethod::RpmOstree => env
-            .run_cmd("rpm-ostree", &["kargs"])
+        KargsMethod::RpmOstree => crate::memo::rpm_ostree(env, &["kargs"])
             .ok()
             .filter(|o| o.success)
             .map(|o| o.stdout.trim().to_string()),

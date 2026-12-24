@@ -30,7 +30,7 @@ fn check_staged_kargs(
     let mut staged_sources = Vec::new();
 
     if platform.is_ostree
-        && let Ok(o) = env.run_cmd("rpm-ostree", &["kargs"])
+        && let Ok(o) = crate::memo::rpm_ostree(env, &["kargs"])
         && o.success
     {
         staged_sources.push(o.stdout);

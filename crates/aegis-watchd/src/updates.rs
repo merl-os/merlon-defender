@@ -1,7 +1,8 @@
 use crate::notifications::notify_page;
 use crate::state::WatchState;
-use aegis_core::sys::read_file_trimmed;
-use aegis_core::sys::run_cmd;
+use aegis_core::env::RealEnv;
+use aegis_core::sys::{read_file_trimmed, run_cmd};
+use aegis_core::{journal, memo};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -16,7 +17,10 @@ impl Drop for SyncGuard {
 
 /// 1. Check for staged `rpm-ostree` deployments ready for reboot.
 pub(super) fn check_ostree_staged(state: &mut WatchState, interactive: bool) {
-    let Ok(out) = run_cmd("rpm-ostree", &["status", "--json"]) else {
+    if !std::path::Path::new(memo::STAGED_DEPLOYMENT).exists() {
+        return;
+    }
+    let Ok(out) = memo::rpm_ostree(&RealEnv, &["status", "--json"]) else {
         return;
     };
     if !out.success {
@@ -63,7 +67,7 @@ pub(super) fn check_ostree_staged(state: &mut WatchState, interactive: bool) {
 
 /// 2. Detect Flatpak apps & runtimes updated in the background.
 pub(super) fn check_flatpak_updates(state: &mut WatchState, interactive: bool) {
-    let Ok(out) = run_cmd("flatpak", &["list", "--columns=application,branch,active"]) else {
+    let Ok(out) = memo::flatpak_list(&RealEnv, &["--columns=application,branch,active"]) else {
         return;
     };
     if !out.success {
@@ -141,7 +145,7 @@ pub(super) fn check_nvidia_flatpak_sync(state: &mut WatchState, interactive: boo
         "org.freedesktop.Platform.GL.nvidia-{}",
         host_ver.replace('.', "-")
     );
-    let Ok(out) = run_cmd("flatpak", &["list", "--runtime", "--columns=application"]) else {
+    let Ok(out) = memo::flatpak_list(&RealEnv, &["--runtime", "--columns=application"]) else {
         return;
     };
     if !out.success {
@@ -191,26 +195,28 @@ pub(super) fn check_nvidia_flatpak_sync(state: &mut WatchState, interactive: boo
 
 /// 4. Detect Blocky container background updates (`podman-auto-update`).
 pub(super) fn check_blocky_container_update(state: &mut WatchState, interactive: bool) {
-    // Check image digest via Blocky systemd journal or podman ps (works if readable)
-    let Ok(out) = run_cmd(
-        "journalctl",
+    const UNIT: &str = "podman-auto-update.service";
+    // It runs once a day, so its log only has something new after it ends again.
+    let ended = run_cmd(
+        "systemctl",
         &[
-            "-u",
-            "podman-auto-update.service",
-            "-n",
-            "15",
-            "--no-pager",
-            "-o",
-            "short",
+            "show",
+            UNIT,
+            "--property=ExecMainExitTimestampMonotonic",
+            "--value",
         ],
-    ) else {
-        return;
-    };
-    if !out.success {
+    )
+    .ok()
+    .and_then(|out| out.stdout.trim().parse().ok())
+    .unwrap_or(0);
+    if ended == state.podman_update_ended {
         return;
     }
-    if let Some(updated_line) = out
-        .stdout
+    let Some(log) = journal::recent(&RealEnv, UNIT, 15, "short") else {
+        return;
+    };
+    state.podman_update_ended = ended;
+    if let Some(updated_line) = log
         .lines()
         .rev()
         .find(|l| l.contains("blocky.service") && l.contains("true"))

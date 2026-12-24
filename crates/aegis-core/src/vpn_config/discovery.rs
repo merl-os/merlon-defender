@@ -69,7 +69,7 @@ pub(super) fn discover_flatpak_apps(
     let mut apps_map: std::collections::BTreeMap<String, String> =
         std::collections::BTreeMap::new();
 
-    if let Ok(out) = env.run_cmd("flatpak", &["list", "--app", "--columns=application,name"])
+    if let Ok(out) = crate::memo::flatpak_list(env, &["--app", "--columns=application,name"])
         && out.success
     {
         for line in out.stdout.lines() {

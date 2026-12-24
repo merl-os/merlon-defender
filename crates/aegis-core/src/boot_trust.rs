@@ -143,20 +143,10 @@ impl Inventory {
                 .lines()
                 .filter_map(|line| line.split_whitespace().next())
             {
-                let info = run("modinfo", &[name]);
-                let value = info
-                    .as_deref()
-                    .map(|s| {
-                        let field = |key: &str| {
-                            s.lines()
-                                .find_map(|line| line.strip_prefix(key))
-                                .unwrap_or("")
-                                .trim()
-                        };
-                        match field("signer:") {
-                            "" => "sin firmante declarado".into(),
-                            signer => format!("{} [{}]", signer, field("sig_key:")),
-                        }
+                let value = crate::kernel_modules::info(&crate::env::RealEnv, name)
+                    .map(|module| match module.signer.as_str() {
+                        "" => "sin firmante declarado".into(),
+                        signer => format!("{signer} [{}]", module.sig_key),
                     })
                     .unwrap_or_else(|| UNKNOWN.into());
                 result.modules.insert(name.into(), value);
