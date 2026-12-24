@@ -44,7 +44,7 @@ pub(crate) enum VpnCommands {
     },
     /// Add or remove a destination IPv4 / CIDR subnet from VPN bypass (nftables fwmark 0xca6c)
     BypassIp {
-        /// IPv4 address or CIDR subnet (e.g. 1.2.3.4 or 185.76.11.0/24)
+        /// IPv4 address or CIDR subnet (e.g. 1.2.3.4 or 198.51.100.0/24)
         cidr: String,
         /// Optional comment label describing this exception
         #[arg(long, default_value = "")]

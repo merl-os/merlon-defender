@@ -154,12 +154,12 @@ fn validators_reject_malicious_inputs_and_normalize_cidrs() {
 
     assert_eq!(normalize_ipv4_cidr("1.2.3.4").unwrap(), "1.2.3.4/32");
     assert_eq!(
-        normalize_ipv4_cidr("185.76.11.0/24").unwrap(),
-        "185.76.11.0/24"
+        normalize_ipv4_cidr("198.51.100.0/24").unwrap(),
+        "198.51.100.0/24"
     );
     assert_eq!(
-        normalize_ipv4_cidr("185.76.11.99/24").unwrap(),
-        "185.76.11.0/24"
+        normalize_ipv4_cidr("198.51.100.99/24").unwrap(),
+        "198.51.100.0/24"
     );
     assert!(normalize_ipv4_cidr("1.2.3.4/33").is_err());
     assert!(normalize_ipv4_cidr("1.2.3.4; drop").is_err());
@@ -284,7 +284,7 @@ fn flatpak_and_desktop_and_cidr_exceptions_full_roundtrip() {
     );
 
     // 3. Destination IPv4 / CIDR bypass add + nft render + remove
-    let add_c1 = add_cidr_vpn_bypass_with_env("185.76.11.58", "Work Gateway", &cfg, false, &env);
+    let add_c1 = add_cidr_vpn_bypass_with_env("198.51.100.58", "Work Gateway", &cfg, false, &env);
     assert!(add_c1.success, "{}", add_c1.message);
     let add_c2 = add_cidr_vpn_bypass_with_env("203.0.113.0/24", "Game Server", &cfg, false, &env);
     assert!(add_c2.success, "{}", add_c2.message);
@@ -295,7 +295,7 @@ fn flatpak_and_desktop_and_cidr_exceptions_full_roundtrip() {
 
     let st = inspect_vpn_state_with_env(&cfg, &env);
     assert_eq!(st.cidr_exceptions.len(), 2);
-    assert_eq!(st.cidr_exceptions[0].cidr, "185.76.11.58/32");
+    assert_eq!(st.cidr_exceptions[0].cidr, "198.51.100.58/32");
     assert_eq!(st.cidr_exceptions[0].label, "Work Gateway");
     assert_eq!(st.cidr_exceptions[1].cidr, "203.0.113.0/24");
 
@@ -304,11 +304,11 @@ fn flatpak_and_desktop_and_cidr_exceptions_full_roundtrip() {
     assert!(nft.contains("flush table inet aegis_vpn_cidrs"));
     assert!(nft.contains("flags interval"));
     assert!(nft.contains("auto-merge"));
-    assert!(nft.contains("elements = { 185.76.11.58/32, 203.0.113.0/24 }"));
+    assert!(nft.contains("elements = { 198.51.100.58/32, 203.0.113.0/24 }"));
     assert!(nft.contains("ip daddr @bypass_cidrs meta mark set 0xca6c"));
 
     // Remove both -> nft & service files cleaned up
-    assert!(remove_cidr_vpn_bypass_with_env("185.76.11.58", &cfg, false, &env).success);
+    assert!(remove_cidr_vpn_bypass_with_env("198.51.100.58", &cfg, false, &env).success);
     assert!(remove_cidr_vpn_bypass_with_env("203.0.113.0/24", &cfg, false, &env).success);
     assert!(!env.path_exists(Path::new(VPN_CIDRS_NFT_PATH)));
     assert!(!env.path_exists(Path::new(VPN_CIDRS_SERVICE_PATH)));

@@ -391,7 +391,7 @@ impl VpnPage {
                     &ctx.window,
                     "Añadir excepción IP / CIDR",
                     "Introduce una dirección IPv4 o subred CIDR que deba salir fuera de la VPN global.",
-                    [Field::Text("Ej. 185.76.11.0/24 o 1.2.3.4"), Field::Text("Etiqueta opcional (ej. Banco, Trabajo, Juego)")],
+                    [Field::Text("Ej. 198.51.100.0/24 o 1.2.3.4"), Field::Text("Etiqueta opcional (ej. Banco, Trabajo, Juego)")],
                     "Añadir excepción",
                     move |cidr, label| {
                         let eng = Arc::clone(&c2.engine);
