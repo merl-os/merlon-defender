@@ -56,18 +56,9 @@ jobs:
 
       - name: Check shell syntax
         run: |
-          for script in install.sh scripts/*.sh tests/containers/*.sh; do
+          for script in install.sh scripts/*.sh ui/scripts/*.sh tests/containers/*.sh; do
             bash -n "$script"
           done
-
-      - name: Install native system dependencies (GTK4 / Libadwaita)
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential \
-            pkg-config \
-            libgtk-4-dev \
-            libadwaita-1-dev
 
       - name: Install stable Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -110,7 +101,6 @@ jobs:
         run: |
           test -x target/release/aegisctl
           test -x target/release/aegis-run
-          test -x target/release/aegis-gtk
           test -x target/release/aegis-watchd
           test -x target/release/aegis-edr-bridge
           python3 tests/check-admin-policy.py target/release/aegis-admin
@@ -127,6 +117,30 @@ jobs:
           name: aegisctl-linux-x86_64
           path: target/release/aegisctl
           if-no-files-found: error
+
+  packages:
+    name: Interface and packages on Fedora
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Prepare the container
+        run: |
+          # The servers of Fedora fail now and then while they are being updated.
+          for attempt in 1 2 3; do
+            scripts/dev-container.sh build && break
+            ((attempt < 3)) || exit 1
+            sleep 30
+          done
+
+      - name: Build everything and package it
+        run: scripts/dev-container.sh rpm
+
+      - name: Test the interface
+        run: scripts/dev-container.sh exec --offline -- ctest --test-dir ui/build --output-on-failure
 
   container-matrix:
     name: Container Lifecycle (${{ matrix.distro }})

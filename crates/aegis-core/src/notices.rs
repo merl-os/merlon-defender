@@ -2,7 +2,7 @@
 //! - Full event records (including messages and technical details) persist in
 //!   `$XDG_STATE_HOME/aegis/events.json` (mode `0o600`, bounded to `LOG_LIMIT` entries).
 //! - `$XDG_RUNTIME_DIR/aegis-notices/foreground` is used only as a live IPC datagram
-//!   socket to wake an open GTK window immediately.
+//!   socket to wake an open window immediately.
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io;

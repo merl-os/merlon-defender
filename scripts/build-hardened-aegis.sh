@@ -36,15 +36,23 @@ bundle="$work/bundle"
 install -Dm755 "$AEGIS_MALLOC_LIB/libhardened_malloc.so" "$bundle/lib/aegis/libhardened_malloc.so"
 install -Dm644 "$work/source/LICENSE" "$bundle/lib/aegis/hardened_malloc.LICENSE"
 # Keep the normal release artifacts independent of the optional allocator.
-for bin in aegisctl aegis-gtk aegis-watchd; do
+check() {
+    local first
+    first=$(LC_ALL=C readelf -d "$1" | awk '/NEEDED/ && !seen++ { print $NF }')
+    test "$first" = '[libhardened_malloc.so]'
+    install -Dm755 "$1" "$bundle/bin/${1##*/}"
+}
+for bin in aegisctl aegis-watchd; do
     cargo --config 'profile.hardened.inherits="release"' rustc --locked --offline \
         --profile hardened --target-dir target -p "$bin" --bin "$bin" -- \
         -C linker="$work/cc" -C linker-flavor=gcc
-    binary="target/hardened/$bin"
-    first=$(LC_ALL=C readelf -d "$binary" | awk '/NEEDED/ && !seen++ { print $NF }')
-    test "$first" = '[libhardened_malloc.so]'
-    install -Dm755 "$binary" "$bundle/bin/$bin"
+    check "target/hardened/$bin"
 done
+cmake -G Ninja -S ui -B target/hardened/ui -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
+    -DCMAKE_EXE_LINKER_FLAGS="-Wl,--no-as-needed -L$AEGIS_MALLOC_LIB -lhardened_malloc -Wl,--as-needed" \
+    -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON -DCMAKE_INSTALL_RPATH='$ORIGIN/../lib/aegis'
+CARGO_NET_OFFLINE=true cmake --build target/hardened/ui
+check target/hardened/ui/bin/aegis-ui
 "$bundle/bin/aegisctl" --version
 mkdir -p "$(dirname "$dest")"
 mv -T "$bundle" "$dest"

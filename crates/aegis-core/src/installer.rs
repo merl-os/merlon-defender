@@ -25,11 +25,11 @@ use crate::model::DistroKind;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-pub const AEGIS_BINARIES: &[&str] = &["aegisctl", "aegis-run", "aegis-watchd", "aegis-gtk"];
+pub const AEGIS_BINARIES: &[&str] = &["aegisctl", "aegis-run", "aegis-watchd", "aegis-ui"];
 
-/// Retired binaries cleaned up automatically on install/upgrade.
+/// The windows of before `aegis-ui`, which are removed once it is installed.
 const LEGACY_BINARIES: &[&str] = &[
-    "aegis-ui",
+    "aegis-gtk",
     "aegis-dns",
     "aegis-vpn",
     "aegis-opensnitch",
@@ -40,6 +40,7 @@ const LEGACY_BINARIES: &[&str] = &[
 ];
 
 const LEGACY_DESKTOPS: &[&str] = &[
+    "aegis-gtk.desktop",
     "aegis-ui.desktop",
     "aegis-dns.desktop",
     "aegis-vpn.desktop",
@@ -61,9 +62,13 @@ struct DesktopAppSpec {
     wm_class: &'static str,
 }
 
+/// The translations of the interface; those of the rest are inside each program.
+const UI_CATALOG: &str = "LC_MESSAGES/aegis-ui.mo";
+
 const DESKTOP_APPS: &[DesktopAppSpec] = &[DesktopAppSpec {
-    bin: "aegis-gtk",
-    desktop_file: "aegis-gtk.desktop",
+    bin: "aegis-ui",
+    // The identifier of the window: the desktop finds its icon and its name by it.
+    desktop_file: "io.aegis.ControlCenter.desktop",
     name: mark("Security"),
     generic_name: mark("Security Center"),
     comment: mark(

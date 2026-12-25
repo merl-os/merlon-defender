@@ -13,7 +13,6 @@ pub const LOW_SENSITIVITY_SSH_SUFFIXES: &[&str] = &["/known_hosts", "/known_host
 pub const TETRAGON_KEYRING_ALLOWED_REL_BINARIES: &[&str] = &[
     ".local/bin/aegisctl",
     ".local/bin/aegis-ui",
-    ".local/bin/aegis-gtk",
     ".local/bin/aegis-vaults",
     ".local/bin/aegis-watchd",
     ".local/bin/lanzar-con-boveda",
@@ -22,7 +21,7 @@ pub const TETRAGON_KEYRING_ALLOWED_REL_BINARIES: &[&str] = &[
 /// Root-owned system Aegis binaries also allowed to read `~/.local/share/aegis/keyrings`.
 pub const TETRAGON_KEYRING_ALLOWED_SYS_BINARIES: &[&str] = &[
     "/usr/bin/aegisctl",
-    "/usr/bin/aegis-gtk",
+    "/usr/bin/aegis-ui",
     "/usr/bin/aegis-watchd",
     "/usr/local/bin/aegisctl",
 ];
@@ -65,7 +64,6 @@ pub const TRUSTED_VAULT_PROCESSES: &[&str] = &[
     "lanzar-con-bove",
     "aegisctl",
     "aegis-ui",
-    "aegis-gtk",
     "aegis-vaults",
     "aegis-watchd",
     "kded6",

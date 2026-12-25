@@ -1,6 +1,6 @@
 //! Shared check presentation and UI page routing.
 //!
-//! Single source of truth consumed by both `aegis-gtk` and `aegis-watchd` so
+//! Single source of truth consumed by both `aegis-ui` and `aegis-watchd` so
 //! notifications and desktop screens always show identical, plain
 //! explanations and route every check to the right section.
 

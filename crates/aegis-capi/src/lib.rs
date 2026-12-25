@@ -113,7 +113,7 @@ fn timeline(engine: &AegisEngine, live: bool) -> Answer {
         .map(|change| {
             json!({
                 "time": change.timestamp.timestamp_micros(),
-                "window": change.origin == Origin::Gtk,
+                "window": change.origin == Origin::Window,
                 "label": change.operation.label(),
                 "success": change.success,
             })
@@ -144,7 +144,7 @@ fn clear_log() -> Answer {
 
 fn done(outcome: ActionOutcome) -> Answer {
     // It is the name that the history has for the window, whatever it is made with.
-    history::record_outcome(Origin::Gtk, &outcome);
+    history::record_outcome(Origin::Window, &outcome);
     to_json(outcome)
 }
 

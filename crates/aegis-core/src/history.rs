@@ -13,7 +13,9 @@ const LIMIT: usize = 200;
 #[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq, Eq)]
 pub enum Origin {
     Cli,
-    Gtk,
+    /// The interface, which was in GTK when the file got its format.
+    #[serde(rename = "Gtk")]
+    Window,
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq, Eq)]

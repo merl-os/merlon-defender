@@ -45,9 +45,9 @@ fn resolve_bin(name: &str) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// Resolves the default `aegis-gtk` UI binary next to `aegis-watchd`, then `~/.local/bin`, then `$PATH`.
+/// Resolves the default `aegis-ui` UI binary next to `aegis-watchd`, then `~/.local/bin`, then `$PATH`.
 pub fn resolve_aegis_ui_bin() -> PathBuf {
-    resolve_bin("aegis-gtk")
+    resolve_bin("aegis-ui")
 }
 
 fn spawn_gui_bin(bin: PathBuf, args: &[&str], activation_token: Option<&str>) {
@@ -100,7 +100,7 @@ pub fn open_notice(time: i64, _page: &str) {
     );
 }
 
-/// Spawns `aegis-gtk --page <page>` detached in the background (reuses open window via D-Bus single-instance).
+/// Spawns `aegis-ui --page <page>` detached in the background (reuses open window via D-Bus single-instance).
 pub fn open_aegis_page(page: &str) {
     spawn_gui_bin(resolve_aegis_ui_bin(), &["--page", page], None);
 }

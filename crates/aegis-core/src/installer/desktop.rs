@@ -77,14 +77,13 @@ pub(super) fn install_desktop_launchers_step(
         count += 1;
     }
 
-    // Retire legacy desktop launchers so KDE app menu stays clean
     if count > 0 && !opts.dry_run {
         for (path, svg) in icons::user_files(env) {
             env.write_file(&path, svg, 0o644)?;
         }
     }
 
-    for &legacy_dt in LEGACY_DESKTOPS {
+    for &legacy_dt in LEGACY_DESKTOPS.iter().filter(|_| count > 0) {
         let p = apps_dir.join(legacy_dt);
         if env.path_exists(&p) {
             on_event(InstallEvent::Verbose(if opts.dry_run {

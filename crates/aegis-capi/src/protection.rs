@@ -218,7 +218,7 @@ pub fn start_self_test() -> Answer {
         })
         .ok();
         if let Some(outcome) = &outcome {
-            history::record_outcome(Origin::Gtk, outcome);
+            history::record_outcome(Origin::Window, outcome);
         }
         let mut test = test();
         test.running = false;

@@ -376,7 +376,8 @@ SystemCallArchitectures=native
 pub fn default_allowed_exes(home: &Path) -> Vec<String> {
     let h = home.to_string_lossy();
     let mut paths = Vec::new();
-    for bin in ["aegis-watchd", "aegis-gtk", "aegisctl"] {
+    for bin in ["aegis-watchd", "aegis-ui", "aegisctl"] {
+        paths.push(format!("/usr/bin/{bin}"));
         paths.push(format!("/usr/local/bin/{bin}"));
         paths.push(format!("{h}/.local/bin/{bin}"));
     }

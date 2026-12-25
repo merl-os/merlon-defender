@@ -56,7 +56,7 @@ fn resolve_aegis_bin(bin: &str, env: &dyn SystemEnv) -> String {
 pub fn render_dolphin_menus(env: &dyn SystemEnv) -> Vec<(&'static str, String)> {
     let aegis_run = resolve_aegis_bin("aegis-run", env);
     let aegisctl = resolve_aegis_bin("aegisctl", env);
-    let aegis_gtk = resolve_aegis_bin("aegis-gtk", env);
+    let aegis_ui = resolve_aegis_bin("aegis-ui", env);
 
     let icon = icons::OK;
     let submenu = desktop_key("X-KDE-Submenu", mark("Security"));
@@ -122,7 +122,7 @@ Icon=folder-locked
 [Desktop Action OpenVaults]
 {vaults}
 Icon=folder-locked
-Exec={aegis_gtk} --page vaults
+Exec={aegis_ui} --page vaults
 "#
     );
 
@@ -139,12 +139,12 @@ Icon={icon}
 [Desktop Action OpenVpnSplit]
 {vpn_split}
 Icon=network-vpn
-Exec={aegis_gtk} --page vpn
+Exec={aegis_ui} --page vpn
 
 [Desktop Action OpenVaults]
 {app_vaults}
 Icon=folder-locked
-Exec={aegis_gtk} --page vaults
+Exec={aegis_ui} --page vaults
 "#
     );
 

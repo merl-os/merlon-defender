@@ -90,7 +90,7 @@ pub(super) fn install_watchd_service_step(
     }
 
     // Retire legacy standalone KDE Vault Monitor widget and Python vault-autolockd daemon
-    // (now natively integrated inside aegis-watchd + aegis-ui / aegis-gtk).
+    // (now natively integrated inside aegis-watchd and aegis-ui).
     let legacy_unit = env
         .home_dir()
         .join(".config/systemd/user/vault-autolockd.service");

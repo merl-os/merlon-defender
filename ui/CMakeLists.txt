@@ -45,6 +45,7 @@ if(BUILD_TESTING)
     add_subdirectory(autotests)
 endif()
 
+# Makes the catalogs, in locale/. The files are put in place by the installer of crates/aegis-core.
 ki18n_install(po)
 
 feature_summary(WHAT ALL FATAL_ON_MISSING_REQUIRED_PACKAGES)

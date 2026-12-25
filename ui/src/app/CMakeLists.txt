@@ -27,6 +27,3 @@ target_link_libraries(aegis_ui PUBLIC
 
 add_executable(aegis-ui main.cpp)
 target_link_libraries(aegis-ui PRIVATE aegis_ui KF6::CoreAddons KF6::Crash KF6::DBusAddons KF6::IconThemes)
-install(TARGETS aegis-ui ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
-# The licence of the icons asks for it to go with every copy.
-install(FILES icons/LICENSE DESTINATION ${KDE_INSTALL_DATADIR}/licenses/aegis RENAME fluentui-system-icons.txt)

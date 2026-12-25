@@ -19,7 +19,7 @@ Two principles guide the plan:
 | **Layered EDR + file integrity + Tetragon** | **Yes (7 rules + `auditd` + Tetragon)** | No | No | No | No |
 | **Memory and SUID hardening** | Standard (`glibc` + `sudo`) | **`hardened_malloc` + `run0` (no SUID)** | Depends on the VM | Standard | Partial |
 | **NVIDIA and gaming (Steam + Proton)** | **Native** | Requires relaxing defences | Very limited | Experimental | Limited |
-| **Modular graphical control centre** | **Yes (GTK4/Libadwaita + CLI)** | CLI only (`ujust`) | Qube Manager | Minimal | None |
+| **Modular graphical control centre** | **Yes (Qt/Kirigami + CLI)** | CLI only (`ujust`) | Qube Manager | Minimal | None |
 
 This is our own reading of other projects, which change over time. Corrections are welcome.
 
@@ -102,7 +102,7 @@ order of implementation.
 - [x] **Private mounts on demand** for Flatpak, from the interface and the CLI.
 - [ ] **Full integration of private mounts** with launchers, links, D-Bus activation and instance management.
 - [ ] **USBGuard:** interactive notifications against BadUSB and a view of trusted devices.
-- [x] **Native control centre in GTK4 and Libadwaita**, with `aegis-gtk` as the official interface.
+- [x] **Native control centre in Qt and Kirigami** (`aegis-ui`), with the look of the global theme.
 
 ### Phase 3: an immutable distribution of our own
 

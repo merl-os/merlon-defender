@@ -9,10 +9,10 @@
 # Usage:
 #   ./scripts/dev-container.sh build              # Build container image (needs network once)
 #   ./scripts/dev-container.sh shell              # Open isolated shell inside /workspace
-#   ./scripts/dev-container.sh test [--offline]   # Run `cargo test --workspace`
-#   ./scripts/dev-container.sh release [--offline]# Build release binaries of main workspace
+#   ./scripts/dev-container.sh test [--offline]   # Run the tests of the engine and of the interface
+#   ./scripts/dev-container.sh release [--offline]# Build everything into target/release
 #   ./scripts/dev-container.sh rpm [--offline]    # Build the system packages into target/rpm
-#   ./scripts/dev-container.sh gtk [--offline]    # Build `crates/aegis-gtk` release binary
+#   ./scripts/dev-container.sh ui [--offline]     # Build only the interface (ui/) into target/release
 #   ./scripts/dev-container.sh exec [--offline] -- <cmd...>
 
 set -euo pipefail
@@ -45,7 +45,7 @@ run_in_container() {
 
   local net_args=()
   if [[ "${OFFLINE}" -eq 1 ]]; then
-    net_args=(--network=none)
+    net_args=(--network=none -e CARGO_NET_OFFLINE=true)
   fi
 
   local tty_args=()
@@ -79,34 +79,17 @@ case "${CMD}" in
     run_in_container 1 /bin/bash
     ;;
   test)
-    if [[ "${OFFLINE}" -eq 1 ]]; then
-      run_in_container 0 cargo test --offline --workspace
-    else
-      run_in_container 0 cargo test --workspace
-    fi
+    run_in_container 0 bash -c 'cargo test --workspace && ui/scripts/build.sh && ctest --test-dir ui/build --output-on-failure -j4'
     ;;
   release)
-    if [[ "${OFFLINE}" -eq 1 ]]; then
-      run_in_container 0 cargo build --offline --workspace --release
-    else
-      run_in_container 0 cargo build --workspace --release
-    fi
+    run_in_container 0 bash -c 'cargo build --workspace --release && ui/scripts/build.sh'
     ;;
-  gtk)
-    if [[ "${OFFLINE}" -eq 1 ]]; then
-      run_in_container 0 cargo build --offline -p aegis-gtk --release
-    else
-      run_in_container 0 cargo build -p aegis-gtk --release
-    fi
+  ui)
+    run_in_container 0 ui/scripts/build.sh
     ;;
   rpm)
     podman image exists "${IMAGE_NAME}" || "$0" build
-    if [[ "${OFFLINE}" -eq 1 ]]; then
-      run_in_container 0 cargo build --offline --locked --workspace --release
-    else
-      run_in_container 0 cargo build --locked --workspace --release
-    fi
-    run_in_container 0 ./scripts/package.sh
+    run_in_container 0 bash -c 'cargo build --locked --workspace --release && ui/scripts/build.sh && scripts/package.sh'
     ;;
   exec)
     run_in_container 0 "${ARGS[@]}"
@@ -116,10 +99,10 @@ case "${CMD}" in
 Aegis Isolated Devcontainer (Podman)
   ./scripts/dev-container.sh build                 Build container image
   ./scripts/dev-container.sh shell [--offline]     Interactive isolated shell (no \$HOME, no D-Bus)
-  ./scripts/dev-container.sh test [--offline]      Run cargo test --workspace
-  ./scripts/dev-container.sh release [--offline]   Build main workspace release binaries
+  ./scripts/dev-container.sh test [--offline]      Run the tests of the engine and of the interface
+  ./scripts/dev-container.sh release [--offline]   Build everything into target/release
   ./scripts/dev-container.sh rpm [--offline]       Build the system packages into target/rpm
-  ./scripts/dev-container.sh gtk [--offline]       Build aegis-gtk (GTK4 + Libadwaita) release binary
+  ./scripts/dev-container.sh ui [--offline]        Build only the interface (ui/) into target/release
   ./scripts/dev-container.sh exec [--offline] -- <cmd>
 EOF
     ;;

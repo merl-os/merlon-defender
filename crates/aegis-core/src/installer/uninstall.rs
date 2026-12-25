@@ -1,13 +1,16 @@
 use super::{
     AEGIS_BINARIES, DESKTOP_APPS, InstallEvent, InstallProfile, InstallReport, InstallStepResult,
-    UninstallOptions,
+    UI_CATALOG, UninstallOptions,
 };
 use crate::desktop_menus;
 use crate::env::{RealEnv, SystemEnv};
 use crate::hardening;
 use crate::icons;
 use crate::platform::detect_platform_with_env;
-use crate::{l10n::tr, trf, trn};
+use crate::{
+    l10n::{languages, tr},
+    trf, trn,
+};
 use anyhow::Result;
 use std::path::Path;
 
@@ -147,6 +150,10 @@ pub fn uninstall_aegis_with_progress(
     if !opts.dry_run {
         for (path, _) in icons::user_files(env) {
             let _ = env.remove_path(&path);
+        }
+        let locale = env.home_dir().join(".local/share/locale");
+        for code in languages() {
+            let _ = env.remove_path(&locale.join(code).join(UI_CATALOG));
         }
     }
     let res3 = InstallStepResult {

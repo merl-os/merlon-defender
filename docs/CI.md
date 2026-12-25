@@ -1,12 +1,12 @@
 # Continuous integration
 
 The GitHub Actions workflow checks the syntax of the installation, development and container test scripts. It also checks
-whitespace, Rust formatting, the build, Clippy, the tests and the distribution binaries.
+whitespace, Rust formatting, the build, Clippy, the tests and the distribution binaries. Another job builds the interface and
+the RPM packages in the development container, and runs the tests of the interface.
 
 ## Running the checks yourself
 
-From the root of the repository, with stable Rust, Clippy, rustfmt, Python 3, Git and the native dependencies of the app
-installed, run each command in the development environment.
+From the root of the repository, with stable Rust, Clippy, rustfmt, Python 3 and Git installed, run each command in the development environment.
 
 ```bash
 git diff --check HEAD

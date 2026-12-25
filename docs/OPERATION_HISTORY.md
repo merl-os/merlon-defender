@@ -8,7 +8,7 @@ aegisctl history
 aegisctl history --limit 10 --json
 ```
 
-The history holds the GTK actions that return an operation result, the quick actions of the CLI, and the supported operations of
+The history holds the actions of the window that return an operation result, the quick actions of the CLI, and the supported operations of
 DNS, VPN, OpenSnitch, services, EDR, wallet, vaults and privacy. It does not cover every change to the system, the installer, or
 changes made outside Security.
 

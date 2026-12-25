@@ -1,7 +1,7 @@
 //! Native Rust Vault Monitor & Auto-Lock Engine (replaces the legacy external KDE widget
 //! and Python `vault-autolockd` daemon).
 //!
-//! Runs transparently inside `aegis-watchd` and feeds live state into `aegis-ui`, `aegis-gtk`,
+//! Runs transparently inside `aegis-watchd` and feeds live state into `aegis-ui`,
 //! `aegisctl`, and the KDE System Tray icon:
 //! - Detects open `gocryptfs` / FUSE vaults from `~/.config/plasmavaultrc` + `/proc/mounts`.
 //! - Scans `/proc/<pid>` (`cgroup`, `fd`, `cwd`, `maps`) by `st_dev` with zero subprocesses to

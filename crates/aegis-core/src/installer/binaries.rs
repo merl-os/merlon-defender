@@ -1,6 +1,11 @@
-use super::{AEGIS_BINARIES, InstallEvent, InstallOptions, InstallStepResult, LEGACY_BINARIES};
+use super::{
+    AEGIS_BINARIES, InstallEvent, InstallOptions, InstallStepResult, LEGACY_BINARIES, UI_CATALOG,
+};
 use crate::env::SystemEnv;
-use crate::{l10n::tr, trf, trn};
+use crate::{
+    l10n::{languages, tr},
+    trf, trn,
+};
 use anyhow::{Context, Result};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -94,8 +99,20 @@ pub(super) fn install_binaries_step(
         installed.push(bin);
     }
 
-    // Clean up retired binaries if upgrading from an older Aegis install
-    for &legacy in LEGACY_BINARIES {
+    let interface = installed.contains(&"aegis-ui");
+    if interface && !opts.dry_run {
+        for code in languages() {
+            let file = Path::new("locale").join(code).join(UI_CATALOG);
+            let src = from_dir.join(&file);
+            if src.is_file() {
+                let dest = env.home_dir().join(".local/share").join(file);
+                atomic_install_file(&src, &env.resolve_path(&dest), 0o644)?;
+            }
+        }
+    }
+
+    // Without the new window, the old ones stay.
+    for &legacy in LEGACY_BINARIES.iter().filter(|_| interface) {
         let p = bin_dir.join(legacy);
         if env.path_exists(&p) {
             on_event(InstallEvent::Verbose(if opts.dry_run {
