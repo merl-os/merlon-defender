@@ -1,3 +1,4 @@
+use crate::{l10n::tr, trf};
 use anyhow::{Context, Result, bail};
 use std::io::{Read, Write};
 use std::net::TcpStream;
@@ -82,23 +83,25 @@ pub(crate) fn trusted_system_file(
 ) -> Result<std::path::PathBuf> {
     use std::os::unix::fs::MetadataExt;
     let path = requested.canonicalize().with_context(|| {
-        format!(
-            "Falta {} instalado por el administrador",
-            requested.display()
+        trf!(
+            "{path}, installed by the administrator, is missing",
+            path = requested.display()
         )
     })?;
     for part in requested.ancestors().chain(path.ancestors()) {
         let meta = part.symlink_metadata()?;
         anyhow::ensure!(
             meta.uid() == 0 && (meta.is_symlink() || meta.mode() & 0o022 == 0),
-            "Ruta sin protección del administrador en {}",
-            part.display()
+            trf!(
+                "Path not protected by the administrator in {path}",
+                path = part.display()
+            )
         );
     }
     let meta = path.metadata()?;
     anyhow::ensure!(
         meta.is_file() && (!executable || meta.mode() & 0o111 != 0),
-        "El archivo de sistema no es válido"
+        tr("The system file is not valid")
     );
     Ok(path)
 }

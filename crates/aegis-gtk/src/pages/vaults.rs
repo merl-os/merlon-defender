@@ -13,6 +13,7 @@ use aegis_core::shields::vaults::{VaultMonitorState, load_vault_state};
 use aegis_core::vault_manager::{self, FlatpakAppVaultInfo};
 use aegis_core::vault_monitor;
 use aegis_core::wallet::{self, WalletStatus};
+use aegis_core::{l10n::tr, trf, trn};
 use gtk4 as gtk;
 use libadwaita as adw;
 use std::cell::RefCell;
@@ -35,9 +36,13 @@ impl VaultsPage {
                 .set_icon_name(Some(icon));
             item
         };
-        let page = section("vaults", "Mis bóvedas", "changes-prevent-symbolic");
-        let applications = section("apps", "Aplicaciones", "view-grid-symbolic");
-        let settings = section("wallet", "Cartera y acceso", "preferences-system-symbolic");
+        let page = section("vaults", tr("My vaults"), "changes-prevent-symbolic");
+        let applications = section("apps", tr("Applications"), "view-grid-symbolic");
+        let settings = section(
+            "wallet",
+            tr("Wallet and access"),
+            "preferences-system-symbolic",
+        );
         let switcher = adw::ViewSwitcher::builder()
             .stack(&stack)
             .policy(adw::ViewSwitcherPolicy::Wide)
@@ -71,15 +76,15 @@ impl VaultsPage {
         let btn_reset_sugs = catalog.reset.clone();
 
         let wallet_group = adw::PreferencesGroup::builder()
-            .title("Clave maestra")
+            .title(tr("Master key"))
             .build();
         let wallet_row = adw::ActionRow::builder()
-            .title("Cartera de Aegis")
-            .subtitle("Consultando…")
+            .title(tr("Security wallet"))
+            .subtitle(tr("Checking…"))
             .build();
         wallet_row.add_prefix(&icon(None, "changes-prevent-symbolic"));
         let wallet_status = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        let btn_wallet_action = gtk::Button::with_label("Configurar cartera");
+        let btn_wallet_action = gtk::Button::with_label(tr("Set up the wallet"));
         btn_wallet_action.set_valign(gtk::Align::Center);
         wallet_row.add_suffix(&wallet_status);
         wallet_row.add_suffix(&btn_wallet_action);
@@ -107,18 +112,21 @@ impl VaultsPage {
                     export_button.set_sensitive(ws.initialized);
                     desktop_controls.render(&ctx, &ws, linked, &apps, &config);
                     if ws.initialized {
-                        wallet_status.append(&status_text("Configurada", Severity::Ok));
-                        wallet_row.set_title("Cartera de Aegis");
+                        wallet_status.append(&status_text(tr("Set up"), Severity::Ok));
+                        wallet_row.set_title(tr("Security wallet"));
                         wallet_row.set_subtitle(&match ws.managed_vaults.len() {
-                            0 => "Aún no hay bóvedas vinculadas.".into(),
-                            1 => "Guarda la clave de una bóveda.".into(),
-                            n => format!("Guarda las claves de {n} bóvedas."),
+                            0 => tr("There are no linked vaults yet.").into(),
+                            n => trn!(
+                                n,
+                                "It keeps the key of 1 vault.",
+                                "It keeps the keys of {n} vaults."
+                            ),
                         });
-                        btn_wallet_action.set_label("Cambiar clave");
+                        btn_wallet_action.set_label(tr("Change key"));
                     } else {
-                        wallet_row.set_title("Cartera maestra sin configurar");
-                        wallet_row.set_subtitle("Protege tus bóvedas con una sola clave.");
-                        btn_wallet_action.set_label("Configurar cartera");
+                        wallet_row.set_title(tr("Master wallet not set up"));
+                        wallet_row.set_subtitle(tr("Protect your vaults with a single key."));
+                        btn_wallet_action.set_label(tr("Set up the wallet"));
                     }
                     set_css_class(&btn_wallet_action, "suggested-action", !ws.initialized);
                     *wallet_state.borrow_mut() = Some(ws.clone());
@@ -173,18 +181,18 @@ impl VaultsPage {
                     let rf2 = Rc::clone(&rf);
                     prompt_two_inputs(
                         &ctx.window,
-                        "Cambiar la clave maestra",
-                        "Introduce la clave actual y elige una nueva. Las claves individuales de tus bóvedas se conservarán.",
-                        [Field::Password("Clave maestra actual"), Field::NewPassword("Nueva clave maestra")],
-                        "Cambiar clave",
+                        tr("Change the master key"),
+                        tr("Enter the current key and choose a new one. The individual keys of your vaults are preserved."),
+                        [Field::Password(tr("Current master key")), Field::NewPassword(tr("New master key"))],
+                        tr("Change key"),
                         move |old_pw, new_pw| {
                             if new_pw.is_empty() {
-                                c2.toast("La nueva clave maestra no puede estar vacía");
+                                c2.toast(tr("The new master key cannot be empty"));
                                 return;
                             }
                             let c3 = c2.clone();
                             let rf3 = Rc::clone(&rf2);
-                            c2.toast("Actualizando la clave maestra…");
+                            c2.toast(tr("Updating the master key…"));
                             c2.spawn_action(
                                 move || {
                                     wallet::change_master_password_interactive(
@@ -204,14 +212,14 @@ impl VaultsPage {
                     let rf2 = Rc::clone(&rf);
                     crate::ui_helpers::prompt_fields(
                         &ctx.window,
-                        "Configurar la cartera",
-                        "Elige una clave maestra para proteger las claves individuales de tus bóvedas.",
-                        [Field::NewPassword("Nueva clave maestra")],
-                        "Configurar cartera",
+                        tr("Set up your wallet"),
+                        tr("Choose a master key to protect the individual keys of your vaults."),
+                        [Field::NewPassword(tr("New master key"))],
+                        tr("Set up the wallet"),
                         move |[pw1]| {
                             let c3 = c2.clone();
                             let rf3 = Rc::clone(&rf2);
-                            c2.toast("Configurando la cartera…");
+                            c2.toast(tr("Setting up the wallet…"));
                             c2.spawn_action(
                                 move || wallet::init_wallet_interactive(Some(pw1)),
                                 move |out| {
@@ -232,23 +240,23 @@ impl VaultsPage {
             let wallet_state = wallet_state.clone();
             btn_new_vault.connect_clicked(move |_| {
                 let field = if wallet_state.borrow().as_ref().is_some_and(|s| s.initialized) {
-                    Field::Password("Clave maestra")
+                    Field::Password(tr("Master key"))
                 } else {
-                    Field::NewPassword("Nueva clave maestra")
+                    Field::NewPassword(tr("New master key"))
                 };
                 let c2 = ctx.clone();
                 let rf2 = Rc::clone(&rf);
                 prompt_two_inputs(
                     &ctx.window,
-                    "Crear nueva bóveda cifrada",
-                    "La carpeta se creará en ~/Vaults. Si aún no tienes cartera, elige una clave maestra para configurarla.",
-                    [Field::Text("Nombre de la bóveda"), field],
-                    "Crear bóveda",
+                    tr("Create a new encrypted vault"),
+                    tr("The folder will be created in ~/Vaults. If you have no wallet yet, choose a master key to set it up."),
+                    [Field::Text(tr("Name of the vault")), field],
+                    tr("Create vault"),
                     move |name, pw| {
                         let c3 = c2.clone();
                         let rf3 = Rc::clone(&rf2);
-                        if pw.is_empty() {c2.toast("Introduce la clave maestra."); return;}
-                        c2.toast(&format!("Creando bóveda {name}..."));
+                        if pw.is_empty() {c2.toast(tr("Enter the master key.")); return;}
+                        c2.toast(&trf!("Creating the vault {name}…", name));
                         c2.spawn_action(
                             move || vault_manager::create_vault(&name, Some(pw)),
                             move |out| {
@@ -280,7 +288,7 @@ impl VaultsPage {
             btn_close_all.connect_clicked(move |_| {
                 let c2 = ctx.clone();
                 let rf2 = Rc::clone(&rf);
-                ctx.toast("Cerrando todas las bóvedas abiertas...");
+                ctx.toast(tr("Closing all open vaults…"));
                 ctx.spawn_action(vault_monitor::close_all_open_vaults, move |out| {
                     c2.toast(&out.message);
                     refresh_after_change(&rf2, out.success);

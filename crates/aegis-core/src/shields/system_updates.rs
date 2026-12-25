@@ -3,6 +3,7 @@ use crate::distro::DistroProfile;
 use crate::env::SystemEnv;
 use crate::model::{ActionOutcome, ActionSpec, CheckResult, MacSystem, PlatformInfo, ShieldReport};
 use crate::shields::Shield;
+use crate::{l10n::tr, trf};
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -277,16 +278,19 @@ impl Shield for SystemUpdatesShield {
         if inactive_timers.is_empty() {
             checks.push(CheckResult::ok(
                 "auto-updates",
-                "Actualizaciones automáticas de seguridad",
-                format!("Temporizadores activos · {}", active_timers.join(", ")),
+                tr("Automatic security updates"),
+                trf!("Active timers · {names}", names = active_timers.join(", ")),
                 25,
             ));
         } else {
             checks.push(CheckResult::warn(
                 "auto-updates",
-                "Actualizaciones automáticas de seguridad",
-                format!("Temporizadores inactivos · {}", inactive_timers.join(", ")),
-                "Activa los temporizadores de actualización pendientes de systemd.",
+                tr("Automatic security updates"),
+                trf!(
+                    "Inactive timers · {names}",
+                    names = inactive_timers.join(", ")
+                ),
+                tr("Turn on the pending systemd update timers."),
                 25,
             ));
         }

@@ -2,6 +2,7 @@ use super::files::{write_if_missing, write_managed};
 use super::{ExecutedStep, ProvisionOptions};
 use crate::config::AegisConfig;
 use crate::env::SystemEnv;
+use crate::l10n::tr;
 use anyhow::{Result, bail};
 use std::path::Path;
 
@@ -96,9 +97,9 @@ pub(super) fn step_warp(
         id: "warp".into(),
         module: "network-dns".into(),
         description: match phase {
-            super::Phase::User => "Configurar las aplicaciones que omiten WARP",
-            super::Phase::System => "Configurar el túnel WireGuard y las reglas de WARP",
-            super::Phase::Both => "Configurar WARP y las excepciones de aplicaciones",
+            super::Phase::User => tr("Set up the applications that skip WARP"),
+            super::Phase::System => tr("Set up the WireGuard tunnel and the WARP rules"),
+            super::Phase::Both => tr("Set up WARP and the application exceptions"),
         }
         .into(),
         changed: changed || opts.dry_run,
@@ -171,7 +172,7 @@ pub(super) fn validate_posix_username(user: &str) -> Result<()> {
             .iter()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-'));
     if !valid {
-        bail!("Nombre de usuario POSIX inválido para warp-bypass.sh");
+        bail!(tr("Invalid POSIX user name for warp-bypass.sh"));
     }
     Ok(())
 }

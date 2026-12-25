@@ -2,6 +2,7 @@
 //! Mutating operations must obtain a fresh snapshot and propagate errors.
 use super::{PlasmaVaultRecord, validate_flatpak_id};
 use crate::env::SystemEnv;
+use crate::l10n::tr;
 use std::{collections::HashSet, path::Path};
 
 pub(crate) fn app_id<'a>(home: &Path, record: &'a PlasmaVaultRecord) -> Option<&'a str> {
@@ -24,14 +25,16 @@ impl RunningApps {
             .run_cmd(program, &["ps", "--columns=application"])
             .ok()
             .filter(|o| o.success)
-            .ok_or("No se pudo comprobar si Flatpak sigue en ejecución.")?;
+            .ok_or(tr(
+                "It could not be checked whether Flatpak is still running.",
+            ))?;
         Self::parse(&out.stdout)
     }
 
     fn parse(text: &str) -> Result<Self, String> {
         let mut ids = HashSet::new();
         for id in text.lines().map(str::trim).filter(|s| !s.is_empty()) {
-            validate_flatpak_id(id).map_err(|_| "Respuesta inesperada de flatpak ps.")?;
+            validate_flatpak_id(id).map_err(|_| tr("Unexpected answer from flatpak ps."))?;
             ids.insert(id.to_owned());
         }
         Ok(Self(ids))

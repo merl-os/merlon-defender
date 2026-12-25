@@ -10,6 +10,7 @@ use aegis_core::edr::{EdrAlert, EdrStatus, EventLogStatus};
 use aegis_core::kernel_lsm::LsmBootState;
 use aegis_core::model::{CheckResult, ReviewCounts, Severity, SystemSnapshot};
 use aegis_core::notices::Notice;
+use aegis_core::{l10n::tr, trf, trn};
 use chrono::{Local, TimeZone};
 use std::collections::HashSet;
 
@@ -125,55 +126,53 @@ pub fn sensor_issues(edr: &EdrStatus) -> Vec<SensorIssue> {
     if !edr.watchd_active {
         add(
             StartMonitor,
-            "Monitor detenido",
-            "Inicia el monitor para recibir avisos en segundo plano.",
+            tr("Monitor stopped"),
+            tr("Start the monitor to receive alerts in the background."),
         );
     }
     if edr.config.enabled_rule_count() == 0 {
         add(
             Rules,
-            "Detecciones desactivadas",
-            "Selecciona la actividad que quieres vigilar.",
+            tr("Detections off"),
+            tr("Select the activity that you want to watch."),
         );
     }
     if edr.tetragon_active && !edr.tetragon_policy_installed {
         add(
             Processes,
-            "Vigilancia sin configurar",
-            "Aplica la configuración para detectar accesos sospechosos.",
+            tr("Monitoring not set up"),
+            tr("Apply the configuration to detect suspicious accesses."),
         );
     } else if edr.tetragon_active && edr.tetragon_log != EventLogStatus::Readable {
         add(
             Processes,
-            "Faltan eventos de procesos",
+            tr("Process events are missing"),
             match edr.tetragon_log {
                 EventLogStatus::Missing => {
-                    "El sensor está activo, pero aún no ha generado su registro."
+                    tr("The sensor is active, but it has not created its log yet.")
                 }
-                _ => {
-                    "Aegis no puede leer los eventos. Vuelve a aplicar la configuración del sensor."
-                }
+                _ => tr("Security cannot read the events. Apply the sensor configuration again."),
             },
         );
     } else if !edr.tetragon_active && edr.tetragon_policy_installed {
         add(
             Processes,
-            "Vigilancia de procesos detenida",
-            "Inicia el sensor para volver a recibir eventos.",
+            tr("Process monitoring stopped"),
+            tr("Start the sensor to receive events again."),
         );
     }
     if edr.auditd_active && edr.auditd_rules_verifiable && !edr.auditd_rules_installed {
         add(
             Audit,
-            "Registro de actividad incompleto",
-            "Instala las reglas de Aegis para registrar los accesos.",
+            tr("Incomplete activity log"),
+            tr("Install the Security rules to record the accesses."),
         );
     }
     if edr.lsm_boot.state == LsmBootState::PendingReboot {
         add(
             Restart,
-            "Reinicio pendiente",
-            "Guarda tu trabajo y reinicia el equipo para activar los controles de acceso.",
+            tr("Restart pending"),
+            tr("Save your work and restart the computer to turn on the access controls."),
         );
     }
 
@@ -186,8 +185,8 @@ fn page_tag(page: &str) -> &'static str {
         "dns" => "DNS",
         "vpn" => "VPN",
         "opensnitch" => "FW",
-        "vaults" => "BÓV",
-        _ => "SIS",
+        "vaults" => tr("VLT"),
+        _ => tr("SYS"),
     }
 }
 
@@ -399,25 +398,21 @@ pub fn compute_posture(
 fn format_hero_title(alerts: usize, shields: usize, sensors: usize, unverified: usize) -> String {
     if alerts == 0 && shields == 0 && sensors == 0 {
         return if unverified > 0 {
-            "Evaluación incompleta".into()
+            tr("Incomplete evaluation").into()
         } else {
-            "Todo protegido".into()
+            tr("Everything protected").into()
         };
     }
 
     let mut parts = Vec::new();
-    if alerts == 1 {
-        parts.push("1 alerta sin leer".to_string());
-    } else if alerts > 1 {
-        parts.push(format!("{alerts} alertas sin leer"));
+    if alerts > 0 {
+        parts.push(trn!(alerts, "1 unread alert", "{n} unread alerts"));
     }
     match (shields, sensors) {
-        (0, 1) => parts.push("1 sensor por revisar".into()),
-        (0, n) if n > 1 => parts.push(format!("{n} sensores por revisar")),
-        (1, 0) => parts.push("1 escudo por revisar".into()),
-        (n, 0) if n > 1 => parts.push(format!("{n} escudos por revisar")),
-        (a, b) if a > 0 && b > 0 => parts.push(format!("{} escudos y sensores por revisar", a + b)),
-        _ => {}
+        (0, 0) => {}
+        (0, n) => parts.push(trn!(n, "1 sensor to review", "{n} sensors to review")),
+        (n, 0) => parts.push(trn!(n, "1 shield to review", "{n} shields to review")),
+        (a, b) => parts.push(trf!("{n} shields and sensors to review", n = a + b)),
     }
     parts.join(" · ")
 }
@@ -461,9 +456,9 @@ mod tests {
             process_name: "cat".into(),
             exe_path: "/usr/bin/cat".into(),
             target_path: "/var/home/user/.ssh/id_ed25519".into(),
-            summary: "Acceso detectado por Tetragon".into(),
+            summary: "Access detected by Tetragon".into(),
             detail: "security_file_open".into(),
-            recommended_action: "Revisar".into(),
+            recommended_action: "Review".into(),
         }
     }
 
@@ -480,8 +475,8 @@ mod tests {
         assert_eq!(report.sensor_issues.len(), 1);
         assert_eq!(report.posture_issues_count(), 1);
         assert_eq!(report.overall_severity, Severity::Critical);
-        assert!(report.hero_title.contains("1 alerta sin leer"));
-        assert!(report.hero_title.contains("1 sensor por revisar"));
+        assert!(report.hero_title.contains("1 unread alert"));
+        assert!(report.hero_title.contains("1 sensor to review"));
         assert_eq!(report.alerts_route, "activity-unread");
         assert_eq!(report.first_posture_target, "edr");
     }
@@ -502,7 +497,7 @@ mod tests {
         assert_eq!(report.posture_issues_count(), 0);
         assert!(!report.has_attention_items());
         assert_eq!(report.overall_severity, Severity::Ok);
-        assert_eq!(report.hero_title, "Todo protegido");
+        assert_eq!(report.hero_title, "Everything protected");
     }
 
     #[test]

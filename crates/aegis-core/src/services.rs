@@ -1,4 +1,5 @@
 mod filter;
+use crate::trf;
 pub use filter::StateFilter;
 
 use crate::env::{RealEnv, SystemEnv};
@@ -398,7 +399,7 @@ pub fn control_service_with_env(
 ) -> ActionOutcome {
     crate::watch_guard::begin_maintenance_window_with_env(
         20,
-        &format!("Control de servicio {unit}"),
+        &trf!("Service control {unit}", unit),
         env,
     );
     let action_id = format!(
@@ -476,6 +477,6 @@ pub fn service_status_detail(unit: &str, scope: ServiceScope) -> String {
             };
             crate::activity::strip_ansi(text.trim())
         }
-        Err(err) => format!("No se pudo consultar systemctl status: {err}"),
+        Err(err) => trf!("systemctl status could not be read: {error}", error = err),
     }
 }

@@ -5,6 +5,7 @@ use aegis_core::edr::{EdrAlert, EdrSource};
 use aegis_core::history::{Entry as HistoryEntry, Origin};
 use aegis_core::model::{ActivityEvent, ActivitySource, Severity};
 use aegis_core::notices::Notice;
+use aegis_core::{l10n::tr, trf};
 use chrono::{Local, TimeZone};
 use std::collections::HashSet;
 
@@ -71,21 +72,21 @@ impl LogSource {
             Self::Dns => "DNS",
             Self::Vpn => "VPN",
             Self::Firewall => "FW",
-            Self::Vault => "BÓV",
-            Self::System => "SIS",
+            Self::Vault => tr("VLT"),
+            Self::System => tr("SYS"),
             Self::Change => "CHG",
         }
     }
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Edr => "Protección en tiempo real",
+            Self::Edr => tr("Real-time protection"),
             Self::Dns => "DNS",
             Self::Vpn => "VPN",
-            Self::Firewall => "Cortafuegos",
-            Self::Vault => "Bóvedas",
-            Self::System => "Sistema",
-            Self::Change => "Cambios",
+            Self::Firewall => tr("Firewall"),
+            Self::Vault => tr("Vaults"),
+            Self::System => tr("System"),
+            Self::Change => tr("Changes"),
         }
     }
 
@@ -134,7 +135,7 @@ fn format_full_time(micros: i64) -> String {
     chrono::DateTime::from_timestamp_micros(micros)
         .map(|dt| {
             dt.with_timezone(&Local)
-                .format("%d/%m/%Y · %H:%M:%S")
+                .format(tr("%b %-d, %Y · %H:%M:%S"))
                 .to_string()
         })
         .unwrap_or_else(|| "—".into())
@@ -142,7 +143,7 @@ fn format_full_time(micros: i64) -> String {
 
 fn origin_label(origin: Origin) -> &'static str {
     match origin {
-        Origin::Gtk => "Interfaz gráfica",
+        Origin::Gtk => tr("Graphical interface"),
         Origin::Cli => "CLI",
     }
 }
@@ -255,23 +256,23 @@ pub fn merge_timeline(
             Severity::Ok => LogSeverity::Ok,
             _ => LogSeverity::Info,
         };
-        let mut raw = format!(
-            "Regla: {} ({})\nProceso: {}",
-            alert.rule_id,
-            alert.source.label(),
-            alert.process_name
+        let mut raw = trf!(
+            "Rule: {rule} ({source})\nProcess: {process}",
+            rule = alert.rule_id,
+            source = alert.source.label(),
+            process = alert.process_name
         );
         if let Some(pid) = alert.pid {
-            raw.push_str(&format!(" (PID {pid})"));
+            raw.push_str(&trf!(" (PID {pid})", pid));
         }
         if !alert.exe_path.is_empty() {
-            raw.push_str(&format!("\nEjecutable: {}", alert.exe_path));
+            raw.push_str(&trf!("\nExecutable: {path}", path = alert.exe_path));
         }
         if !alert.target_path.is_empty() {
-            raw.push_str(&format!("\nObjetivo: {}", alert.target_path));
+            raw.push_str(&trf!("\nTarget: {target}", target = alert.target_path));
         }
         if !alert.detail.is_empty() {
-            raw.push_str(&format!("\nDetalle: {}", alert.detail));
+            raw.push_str(&trf!("\nDetail: {detail}", detail = alert.detail));
         }
 
         entries.push(LogEntry {
@@ -298,7 +299,11 @@ pub fn merge_timeline(
     for (idx, h) in history_entries.iter().enumerate() {
         let ts = h.timestamp.timestamp_micros();
         let origin = origin_label(h.origin);
-        let status = if h.success { "Completado" } else { "Error" };
+        let status = if h.success {
+            tr("Completed")
+        } else {
+            tr("Error")
+        };
         let full_time = format_full_time(ts);
         entries.push(LogEntry {
             id: format!("hist:{ts}:{idx}"),
@@ -320,9 +325,12 @@ pub fn merge_timeline(
             }),
             title: h.operation.label().into(),
             summary: format!("{origin} · {status}"),
-            raw_details: format!(
-                "Operación: {}\nOrigen: {origin}\nResultado: {status}\nFecha: {full_time}",
-                h.operation.label()
+            raw_details: trf!(
+                "Operation: {operation}\nOrigin: {origin}\nResult: {status}\nDate: {time}",
+                operation = h.operation.label(),
+                origin,
+                status,
+                time = full_time
             ),
             target_page: None,
             notice_time: None,
@@ -369,7 +377,7 @@ pub fn merge_timeline(
             is_live_stream: true,
             unread: false,
             resolved_at: None,
-            code: ev.technical.then(|| "TÉCNICO".into()),
+            code: ev.technical.then(|| tr("TECHNICAL").into()),
             title: ev.summary.clone(),
             summary: ev.detail.clone(),
             raw_details,
@@ -389,7 +397,10 @@ pub fn merge_timeline(
 }
 
 pub fn format_resolved(resolved_at: i64) -> String {
-    format!("Resuelto · {}", notices::format_clock(resolved_at))
+    trf!(
+        "Resolved · {time}",
+        time = notices::format_clock(resolved_at)
+    )
 }
 
 #[cfg(test)]
@@ -428,7 +439,7 @@ mod tests {
             process_name: "helper".into(),
             exe_path: "/usr/bin/helper".into(),
             target_path: "/home/me/.var/app/org.example.App/data".into(),
-            recommended_action: "Revisar".into(),
+            recommended_action: "Review".into(),
         }
     }
 

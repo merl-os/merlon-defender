@@ -4,6 +4,7 @@ use crate::posture::{SensorAction, count_unread_edr, sensor_issues};
 use crate::ui_helpers::{AppCtx, clear_listbox};
 use adw::prelude::*;
 use aegis_core::edr::{self, EdrConfig, EdrStatus};
+use aegis_core::{l10n::tr, trf};
 mod actions;
 mod boot;
 mod browser;
@@ -28,7 +29,7 @@ pub struct EdrPage {
 impl EdrPage {
     pub fn build(ctx: AppCtx) -> Self {
         let page = adw::PreferencesPage::new();
-        page.set_title("Protección en tiempo real");
+        page.set_title(tr("Real-time protection"));
         page.set_icon_name(Some("security-high-symbolic"));
 
         let live_state: Rc<RefCell<Option<EdrStatus>>> = Rc::new(RefCell::new(None));
@@ -39,13 +40,15 @@ impl EdrPage {
         let posture_group = adw::PreferencesGroup::new();
 
         let posture_row = adw::ActionRow::builder().use_markup(false).build();
-        posture_row.set_title("Estado de sensores");
-        posture_row.set_subtitle("Comprobando sensores…");
+        posture_row.set_title(tr("Sensor status"));
+        posture_row.set_subtitle(tr("Checking the sensors…"));
         let shield = gtk::Image::from_icon_name("security-high-symbolic");
         shield.set_pixel_size(40);
         posture_row.add_prefix(&shield);
-        let btn_selftest = gtk::Button::with_label("Probar detección");
-        btn_selftest.set_tooltip_text(Some("Ver qué comprueba Aegis antes de iniciar las pruebas"));
+        let btn_selftest = gtk::Button::with_label(tr("Test the detection"));
+        btn_selftest.set_tooltip_text(Some(tr(
+            "See what Security checks before starting the tests",
+        )));
         btn_selftest.set_valign(gtk::Align::Center);
         posture_row.add_suffix(&btn_selftest);
         posture_group.add(&posture_row);
@@ -78,18 +81,19 @@ impl EdrPage {
                 "preferences-system-notifications-symbolic",
                 "dialog-warning-symbolic",
             ],
-            "Alertas sin leer",
+            tr("Unread alerts"),
         );
         let alerts = gtk::Button::builder()
             .child(&activity)
-            .tooltip_text("Ver en Actividad y alertas")
+            .tooltip_text(tr("See in Activity and alerts"))
             .build();
         let c = ctx.clone();
         alerts.connect_clicked(move |_| c.navigate_to("activity-edr"));
-        let (detection_card, enabled) = metric(&["security-high-symbolic"], "Detecciones activas");
+        let (detection_card, enabled) =
+            metric(&["security-high-symbolic"], tr("Active detections"));
         let (exception_card, excluded) = metric(
             &["notifications-disabled-symbolic", "list-remove-symbolic"],
-            "Excepciones",
+            tr("Exceptions"),
         );
         let show_rules = gtk::ToggleButton::builder().child(&detection_card).build();
         let show_exceptions = gtk::ToggleButton::builder().child(&exception_card).build();
@@ -105,7 +109,7 @@ impl EdrPage {
         posture_group.add(&cards);
         page.add(&posture_group);
         let attention = adw::PreferencesGroup::new();
-        attention.set_title("Requiere tu atención");
+        attention.set_title(tr("Needs your attention"));
         attention.set_visible(false);
         let problems = gtk::ListBox::new();
         problems.add_css_class("boxed-list");
@@ -119,7 +123,7 @@ impl EdrPage {
 
         // 2. Configurable Detection Rules (7 toggles — instant, no root)
         let rules = adw::PreferencesGroup::new();
-        rules.set_title("Qué vigila Aegis");
+        rules.set_title(tr("What Security watches"));
         let detection = |title: &str, example: &str, code: &str| {
             let row = adw::SwitchRow::builder()
                 .use_markup(false)
@@ -131,46 +135,46 @@ impl EdrPage {
             row
         };
         let sw_r1 = detection(
-            "Datos de otras aplicaciones",
-            "Una aplicación intenta leer la bóveda de otra.",
+            tr("Data of other applications"),
+            tr("An application tries to read the vault of another."),
             "AEGIS-EDR-001",
         );
         let sw_r2 = detection(
-            "Cartera de contraseñas",
-            "Un programa sin autorización lee la cartera de Aegis.",
+            tr("Password wallet"),
+            tr("An unauthorized program reads the wallet."),
             "AEGIS-EDR-002",
         );
         let sw_r3 = detection(
-            "Programas ocultos",
-            "Un programa se ejecuta desde la memoria o desde un archivo eliminado.",
+            tr("Hidden programs"),
+            tr("A program runs from memory or from a deleted file."),
             "AEGIS-EDR-003",
         );
         let sw_r4 = detection(
-            "Cambios en la terminal",
-            "Un comando intenta interceptar tu contraseña de administrador.",
+            tr("Changes in the terminal"),
+            tr("A command tries to capture your administrator password."),
             "AEGIS-EDR-004",
         );
         let sw_r5 = detection(
-            "Inicio automático",
-            "Un programa añade comandos sospechosos al inicio de sesión.",
+            tr("Automatic startup"),
+            tr("A program adds suspicious commands to the login."),
             "AEGIS-EDR-005",
         );
         let sw_r6 = detection(
-            "Claves y credenciales",
-            "Un proceso inesperado lee tus claves de acceso a servidores o servicios en la nube.",
+            tr("Keys and credentials"),
+            tr("An unexpected process reads your access keys to servers or cloud services."),
             "AEGIS-EDR-006",
         );
         let sw_r7 = detection(
-            "Envío oculto de datos",
-            "Las consultas de nombres de dominio muestran patrones inusuales.",
+            tr("Hidden sending of data"),
+            tr("The domain name lookups show unusual patterns."),
             "AEGIS-EDR-007",
         );
 
         // 4. Allowlist
         let allow_group = adw::PreferencesGroup::new();
-        allow_group.set_title("Excepciones de procesos");
-        allow_group.set_description(Some("Silenciar avisos no autoriza a leer credenciales. Configura esos permisos en el escudo del navegador."));
-        let btn_add_ignore = gtk::Button::with_label("Añadir proceso");
+        allow_group.set_title(tr("Process exceptions"));
+        allow_group.set_description(Some(tr("Silencing alerts does not authorize reading credentials. Set those permissions in the browser shield.")));
+        let btn_add_ignore = gtk::Button::with_label(tr("Add process"));
         btn_add_ignore.set_valign(gtk::Align::Center);
         allow_group.set_header_suffix(Some(&btn_add_ignore));
         let allow_list = gtk::ListBox::new();
@@ -231,24 +235,24 @@ impl EdrPage {
                 }));
                 shield.set_css_classes(&[if healthy { "success" } else { "warning" }]);
                 posture_row.set_title(if !st.watchd_active {
-                    "Monitor detenido"
+                    tr("Monitor stopped")
                 } else if count == 0 {
-                    "Detección desactivada"
+                    tr("Detection off")
                 } else if healthy {
-                    "Protección activa"
+                    tr("Protection active")
                 } else {
-                    "Protección con avisos"
+                    tr("Protection with warnings")
                 });
                 let mode = if st.tetragon_active
                     && st.tetragon_policy_installed
                     && st.tetragon_enforce_sigkill
                 {
-                    "Bloqueo automático configurado"
+                    tr("Automatic blocking set up")
                 } else {
-                    "Modo de aviso"
+                    tr("Alert mode")
                 };
                 browser_status.update(st.browser_shield.as_ref(), st.tetragon_active);
-                posture_row.set_subtitle(&format!("Reglas generales · {mode}"));
+                posture_row.set_subtitle(&trf!("General rules · {mode}", mode));
                 attention.set_visible(!healthy);
                 clear_listbox(&problems);
                 sensors.update(st, &issues);
@@ -263,9 +267,9 @@ impl EdrPage {
                     button.set_valign(gtk::Align::Center);
                     let sensor = match issue.action {
                         SensorAction::StartMonitor | SensorAction::Rules => None,
-                        SensorAction::Processes => Some("Revisar sensor"),
-                        SensorAction::Audit => Some("Ver reglas"),
-                        SensorAction::Restart => Some("Ver opciones"),
+                        SensorAction::Processes => Some(tr("Check sensor")),
+                        SensorAction::Audit => Some(tr("See rules")),
+                        SensorAction::Restart => Some(tr("See options")),
                     };
                     if let Some(label) = sensor {
                         button.set_label(label);
@@ -273,7 +277,7 @@ impl EdrPage {
                         let action = issue.action.clone();
                         button.connect_clicked(move |_| sensors.reveal(&action));
                     } else if issue.action == SensorAction::Rules {
-                        button.set_label("Elegir detecciones");
+                        button.set_label(tr("Choose detections"));
                         let tab = show_rules.clone();
                         let first = sw_r1.clone();
                         button.connect_clicked(move |_| {
@@ -281,7 +285,7 @@ impl EdrPage {
                             first.grab_focus();
                         });
                     } else {
-                        button.set_label("Iniciar monitor");
+                        button.set_label(tr("Start monitor"));
                         button.add_css_class("suggested-action");
                         let c = ctx.clone();
                         let refresh = Rc::clone(&rh);
@@ -324,10 +328,10 @@ impl EdrPage {
                 clear_listbox(&allow_list);
                 if st.config.ignored_processes.is_empty() {
                     let row = adw::ActionRow::builder().use_markup(false).build();
-                    row.set_title("Sin procesos ignorados");
-                    row.set_subtitle(
-                        "Añade un nombre de proceso solo si necesitas silenciar un falso positivo",
-                    );
+                    row.set_title(tr("No ignored processes"));
+                    row.set_subtitle(tr(
+                        "Add a process name only if you need to silence a false positive",
+                    ));
                     allow_list.append(&row);
                 } else {
                     for pname in &st.config.ignored_processes {

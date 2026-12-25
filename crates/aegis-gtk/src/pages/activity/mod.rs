@@ -11,6 +11,7 @@ use aegis_core::edr::EdrAlert;
 use aegis_core::history::Entry as HistoryEntry;
 use aegis_core::model::ActivityEvent;
 use aegis_core::notices as core_notices;
+use aegis_core::{l10n::tr, trf};
 use detail_panel::DetailPanel;
 use filter::{FilterKind, build_filter_chips, filter_entries};
 use gtk4::{self as gtk, glib};
@@ -66,24 +67,29 @@ impl ActivityPage {
 
         let row_top = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         let search = gtk::SearchEntry::new();
-        search.set_placeholder_text(Some("Filtrar por texto, dominio, proceso o código…"));
+        search.set_placeholder_text(Some(tr("Filter by text, domain, process or code…")));
         search.set_hexpand(true);
 
-        let sev_combo =
-            gtk::DropDown::from_strings(&["Severidad: todas", "Crítico", "Aviso", "OK", "Info"]);
+        let sev_combo = gtk::DropDown::from_strings(&[
+            tr("Severity: all"),
+            tr("Critical"),
+            tr("Warning"),
+            "OK",
+            tr("Info"),
+        ]);
         sev_combo.set_valign(gtk::Align::Center);
 
-        let btn_pause = gtk::Button::with_label("Pausar");
+        let btn_pause = gtk::Button::with_label(tr("Pause"));
         btn_pause.add_css_class("flat");
-        btn_pause.set_tooltip_text(Some("Pausar o reanudar la actualización en vivo (5s)"));
+        btn_pause.set_tooltip_text(Some(tr("Pause or resume the live view (5s)")));
         btn_pause.set_visible(false);
 
-        let btn_mark_all = gtk::Button::with_label("Marcar todo leído");
+        let btn_mark_all = gtk::Button::with_label(tr("Mark all as read"));
         btn_mark_all.add_css_class("flat");
 
-        let btn_clear = gtk::Button::with_label("Limpiar");
+        let btn_clear = gtk::Button::with_label(tr("Clear"));
         btn_clear.add_css_class("flat");
-        btn_clear.set_tooltip_text(Some("Vaciar el registro persistente de Aegis"));
+        btn_clear.set_tooltip_text(Some(tr("Empty the saved log of Security")));
 
         row_top.append(&search);
         row_top.append(&sev_combo);
@@ -165,9 +171,12 @@ impl ActivityPage {
                 let filtered = filter_entries(&merged, fk, severity, &query, target_id.as_deref());
 
                 count_label.set_text(&if fk == FilterKind::Unread {
-                    format!("{} sin leer", filtered.iter().filter(|e| e.unread).count())
+                    trf!(
+                        "{unread} unread",
+                        unread = filtered.iter().filter(|e| e.unread).count()
+                    )
                 } else {
-                    format!("{} entradas", filtered.len())
+                    trf!("{count} entries", count = filtered.len())
                 });
 
                 let owned: Vec<LogEntry> = filtered.into_iter().cloned().collect();
@@ -435,7 +444,7 @@ impl ActivityPage {
             btn_pause.connect_clicked(move |btn| {
                 let next = !paused.get();
                 paused.set(next);
-                btn.set_label(if next { "Reanudar" } else { "Pausar" });
+                btn.set_label(if next { tr("Resume") } else { tr("Pause") });
                 if !next {
                     rf(true);
                 }
@@ -477,7 +486,7 @@ impl ActivityPage {
                         }
                     },
                     move |()| {
-                        c_bg.toast("Todo marcado como leído");
+                        c_bg.toast(tr("All marked as read"));
                         c_bg.refresh_badges();
                     },
                 );

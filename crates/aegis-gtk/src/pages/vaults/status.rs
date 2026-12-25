@@ -1,9 +1,10 @@
+use aegis_core::l10n::{mark, tr};
 use aegis_core::model::Severity;
 use aegis_core::vault_manager::{FlatpakAppVaultInfo, FlatpakVaultMode, MigrationStatus};
 
 /// Why an application that runs while its vault is closed needs review.
 pub(super) const APP_ONLY: &str =
-    "Sin montar en el escritorio. La aplicación puede conservar acceso a los datos.";
+    mark("Not mounted on the desktop. The application may still have access to the data.");
 
 // Sort issues and suggestions before the rest of the catalogue.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -52,14 +53,14 @@ impl Status {
     /// A recommendation is optional: its place in the list and its button already highlight it.
     pub(super) fn label(self, app: &FlatpakAppVaultInfo) -> (&'static str, Severity) {
         match self {
-            Self::Interrupted => ("Cifrado interrumpido", Severity::Warn),
-            Self::Review => ("Por revisar", Severity::Warn),
-            Self::Encrypting => ("Cifrando…", Severity::NotApplicable),
-            Self::Recommended => ("Cifrado recomendado", Severity::NotApplicable),
-            Self::Plain => ("Sin cifrar", Severity::NotApplicable),
-            Self::Encrypted if app.vault_open => ("Cifrada · Abierta", Severity::Ok),
-            Self::Encrypted if app.running => ("Cifrada · App activa", Severity::Warn),
-            Self::Encrypted => ("Cifrada", Severity::Ok),
+            Self::Interrupted => (tr("Encryption interrupted"), Severity::Warn),
+            Self::Review => (tr("To review"), Severity::Warn),
+            Self::Encrypting => (tr("Encrypting…"), Severity::NotApplicable),
+            Self::Recommended => (tr("Encryption recommended"), Severity::NotApplicable),
+            Self::Plain => (tr("Not encrypted"), Severity::NotApplicable),
+            Self::Encrypted if app.vault_open => (tr("Encrypted · Open"), Severity::Ok),
+            Self::Encrypted if app.running => (tr("Encrypted · App running"), Severity::Warn),
+            Self::Encrypted => (tr("Encrypted"), Severity::Ok),
         }
     }
 }

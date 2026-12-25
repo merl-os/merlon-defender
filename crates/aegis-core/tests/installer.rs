@@ -69,10 +69,18 @@ fn installer_dry_run_recommended_idempotency_and_safe_uninstall() {
     assert!(root.join("home/tester/.local/bin/aegis-run").is_file());
     assert!(root.join("home/tester/.local/bin/aegis-watchd").is_file());
     assert!(root.join("home/tester/.local/bin/aegis-gtk").is_file());
-    assert!(
-        root.join("home/tester/.local/share/applications/aegis-gtk.desktop")
-            .is_file()
-    );
+    let launcher =
+        fs::read_to_string(root.join("home/tester/.local/share/applications/aegis-gtk.desktop"))
+            .unwrap();
+    assert!(launcher.contains("\nName=Security\nName[es]=Seguridad\n"));
+    let icon = launcher
+        .lines()
+        .find_map(|line| line.strip_prefix("Icon="))
+        .unwrap();
+    let icon = root.join(format!(
+        "home/tester/.local/share/icons/hicolor/scalable/apps/{icon}.svg"
+    ));
+    assert!(icon.is_file());
     assert!(
         root.join("home/tester/.config/systemd/user/aegis-watchd.service")
             .is_file()
@@ -117,6 +125,7 @@ fn installer_dry_run_recommended_idempotency_and_safe_uninstall() {
     assert!(un_report.success);
     assert!(!root.join("home/tester/.local/bin/aegisctl").exists());
     assert!(!root.join("home/tester/.local/bin/aegis-gtk").exists());
+    assert!(!icon.exists());
     assert!(
         !root
             .join("home/tester/.local/share/applications/aegis-gtk.desktop")

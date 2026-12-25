@@ -5,6 +5,7 @@ use crate::diagnostics::{
 use crate::ui_helpers::{AppCtx, clear_box, clear_listbox};
 use adw::prelude::*;
 use aegis_core::model::{BiosReport, HsiItem, ProvisionStatus, Severity};
+use aegis_core::{l10n::tr, trf, trn};
 use gtk4 as gtk;
 use libadwaita as adw;
 use std::rc::Rc;
@@ -18,7 +19,7 @@ pub struct FirmwarePage {
 impl FirmwarePage {
     pub fn build(ctx: AppCtx) -> Self {
         let page = adw::PreferencesPage::new();
-        page.set_title("BIOS y Firmware");
+        page.set_title(tr("BIOS and firmware"));
         page.set_icon_name(Some("computer-symbolic"));
         let health = crate::diagnostics::HealthBanner::attach(
             &page,
@@ -28,7 +29,7 @@ impl FirmwarePage {
         );
 
         let dmi_group = adw::PreferencesGroup::new();
-        dmi_group.set_title("Hardware, Placa Base y Secure Boot");
+        dmi_group.set_title(tr("Hardware, motherboard and Secure Boot"));
         let dmi_list = gtk::ListBox::new();
         dmi_list.add_css_class("boxed-list");
         dmi_list.set_selection_mode(gtk::SelectionMode::None);
@@ -36,7 +37,7 @@ impl FirmwarePage {
         page.add(&dmi_group);
 
         let hsi_group = adw::PreferencesGroup::new();
-        hsi_group.set_title("Seguridad de Hardware (fwupd HSI)");
+        hsi_group.set_title(tr("Hardware security (fwupd HSI)"));
         let hsi_list = gtk::ListBox::new();
         hsi_list.add_css_class("boxed-list");
         hsi_list.set_selection_mode(gtk::SelectionMode::None);
@@ -59,25 +60,28 @@ impl FirmwarePage {
                     dmi_list.append(&secure_boot_row(&bios));
                     let rows = [
                         (
-                            "Placa base",
+                            tr("Motherboard"),
                             format!("{} {}", bios.board_vendor, bios.board_name),
                         ),
                         (
-                            "Versión de BIOS",
+                            tr("BIOS version"),
                             format!("{} ({})", bios.bios_version, bios.bios_date),
                         ),
                         (
-                            "Nivel HSI (fwupd)",
+                            tr("HSI level (fwupd)"),
                             bios.hsi_summary
                                 .clone()
-                                .unwrap_or_else(|| "No disponible".into()),
+                                .unwrap_or_else(|| tr("Not available").into()),
                         ),
                         (
-                            "Firmware-attributes del kernel",
+                            tr("Kernel firmware-attributes"),
                             if bios.firmware_attributes_supported {
-                                format!("Disponible ({} atributos)", bios.firmware_attributes.len())
+                                trf!(
+                                    "Available ({count} attributes)",
+                                    count = bios.firmware_attributes.len()
+                                )
                             } else {
-                                "No expuesto por el fabricante de la placa".into()
+                                tr("Not exposed by the maker of the motherboard").into()
                             },
                         ),
                     ];
@@ -89,8 +93,8 @@ impl FirmwarePage {
                     clear_box(&hsi_status);
                     if bios.hsi_items.is_empty() {
                         hsi_list.append(&text_row(
-                            "Sin comprobaciones HSI disponibles",
-                            "Ejecuta `fwupdmgr security` para inspeccionar soporte HSI",
+                            tr("No HSI checks available"),
+                            tr("Run `fwupdmgr security` to inspect the HSI support"),
                         ));
                     } else {
                         let severities: Vec<_> =
@@ -125,18 +129,18 @@ fn text_row(title: &str, subtitle: &str) -> adw::ActionRow {
 fn secure_boot_row(bios: &BiosReport) -> adw::ActionRow {
     let (detail, status, severity) = match (bios.secure_boot_enabled, bios.setup_mode) {
         (true, false) => (
-            "El firmware comprueba qué software puede arrancar.",
-            "Activo",
+            tr("The firmware checks which software can boot."),
+            tr("Active"),
             Severity::Ok,
         ),
         (true, true) => (
-            "UEFI permite cambiar las claves sin autenticar los cambios.",
-            "Modo de configuración",
+            tr("UEFI allows changing the keys without authenticating the changes."),
+            tr("Setup mode"),
             Severity::Warn,
         ),
         (false, _) => (
-            "Actívalo en la configuración UEFI.",
-            "Desactivado",
+            tr("Turn it on in the UEFI settings."),
+            tr("Off"),
             Severity::Critical,
         ),
     };
@@ -178,7 +182,7 @@ fn show_hsi_items(list: &gtk::ListBox, mut items: Vec<HsiItem>) {
 
 fn maintenance_group(ctx: &AppCtx) -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::new();
-    group.set_title("Mantenimiento");
+    group.set_title(tr("Maintenance"));
     let action = |title: &str, subtitle: &str, icon: &str| {
         let row = adw::ActionRow::builder()
             .use_markup(false)
@@ -192,14 +196,14 @@ fn maintenance_group(ctx: &AppCtx) -> adw::PreferencesGroup {
     };
 
     let updates = action(
-        "Buscar actualizaciones de firmware",
-        "Consulta en fwupd si la placa base o los discos tienen una versión nueva.",
+        tr("Check for firmware updates"),
+        tr("Asks fwupd whether the motherboard or the disks have a new version."),
         "view-refresh-symbolic",
     );
     let context = ctx.clone();
     updates.connect_activated(move |row| {
         row.set_sensitive(false);
-        row.set_subtitle("Consultando fwupd…");
+        row.set_subtitle(tr("Asking fwupd…"));
         let engine = Arc::clone(&context.engine);
         let row = row.clone();
         context.spawn_action(
@@ -212,8 +216,8 @@ fn maintenance_group(ctx: &AppCtx) -> adw::PreferencesGroup {
     });
 
     let uefi = action(
-        "Reiniciar en la configuración UEFI",
-        "Abre los ajustes de la placa base en el próximo arranque.",
+        tr("Restart into the UEFI settings"),
+        tr("Opens the settings of the motherboard at the next boot."),
         "system-reboot-symbolic",
     );
     let context = ctx.clone();
@@ -223,11 +227,13 @@ fn maintenance_group(ctx: &AppCtx) -> adw::PreferencesGroup {
 
 fn confirm_uefi_reboot(ctx: &AppCtx) {
     let dialog = adw::AlertDialog::new(
-        Some("¿Reiniciar en la configuración UEFI?"),
-        Some("El equipo se reiniciará ahora. Guarda tu trabajo antes de continuar."),
+        Some(tr("Restart into the UEFI settings?")),
+        Some(tr(
+            "The computer will restart now. Save your work before continuing.",
+        )),
     );
-    dialog.add_response("cancel", "Cancelar");
-    dialog.add_response("reboot", "Reiniciar");
+    dialog.add_response("cancel", tr("Cancel"));
+    dialog.add_response("reboot", tr("Restart"));
     dialog.set_response_appearance("reboot", adw::ResponseAppearance::Destructive);
     dialog.set_default_response(Some("cancel"));
     dialog.set_close_response("cancel");
@@ -258,13 +264,13 @@ pub struct PlanPage {
 impl PlanPage {
     pub fn build(ctx: AppCtx) -> Self {
         let page = adw::PreferencesPage::new();
-        page.set_title("Plan de aprovisionamiento v2");
+        page.set_title(tr("Provisioning plan v2"));
         page.set_icon_name(Some("emblem-system-symbolic"));
 
         let group = adw::PreferencesGroup::new();
-        group.set_title("Blueprint declarativo de endurecimiento (v2)");
+        group.set_title(tr("Declarative hardening blueprint (v2)"));
         group.set_description(Some(
-            "Pasos de aprovisionamiento para replicar esta línea base de seguridad en Fedora, Ubuntu, CachyOS o Bluefin",
+            tr("Provisioning steps to replicate this security baseline on Fedora, Ubuntu, CachyOS or Bluefin"),
         ));
         let list = gtk::ListBox::new();
         list.add_css_class("boxed-list");
@@ -287,20 +293,26 @@ impl PlanPage {
                     .filter(|step| step.status == ProvisionStatus::Pending)
                     .count();
                 summary.append(&match pending {
-                    0 => status_text("Sin pasos pendientes", Severity::Ok),
-                    1 => status_text("1 paso pendiente", Severity::Warn),
-                    n => status_text(&format!("{n} pasos pendientes"), Severity::Warn),
+                    0 => status_text(tr("No pending steps"), Severity::Ok),
+                    n => status_text(
+                        &trn!(n, "1 pending step", "{n} pending steps"),
+                        Severity::Warn,
+                    ),
                 });
                 for st in steps {
                     let sub = match st.lesson_note {
-                        Some(note) => format!("{} — Regla clave: {note}", st.summary),
+                        Some(note) => trf!(
+                            "{summary} — Key rule: {rule}",
+                            summary = st.summary,
+                            rule = note
+                        ),
                         None => st.summary,
                     };
                     let row = text_row(&st.title, &sub);
                     let (label, severity) = match st.status {
-                        ProvisionStatus::Applied => ("Aplicado", Severity::Ok),
-                        ProvisionStatus::Pending => ("Pendiente", Severity::Warn),
-                        ProvisionStatus::Manual => ("Manual", Severity::NotApplicable),
+                        ProvisionStatus::Applied => (tr("Applied"), Severity::Ok),
+                        ProvisionStatus::Pending => (tr("Pending"), Severity::Warn),
+                        ProvisionStatus::Manual => (tr("Manual"), Severity::NotApplicable),
                     };
                     let status = gtk::Box::new(gtk::Orientation::Horizontal, 0);
                     row_status(&status, label, severity);

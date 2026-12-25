@@ -1,4 +1,5 @@
 use super::model::{LogEntry, LogSeverity, LogSource};
+use aegis_core::l10n::{mark, tr};
 use gtk4::{self as gtk, prelude::*};
 use std::collections::HashMap;
 
@@ -17,14 +18,14 @@ pub enum FilterKind {
 
 impl FilterKind {
     pub const ALL_CHIPS: &'static [(Self, &'static str)] = &[
-        (Self::Relevant, "Relevantes"),
-        (Self::Unread, "Sin leer"),
-        (Self::All, "Todo"),
-        (Self::Alerts, "Alertas"),
-        (Self::Changes, "Cambios"),
+        (Self::Relevant, mark("Relevant")),
+        (Self::Unread, mark("Unread")),
+        (Self::All, mark("Everything")),
+        (Self::Alerts, mark("Alerts")),
+        (Self::Changes, mark("Changes")),
         (Self::Dns, "DNS"),
-        (Self::Firewall, "Cortafuegos"),
-        (Self::Vaults, "Bóvedas"),
+        (Self::Firewall, mark("Firewall")),
+        (Self::Vaults, mark("Vaults")),
         (Self::Edr, "EDR"),
     ];
 
@@ -56,7 +57,7 @@ pub fn build_filter_chips() -> (gtk::ScrolledWindow, HashMap<FilterKind, gtk::To
     let mut filter_buttons = HashMap::new();
     let mut first_chip: Option<gtk::ToggleButton> = None;
     for &(kind, label) in FilterKind::ALL_CHIPS {
-        let btn = gtk::ToggleButton::with_label(label);
+        let btn = gtk::ToggleButton::with_label(tr(label));
         btn.add_css_class("flat");
         btn.add_css_class("aegis-chip");
         if let Some(ref group_head) = first_chip {

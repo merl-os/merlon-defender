@@ -1,5 +1,6 @@
 use crate::ui_helpers::{AppCtx, RefreshSlot, prompt_single_input};
 use adw::prelude::*;
+use aegis_core::{l10n::tr, trf};
 use aegis_core::{
     vault_monitor,
     wallet::{WalletStatus, desktop},
@@ -25,18 +26,20 @@ impl Controls {
         refresh: &RefreshSlot,
     ) -> Self {
         let row = adw::ActionRow::builder()
-            .title("Desbloqueo con el escritorio")
+            .title(tr("Unlock with the desktop"))
             .visible(false)
             .build();
-        let button = gtk::Button::with_label("Vincular");
+        let button = gtk::Button::with_label(tr("Link"));
         button.set_valign(gtk::Align::Center);
         row.add_suffix(&button);
         row.add_prefix(&super::icon(None, "system-lock-screen-symbolic"));
         group.add(&row);
-        let options = adw::PreferencesGroup::builder().title("Apertura").build();
+        let options = adw::PreferencesGroup::builder()
+            .title(tr("Opening"))
+            .build();
         page.add(&options);
         let choices = adw::ExpanderRow::builder()
-            .title("Cuándo abrir cada bóveda")
+            .title(tr("When to open each vault"))
             .visible(false)
             .build();
         let list = gtk::ListBox::new();
@@ -64,9 +67,9 @@ impl Controls {
                     }).await;
                     button.set_sensitive(true);
                     if matches!(result,Ok(Ok(()))) {
-                        ctx.toast(if link {"Cartera vinculada al escritorio"} else {"Clave retirada del llavero"});
+                        ctx.toast(if link {tr("Wallet linked to the desktop")} else {tr("Key removed from the keyring")});
                     } else {
-                        ctx.toast("Comprueba la clave maestra y desbloquea el llavero del escritorio.");
+                        ctx.toast(tr("Check the master key and unlock the desktop keyring."));
                     }
                     if let Some(f)=refresh.borrow().as_ref() {f();}
                 });
@@ -76,10 +79,10 @@ impl Controls {
             } else {
                 prompt_single_input(
                     &ctx.window,
-                    "Vincular la cartera al escritorio",
-                    "El llavero del escritorio guardará la clave maestra. Otras aplicaciones con acceso a ese llavero podrían leerla. Después podrás elegir qué bóvedas abrir al desbloquear la sesión.",
-                    "Clave maestra de Aegis",
-                    "Vincular",
+                    tr("Link the wallet to the desktop"),
+                    tr("The desktop keyring will keep the master key. Other applications with access to that keyring could read it. Then you can choose which vaults to open when the session is unlocked."),
+                    tr("Master key"),
+                    tr("Link"),
                     true,
                     move |pw|save(Some(pw)),
                 );
@@ -107,14 +110,14 @@ impl Controls {
         self.linked.set(linked == Some(true));
         self.button.set_sensitive(linked.is_some());
         self.button.set_label(if self.linked.get() {
-            "Desvincular"
+            tr("Unlink")
         } else {
-            "Vincular"
+            tr("Link")
         });
         self.row.set_subtitle(match linked {
-            Some(true) => "Llavero vinculado. Si cambias la clave maestra, vuelve a vincularlo.",
-            Some(false) => "Abre tus bóvedas sin repetir la clave maestra en una sesión desbloqueada.",
-            None => "Llavero no disponible. Usa la clave maestra o actualiza esta página tras desbloquearlo.",
+            Some(true) => tr("Keyring linked. If you change the master key, link it again."),
+            Some(false) => tr("Open your vaults without repeating the master key in an unlocked session."),
+            None => tr("Keyring not available. Use the master key, or refresh this page after unlocking it."),
         });
         while let Some(child) = self.list.first_child() {
             self.list.remove(&child);
@@ -124,24 +127,24 @@ impl Controls {
         self.choices.set_visible(visible);
         self.options.set_visible(visible);
         let subtitle = if let Some(report) = aegis_core::vault_manager::session::last_unlock() {
-            format!(
-                "Último intento {} · {} abiertas · {} ya abiertas · {} pendientes",
-                report
+            trf!(
+                "Last attempt {time} · {opened} opened · {already} already open · {pending} pending",
+                time = report
                     .timestamp
                     .with_timezone(&chrono::Local)
                     .format("%H:%M"),
-                report.opened,
-                report.already_open,
-                report.skipped
+                opened = report.opened,
+                already = report.already_open,
+                pending = report.skipped
             )
         } else {
-            "Elige si se abre con la aplicación, al desbloquear la sesión o de forma manual."
+            tr("Choose whether it opens with the application, when the session is unlocked, or manually.")
                 .to_string()
         };
         self.choices.set_subtitle(&subtitle);
         self.list.append(&adw::ActionRow::builder()
-            .title("Opciones de apertura")
-            .subtitle("Bajo demanda abre la bóveda al iniciar la aplicación. Manual pide la clave. Para abrir al desbloquear la sesión, vincula el llavero.")
+            .title(tr("Opening options"))
+            .subtitle(tr("On demand opens the vault when the application starts. Manual asks for the key. To open it when the session is unlocked, link the keyring."))
             .build());
         let mut managed: Vec<_> = ws
             .managed_vaults
@@ -159,13 +162,13 @@ impl Controls {
             let current = settings.mode(id);
             let linked = self.linked.get();
             let mut modes = vec![OnDemand, Manual];
-            let mut labels = vec!["Bajo demanda", "Manual"];
+            let mut labels = vec![tr("On demand"), tr("Manual")];
             if linked || current == Session {
                 modes.push(Session);
                 labels.push(if linked {
-                    "Al desbloquear"
+                    tr("At unlock")
                 } else {
-                    "Sin llavero (en pausa)"
+                    tr("No keyring (paused)")
                 });
             }
             let previous = Cell::new(modes.iter().position(|m| *m == current).unwrap() as u32);
@@ -187,14 +190,14 @@ impl Controls {
                 };
                 if mode == Session && !linked {
                     s.set_selected(previous.get());
-                    context.toast("Vincula el llavero para activar esta opción.");
+                    context.toast(tr("Link the keyring to turn this option on."));
                     return;
                 }
                 let mut config = vault_monitor::load_autolock_config();
                 config.set_mode(&id, mode);
                 if vault_monitor::save_autolock_config(&config).is_err() {
                     s.set_selected(previous.get());
-                    context.toast("No se pudo guardar la preferencia de apertura.");
+                    context.toast(tr("The opening preference could not be saved."));
                 } else {
                     previous.set(index);
                 }

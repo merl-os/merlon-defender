@@ -5,6 +5,7 @@ use aegis_core::config::AegisConfig;
 use aegis_core::env::RealEnv;
 use aegis_core::privacy;
 use aegis_core::vault_monitor::VaultMonitorEngine;
+use aegis_core::{l10n::tr, trf};
 use std::thread;
 use std::time::Duration;
 use std::time::Instant;
@@ -36,9 +37,9 @@ pub(super) fn check_bluetooth_auto_off(
             notify(
                 "low",
                 "network-bluetooth-inactive",
-                "Bluetooth apagado automáticamente",
-                &format!(
-                    "Sin dispositivos conectados durante {} min. Enciéndelo bajo demanda cuando lo necesites.",
+                tr("Bluetooth turned off automatically"),
+                &trf!(
+                    "No connected devices for {minutes} min. Turn it on when you need it.",
                     minutes
                 ),
             );
@@ -94,8 +95,8 @@ pub(super) fn spawn_vault_monitor_loop(config: AegisConfig, tray: TrayHandle) {
                 notify_page(
                     "low",
                     "plasmavault",
-                    &format!("Bóveda '{vault_name}' cerrada automáticamente"),
-                    "Se cerraron todas las aplicaciones que accedían a la bóveda.",
+                    &trf!("Vault “{name}” closed automatically", name = vault_name),
+                    tr("All the applications that used the vault were closed."),
                     "vaults",
                     true,
                 );

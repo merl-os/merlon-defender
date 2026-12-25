@@ -10,7 +10,7 @@ aegisctl history --limit 10 --json
 
 The history holds the GTK actions that return an operation result, the quick actions of the CLI, and the supported operations of
 DNS, VPN, OpenSnitch, services, EDR, wallet, vaults and privacy. It does not cover every change to the system, the installer, or
-changes made outside Merlon Defender.
+changes made outside Security.
 
 Each entry holds the UTC time, the origin, the category and the result. The file is stored with 0600 permissions in
 `$XDG_STATE_HOME/aegis/history.json` or, by default, in `~/.local/state/aegis/history.json`. If writing fails, there is a warning

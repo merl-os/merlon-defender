@@ -6,6 +6,10 @@ use aegis_core::opensnitch_config::{
     self, OpenSnitchAction, OpenSnitchDuration, OpenSnitchFirewallBackend, OpenSnitchLiveState,
     OpenSnitchLogLevel, OpenSnitchSettings, ProcMonitorMethod, RuleKind,
 };
+use aegis_core::{
+    l10n::{tr, trc},
+    trf, trn,
+};
 use gtk4 as gtk;
 use libadwaita as adw;
 use std::cell::{Cell, RefCell};
@@ -20,7 +24,7 @@ pub struct OpenSnitchPage {
 impl OpenSnitchPage {
     pub fn build(ctx: AppCtx) -> Self {
         let page = adw::PreferencesPage::new();
-        page.set_title("OpenSnitch Firewall");
+        page.set_title(tr("OpenSnitch firewall"));
         page.set_icon_name(Some("security-medium-symbolic"));
 
         let live_state: Rc<RefCell<Option<OpenSnitchLiveState>>> = Rc::new(RefCell::new(None));
@@ -34,33 +38,33 @@ impl OpenSnitchPage {
 
         // 1. Daemon & UI Status
         let status_group = adw::PreferencesGroup::new();
-        status_group.set_title("Cortafuegos de aplicaciones salientes (OpenSnitch)");
+        status_group.set_title(tr("Firewall for outgoing applications (OpenSnitch)"));
 
         let status_row = adw::ActionRow::builder().use_markup(false).build();
-        status_row.set_title("Filtrado de conexiones");
-        status_row.set_subtitle("Comprobando estado...");
+        status_row.set_title(tr("Connection filtering"));
+        status_row.set_subtitle(tr("Checking the status…"));
         let daemon_status = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        let btn_toggle_daemon = gtk::Button::with_label("Desactivar");
+        let btn_toggle_daemon = gtk::Button::with_label(tr("Turn off"));
         btn_toggle_daemon.set_valign(gtk::Align::Center);
         status_row.add_suffix(&daemon_status);
         status_row.add_suffix(&btn_toggle_daemon);
 
         let ui_row = adw::ActionRow::builder().use_markup(false).build();
-        ui_row.set_title("Ventana de OpenSnitch");
+        ui_row.set_title(tr("OpenSnitch window"));
         let ui_status = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        let btn_open_ui = gtk::Button::with_label("Abrir");
+        let btn_open_ui = gtk::Button::with_label(tr("Open"));
         btn_open_ui.set_valign(gtk::Align::Center);
         ui_row.add_suffix(&ui_status);
         ui_row.add_suffix(&btn_open_ui);
 
         let boot_row = adw::SwitchRow::builder().use_markup(false).build();
-        boot_row.set_title("Iniciar OpenSnitch al arranque del sistema");
-        boot_row.set_subtitle("Habilita o deshabilita el servicio systemd al iniciar sesión");
+        boot_row.set_title(tr("Start OpenSnitch with the system"));
+        boot_row.set_subtitle(tr("Turns the systemd service on or off at login"));
 
         let warp_warn_row = adw::ActionRow::builder().use_markup(false).build();
-        warp_warn_row.set_title("La VPN puede quedar bloqueada");
+        warp_warn_row.set_title(tr("The VPN may be blocked"));
         warp_warn_row.set_subtitle(
-            "/etc/opensnitchd/system-fw.json no parece excluir el endpoint de WARP; usar Denegar podría bloquear el túnel",
+            tr("/etc/opensnitchd/system-fw.json does not seem to exclude the WARP endpoint; using Deny could block the tunnel"),
         );
         warp_warn_row.add_prefix(&severity_icon(Severity::Critical));
         warp_warn_row.set_visible(false);
@@ -73,29 +77,31 @@ impl OpenSnitchPage {
 
         // 2. General Policy & Engine
         let policy_group = adw::PreferencesGroup::new();
-        policy_group.set_title("Política por defecto y motor");
-        policy_group.set_description(Some(
-            "Edita de forma no destructiva /etc/opensnitchd/default-config.json sin perder opciones de servidor ni TLS",
-        ));
+        policy_group.set_title(tr("Default policy and engine"));
+        policy_group.set_description(Some(tr(
+            "Edits /etc/opensnitchd/default-config.json without losing server or TLS options",
+        )));
 
         let act_labels: Vec<&str> = OpenSnitchAction::ALL.iter().map(|a| a.label()).collect();
         let action_row = adw::ComboRow::builder().use_markup(false).build();
-        action_row.set_title("Acción por defecto (DefaultAction)");
-        action_row.set_subtitle(
-            "Qué hacer si una conexión no coincide con ninguna regla o la UI está cerrada",
-        );
+        action_row.set_title(tr("Default action (DefaultAction)"));
+        action_row.set_subtitle(tr(
+            "What to do when a connection matches no rule or the window is closed",
+        ));
         action_row.set_model(Some(&gtk::StringList::new(&act_labels)));
 
         let dur_labels: Vec<&str> = OpenSnitchDuration::ALL.iter().map(|d| d.label()).collect();
         let duration_row = adw::ComboRow::builder().use_markup(false).build();
-        duration_row.set_title("Duración por defecto (DefaultDuration)");
-        duration_row.set_subtitle("Duración aplicada a decisiones automáticas o de respaldo");
+        duration_row.set_title(tr("Default duration (DefaultDuration)"));
+        duration_row.set_subtitle(tr("Duration applied to automatic or fallback decisions"));
         duration_row.set_model(Some(&gtk::StringList::new(&dur_labels)));
 
         let mon_labels: Vec<&str> = ProcMonitorMethod::ALL.iter().map(|m| m.label()).collect();
         let monitor_row = adw::ComboRow::builder().use_markup(false).build();
-        monitor_row.set_title("Monitor de procesos");
-        monitor_row.set_subtitle("eBPF es el método más rápido y fiable en kernels Linux modernos");
+        monitor_row.set_title(tr("Process monitor"));
+        monitor_row.set_subtitle(tr(
+            "eBPF is the fastest and most reliable method on modern Linux kernels",
+        ));
         monitor_row.set_model(Some(&gtk::StringList::new(&mon_labels)));
 
         let fw_labels: Vec<&str> = OpenSnitchFirewallBackend::ALL
@@ -103,12 +109,12 @@ impl OpenSnitchPage {
             .map(|f| f.label())
             .collect();
         let backend_row = adw::ComboRow::builder().use_markup(false).build();
-        backend_row.set_title("Backend de filtrado de paquetes");
+        backend_row.set_title(tr("Packet filtering backend"));
         backend_row.set_model(Some(&gtk::StringList::new(&fw_labels)));
 
         let log_labels: Vec<&str> = OpenSnitchLogLevel::ALL.iter().map(|l| l.label()).collect();
         let log_row = adw::ComboRow::builder().use_markup(false).build();
-        log_row.set_title("Nivel de registro (LogLevel)");
+        log_row.set_title(tr("Log level (LogLevel)"));
         log_row.set_model(Some(&gtk::StringList::new(&log_labels)));
 
         policy_group.add(&action_row);
@@ -120,39 +126,41 @@ impl OpenSnitchPage {
 
         // 3. Security Toggles & Apply Bar
         let toggles_group = adw::PreferencesGroup::new();
-        toggles_group.set_title("Opciones avanzadas de seguridad");
+        toggles_group.set_title(tr("Advanced security options"));
 
         let unknown_row = adw::SwitchRow::builder().use_markup(false).build();
-        unknown_row.set_title("Interceptar procesos desconocidos (InterceptUnknown)");
-        unknown_row.set_subtitle(
-            "Aplica la acción por defecto cuando no puede identificarse el PID de origen",
-        );
+        unknown_row.set_title(tr("Intercept unknown processes (InterceptUnknown)"));
+        unknown_row.set_subtitle(tr(
+            "Applies the default action when the source PID cannot be identified",
+        ));
 
         let queue_row = adw::SwitchRow::builder().use_markup(false).build();
-        queue_row.set_title("Bypass de desbordamiento NFQUEUE (QueueBypass)");
+        queue_row.set_title(tr("NFQUEUE overflow bypass (QueueBypass)"));
         queue_row.set_subtitle(
-            "Evita que internet se congele si la cola del kernel se satura bajo carga intensa (Recomendado)",
+            tr("Keeps the internet from freezing if the kernel queue fills up under heavy load (recommended)"),
         );
 
         let checksum_row = adw::SwitchRow::builder().use_markup(false).build();
-        checksum_row.set_title("Verificar checksums SHA256 de binarios (EnableChecksums)");
+        checksum_row.set_title(tr("Verify SHA256 checksums of binaries (EnableChecksums)"));
         checksum_row.set_subtitle(
-            "Protección anti-manipulación (tras actualizar paquetes habrá que volver a aprobar binarios)",
+            tr("Protection against tampering (after updating packages, binaries have to be approved again)"),
         );
 
         let flush_row = adw::SwitchRow::builder().use_markup(false).build();
-        flush_row.set_title("Reiniciar conexiones al arrancar (FlushConnsOnStart)");
-        flush_row.set_subtitle("Evalúa conexiones abiertas inmediatamente al iniciar el demonio");
+        flush_row.set_title(tr("Restart connections at startup (FlushConnsOnStart)"));
+        flush_row.set_subtitle(tr(
+            "Evaluates open connections immediately when the daemon starts",
+        ));
 
         let apply_row = adw::ActionRow::builder().use_markup(false).build();
-        apply_row.set_title("Guardar y reiniciar OpenSnitch");
-        apply_row.set_subtitle(
-            "Aplica la configuración y reinicia el servicio en una sola petición Polkit",
-        );
+        apply_row.set_title(tr("Save and restart OpenSnitch"));
+        apply_row.set_subtitle(tr(
+            "Applies the configuration and restarts the service in a single Polkit request",
+        ));
         let btns = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         btns.set_valign(gtk::Align::Center);
-        let btn_reset = gtk::Button::with_label("Restablecer");
-        let btn_apply = gtk::Button::with_label("Aplicar cambios");
+        let btn_reset = gtk::Button::with_label(tr("Reset"));
+        let btn_apply = gtk::Button::with_label(tr("Apply changes"));
         btn_apply.add_css_class("suggested-action");
         btns.append(&btn_reset);
         btns.append(&btn_apply);
@@ -167,9 +175,9 @@ impl OpenSnitchPage {
 
         // 4. Saved Rules group
         let rules_group = adw::PreferencesGroup::new();
-        rules_group.set_title("Reglas guardadas (/etc/opensnitchd/rules/)");
+        rules_group.set_title(tr("Saved rules (/etc/opensnitchd/rules/)"));
         rules_group.set_description(Some(
-            "Para editar condiciones finas de una regla abre OpenSnitch UI; aquí puedes revisar o eliminar reglas",
+            tr("To edit the fine conditions of a rule open OpenSnitch UI; here you can review or delete rules"),
         ));
         let rules_list = gtk::ListBox::new();
         rules_list.add_css_class("boxed-list");
@@ -231,9 +239,9 @@ impl OpenSnitchPage {
                 btn_reset.set_sensitive(edited);
                 btn_apply.set_sensitive(edited || !st.config_present);
                 apply_row.set_subtitle(if edited || !st.config_present {
-                    "Aplica la configuración y reinicia el servicio en una sola petición Polkit"
+                    tr("Applies the configuration and restarts the service in a single Polkit request")
                 } else {
-                    "Sin cambios pendientes"
+                    tr("No pending changes")
                 });
             })
         };
@@ -292,22 +300,19 @@ impl OpenSnitchPage {
 
                 clear_box(&daemon_status);
                 daemon_status.append(&if st.daemon_active {
-                    status_text("Activo", Severity::Ok)
+                    status_text(tr("Active"), Severity::Ok)
                 } else {
-                    status_text("Detenido", Severity::Critical)
+                    status_text(tr("Stopped"), Severity::Critical)
                 });
                 status_row.set_subtitle(&format!(
                     "{} · {}",
                     st.service_unit,
-                    match st.rules.len() {
-                        1 => "1 regla guardada".to_owned(),
-                        n => format!("{n} reglas guardadas"),
-                    }
+                    trn!(st.rules.len(), "1 saved rule", "{n} saved rules")
                 ));
                 btn_toggle_daemon.set_label(if st.daemon_active {
-                    "Desactivar"
+                    tr("Turn off")
                 } else {
-                    "Activar"
+                    tr("Turn on")
                 });
                 set_css_class(&btn_toggle_daemon, "suggested-action", !st.daemon_active);
 
@@ -315,14 +320,14 @@ impl OpenSnitchPage {
                 clear_box(&ui_status);
                 let unattended = st.daemon_active && !st.ui_running;
                 ui_status.append(&match (st.ui_running, unattended) {
-                    (true, _) => value_text("Abierta").upcast::<gtk::Widget>(),
-                    (_, true) => status_text("Cerrada", Severity::Warn).upcast(),
-                    _ => value_text("Cerrada").upcast(),
+                    (true, _) => value_text(trc("window", "Open")).upcast::<gtk::Widget>(),
+                    (_, true) => status_text(tr("Closed"), Severity::Warn).upcast(),
+                    _ => value_text(tr("Closed")).upcast(),
                 });
                 ui_row.set_subtitle(if unattended {
-                    "Ábrela para decidir sobre las conexiones nuevas. Ahora se aplica la acción por defecto."
+                    tr("Open it to decide about new connections. The default action is applied now.")
                 } else {
-                    "Pregunta qué hacer con cada conexión nueva."
+                    tr("It asks what to do with each new connection.")
                 });
                 set_css_class(&btn_open_ui, "suggested-action", unattended);
 
@@ -370,7 +375,7 @@ impl OpenSnitchPage {
                 clear_listbox(&rules_list);
                 if st.rules.is_empty() {
                     let row = adw::ActionRow::builder().use_markup(false).build();
-                    row.set_title("No hay reglas guardadas");
+                    row.set_title(tr("There are no saved rules"));
                     rules_list.append(&row);
                 } else {
                     for rule in &st.rules {
@@ -378,16 +383,16 @@ impl OpenSnitchPage {
                         row.set_title(&rule.display_name);
                         row.set_subtitle(&rule.filename);
                         row.add_suffix(&value_text(match rule.kind {
-                            RuleKind::Allow => "Permitir",
-                            RuleKind::Deny => "Denegar",
-                            RuleKind::System => "Sistema",
+                            RuleKind::Allow => tr("Allow"),
+                            RuleKind::Deny => tr("Deny"),
+                            RuleKind::System => tr("System"),
                         }));
 
                         if rule.kind != RuleKind::System {
                             let del_btn = gtk::Button::from_icon_name("user-trash-symbolic");
                             del_btn.add_css_class("flat");
                             del_btn.set_valign(gtk::Align::Center);
-                            del_btn.set_tooltip_text(Some("Eliminar regla"));
+                            del_btn.set_tooltip_text(Some(tr("Delete rule")));
                             let fname = rule.filename.clone();
                             let c2 = ctx.clone();
                             let rh2 = Rc::clone(&rh);
@@ -396,7 +401,10 @@ impl OpenSnitchPage {
                                 let f = fname.clone();
                                 let c3 = c2.clone();
                                 let rh3 = Rc::clone(&rh2);
-                                c2.toast(&format!("Eliminando regla {f} vía Polkit..."));
+                                c2.toast(&trf!(
+                                    "Deleting the rule {name} through Polkit…",
+                                    name = f
+                                ));
                                 c2.spawn_action(
                                     move || opensnitch_config::delete_opensnitch_rule(&f, true),
                                     move |out| {
@@ -476,9 +484,9 @@ impl OpenSnitchPage {
                 let rf2 = Rc::clone(&rf);
                 let b2 = btn.clone();
                 ctx.toast(if verb == "start" {
-                    "Iniciando OpenSnitch vía Polkit..."
+                    tr("Starting OpenSnitch through Polkit…")
                 } else {
-                    "Deteniendo OpenSnitch vía Polkit..."
+                    tr("Stopping OpenSnitch through Polkit…")
                 });
                 ctx.spawn_action(
                     move || opensnitch_config::control_opensnitch_service(verb, true),
@@ -503,7 +511,7 @@ impl OpenSnitchPage {
                 let verb = if sw.is_active() { "enable" } else { "disable" };
                 let c2 = ctx.clone();
                 let rf2 = Rc::clone(&rf);
-                ctx.toast("Actualizando arranque de OpenSnitch vía Polkit...");
+                ctx.toast(tr("Updating the startup of OpenSnitch through Polkit…"));
                 ctx.spawn_action(
                     move || opensnitch_config::control_opensnitch_service(verb, true),
                     move |out| {
@@ -538,7 +546,7 @@ impl OpenSnitchPage {
                 let c2 = ctx.clone();
                 let rf2 = Rc::clone(&rf);
                 let b2 = btn.clone();
-                ctx.toast("Guardando configuración de OpenSnitch vía Polkit...");
+                ctx.toast(tr("Saving the OpenSnitch configuration through Polkit…"));
                 ctx.spawn_action(
                     move || opensnitch_config::apply_opensnitch_settings(&settings, true),
                     move |out| {

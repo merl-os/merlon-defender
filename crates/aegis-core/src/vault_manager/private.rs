@@ -1,6 +1,7 @@
 //! Per-launch isolation. Never switch to the desktop mount on failure.
 use super::{is_path_mounted_with_env, session};
 use crate::env::RealEnv;
+use crate::l10n::tr;
 use std::{
     io::Write,
     path::Path,
@@ -21,7 +22,9 @@ pub fn incompatible_reason(id: &str) -> Option<&'static str> {
             || !available(Path::new("/usr/bin/gdbus"))
             || !(available(Path::new("/usr/bin/dbus-daemon"))
                 || available(&RealEnv.home_dir().join(".local/lib/aegis/dbus-daemon")))))
-    .then_some("Steam requiere dbus-daemon, gdbus y flatpak-portal para la apertura privada.")
+    .then_some(tr(
+        "Steam requires dbus-daemon, gdbus and flatpak-portal to open privately.",
+    ))
 }
 
 pub fn launch(id: &str) -> Result<(), String> {

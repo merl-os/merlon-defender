@@ -84,9 +84,9 @@ fn audit(engine: &AegisEngine) -> Answer {
 fn describe(json: &mut Value, shield: &str, check: &CheckResult) {
     json["page"] = presentation::check_target_page(shield, &check.id).into();
     json["shown"] = json!({
-        "title": presentation::check_title_es(&check.id, &check.title),
-        "detail": presentation::check_detail_es(check),
-        "remediation": presentation::check_remediation_es(check),
+        "title": presentation::check_title(&check.id, &check.title),
+        "detail": presentation::check_detail(check),
+        "remediation": presentation::check_remediation(check),
     });
 }
 

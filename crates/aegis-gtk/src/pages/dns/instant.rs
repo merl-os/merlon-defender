@@ -1,4 +1,4 @@
-//! Applies each DNS setting as soon as it changes, without an «Aplicar» button.
+//! Applies each DNS setting as soon as it changes, without an “Apply” button.
 use crate::ui_helpers::{AppCtx, RefreshSlot};
 use aegis_core::config::AegisConfig;
 use aegis_core::model::ActionOutcome;

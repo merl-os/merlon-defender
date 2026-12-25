@@ -2,6 +2,7 @@ use crate::diagnostics::value_text;
 use crate::ui_helpers::{AppCtx, RefreshSlot, clear_listbox};
 use adw::prelude::*;
 use aegis_core::dns_config::{self, DnsLiveState};
+use aegis_core::{l10n::tr, trf};
 use gtk4 as gtk;
 use libadwaita as adw;
 use std::rc::Rc;
@@ -20,8 +21,10 @@ pub(super) fn render_recent_blocks(
     if !st.blocky_service_active {
         let row = adw::ActionRow::builder()
             .use_markup(false)
-            .title("Blocky no está activo")
-            .subtitle("El registro de dominios bloqueados solo está disponible con el proxy local Blocky.")
+            .title(tr("Blocky is not active"))
+            .subtitle(tr(
+                "The log of blocked domains is only available with the local Blocky proxy.",
+            ))
             .build();
         list.append(&row);
         return;
@@ -30,8 +33,10 @@ pub(super) fn render_recent_blocks(
     if st.settings.resolution.log_privacy {
         let row = adw::ActionRow::builder()
             .use_markup(false)
-            .title("Dominios ocultos por privacidad de registros")
-            .subtitle("Has activado log.privacy en Resolución DNS · Ajustes avanzados.")
+            .title(tr("Domains hidden by log privacy"))
+            .subtitle(tr(
+                "You have turned on log.privacy in DNS resolution · Advanced settings.",
+            ))
             .build();
         list.append(&row);
         return;
@@ -40,10 +45,12 @@ pub(super) fn render_recent_blocks(
     if !flt.has_active_sources() {
         let row = adw::ActionRow::builder()
             .use_markup(false)
-            .title("El filtrado local está desactivado")
-            .subtitle("Actívalo en la sub-pestaña «Filtrado» si quieres bloquear anuncios, rastreadores o malware.")
+            .title(tr("Local filtering is off"))
+            .subtitle(tr(
+                "Turn it on in the “Filtering” tab if you want to block ads, trackers or malware.",
+            ))
             .build();
-        let btn = gtk::Button::with_label("Configurar filtrado");
+        let btn = gtk::Button::with_label(tr("Set up filtering"));
         btn.set_valign(gtk::Align::Center);
         let sw = Rc::clone(switch_tab);
         btn.connect_clicked(move |_| sw("filtering"));
@@ -55,8 +62,10 @@ pub(super) fn render_recent_blocks(
     if st.recent_blocked.is_empty() {
         let row = adw::ActionRow::builder()
             .use_markup(false)
-            .title("Sin dominios bloqueados recientes")
-            .subtitle("Cuando Blocky bloquee un rastreador o anuncio aparecerá aquí.")
+            .title(tr("No recently blocked domains"))
+            .subtitle(tr(
+                "When Blocky blocks a tracker or an ad, it will appear here.",
+            ))
             .build();
         list.append(&row);
         return;
@@ -78,11 +87,11 @@ pub(super) fn render_recent_blocks(
             .iter()
             .any(|d| d.eq_ignore_ascii_case(&entry.domain));
         if already_allowed {
-            row.add_suffix(&value_text("Permitido"));
+            row.add_suffix(&value_text(tr("Allowed")));
         } else {
-            let allow_btn = gtk::Button::with_label("Permitir");
+            let allow_btn = gtk::Button::with_label(tr("Allow"));
             allow_btn.set_valign(gtk::Align::Center);
-            allow_btn.set_tooltip_text(Some("Añadir a la lista de permitidos y recargar"));
+            allow_btn.set_tooltip_text(Some(tr("Add to the allowlist and reload")));
             let dom = entry.domain.clone();
             let c = ctx.clone();
             let rh = Rc::clone(refresh_holder);
@@ -93,7 +102,10 @@ pub(super) fn render_recent_blocks(
                 let c2 = c.clone();
                 let rh2 = Rc::clone(&rh);
                 let b2 = b.clone();
-                c.toast(&format!("Permitiendo «{target}» vía Polkit…"));
+                c.toast(&trf!(
+                    "Allowing “{domain}” through Polkit…",
+                    domain = target
+                ));
                 c.spawn_action(
                     move || dns_config::allow_domain(&target, &eng.config, true),
                     move |out| {
@@ -113,11 +125,11 @@ pub(super) fn render_recent_blocks(
 
 fn pretty_group(group: Option<&str>, fallback: &str) -> String {
     match group {
-        Some("curated" | "strict") => "Lista curada".into(),
-        Some("security") => "Antimalware (TIF)".into(),
-        Some("custom") => "Lista personalizada".into(),
-        Some("manual") => "Bloqueo manual".into(),
-        Some(other) => format!("Lista: {other}"),
+        Some("curated" | "strict") => tr("Curated list").into(),
+        Some("security") => tr("Malware protection (TIF)").into(),
+        Some("custom") => tr("Custom list").into(),
+        Some("manual") => tr("Manual block").into(),
+        Some(other) => trf!("List: {name}", name = other),
         None => fallback.to_string(),
     }
 }

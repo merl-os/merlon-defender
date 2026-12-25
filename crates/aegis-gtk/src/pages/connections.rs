@@ -3,6 +3,7 @@ use crate::ui_helpers::{AppCtx, PageLoader, clear_listbox};
 use adw::prelude::*;
 use aegis_core::app_network::{self, AppActivity, AppKind, Domain, Report, Route};
 use aegis_core::model::Severity;
+use aegis_core::{l10n::tr, trf, trn};
 use chrono::{Local, TimeZone};
 use gtk4 as gtk;
 use libadwaita as adw;
@@ -30,32 +31,28 @@ struct View {
     open: RefCell<HashSet<String>>,
 }
 
-fn count(n: usize, one: &str, many: &str) -> String {
-    format!("{n} {}", if n == 1 { one } else { many })
-}
-
 fn clock(secs: i64) -> String {
     let Some(time) = Local.timestamp_opt(secs, 0).earliest() else {
         return "—".into();
     };
     let today = time.date_naive() == Local::now().date_naive();
-    time.format(if today { "%H:%M" } else { "%d/%m %H:%M" })
+    time.format(if today { "%H:%M" } else { tr("%b %-d, %H:%M") })
         .to_string()
 }
 
 fn kind_label(kind: AppKind) -> &'static str {
     match kind {
         AppKind::Flatpak => "Flatpak",
-        AppKind::Desktop => "Aplicación",
-        AppKind::UserService => "Servicio de usuario",
-        AppKind::SystemService => "Servicio del sistema",
-        AppKind::Program => "Desde la terminal",
+        AppKind::Desktop => tr("Application"),
+        AppKind::UserService => tr("User service"),
+        AppKind::SystemService => tr("System service"),
+        AppKind::Program => tr("From the terminal"),
     }
 }
 
 fn app_title(app: &AppActivity) -> &str {
     if app.name.is_empty() {
-        "Programa sin identificar"
+        tr("Unidentified program")
     } else {
         &app.name
     }
@@ -64,41 +61,41 @@ fn app_title(app: &AppActivity) -> &str {
 fn app_subtitle(app: &AppActivity) -> String {
     let mut parts = vec![kind_label(app.key.kind).to_string()];
     if !app.domains.is_empty() {
-        parts.push(count(app.domains.len(), "dominio", "dominios"));
+        parts.push(trn!(app.domains.len(), "1 domain", "{n} domains"));
     }
     if app.domains.is_empty() && app.unnamed > 0 {
-        parts.push(count(
+        parts.push(trn!(
             app.unnamed,
-            "dirección sin nombre",
-            "direcciones sin nombre",
+            "1 address without a name",
+            "{n} addresses without a name"
         ));
     }
     if let Some(last) = app.domains.iter().map(|d| d.last).max() {
-        parts.push(format!("última consulta {}", clock(last)));
+        parts.push(trf!("last lookup {last}", last = clock(last)));
     }
     parts.join(" · ")
 }
 
 fn domain_subtitle(domain: &Domain) -> String {
-    let mut text = format!(
-        "{} · última {}",
-        count(domain.lookups, "consulta", "consultas"),
-        clock(domain.last)
+    let mut text = trf!(
+        "{lookups} · last {last}",
+        lookups = trn!(domain.lookups, "1 lookup", "{n} lookups"),
+        last = clock(domain.last)
     );
     if domain.review {
-        text.push_str(" · El nombre parece llevar datos codificados");
+        text.push_str(tr(" · The name seems to carry encoded data"));
     } else if domain.probable {
-        text.push_str(" · Probable, comparte dirección con otro dominio");
+        text.push_str(tr(" · Probable, shares its address with another domain"));
     }
     text
 }
 
 fn app_status(app: &AppActivity) -> Option<gtk::Widget> {
     match app.route {
-        Route::Outside => Some(status_text("Fuera de la VPN", Severity::Warn).upcast()),
-        _ if app.needs_review() => Some(status_text("Por revisar", Severity::Warn).upcast()),
-        Route::Vpn => Some(value_text("Por la VPN").upcast()),
-        Route::Excluded => Some(value_text("Excluida de la VPN").upcast()),
+        Route::Outside => Some(status_text(tr("Outside the VPN"), Severity::Warn).upcast()),
+        _ if app.needs_review() => Some(status_text(tr("To review"), Severity::Warn).upcast()),
+        Route::Vpn => Some(value_text(tr("Through the VPN")).upcast()),
+        Route::Excluded => Some(value_text(tr("Excluded from the VPN")).upcast()),
         Route::NoVpn => None,
     }
 }
@@ -130,9 +127,9 @@ fn domain_row(domain: &Domain) -> adw::ActionRow {
         .subtitle(domain_subtitle(domain))
         .build();
     if domain.review {
-        row.add_suffix(&status_text("Por revisar", Severity::Warn));
+        row.add_suffix(&status_text(tr("To review"), Severity::Warn));
     } else if domain.blocked {
-        row.add_suffix(&value_text("Bloqueado"));
+        row.add_suffix(&value_text(tr("Locked")));
     }
     row
 }
@@ -205,24 +202,24 @@ impl View {
         clear_listbox(&self.notes);
         if !report.watching {
             self.note(
-                "El registro de conexiones está detenido",
-                "Solo se ven las que están abiertas ahora. El monitor de Aegis anota también las que se cierran.",
-                "Ver el monitor",
+                tr("The connection log is stopped"),
+                tr("Only those open right now are shown. The Security monitor also records the ones that close."),
+                tr("See the monitor"),
                 "edr",
             );
         }
         if report.names_hidden {
             self.note(
-                "Blocky oculta los nombres de los dominios",
-                "La privacidad de registros está activa en los ajustes de DNS.",
-                "Ver DNS",
+                tr("Blocky hides the names of the domains"),
+                tr("Log privacy is on in the DNS settings."),
+                tr("See DNS"),
                 "dns",
             );
         } else if !report.has_queries {
             self.note(
-                "No hay consultas DNS registradas",
-                "Los nombres salen del registro de Blocky. Sin él solo se conocen las direcciones.",
-                "Ver DNS",
+                tr("There are no recorded DNS lookups"),
+                tr("The names come from the Blocky log. Without it only the addresses are known."),
+                tr("See DNS"),
                 "dns",
             );
         }
@@ -253,13 +250,13 @@ impl View {
                     if let (Some(last), Some(view)) = (outside, view.upgrade()) {
                         let help = adw::ActionRow::builder()
                             .use_markup(false)
-                            .title("Hubo conexiones fuera de la VPN")
-                            .subtitle(format!(
-                                "La última: {}. No está entre tus excepciones. Revisa sus ajustes de red o añádela si lo prefieres así.",
-                                clock(last)
+                            .title(tr("There were connections outside the VPN"))
+                            .subtitle(trf!(
+                                "The last one: {last}. It is not among your exceptions. Check its network settings, or add it if you prefer it so.",
+                                last = clock(last)
                             ))
                             .build();
-                        help.add_suffix(&view.link("Ver excepciones", "vpn"));
+                        help.add_suffix(&view.link(tr("See exceptions"), "vpn"));
                         row.add_row(&help);
                     }
                     for domain in &domains {
@@ -268,8 +265,8 @@ impl View {
                     if unnamed > 0 {
                         let rest = adw::ActionRow::builder()
                             .use_markup(false)
-                            .title(count(unnamed, "dirección sin nombre", "direcciones sin nombre"))
-                            .subtitle("Se conectó sin preguntar por un dominio, como hacen los programas P2P.")
+                            .title(trn!(unnamed, "1 address without a name", "{n} addresses without a name"))
+                            .subtitle(tr("It connected without asking for a domain, as P2P programs do."))
                             .build();
                         row.add_row(&rest);
                     }
@@ -283,9 +280,9 @@ impl View {
         }
         if self.apps.first_child().is_none() {
             let text = if query.is_empty() {
-                "Ninguna aplicación se ha conectado a internet"
+                tr("No application has connected to the internet")
             } else {
-                "Ninguna aplicación coincide con la búsqueda"
+                tr("No application matches the search")
             };
             self.apps
                 .append(&adw::ActionRow::builder().title(text).build());
@@ -296,16 +293,16 @@ impl View {
         clear_listbox(&self.others);
         let groups = [
             (
-                "Bloqueados",
-                "El filtrado no dio su dirección, así que nadie llegó a conectarse.",
+                tr("Blocked"),
+                tr("The filter did not give its address, so nobody managed to connect."),
             ),
             (
-                "Sin dirección",
-                "Nombres que no existen o que no tienen una dirección a la que conectarse.",
+                tr("No address"),
+                tr("Names that do not exist or have no address to connect to."),
             ),
             (
-                "Sin conexión asociada",
-                "Consultas anteriores al registro o conexiones demasiado breves para verlas.",
+                tr("No matching connection"),
+                tr("Lookups older than the log, or connections too short to be seen."),
             ),
         ];
         let group_of = |d: &Domain| match (d.blocked, d.unresolved) {
@@ -330,7 +327,7 @@ impl View {
             if domains.is_empty() {
                 continue;
             }
-            let total = count(domains.len(), "dominio", "dominios");
+            let total = trn!(domains.len(), "1 domain", "{n} domains");
             let review = domains.iter().any(|d| d.review);
             let row = self.expander(title.into(), title, text, !query.is_empty(), move |row| {
                 for domain in &domains {
@@ -338,7 +335,7 @@ impl View {
                 }
             });
             if review {
-                row.add_suffix(&status_text("Por revisar", Severity::Warn));
+                row.add_suffix(&status_text(tr("To review"), Severity::Warn));
             } else {
                 row.add_suffix(&value_text(&total));
             }
@@ -358,12 +355,12 @@ impl View {
         self.render_apps(report, &query);
         self.render_others(report, &query);
         let description = if report.watching {
-            format!(
-                "Registro iniciado: {}. Se borra al apagar el equipo.",
-                clock(report.since)
+            trf!(
+                "Log started: {since}. It is deleted when the computer is turned off.",
+                since = clock(report.since)
             )
         } else {
-            "Conexiones abiertas al actualizar la página.".into()
+            tr("Connections open when the page was refreshed.").into()
         };
         self.apps_group.set_description(Some(&description));
     }
@@ -382,20 +379,20 @@ fn list_group(page: &adw::PreferencesPage, title: &str) -> (adw::PreferencesGrou
 impl ConnectionsPage {
     pub fn build(ctx: AppCtx) -> Self {
         let page = adw::PreferencesPage::new();
-        page.set_title("Conexiones");
+        page.set_title(tr("Connections"));
         page.set_icon_name(Some("network-transmit-receive-symbolic"));
 
         let (notes_group, notes) = list_group(&page, "");
         notes_group.set_visible(false);
         let search = gtk::SearchEntry::builder()
-            .placeholder_text("Buscar aplicación o dominio")
+            .placeholder_text(tr("Find an application or a domain"))
             .hexpand(true)
             .build();
         let search_group = adw::PreferencesGroup::new();
         search_group.add(&search);
         page.add(&search_group);
-        let (apps_group, apps) = list_group(&page, "Aplicaciones");
-        let (others_group, others) = list_group(&page, "Consultas sin aplicación");
+        let (apps_group, apps) = list_group(&page, tr("Applications"));
+        let (others_group, others) = list_group(&page, tr("Lookups without an application"));
         others_group.set_visible(false);
 
         let view = Rc::new(View {
@@ -478,10 +475,10 @@ mod tests {
     fn subtitles_only_mention_what_exists() {
         assert_eq!(
             app_subtitle(&app(vec![], 1)),
-            "Desde la terminal · 1 dirección sin nombre"
+            "From the terminal · 1 address without a name"
         );
         let text = app_subtitle(&app(vec![domain("a.test"), domain("b.test")], 0));
-        assert!(text.starts_with("Desde la terminal · 2 dominios · última consulta "));
+        assert!(text.starts_with("From the terminal · 2 domains · last lookup "));
     }
 
     #[test]
@@ -491,7 +488,7 @@ mod tests {
         assert!(domain_subtitle(&d).contains("Probable"));
         d.review = true;
         let text = domain_subtitle(&d);
-        assert!(text.contains("codificados") && !text.contains("Probable"));
+        assert!(text.contains("encoded") && !text.contains("Probable"));
     }
 
     #[test]

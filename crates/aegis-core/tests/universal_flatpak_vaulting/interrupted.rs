@@ -141,7 +141,7 @@ fn every_interruption_keeps_the_data_and_can_be_resumed() {
             let usable = point == Kill::Cleaning;
             assert_eq!(app.mode == FlatpakVaultMode::DirectVault, usable);
             let undo = decrypt_flatpak_app_with_env(ID, Some(MASTER.into()), &env);
-            assert!(!undo.success && undo.message.contains("a medias"));
+            assert!(!undo.success && undo.message.contains("half done"));
 
             let resumed = encrypt(&env);
             assert!(resumed.success, "{point:?}: {}", resumed.message);
@@ -186,7 +186,7 @@ fn a_new_profile_created_after_the_switch_is_kept() {
 
     let resumed = encrypt(&env);
     assert!(resumed.success, "{}", resumed.message);
-    assert!(resumed.message.contains("archivos nuevos"));
+    assert!(resumed.message.contains("new files"));
     assert_eq!(encrypted(&env), original);
     assert_eq!(
         fs::read_to_string(profile(&env).join("fresh")).unwrap(),
@@ -211,7 +211,7 @@ fn an_original_that_does_not_match_the_vault_returns_to_its_place() {
         let resumed = encrypt(&env);
         assert!(!resumed.success);
         assert!(
-            resumed.message.contains("Se restauró"),
+            resumed.message.contains("was restored"),
             "{}",
             resumed.message
         );
@@ -261,7 +261,7 @@ fn a_vault_without_a_stored_key_is_not_reported_as_encrypted() {
 
     let refused = encrypt(&env);
     assert!(!refused.success);
-    assert!(refused.message.contains("sin cifrar"));
+    assert!(refused.message.contains("unencrypted"));
     assert_eq!(tree(&profile(&env)), original);
     assert!(device(&env).join("gocryptfs.conf").exists());
 }
@@ -277,7 +277,7 @@ fn a_folder_from_another_origin_is_never_deleted() {
 
     let refused = encrypt(&env);
     assert!(!refused.success);
-    assert!(refused.message.contains("no pertenece"));
+    assert!(refused.message.contains("does not belong"));
     assert!(device(&env).join("gocryptfs.conf").exists());
     assert_eq!(tree(&profile(&env)), original);
 }
@@ -288,7 +288,7 @@ fn lack_of_space_is_reported_before_touching_anything() {
     env.set_free_space(200 * 1024 * 1024);
     let refused = encrypt(&env);
     assert!(!refused.success);
-    assert!(refused.message.contains("No hay espacio"));
+    assert!(refused.message.contains("There is no space"));
     assert_eq!(tree(&profile(&env)), original);
     assert!(!device(&env).exists() && !wallet_exists_with_env(&env));
     assert!(leftovers(&env).is_empty());
@@ -303,7 +303,7 @@ fn only_one_process_can_migrate_an_application() {
     assert_eq!(info(&env).migration, MigrationStatus::Running);
     let refused = encrypt(&env);
     assert!(!refused.success);
-    assert!(refused.message.contains("ya se está cifrando"));
+    assert!(refused.message.contains("already being encrypted"));
     drop(other);
     assert!(encrypt(&env).success);
 }

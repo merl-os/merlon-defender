@@ -23,7 +23,7 @@ mkdir -p "$top/SPECS" "$stage"/usr/{libexec,share/polkit-1/actions,lib/systemd/u
 target/release/aegisctl install --quiet --profile recommended --container-mode \
     --root "$stage" --bin-dir /usr/bin --from-dir target/release
 # Paths of a single account -> paths shared by every account.
-mv "$home/.local/share/applications" "$home/.local/share/kio" "$stage/usr/share/"
+mv "$home/.local/share/applications" "$home/.local/share/kio" "$home/.local/share/icons" "$stage/usr/share/"
 mv "$home"/.config/systemd/user/*.service "$stage/usr/lib/systemd/user/"
 mv "$home/.config/aegis" "$stage/etc/skel/.config/"
 rmdir "$home/.config/systemd/user"

@@ -11,6 +11,7 @@
 //!    durations for live watchdog transitions.
 
 use crate::env::{RealEnv, SystemEnv};
+use crate::l10n::{mark, tr};
 use crate::model::{CheckResult, Severity};
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -98,6 +99,9 @@ pub fn begin_maintenance_window_with_env(duration_secs: u64, reason: &str, env: 
     }
 }
 
+/// Reason of the window opened after waking from sleep.
+pub const RESUMING: &str = mark("Settling the network and the services after resuming");
+
 /// Starts or extends a post-suspend stabilization window so transient network/VPN/Chrony
 /// transitions after waking from sleep do not trigger false alerts.
 pub fn begin_resume_grace_window(duration_secs: u64) {
@@ -105,11 +109,7 @@ pub fn begin_resume_grace_window(duration_secs: u64) {
 }
 
 pub fn begin_resume_grace_window_with_env(duration_secs: u64, env: &dyn SystemEnv) {
-    begin_maintenance_window_with_env(
-        duration_secs,
-        "Estabilizando red y servicios tras reanudar",
-        env,
-    );
+    begin_maintenance_window_with_env(duration_secs, tr(RESUMING), env);
 }
 
 /// Declarative per-check debounce duration (in seconds) before `aegis-watchd` notifies

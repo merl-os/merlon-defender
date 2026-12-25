@@ -1,4 +1,5 @@
 use super::{AegisDBusMenu, TrayHandle, TraySnapshot, notifier::AegisStatusNotifier};
+use aegis_core::trf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -53,7 +54,12 @@ pub fn spawn_tray() -> TrayHandle {
                     Ok(c) => break c,
                     Err(err) => {
                         eprintln!(
-                            "Aegis tray: no se pudo conectar al bus de sesión D-Bus ({err}); reintentando en {backoff_secs}s…"
+                            "{}",
+                            trf!(
+                                "Security tray: could not connect to the D-Bus session bus ({error}); trying again in {seconds}s…",
+                                error = err,
+                                seconds = backoff_secs
+                            )
                         );
                         thread::sleep(Duration::from_secs(backoff_secs));
                         backoff_secs = (backoff_secs * 2).min(30);

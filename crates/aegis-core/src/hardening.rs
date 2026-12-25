@@ -2,6 +2,10 @@
 
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;
+use crate::{
+    l10n::{mark, tr},
+    trf,
+};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -22,37 +26,41 @@ pub const MANAGED_SYSCTLS: &[SysctlSpec] = &[
         key: "kernel.yama.ptrace_scope",
         recommended: "2",
         min_compliant: 2,
-        description: "Restringe ptrace solo a root (evita robo de memoria de navegadores/wallets)",
+        description: mark(
+            "Restricts ptrace to root only (prevents stealing the memory of browsers/wallets)",
+        ),
     },
     SysctlSpec {
         key: "kernel.kptr_restrict",
         recommended: "2",
         min_compliant: 2,
-        description: "Oculta punteros del kernel frente a usuarios sin privilegios",
+        description: mark("Hides kernel pointers from unprivileged users"),
     },
     SysctlSpec {
         key: "kernel.dmesg_restrict",
         recommended: "1",
         min_compliant: 1,
-        description: "Restringe el acceso al ring buffer dmesg del kernel",
+        description: mark("Restricts access to the dmesg ring buffer of the kernel"),
     },
     SysctlSpec {
         key: "kernel.unprivileged_bpf_disabled",
         recommended: "1",
         min_compliant: 1,
-        description: "Desactiva carga de programas eBPF por procesos sin privilegios",
+        description: mark("Keeps unprivileged processes from loading eBPF programs"),
     },
     SysctlSpec {
         key: "net.core.bpf_jit_harden",
         recommended: "2",
         min_compliant: 2,
-        description: "Endurece el JIT de eBPF frente a ataques de JIT spraying",
+        description: mark("Hardens the eBPF JIT against JIT spraying attacks"),
     },
     SysctlSpec {
         key: "kernel.io_uring_disabled",
         recommended: "2",
         min_compliant: 2,
-        description: "Desactiva io_uring para procesos no privilegiados (cierra exploits y bypass EDR)",
+        description: mark(
+            "Turns io_uring off for unprivileged processes (closes exploits and EDR bypasses)",
+        ),
     },
 ];
 
@@ -195,22 +203,29 @@ pub fn analyze_ipv6_routes(
         !ipv6_disabled_globally && vpn_interface.is_some() && !non_vpn_v6_routes.is_empty();
 
     let summary = if ipv6_disabled_globally {
-        "IPv6 desactivado globalmente en el kernel (sin riesgo de fuga IPv6).".to_string()
+        tr("IPv6 is turned off globally in the kernel (no risk of an IPv6 leak).").to_string()
     } else if let Some(ref vpn) = vpn_interface {
         if leaking {
-            format!(
-                "POSIBLE FUGA IPv6: VPN `{vpn}` activa pero existen {} ruta(s) IPv6 saliendo fuera del túnel.",
-                non_vpn_v6_routes.len()
+            trf!(
+                "POSSIBLE IPv6 LEAK: VPN `{vpn}` is active, but IPv6 routes go out of the tunnel: {n}.",
+                n = non_vpn_v6_routes.len(),
+                vpn
             )
         } else if default_v6_routes.is_empty() {
-            format!("OK: VPN `{vpn}` activa y no hay rutas IPv6 globales fuera del túnel.")
+            trf!(
+                "OK: VPN `{vpn}` is active and there are no global IPv6 routes outside the tunnel.",
+                vpn
+            )
         } else {
-            format!("OK: VPN `{vpn}` activa y todo el tráfico IPv6 por defecto pasa por la VPN.")
+            trf!(
+                "OK: VPN `{vpn}` is active and all the default IPv6 traffic goes through the VPN.",
+                vpn
+            )
         }
     } else if default_v6_routes.is_empty() {
-        "Sin VPN activa; tampoco hay ruta IPv6 por defecto.".to_string()
+        tr("No active VPN; there is no default IPv6 route either.").to_string()
     } else {
-        "Sin VPN activa; hay rutas IPv6 directas en el sistema.".to_string()
+        tr("No active VPN; there are direct IPv6 routes in the system.").to_string()
     };
 
     Ipv6LeakStatus {
@@ -335,7 +350,7 @@ pub fn inspect_hardening_with_env(env: &dyn SystemEnv) -> HardeningStatus {
             current,
             recommended: spec.recommended.to_string(),
             compliant,
-            description: spec.description.to_string(),
+            description: tr(spec.description).to_string(),
         });
     }
 
@@ -376,15 +391,19 @@ pub fn apply_sysctl_hardening_with_env(
         action_id: "harden-sysctl-apply".into(),
         success: out.success,
         message: if out.success {
-            format!("Perfil sysctl aplicado y recargado desde {HARDENING_SYSCTL_PATH}.")
+            trf!(
+                "sysctl profile applied and reloaded from {path}.",
+                path = HARDENING_SYSCTL_PATH
+            )
         } else {
-            format!(
-                "Error aplicando sysctl: {}",
-                out.stderr
+            trf!(
+                "Error applying sysctl: {error}",
+                error = out
+                    .stderr
                     .trim()
                     .lines()
                     .next()
-                    .unwrap_or("fallo desconocido")
+                    .unwrap_or(tr("unknown failure"))
             )
         },
     })
@@ -410,9 +429,15 @@ pub fn set_mac_randomization_with_env(
             action_id: "harden-mac-randomization".into(),
             success: true,
             message: if enabled {
-                format!("MAC randomization escrita en {NM_MAC_RAND_PATH} (container-mode).")
+                trf!(
+                    "MAC randomization written to {path} (container mode).",
+                    path = NM_MAC_RAND_PATH
+                )
             } else {
-                format!("MAC randomization retirada de {NM_MAC_RAND_PATH} (container-mode).")
+                trf!(
+                    "MAC randomization removed from {path} (container mode).",
+                    path = NM_MAC_RAND_PATH
+                )
             },
         });
     }
@@ -428,20 +453,22 @@ pub fn set_mac_randomization_with_env(
         success: out.success,
         message: if out.success {
             if enabled {
-                format!(
-                    "MAC randomization activada en {NM_MAC_RAND_PATH} (NetworkManager recargado)."
+                trf!(
+                    "MAC randomization turned on in {path} (NetworkManager reloaded).",
+                    path = NM_MAC_RAND_PATH
                 )
             } else {
-                "MAC randomization desactivada y NetworkManager recargado.".into()
+                tr("MAC randomization turned off and NetworkManager reloaded.").into()
             }
         } else {
-            format!(
-                "Error actualizando NetworkManager: {}",
-                out.stderr
+            trf!(
+                "Error updating NetworkManager: {error}",
+                error = out
+                    .stderr
                     .trim()
                     .lines()
                     .next()
-                    .unwrap_or("fallo desconocido")
+                    .unwrap_or(tr("unknown failure"))
             )
         },
     })

@@ -1,4 +1,6 @@
+use aegis_core::icons;
 use aegis_core::model::Severity;
+use aegis_core::{l10n::tr, trf, trn};
 
 #[derive(Debug, Clone)]
 pub struct TraySnapshot {
@@ -34,15 +36,15 @@ impl Default for TraySnapshot {
 impl TraySnapshot {
     pub fn icon_name(&self) -> &'static str {
         if self.edr_alert_count > 0 {
-            "security-low"
+            icons::ALERT
         } else if self.transient_status.is_some() {
-            "security-high"
+            icons::OK
         } else if self.status == Severity::Critical {
-            "security-low"
+            icons::ALERT
         } else if self.status != Severity::Ok {
-            "security-medium"
+            icons::WARNING
         } else {
-            "security-high"
+            icons::OK
         }
     }
 
@@ -60,53 +62,56 @@ impl TraySnapshot {
         let label = if self.status == Severity::NotApplicable
             || (self.status == Severity::Unknown && self.reviews.pending() == 0)
         {
-            "Sin evaluación completa".to_string()
+            tr("Not fully checked").to_string()
         } else {
             self.reviews.label()
         };
         if self.reviews.incomplete > 0 {
-            format!(
-                "Aegis · {label} · Sin verificar: {}",
-                self.reviews.incomplete
+            trf!(
+                "Security · {label} · Not verified: {incomplete}",
+                incomplete = self.reviews.incomplete,
+                label
             )
         } else {
-            format!("Aegis · {label}")
+            trf!("Security · {label}", label)
         }
     }
 
     pub fn tooltip_subtitle(&self) -> String {
         let vault_note = if self.open_vault_names.is_empty() {
-            "Bóvedas cerradas".to_string()
+            tr("Vaults closed").to_string()
         } else {
-            format!(
-                "{} bóveda(s) abierta(s): {}",
+            trn!(
                 self.open_vault_names.len(),
-                self.open_vault_names.join(", ")
+                "1 open vault: {names}",
+                "{n} open vaults: {names}",
+                names = self.open_vault_names.join(", ")
             )
         };
         if self.edr_alert_count > 0 {
-            if let Some(ref last) = self.last_alert_summary {
-                format!(
-                    "⚠ {} alerta(s) EDR activa(s): {} · {vault_note}",
-                    self.edr_alert_count, last
-                )
-            } else {
-                format!(
-                    "⚠ {} alerta(s) EDR activa(s) · {vault_note}",
-                    self.edr_alert_count
-                )
+            let alerts = trn!(
+                self.edr_alert_count,
+                "⚠ 1 active EDR alert",
+                "⚠ {n} active EDR alerts"
+            );
+            match &self.last_alert_summary {
+                Some(last) => format!("{alerts}: {last} · {vault_note}"),
+                None => format!("{alerts} · {vault_note}"),
             }
         } else if let Some(ref trans) = self.transient_status {
             format!("{trans} · {vault_note}")
         } else {
             match self.status {
-                Severity::Critical => format!("Atención crítica requerida · {vault_note}"),
-                Severity::Warn => format!("Avisos pendientes · {vault_note}"),
+                Severity::Critical => trf!(
+                    "Critical attention required · {vaults}",
+                    vaults = vault_note
+                ),
+                Severity::Warn => trf!("Pending warnings · {vaults}", vaults = vault_note),
                 Severity::Unknown | Severity::Error | Severity::NotApplicable => {
-                    format!("Auditoría incompleta · {vault_note}")
+                    trf!("Incomplete audit · {vaults}", vaults = vault_note)
                 }
                 Severity::Ok => {
-                    format!("Sistema protegido · {vault_note}")
+                    trf!("System protected · {vaults}", vaults = vault_note)
                 }
             }
         }
@@ -114,13 +119,13 @@ impl TraySnapshot {
 
     pub fn header_label(&self) -> String {
         if self.edr_alert_count > 0 {
-            format!(
-                "{} · Alertas EDR: {}",
-                self.tooltip_title(),
-                self.edr_alert_count
+            trf!(
+                "{title} · EDR alerts: {alerts}",
+                title = self.tooltip_title(),
+                alerts = self.edr_alert_count
             )
         } else if let Some(ref trans) = self.transient_status {
-            format!("Aegis · {trans}")
+            trf!("Security · {status}", status = trans)
         } else {
             self.tooltip_title()
         }

@@ -3,6 +3,7 @@ use super::{ExecutedStep, ProvisionOptions};
 use crate::distro::DistroProfile;
 use crate::env::SystemEnv;
 use crate::model::DistroKind;
+use crate::trf;
 use anyhow::Result;
 use std::path::Path;
 
@@ -26,9 +27,12 @@ pub(super) fn step_packages(
         let out = env.run_privileged(command, args, false)?;
         anyhow::ensure!(
             out.success,
-            "Falló {command} (código {}). {}",
-            out.code,
-            out.stderr.trim()
+            trf!(
+                "{command} failed (code {code}). {error}",
+                code = out.code,
+                error = out.stderr.trim(),
+                command
+            )
         );
         Ok(())
     };

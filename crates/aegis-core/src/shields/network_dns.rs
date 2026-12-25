@@ -3,6 +3,7 @@ use crate::distro::DistroProfile;
 use crate::env::SystemEnv;
 use crate::model::{ActionOutcome, ActionSpec, CheckResult, PlatformInfo, ShieldReport};
 use crate::shields::Shield;
+use crate::trf;
 use std::path::Path;
 
 pub struct NetworkDnsShield;
@@ -370,7 +371,10 @@ impl Shield for NetworkDnsShield {
                     Ok((200, _)) => ActionOutcome {
                         action_id: action_id.into(),
                         success: true,
-                        message: format!("Filtrado DNS de Blocky pausado durante {mins} minutos."),
+                        message: trf!(
+                            "Blocky DNS filtering paused for {minutes} minutes.",
+                            minutes = mins
+                        ),
                     },
                     Ok((c, b)) => ActionOutcome {
                         action_id: action_id.into(),

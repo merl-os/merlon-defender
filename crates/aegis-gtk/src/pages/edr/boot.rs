@@ -6,6 +6,7 @@ use aegis_core::boot_trust::{
     secure_boot::{Certificate, Comparison, Overview, State, Store},
 };
 use aegis_core::model::Severity;
+use aegis_core::{l10n::tr, trf, trn};
 use chrono::{NaiveDateTime, Utc};
 use gtk4::{self as gtk, gio, glib};
 use libadwaita::{self as adw, prelude::*};
@@ -22,34 +23,38 @@ pub(super) fn collect() -> Overview {
 fn state_text(state: &State) -> (&'static str, Severity, &'static str) {
     match state {
         State::Enabled => (
-            "Activo",
+            tr("Active"),
             Severity::Ok,
-            "El firmware comprueba qué software puede arrancar.",
+            tr("The firmware checks which software can boot."),
         ),
         State::Disabled => (
-            "Desactivado",
+            tr("Off"),
             Severity::Warn,
-            "El firmware no exige la validación del arranque. Revisa la configuración UEFI.",
+            tr("The firmware does not require boot validation. Check the UEFI settings."),
         ),
         State::Setup => (
-            "Configuración",
+            tr("Setup"),
             Severity::Warn,
-            "UEFI permite cambiar las claves sin autenticar los cambios. Revisa la clave de plataforma.",
+            tr(
+                "UEFI allows changing the keys without authenticating the changes. Check the platform key.",
+            ),
         ),
         State::Audit => (
-            "Auditoría",
+            tr("Audit"),
             Severity::Warn,
-            "El firmware registra fallos de validación sin impedir el arranque.",
+            tr("The firmware records validation failures without preventing the boot."),
         ),
         State::ShimDisabled => (
-            "Revisar",
+            tr("Review"),
             Severity::Warn,
-            "Secure Boot está activo en UEFI, pero el cargador shim tiene la validación desactivada.",
+            tr("Secure Boot is active in UEFI, but the shim loader has validation turned off."),
         ),
         State::Unknown => (
-            "Sin verificar",
+            tr("Not verified"),
             Severity::Unknown,
-            "No se pudo confirmar el estado. Comprueba el acceso a las variables UEFI y a mokutil.",
+            tr(
+                "The status could not be confirmed. Check the access to the UEFI variables and to mokutil.",
+            ),
         ),
     }
 }
@@ -57,9 +62,9 @@ fn state_text(state: &State) -> (&'static str, Severity, &'static str) {
 fn reference_text(data: &Overview) -> String {
     if let Err(e) = &data.reference {
         return if e.kind() == std::io::ErrorKind::NotFound {
-            "Sin referencia. Guárdala solo si confías en el estado actual.".into()
+            tr("No reference. Save it only if you trust the current state.").into()
         } else {
-            "No se pudo leer la referencia local. Comprueba el archivo y sus permisos.".into()
+            tr("The local reference could not be read. Check the file and its permissions.").into()
         };
     }
     let names = |status| {
@@ -80,20 +85,19 @@ fn reference_text(data: &Overview) -> String {
     let unknown = names(Comparison::Unknown);
     let mut notes = Vec::new();
     if !changed.is_empty() {
-        notes.push(format!("Cambios en {changed}. Revisa si los esperabas."));
+        notes.push(trf!(
+            "Changes in {items}. Check whether you expected them.",
+            items = changed
+        ));
     }
     if !unknown.is_empty() {
-        notes.push(format!("Sin comparar · {unknown}."));
+        notes.push(trf!("Not compared · {items}.", items = unknown));
     }
     if notes.is_empty() {
-        "Las cinco listas de arranque coinciden con la referencia.".into()
+        tr("The five boot lists match the reference.").into()
     } else {
         notes.join(" ")
     }
-}
-
-fn count(n: usize, one: &str, many: &str) -> String {
-    format!("{n} {}", if n == 1 { one } else { many })
 }
 
 fn expiry(cert: &Certificate) -> Option<NaiveDateTime> {
@@ -117,7 +121,7 @@ fn summary(data: &Overview) -> String {
         };
         partial |= entries.unrecognized > 0;
         if db.store == Store::Revoked {
-            parts.push(count(entries.count(), "revocación", "revocaciones"));
+            parts.push(trn!(entries.count(), "1 revocation", "{n} revocations"));
         } else {
             certs += entries.certificates.len();
             past += entries.certificates.iter().filter(|c| expired(c)).count();
@@ -125,16 +129,16 @@ fn summary(data: &Overview) -> String {
         }
     }
     if certs > 0 || !partial {
-        parts.insert(0, count(certs, "certificado", "certificados"));
+        parts.insert(0, trn!(certs, "1 certificate", "{n} certificates"));
     }
     if past > 0 {
-        parts.insert(1, format!("{past} con fecha vencida"));
+        parts.insert(1, trf!("{expired} expired", expired = past));
     }
     if hashes > 0 {
-        parts.push(count(hashes, "huella", "huellas"));
+        parts.push(trn!(hashes, "1 fingerprint", "{n} fingerprints"));
     }
     if partial {
-        parts.push("Información incompleta".into());
+        parts.push(tr("Incomplete information").into());
     }
     parts.join(" · ")
 }
@@ -165,7 +169,7 @@ impl Controls {
             .any(|d| d.comparison == Comparison::Changed)
         {
             self.reference_status
-                .append(&status_text("Por revisar", Severity::Warn));
+                .append(&status_text(tr("To review"), Severity::Warn));
         }
         self.keys.set_subtitle(&summary(&data));
         self.reference.set_subtitle(&reference_text(&data));
@@ -181,11 +185,11 @@ impl Controls {
 
 pub(super) fn group(refresh: RefreshSlot) -> (adw::PreferencesGroup, Controls) {
     let group = adw::PreferencesGroup::builder()
-        .title("Integridad del arranque")
+        .title(tr("Boot integrity"))
         .build();
     let state = adw::ActionRow::builder()
         .title("Secure Boot")
-        .subtitle("Consultando el firmware…")
+        .subtitle(tr("Reading the firmware…"))
         .build();
     let icon = gtk::Image::from_icon_name("security-high-symbolic");
     icon.set_pixel_size(32);
@@ -194,12 +198,12 @@ pub(super) fn group(refresh: RefreshSlot) -> (adw::PreferencesGroup, Controls) {
     state.add_suffix(&state_status);
     group.add(&state);
     let keys = adw::ActionRow::builder()
-        .title("Claves y revocaciones")
+        .title(tr("Keys and revocations"))
         .build();
     let lock = gtk::Image::from_icon_name("changes-prevent-symbolic");
     lock.set_pixel_size(32);
     keys.add_prefix(&lock);
-    let open = gtk::Button::with_label("Ver claves");
+    let open = gtk::Button::with_label(tr("See keys"));
     open.set_valign(gtk::Align::Center);
     keys.add_suffix(&open);
     keys.set_activatable_widget(Some(&open));
@@ -212,7 +216,7 @@ pub(super) fn group(refresh: RefreshSlot) -> (adw::PreferencesGroup, Controls) {
     });
     group.add(&keys);
     let reference = adw::ExpanderRow::builder()
-        .title("Referencia local")
+        .title(tr("Local reference"))
         .use_markup(false)
         .build();
     let history = gtk::Image::from_icon_name("document-open-recent-symbolic");
@@ -244,15 +248,15 @@ fn comparison(review: &Review) -> String {
         .map(|(_, text)| text.clone())
         .collect();
     let sections: Vec<_> = [
-        ("Por revisar", &pending),
-        ("Por la actualización del sistema", &review.update),
+        (tr("To review"), &pending),
+        (tr("From the system update"), &review.update),
     ]
     .into_iter()
     .filter(|(_, lines)| !lines.is_empty())
     .map(|(title, lines)| format!("{title}\n{}", lines.join("\n")))
     .collect();
     if sections.is_empty() {
-        "Sin cambios en los datos disponibles".into()
+        tr("No changes in the available data").into()
     } else {
         sections.join("\n\n")
     }
@@ -276,9 +280,9 @@ fn inventory_actions(
     buttons.set_halign(gtk::Align::Center);
     buttons.set_margin_top(12);
     buttons.set_margin_bottom(12);
-    let save = gtk::Button::with_label("Guardar referencia");
-    let compare = gtk::Button::with_label("Comparar");
-    let inspect = gtk::Button::with_label("Consultar inventario");
+    let save = gtk::Button::with_label(tr("Save reference"));
+    let compare = gtk::Button::with_label(tr("Compare"));
+    let inspect = gtk::Button::with_label(tr("See inventory"));
     for (mode, button) in [&inspect, &save, &compare].into_iter().enumerate() {
         let refresh = refresh.clone();
         let controls = buttons.clone();
@@ -287,7 +291,7 @@ fn inventory_actions(
         button.connect_clicked(move |_| {
             controls.set_sensitive(false);
             panel.set_visible(true);
-            view.buffer().set_text("Consultando el sistema…");
+            view.buffer().set_text(tr("Reading the system…"));
             let controls = controls.clone();
             let view = view.clone();
             let path = reference_path();
@@ -301,19 +305,16 @@ fn inventory_actions(
                             current.save(&path).map_err(|e| {
                                 std::io::Error::new(e.kind(), format!("{} · {e}", path.display()))
                             })?;
-                            Ok(format!("Referencia guardada en {}", path.display()))
+                            Ok(trf!("Reference saved in {path}", path = path.display()))
                         }
                         2 => Ok(comparison(&current.review(&Inventory::load(&path)?))),
                         _ => Ok(current
                             .fields
                             .iter()
                             .map(|(key, value)| format!("{key} · {value}"))
-                            .chain(
-                                current
-                                    .modules
-                                    .iter()
-                                    .map(|(name, signer)| format!("Módulo {name} · {signer}")),
-                            )
+                            .chain(current.modules.iter().map(|(name, signer)| {
+                                trf!("Module {name} · {signer}", name, signer)
+                            }))
                             .collect::<Vec<_>>()
                             .join("\n")),
                     }
@@ -327,7 +328,7 @@ fn inventory_actions(
                 let text = match result {
                     Ok(Ok(text)) => text,
                     Ok(Err(e)) => e.to_string(),
-                    Err(_) => "Error al consultar el sistema".into(),
+                    Err(_) => tr("The system could not be read").into(),
                 };
                 view.buffer().set_text(&text);
                 controls.set_sensitive(true);
@@ -337,8 +338,10 @@ fn inventory_actions(
     }
     reference.add_row(
         &adw::ActionRow::builder()
-            .title("Inventario del sistema")
-            .subtitle("Incluye el arranque, las claves, los módulos y los servicios.")
+            .title(tr("System inventory"))
+            .subtitle(tr(
+                "It includes the boot, the keys, the modules and the services.",
+            ))
             .build(),
     );
     reference.add_row(&buttons);
@@ -370,29 +373,29 @@ mod tests {
     #[test]
     fn only_a_full_comparison_reports_a_match() {
         let mut data = sample();
-        assert!(reference_text(&data).contains("coinciden"));
+        assert!(reference_text(&data).contains("match"));
         data.databases[2].comparison = Comparison::Changed;
         data.databases[3].comparison = Comparison::Unknown;
         let note = reference_text(&data);
-        assert!(note.contains("db") && note.contains("MOK") && !note.contains("coinciden"));
+        assert!(note.contains("db") && note.contains("MOK") && !note.contains("match"));
         data.reference = Err(std::io::ErrorKind::PermissionDenied.into());
-        assert!(reference_text(&data).contains("permisos"));
+        assert!(reference_text(&data).contains("permission"));
         data.reference = Err(std::io::ErrorKind::NotFound.into());
-        assert!(reference_text(&data).contains("Sin referencia"));
+        assert!(reference_text(&data).contains("No reference"));
     }
 
     #[test]
     fn a_comparison_puts_what_needs_review_first() {
         let mut review = Review::default();
-        assert!(comparison(&review).starts_with("Sin cambios"));
+        assert!(comparison(&review).starts_with("No changes"));
         review.update.push("Kernel · a → b".into());
-        assert!(!comparison(&review).contains("Por revisar"));
+        assert!(!comparison(&review).contains("To review"));
         review
             .pending
             .push(("db".into(), "db SHA256 · c → d".into()));
         assert_eq!(
             comparison(&review),
-            "Por revisar\ndb SHA256 · c → d\n\nPor la actualización del sistema\nKernel · a → b"
+            "To review\ndb SHA256 · c → d\n\nFrom the system update\nKernel · a → b"
         );
     }
 
@@ -417,11 +420,8 @@ mod tests {
             .unwrap()
             .hashes
             .push("test".into());
-        assert_eq!(
-            summary(&data),
-            "1 certificado · 1 con fecha vencida · 1 revocación"
-        );
+        assert_eq!(summary(&data), "1 certificate · 1 expired · 1 revocation");
         data.databases[1].entries = None;
-        assert_eq!(summary(&data), "1 revocación · Información incompleta");
+        assert_eq!(summary(&data), "1 revocation · Incomplete information");
     }
 }

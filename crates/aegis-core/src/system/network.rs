@@ -2,6 +2,7 @@ use super::{Plan, checked};
 use crate::{
     config::AegisConfig, dns_config::*, env::SystemEnv, opensnitch_config::*, vpn_config::*,
 };
+use crate::{l10n::tr, trf};
 use anyhow::{Result, ensure};
 use std::path::Path;
 
@@ -9,7 +10,7 @@ fn local_socket(text: &str) -> Result<std::net::SocketAddrV4> {
     let addr: std::net::SocketAddrV4 = text.parse()?;
     ensure!(
         addr.ip().is_loopback() && addr.port() != 0,
-        "Se requiere una dirección DNS local válida"
+        tr("A valid local DNS address is required")
     );
     Ok(addr)
 }
@@ -24,7 +25,7 @@ pub(super) fn dns(
     let (dns, api) = (local_socket(dns)?, local_socket(api)?);
     ensure!(
         dns.port() != api.port(),
-        "El puerto de DNS coincide con el de la API"
+        tr("The DNS port is the same as the one of the API")
     );
     validate_dns_settings(settings).map_err(anyhow::Error::msg)?;
     let cfg = AegisConfig {
@@ -90,7 +91,7 @@ pub(super) fn dns(
             let links = env.run_cmd("ip", &["-o", "link", "show", "up"])?;
             ensure!(
                 links.success,
-                "No se pudieron consultar las interfaces de red"
+                tr("The network interfaces could not be read")
             );
             for line in links.stdout.lines() {
                 let Some(dev) = line.split(": ").nth(1).and_then(|s| s.split('@').next()) else {
@@ -151,13 +152,13 @@ pub(super) fn opensnitch(
                         && ["FwOptions", "Rules", "Internal"]
                             .iter()
                             .all(|key| json.get(key).is_none_or(|v| v.is_object())),
-                    "El archivo de OpenSnitch contiene ajustes no válidos"
+                    tr("The OpenSnitch file contains invalid settings")
                 );
             }
             let merged = merge_opensnitch_config(previous, settings).map_err(anyhow::Error::msg)?;
             ensure!(
                 &parse_opensnitch_settings(&merged) == settings,
-                "No se pueden verificar los ajustes de OpenSnitch"
+                tr("The OpenSnitch settings cannot be verified")
             );
             Ok(Some(merged))
         })?,
@@ -165,7 +166,7 @@ pub(super) fn opensnitch(
             let name = validate_rule_filename(name).map_err(anyhow::Error::msg)?;
             plan.set(&format!("{OPENSNITCH_RULES_DIR}/{name}"), None, 0o644)?;
         }
-        _ => anyhow::bail!("Solicitud de OpenSnitch no válida"),
+        _ => anyhow::bail!(tr("Invalid OpenSnitch request")),
     }
     let unit = detect_opensnitch_unit(env);
     let active = env.service_is_active(&unit, false);
@@ -174,7 +175,7 @@ pub(super) fn opensnitch(
             checked(env, "systemctl", &["restart", &unit])?;
             ensure!(
                 env.service_is_active(&unit, false),
-                "OpenSnitch dejó de responder"
+                tr("OpenSnitch stopped answering")
             );
         }
         Ok(())
@@ -192,13 +193,13 @@ pub(super) fn cidr(
             && interface
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)),
-        "Interfaz VPN no válida"
+        tr("Invalid VPN interface")
     );
     for entry in entries {
         ensure!(
             normalize_ipv4_cidr(&entry.cidr).map_err(anyhow::Error::msg)? == entry.cidr
                 && !entry.label.chars().any(char::is_control),
-            "Regla CIDR no válida"
+            tr("Invalid CIDR rule")
         );
     }
     let conf = render_cidr_conf(entries);
@@ -217,8 +218,7 @@ pub(super) fn cidr(
         let out = crate::sys::run_cmd_with_stdin("nft", &["-c", "-f", "-"], nft)?;
         ensure!(
             out.success,
-            "Reglas de nftables no válidas. {}",
-            out.stderr.trim()
+            trf!("Invalid nftables rules. {error}", error = out.stderr.trim())
         );
     }
     let reload = || {

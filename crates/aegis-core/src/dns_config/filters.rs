@@ -1,3 +1,4 @@
+use crate::{l10n::tr, trn};
 use serde::{Deserialize, Serialize};
 
 pub const THREAT_INTEL_TIF_URL: &str =
@@ -38,7 +39,7 @@ impl FilterProvider {
 
     pub fn label(self) -> &'static str {
         match self {
-            FilterProvider::None => "Ninguno (sin lista curada)",
+            FilterProvider::None => tr("None (no curated list)"),
             FilterProvider::HaGeZi => "HaGeZi",
             FilterProvider::Oisd => "OISD",
             FilterProvider::OneHosts => "1Hosts (badmojr)",
@@ -49,23 +50,23 @@ impl FilterProvider {
 
     pub fn description(self) -> &'static str {
         match self {
-            FilterProvider::None => {
-                "No usa listas curadas de anuncios; puedes combinarlo con antimalware o listas propias"
-            }
+            FilterProvider::None => tr(
+                "Uses no curated ad lists; you can combine it with malware protection or lists of your own",
+            ),
             FilterProvider::HaGeZi => {
-                "Listas modulares muy mantenidas contra anuncios, rastreadores y telemetría"
+                tr("Well-maintained modular lists against ads, trackers and telemetry")
             }
             FilterProvider::Oisd => {
-                "Enfoque de mínimos falsos positivos pensado para uso diario sin romper webs"
+                tr("Aims for minimal false positives, for daily use without breaking websites")
             }
             FilterProvider::OneHosts => {
-                "Bloqueo por dominios desde equilibrado (Lite) hasta muy agresivo (Xtra)"
+                tr("Blocks by domain, from balanced (Lite) to very aggressive (Xtra)")
             }
             FilterProvider::StevenBlack => {
-                "Lista clásica unificada en formato hosts contra adware y malware"
+                tr("Classic unified list in hosts format against adware and malware")
             }
             FilterProvider::AdGuard => {
-                "Filtro DNS oficial de AdGuard contra anuncios, rastreadores y telemetría"
+                tr("Official DNS filter of AdGuard against ads, trackers and telemetry")
             }
         }
     }
@@ -180,23 +181,23 @@ impl CuratedBlocklist {
 
     pub fn level_label(self) -> &'static str {
         match self {
-            CuratedBlocklist::HageziLight => "Ligero (Light)",
-            CuratedBlocklist::HageziNormal => "Equilibrado (Normal)",
-            CuratedBlocklist::HageziPro => "Estricto (PRO)",
-            CuratedBlocklist::HageziProPlus => "Muy estricto (PRO++)",
-            CuratedBlocklist::HageziUltimate => "Máximo (Ultimate)",
-            CuratedBlocklist::OisdSmall => "Small (anuncios básicos)",
-            CuratedBlocklist::OisdBig => "Big (protección completa)",
-            CuratedBlocklist::OneHostsLite => "Lite (equilibrado)",
-            CuratedBlocklist::OneHostsXtra => "Xtra (agresivo)",
-            CuratedBlocklist::StevenBlackUnified => "Unificado (Adware + Malware)",
-            CuratedBlocklist::AdGuardDnsFilter => "Filtro DNS oficial",
+            CuratedBlocklist::HageziLight => tr("Light"),
+            CuratedBlocklist::HageziNormal => tr("Balanced (Normal)"),
+            CuratedBlocklist::HageziPro => tr("Strict (PRO)"),
+            CuratedBlocklist::HageziProPlus => tr("Very strict (PRO++)"),
+            CuratedBlocklist::HageziUltimate => tr("Maximum (Ultimate)"),
+            CuratedBlocklist::OisdSmall => tr("Small (basic ads)"),
+            CuratedBlocklist::OisdBig => tr("Big (full protection)"),
+            CuratedBlocklist::OneHostsLite => tr("Lite (balanced)"),
+            CuratedBlocklist::OneHostsXtra => tr("Xtra (aggressive)"),
+            CuratedBlocklist::StevenBlackUnified => tr("Unified (Adware + Malware)"),
+            CuratedBlocklist::AdGuardDnsFilter => tr("Official DNS filter"),
         }
     }
 
     pub fn full_label(self) -> &'static str {
         match self {
-            CuratedBlocklist::HageziLight => "HaGeZi Ligero",
+            CuratedBlocklist::HageziLight => tr("HaGeZi Light"),
             CuratedBlocklist::HageziNormal => "HaGeZi Normal",
             CuratedBlocklist::HageziPro => "HaGeZi PRO",
             CuratedBlocklist::HageziProPlus => "HaGeZi PRO++",
@@ -205,41 +206,43 @@ impl CuratedBlocklist {
             CuratedBlocklist::OisdBig => "OISD Big",
             CuratedBlocklist::OneHostsLite => "1Hosts Lite",
             CuratedBlocklist::OneHostsXtra => "1Hosts Xtra",
-            CuratedBlocklist::StevenBlackUnified => "StevenBlack Unificado",
+            CuratedBlocklist::StevenBlackUnified => tr("StevenBlack Unified"),
             CuratedBlocklist::AdGuardDnsFilter => "AdGuard DNS",
         }
     }
 
     pub fn description(self) -> &'static str {
         match self {
-            CuratedBlocklist::HageziLight => "Anuncios y rastreadores básicos sin afectar a webs",
+            CuratedBlocklist::HageziLight => {
+                tr("Basic ads and trackers without affecting websites")
+            }
             CuratedBlocklist::HageziNormal => {
-                "Equilibrio recomendado para uso diario: anuncios, rastreadores y telemetría"
+                tr("Recommended balance for daily use: ads, trackers and telemetry")
             }
             CuratedBlocklist::HageziPro => {
-                "Privacidad fuerte contra anuncios, rastreadores y telemetría del sistema"
+                tr("Strong privacy against ads, trackers and system telemetry")
             }
             CuratedBlocklist::HageziProPlus => {
-                "Bloqueo agresivo de privacidad con muy pocos falsos positivos"
+                tr("Aggressive privacy blocking with very few false positives")
             }
             CuratedBlocklist::HageziUltimate => {
-                "Bloqueo extremo; puede requerir añadir dominios a la lista de permitidos"
+                tr("Extreme blocking; you may have to add domains to the allowlist")
             }
-            CuratedBlocklist::OisdSmall => "Lista ligera centrada en anuncios principales",
+            CuratedBlocklist::OisdSmall => tr("Light list focused on the main ads"),
             CuratedBlocklist::OisdBig => {
-                "Anuncios, rastreadores, telemetría y phishing con mínimos falsos positivos"
+                tr("Ads, trackers, telemetry and phishing with minimal false positives")
             }
             CuratedBlocklist::OneHostsLite => {
-                "Bloqueo equilibrado de anuncios y rastreadores listo para usar"
+                tr("Balanced blocking of ads and trackers, ready to use")
             }
             CuratedBlocklist::OneHostsXtra => {
-                "Bloqueo muy estricto; puede requerir excepciones manuales"
+                tr("Very strict blocking; it may need manual exceptions")
             }
             CuratedBlocklist::StevenBlackUnified => {
-                "Lista hosts clásica consolidada contra adware y malware"
+                tr("Classic consolidated hosts list against adware and malware")
             }
             CuratedBlocklist::AdGuardDnsFilter => {
-                "Lista oficial simplificada de AdGuard contra anuncios y rastreadores"
+                tr("Simplified official AdGuard list against ads and trackers")
             }
         }
     }
@@ -361,33 +364,31 @@ impl DnsFilteringSettings {
 
     pub fn summary_label(&self) -> String {
         if !self.enabled {
-            return "Desactivado".to_string();
+            return tr("Off").to_string();
         }
         let mut parts = Vec::new();
         if let Some(list) = self.curated {
             parts.push(list.full_label().to_string());
         }
         if self.threat_intel {
-            parts.push("Antimalware (TIF)".to_string());
+            parts.push(tr("Anti-malware (TIF)").to_string());
         }
         if !self.custom_lists.is_empty() {
-            let n = self.custom_lists.len();
-            parts.push(if n == 1 {
-                "1 lista personalizada".to_string()
-            } else {
-                format!("{n} listas personalizadas")
-            });
+            parts.push(trn!(
+                self.custom_lists.len(),
+                "1 custom list",
+                "{n} custom lists"
+            ));
         }
         if !self.manual_denylist.is_empty() {
-            let n = self.manual_denylist.len();
-            parts.push(if n == 1 {
-                "1 bloqueo manual".to_string()
-            } else {
-                format!("{n} bloqueos manuales")
-            });
+            parts.push(trn!(
+                self.manual_denylist.len(),
+                "1 manual block",
+                "{n} manual blocks"
+            ));
         }
         if parts.is_empty() {
-            "Activado sin fuentes".to_string()
+            tr("On without sources").to_string()
         } else {
             parts.join(" + ")
         }

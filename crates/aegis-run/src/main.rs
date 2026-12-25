@@ -1,6 +1,7 @@
 use aegis_core::landlock_sandbox::{
     MIN_LANDLOCK_ABI, SandboxPolicy, SandboxProfile, exec_sandboxed, landlock_abi_version,
 };
+use aegis_core::{l10n::tr, trf};
 use anyhow::{Context, Result, bail};
 use clap::Parser;
 use std::path::{Path, PathBuf};
@@ -87,15 +88,23 @@ fn main() -> Result<ExitCode> {
             println!(
                 "  Kernel Landlock ABI : {}",
                 if abi >= MIN_LANDLOCK_ABI {
-                    format!("v{abi} (activo)")
+                    trf!("v{abi} (on)", abi)
                 } else {
-                    format!("v{abi} (insuficiente, se requiere ABI {MIN_LANDLOCK_ABI})")
+                    trf!(
+                        "v{abi} (not enough, ABI {needed} is required)",
+                        abi,
+                        needed = MIN_LANDLOCK_ABI
+                    )
                 }
             );
             println!(
-                "  Requisitos          : TCP, UDP, sockets Unix y señales (ABI {MIN_LANDLOCK_ABI}+)"
+                "{}",
+                trf!(
+                    "  Requirements        : TCP, UDP, Unix sockets and signals (ABI {needed}+)",
+                    needed = MIN_LANDLOCK_ABI
+                )
             );
-            println!("  Perfiles integrados :");
+            println!("{}", tr("  Built-in profiles   :"));
             println!("    - strict : {}", SandboxProfile::Strict.label());
             println!("    - dev    : {}", SandboxProfile::Dev.label());
             println!("    - media  : {}", SandboxProfile::Media.label());
@@ -104,14 +113,16 @@ fn main() -> Result<ExitCode> {
     }
 
     let profile = SandboxProfile::parse(&cli.profile).with_context(|| {
-        format!(
-            "perfil desconocido `{}` (usa strict, dev o media)",
-            cli.profile
+        trf!(
+            "unknown profile `{profile}` (use strict, dev or media)",
+            profile = cli.profile
         )
     })?;
 
     if cli.command.is_empty() && !cli.dry_run {
-        bail!("debes indicar un comando tras `--`, p.ej.: aegis-run --profile strict -- ls -la");
+        bail!(tr(
+            "you must give a command after `--`, e.g.: aegis-run --profile strict -- ls -la"
+        ));
     }
 
     if !cli.private_tmp {
@@ -125,9 +136,12 @@ fn main() -> Result<ExitCode> {
             let _ = std::process::Command::new("/usr/bin/kdialog")
                 .args([
                     "--title",
-                    "Aegis",
+                    tr("Security"),
                     "--error",
-                    &format!("Error al ejecutar en aislamiento.\n{failure}"),
+                    &trf!(
+                        "It could not be run in isolation.\n{error}",
+                        error = failure
+                    ),
                 ])
                 .status();
         }
@@ -136,7 +150,8 @@ fn main() -> Result<ExitCode> {
         return Ok(exit_code(status));
     }
 
-    let cwd = std::env::current_dir().context("No se pudo identificar el directorio de trabajo")?;
+    let cwd =
+        std::env::current_dir().context(tr("The working directory could not be identified"))?;
     let home = std::env::var("HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|_| PathBuf::from("/root"));
@@ -198,10 +213,10 @@ fn exit_code(status: ExitStatus) -> ExitCode {
 fn describe_failure(status: ExitStatus) -> String {
     use std::os::unix::process::ExitStatusExt;
     match status.signal() {
-        Some(signal) => format!("El programa se interrumpió con la señal {signal}."),
-        None => format!(
-            "El programa terminó con el código {}. Puede necesitar archivos adicionales o permisos incompatibles con este perfil.",
-            status.code().unwrap_or(1)
+        Some(signal) => trf!("The program was interrupted by signal {signal}.", signal),
+        None => trf!(
+            "The program ended with code {code}. It may need additional files or permissions that this profile does not allow.",
+            code = status.code().unwrap_or(1)
         ),
     }
 }
@@ -285,10 +300,12 @@ fn resolve_program(program: &String) -> Result<PathBuf> {
     use std::os::unix::fs::PermissionsExt;
     let program = PathBuf::from(program)
         .canonicalize()
-        .context("No se encuentra el ejecutable seleccionado")?;
+        .context(tr("The selected executable was not found"))?;
     let meta = program.metadata()?;
     if !meta.is_file() || meta.permissions().mode() & 0o111 == 0 {
-        bail!("El archivo no es ejecutable. Revisa sus permisos en Propiedades de Dolphin.");
+        bail!(tr(
+            "The file is not executable. Check its permissions in the Dolphin properties."
+        ));
     }
     Ok(program)
 }
@@ -305,39 +322,42 @@ fn is_appimage(program: &Path) -> bool {
 fn print_policy(policy: &SandboxPolicy, cmd: &[String], to_stderr: bool) {
     let mut out = String::new();
     let abi = landlock_abi_version().unwrap_or(0);
-    out.push_str(&format!(
-        "[aegis-run] Landlock ABI v{abi} | perfil: {}\n",
-        policy.profile.label()
+    out.push_str(&trf!(
+        "[aegis-run] Landlock ABI v{abi} | profile: {profile}\n",
+        profile = policy.profile.label(),
+        abi
     ));
-    out.push_str("  Solo lectura (RO):\n");
+    out.push_str(tr("  Read only (RO):\n"));
     for p in &policy.ro_paths {
         out.push_str(&format!("    - {}\n", p.display()));
     }
-    out.push_str("  Lectura/Escritura (RW):\n");
+    out.push_str(tr("  Read/Write (RW):\n"));
     for p in &policy.rw_paths {
         out.push_str(&format!("    - {}\n", p.display()));
     }
-    out.push_str(
-        "  Señales y sockets Unix externos bloqueados, excepto estos sockets de escritorio:\n",
-    );
+    out.push_str(tr(
+        "  External signals and Unix sockets blocked, except these desktop sockets:\n",
+    ));
     for path in &policy.unix_sockets {
         out.push_str(&format!("    - {}\n", path.display()));
     }
     if policy.restrict_tcp {
-        out.push_str("  UDP bloqueado\n");
+        out.push_str(tr("  UDP blocked\n"));
     }
     if !policy.restrict_tcp {
-        out.push_str("  Red TCP y UDP: sin restricción Landlock (--allow-net)\n");
+        out.push_str(tr(
+            "  TCP and UDP network: without Landlock restriction (--allow-net)\n",
+        ));
     } else if policy.allowed_tcp_ports.is_empty() {
-        out.push_str("  Red TCP: BLOQUEADA (0 puertos permitidos)\n");
+        out.push_str(tr("  TCP network: BLOCKED (0 ports allowed)\n"));
     } else {
-        out.push_str(&format!(
-            "  Red TCP permitida: {:?}\n",
-            policy.allowed_tcp_ports
+        out.push_str(&trf!(
+            "  TCP network allowed: {ports}\n",
+            ports = format_args!("{:?}", policy.allowed_tcp_ports)
         ));
     }
     if !cmd.is_empty() {
-        out.push_str(&format!("  Comando: {}\n", cmd.join(" ")));
+        out.push_str(&trf!("  Command: {cmd}\n", cmd = cmd.join(" ")));
     }
     if to_stderr {
         eprint!("{out}");

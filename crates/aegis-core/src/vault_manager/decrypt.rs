@@ -8,6 +8,7 @@ use super::validation::validate_flatpak_id;
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;
 use crate::wallet;
+use crate::{l10n::tr, trf};
 use std::fs;
 use std::path::PathBuf;
 use zeroize::Zeroizing;
@@ -47,8 +48,10 @@ pub fn decrypt_flatpak_app_with_env(
         return ActionOutcome {
             action_id,
             success: false,
-            message: "El cifrado de esta aplicación está a medias. Reanúdalo antes de quitarlo."
-                .into(),
+            message: tr(
+                "The encryption of this application is half done. Resume it before removing it.",
+            )
+            .into(),
         };
     }
 
@@ -74,7 +77,7 @@ pub fn decrypt_flatpak_app_with_env(
         return ActionOutcome {
             action_id,
             success: false,
-            message: "La ruta registrada no coincide con la bóveda de esta aplicación.".into(),
+            message: tr("The registered path does not match the vault of this application.").into(),
         };
     }
     let real_enc_dir = env.resolve_path(&enc_dir);
@@ -106,7 +109,7 @@ pub fn decrypt_flatpak_app_with_env(
         return ActionOutcome {
             action_id,
             success: false,
-            message: "Cierra la bóveda y selecciona Monitorización antes de quitar el cifrado."
+            message: tr("Close the vault and select Monitoring before removing the encryption.")
                 .into(),
         };
     }
@@ -236,7 +239,7 @@ pub fn decrypt_flatpak_app_with_env(
                 return ActionOutcome {
                     action_id,
                     success: false,
-                    message: format!("No se pudo preparar la restauración. {e}"),
+                    message: trf!("The restoration could not be prepared. {error}", error = e),
                 };
             }
         };
@@ -277,14 +280,17 @@ pub fn decrypt_flatpak_app_with_env(
             let _ = unmount_fuse_path_with_env(&app_dir, env);
         }
         let note = if cleaned.is_err() {
-            format!(" Revisa la copia sin cifrar en {}.", restore_dir.display())
+            trf!(
+                " Check the unencrypted copy in {path}.",
+                path = restore_dir.display()
+            )
         } else {
             String::new()
         };
         return ActionOutcome {
             action_id,
             success: false,
-            message: format!("Se conserva la bóveda. {e}.{note}"),
+            message: trf!("The vault is kept. {error}.{note}", error = e, note),
         };
     }
 
@@ -316,7 +322,7 @@ pub fn decrypt_flatpak_app_with_env(
         anyhow::ensure!(
             !super::recovery::mounted_below_path(&real_app_dir)
                 && fs::read_dir(&real_app_dir)?.next().is_none(),
-            "El punto de montaje contiene otros archivos"
+            tr("The mount point contains other files")
         );
         migration::exchange(&real_restore_dir, &real_app_dir)?;
         fs::remove_dir(&real_restore_dir)?;
@@ -326,10 +332,11 @@ pub fn decrypt_flatpak_app_with_env(
         return ActionOutcome {
             action_id,
             success: false,
-            message: format!(
-                "Se conserva la bóveda. Revisa las carpetas {} y {}. {e}",
-                restore_dir.display(),
-                app_dir.display()
+            message: trf!(
+                "The vault is kept. Check the folders {first} and {second}. {error}",
+                first = restore_dir.display(),
+                second = app_dir.display(),
+                error = e
             ),
         };
     }
@@ -344,29 +351,31 @@ pub fn decrypt_flatpak_app_with_env(
     unwrap_autostart_with_env(app_id, env);
     // Keep the key if the encrypted files cannot be removed.
     if let Err(e) = fs::remove_dir_all(&real_enc_dir) {
-        cleanup_notes.push(format!("carpeta cifrada · {e}"));
+        cleanup_notes.push(trf!("encrypted folder · {error}", error = e));
     } else if let Some(ref mpw) = master_pw_for_cleanup
         && let Err(e) = wallet::remove_vault_key_with_env(app_id, mpw, env)
     {
-        cleanup_notes.push(format!("clave de la cartera · {e}"));
+        cleanup_notes.push(trf!("key of the wallet · {error}", error = e));
     }
 
     let success = cleanup_notes.is_empty();
     let suffix = if cleanup_notes.is_empty() {
-        "Se ha retirado la bóveda.".to_string()
+        tr("The vault has been removed.").to_string()
     } else {
-        format!(
-            "Quedan elementos pendientes de limpieza ({}).",
-            cleanup_notes.join("; ")
+        trf!(
+            "There are items left to clean up ({items}).",
+            items = cleanup_notes.join("; ")
         )
     };
 
     ActionOutcome {
         action_id,
         success,
-        message: format!(
-            "Datos de {app_id} restaurados sin cifrar en {}. {suffix}",
-            app_dir.display()
+        message: trf!(
+            "Data of {id} restored unencrypted in {path}. {note}",
+            path = app_dir.display(),
+            id = app_id,
+            note = suffix
         ),
     }
 }

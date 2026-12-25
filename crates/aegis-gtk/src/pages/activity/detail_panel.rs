@@ -3,6 +3,7 @@ use crate::diagnostics::page_label;
 use crate::ui_helpers::AppCtx;
 use adw::prelude::*;
 use aegis_core::edr;
+use aegis_core::{l10n::tr, trf};
 use gtk4 as gtk;
 use libadwaita as adw;
 use std::cell::RefCell;
@@ -42,7 +43,7 @@ impl DetailPanel {
 
         let close_btn = gtk::Button::from_icon_name("window-close-symbolic");
         close_btn.add_css_class("flat");
-        close_btn.set_tooltip_text(Some("Cerrar panel de detalle"));
+        close_btn.set_tooltip_text(Some(tr("Close the detail panel")));
         {
             let root_cl = root.clone();
             let cb_slot = Rc::clone(&on_close);
@@ -138,7 +139,7 @@ impl DetailPanel {
             && live.is_heuristic
         {
             if let Some(pid) = live.pid {
-                let kill_btn = gtk::Button::with_label(&format!("Finalizar PID {pid}"));
+                let kill_btn = gtk::Button::with_label(&trf!("End PID {pid}", pid));
                 kill_btn.add_css_class("destructive-action");
                 let c2 = self.ctx.clone();
                 let mutated = Rc::clone(&self.on_mutated);
@@ -161,7 +162,7 @@ impl DetailPanel {
             }
 
             if !live.process_name.is_empty() {
-                let allow_btn = gtk::Button::with_label("Permitir proceso");
+                let allow_btn = gtk::Button::with_label(tr("Allow process"));
                 let pname = live.process_name.clone();
                 let c2 = self.ctx.clone();
                 let mutated = Rc::clone(&self.on_mutated);
@@ -187,7 +188,8 @@ impl DetailPanel {
 
         // Direct jump to related section
         if let Some(ref target) = entry.target_page {
-            let jump_btn = gtk::Button::with_label(&format!("Ir a {}", page_label(target)));
+            let jump_btn =
+                gtk::Button::with_label(&trf!("Go to {page}", page = page_label(target)));
             jump_btn.add_css_class("flat");
             let c2 = self.ctx.clone();
             let dest = target.clone();
@@ -200,7 +202,7 @@ impl DetailPanel {
 
         // Copy raw technical payload
         let copy_payload = build_detail_text(entry);
-        let copy_btn = gtk::Button::with_label("Copiar");
+        let copy_btn = gtk::Button::with_label(tr("Copy"));
         copy_btn.add_css_class("flat");
         {
             let text = copy_payload.clone();
@@ -208,7 +210,7 @@ impl DetailPanel {
             copy_btn.connect_clicked(move |_| {
                 if let Some(display) = gtk::gdk::Display::default() {
                     display.clipboard().set_text(&text);
-                    c2.toast("Detalles copiados al portapapeles");
+                    c2.toast(tr("Details copied to the clipboard"));
                 }
             });
         }
@@ -232,9 +234,10 @@ fn build_detail_text(entry: &LogEntry) -> String {
         && !live.exe_path.is_empty()
         && !text.contains(&live.exe_path)
     {
-        text.push_str(&format!(
-            "\nProceso: {} ({})",
-            live.process_name, live.exe_path
+        text.push_str(&trf!(
+            "\nProcess: {process} ({path})",
+            process = live.process_name,
+            path = live.exe_path
         ));
     }
     text

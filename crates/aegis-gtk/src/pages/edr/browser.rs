@@ -1,5 +1,6 @@
 use crate::ui_helpers::{AppCtx, RefreshSlot};
 use aegis_core::edr::browser::{BROWSERS, Mode, Shield};
+use aegis_core::{l10n::tr, trf};
 use gtk4 as gtk;
 use libadwaita::{self as adw, prelude::*};
 use std::{cell::RefCell, rc::Rc};
@@ -9,14 +10,14 @@ const MODES: [Mode; 3] = [Mode::Monitor, Mode::Protect, Mode::Strict];
 fn description(mode: Mode) -> &'static str {
     match mode {
         Mode::Monitor => {
-            "Registra aperturas sin cerrar procesos. Retira el bloqueo de este escudo."
+            tr("Records accesses without closing processes. Removes the block of this shield.")
         }
-        Mode::Protect => {
-            "Cierra lectores no autorizados en los navegadores seleccionados. Los procesos con UID efectivo 0 quedan exentos."
-        }
-        Mode::Strict => {
-            "Cierra lectores no autorizados incluso si se ejecutan como root. Las rutas autorizadas se permiten también para root."
-        }
+        Mode::Protect => tr(
+            "Closes unauthorized readers in the selected browsers. Processes with effective UID 0 are exempt.",
+        ),
+        Mode::Strict => tr(
+            "Closes unauthorized readers even if they run as root. The authorized paths are also allowed for root.",
+        ),
     }
 }
 
@@ -41,7 +42,7 @@ impl Controls {
     pub fn update(&self, config: Option<&Shield>, sensor_active: bool) {
         let Some(cfg) = config else {
             self.status
-                .set_subtitle("Política sin verificar. Revisa el archivo del escudo.");
+                .set_subtitle(tr("Policy not verified. Check the file of the shield."));
             self.status.set_sensitive(false);
             self.saved.replace(None);
             return;
@@ -49,11 +50,12 @@ impl Controls {
         let suffix = if sensor_active {
             ""
         } else {
-            " · Sensor detenido"
+            tr(" · Sensor stopped")
         };
-        self.status.set_subtitle(&format!(
-            "Configuración guardada · {}{suffix}",
-            cfg.mode.label()
+        self.status.set_subtitle(&trf!(
+            "Saved configuration · {mode}{suffix}",
+            mode = cfg.mode.label(),
+            suffix
         ));
         self.status.set_sensitive(true);
         // Keep drafts across polling. An external change must refresh paths and mode together.
@@ -77,28 +79,31 @@ impl Controls {
 
 pub(super) fn group(ctx: &AppCtx, refresh: RefreshSlot) -> (adw::PreferencesGroup, Controls) {
     let group = adw::PreferencesGroup::builder()
-        .title("Escudo de credenciales del navegador")
+        .title(tr("Browser credential shield"))
         .build();
     let status = adw::ExpanderRow::builder()
-        .title("Cookies, contraseñas y sesiones")
-        .subtitle("Consultando la política…")
+        .title(tr("Cookies, passwords and sessions"))
+        .subtitle(tr("Reading the policy…"))
         .build();
     group.add(&status);
     status.set_sensitive(false);
     let saved = Rc::new(RefCell::new(None::<Shield>));
-    let mode = adw::ComboRow::builder().title("Modo").build();
+    let mode = adw::ComboRow::builder().title(tr("Mode")).build();
     mode.set_model(Some(&gtk::StringList::new(&MODES.map(Mode::label))));
 
     status.add_row(&mode);
-    let help=adw::ActionRow::builder().title("Aplicaciones autorizadas")
-        .subtitle("Selecciona navegadores y escribe las rutas exactas vistas en Actividad, separadas por comas. Las rutas de ejemplo pueden variar. Los demás navegadores solo se monitorizan.")
+    let help=adw::ActionRow::builder().title(tr("Authorized applications"))
+        .subtitle(tr("Select browsers and write the exact paths seen in Activity, separated by commas. The example paths may vary. The other browsers are only monitored."))
         .build();
     status.add_row(&help);
     let mut fields = Vec::new();
     for browser in BROWSERS {
         let row = adw::EntryRow::builder().title(browser.label).build();
         let toggle = gtk::CheckButton::builder()
-            .tooltip_text(format!("Aplicar bloqueo a {}", browser.label))
+            .tooltip_text(trf!(
+                "Apply the block to {browser}",
+                browser = browser.label
+            ))
             .build();
         toggle.update_property(&[gtk::accessible::Property::Label(browser.label)]);
         row.add_prefix(&toggle);
@@ -110,11 +115,13 @@ pub(super) fn group(ctx: &AppCtx, refresh: RefreshSlot) -> (adw::PreferencesGrou
         fields.push((browser, toggle, row));
     }
     let footer = adw::ActionRow::builder()
-        .title("Política de Tetragon")
-        .subtitle("El cambio se conserva tras reiniciar. Aplicarlo reinicia el sensor.")
+        .title(tr("Tetragon policy"))
+        .subtitle(tr(
+            "The change is kept after a restart. Applying it restarts the sensor.",
+        ))
         .build();
     let apply = gtk::Button::builder()
-        .label("Revisar cambios")
+        .label(tr("Review changes"))
         .valign(gtk::Align::Center)
         .build();
     apply.add_css_class("suggested-action");
@@ -172,7 +179,9 @@ pub(super) fn group(ctx: &AppCtx, refresh: RefreshSlot) -> (adw::PreferencesGrou
                 return;
             };
             if Shield::installed().as_ref().ok() != Some(&expected) {
-                c.toast("La configuración cambió. Revisa las excepciones de nuevo.");
+                c.toast(tr(
+                    "The configuration has changed. Check the exceptions again.",
+                ));
                 if let Some(refresh) = refresh.borrow().as_ref() {
                     refresh();
                 }
@@ -206,14 +215,14 @@ fn confirmation(cfg: &Shield) -> adw::AlertDialog {
                 text.push_str(&format!("\n\n{}\n{}", browser.label, paths.join("\n")));
             }
         }
-        text.push_str("\n\nComprueba las rutas antes de aplicar. Una ruta incorrecta puede cerrar el navegador y perder trabajo. La excepción identifica una ruta, no verifica la firma del ejecutable.");
+        text.push_str(tr("\n\nCheck the paths before applying. A wrong path can close the browser and lose work. The exception identifies a path; it does not verify the signature of the executable."));
     }
     let dialog = adw::AlertDialog::new(
-        Some(&format!("¿Aplicar «{}»?", cfg.mode.label())),
+        Some(&trf!("Apply “{mode}”?", mode = cfg.mode.label())),
         Some(&text),
     );
-    dialog.add_response("cancel", "Cancelar");
-    dialog.add_response("apply", "Aplicar");
+    dialog.add_response("cancel", tr("Cancel"));
+    dialog.add_response("apply", tr("Apply"));
     dialog.set_default_response(Some("cancel"));
     dialog.set_close_response("cancel");
     if cfg.mode != Mode::Monitor {

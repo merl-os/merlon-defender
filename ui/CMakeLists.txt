@@ -24,6 +24,7 @@ add_compile_options(-Wno-missing-field-initializers)
 
 # The engine. Cargo knows by itself whether there is something to build.
 set(ENGINE ${PROJECT_SOURCE_DIR}/../crates/aegis-capi)
+set(ENGINE_ICONS ${PROJECT_SOURCE_DIR}/../crates/aegis-core/icons)
 set(ENGINE_LIBRARY ${PROJECT_SOURCE_DIR}/../target/release/libaegis_capi.a)
 add_custom_target(engine_build
     COMMAND ${CARGO} build --release --locked --quiet -p aegis-capi
@@ -45,6 +46,5 @@ if(BUILD_TESTING)
 endif()
 
 ki18n_install(po)
-install(FILES data/merlon-security.svg data/merlon-security-warning.svg data/merlon-security-alert.svg DESTINATION ${KDE_INSTALL_ICONDIR}/hicolor/scalable/apps)
 
 feature_summary(WHAT ALL FATAL_ON_MISSING_REQUIRED_PACKAGES)

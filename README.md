@@ -1,4 +1,4 @@
-# Merlon Defender
+# Merlon Security
 
 [![CI](https://github.com/merl-os/merlon-defender/actions/workflows/ci.yml/badge.svg)](https://github.com/merl-os/merlon-defender/actions/workflows/ci.yml)
 
@@ -9,8 +9,8 @@ native GTK4 and Libadwaita interface.
 ![The overview page](docs/screenshot.png)
 
 > **Good to know**
-> - It was born as *Aegis*, and still uses that name in the app, the commands and the packages.
-> - The app is in Spanish for now, and the output of the commands mixes English and Spanish. A full translation is pending.
+> - It was born as *Aegis*, and still uses that name in the commands, the packages and its configuration files.
+> - It is in English and Spanish, following the language of the session. Some technical details of the checks are only in English.
 > - It is under active development. Changes to the network, the firewall and the kernel are real: try `--dry-run` first.
 
 ## What it does
@@ -91,6 +91,9 @@ Everything is built in a container that only sees this repository: no `$HOME`, v
 ./scripts/dev-container.sh release --offline
 tests/containers/run-distro-container-test.sh --matrix   # installs and rolls back on the five profiles
 ```
+
+The visible text is written in English in the code, and translated by hand in `po/<language>/aegis.po`. A test fails if any
+translation is missing or left over. To add a language, write its file and add a line to `CATALOGS`, in `crates/aegis-core/src/l10n.rs`.
 
 CI runs the same checks on every push: see [Continuous integration](docs/CI.md).
 

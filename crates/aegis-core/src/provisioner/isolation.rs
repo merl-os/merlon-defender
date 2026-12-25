@@ -3,6 +3,7 @@ use super::{ExecutedStep, ProvisionOptions};
 use crate::config::AegisConfig;
 use crate::distro::DistroProfile;
 use crate::env::SystemEnv;
+use crate::l10n::tr;
 use anyhow::Result;
 use std::path::Path;
 
@@ -27,7 +28,7 @@ pub(super) fn step_isolation_vaults(
         changed |= write_if_missing(
             env,
             &home.join(".local/bin/lanzar-con-boveda"),
-            LANZAR_CON_BOVEDA_SCRIPT,
+            &vault_launcher_script(),
             0o755,
             opts.dry_run,
         )?;
@@ -137,13 +138,11 @@ pub(super) fn step_isolation_vaults(
         id: "isolation-vaults".into(),
         module: "isolation".into(),
         description: match phase {
-            super::Phase::User => "Configurar los asistentes de usuario y Flatpak",
+            super::Phase::User => tr("Set up the user and Flatpak helpers"),
             super::Phase::System => {
-                "Configurar las políticas del navegador y los ajustes de Aegis del sistema"
+                tr("Set up the browser policies and the system settings of Aegis")
             }
-            super::Phase::Both => {
-                "Configurar el aislamiento de aplicaciones y las políticas del sistema"
-            }
+            super::Phase::Both => tr("Set up application isolation and the system policies"),
         }
         .into(),
         changed: changed || opts.dry_run,
@@ -155,7 +154,7 @@ pub(super) fn step_isolation_vaults(
 fn render_vault_autolockd_service(home: &Path) -> String {
     format!(
         "[Unit]
-Description=Monitor y autocierre inteligente de KDE Plasma Vaults
+Description=Monitor and automatic closing of KDE Plasma Vaults
 After=graphical-session.target
 
 [Service]
@@ -215,12 +214,34 @@ done
 exec bwrap "${BWRAP_ARGS[@]}" "$@"
 "#;
 
-const LANZAR_CON_BOVEDA_SCRIPT: &str = r##"#!/usr/bin/env bash
-# Wrapper de Aegis para lanzadores de escritorio y Universal Flatpak Vaulting:
-# Si la bóveda (clásica ~/Vaults/<Name> o directa ~/.var/app/<app_id>) no está montada,
-# dispara el desbloqueo (KDE Plasma Vault D-Bus o gocryptfs + kdialog/zenity) y solo
-# lanza la app cuando el punto de montaje FUSE está activo.
+/// The launcher, with its messages in the language of whoever installs it.
+fn vault_launcher_script() -> String {
+    [
+        ("@NOT_FOUND@", tr("Vault not found")),
+        (
+            "@NOT_FOUND_TEXT@",
+            tr("The vault “{name}” was not found in Plasma Vault."),
+        ),
+        ("@UNLOCK@", tr("Unlock vault “{name}”")),
+        ("@PASSWORD@", tr("Enter the password of “{name}”:")),
+    ]
+    .into_iter()
+    .fold(VAULT_LAUNCHER_SCRIPT.to_owned(), |script, (key, text)| {
+        script.replace(key, &format!("'{}'", text.replace('\'', r"'\''")))
+    })
+}
+
+const VAULT_LAUNCHER_SCRIPT: &str = r##"#!/usr/bin/env bash
+# Wrapper of Aegis for desktop launchers and Universal Flatpak Vaulting:
+# if the vault (classic ~/Vaults/<Name> or direct ~/.var/app/<app_id>) is not mounted,
+# it asks to unlock it (KDE Plasma Vault D-Bus or gocryptfs + kdialog/zenity) and only
+# starts the application when the FUSE mount point is active.
 set -euo pipefail
+
+NOT_FOUND=@NOT_FOUND@
+NOT_FOUND_TEXT=@NOT_FOUND_TEXT@
+UNLOCK=@UNLOCK@
+PASSWORD=@PASSWORD@
 
 VAULT_NAME="${VAULT_NAME:-Privado}"
 VAULT_DEVICE="${VAULT_DEVICE:-}"
@@ -230,7 +251,7 @@ AEGIS_WALLET_INDEX="${HOME}/.local/share/aegis/wallet-index.json"
 AEGIS_WALLET_FILE="${HOME}/.local/share/aegis/keyrings/v1/aegis-vaults.keyring"
 
 if [[ $# -lt 1 ]]; then
-  echo "Uso: $(basename "$0") <comando> [argumentos...]" >&2
+  echo "Usage: $(basename "$0") <command> [arguments...]" >&2
   exit 1
 fi
 
@@ -308,13 +329,12 @@ fi
 
 if [[ -z "${VAULT_DEVICE}" ]]; then
   if command -v kdialog >/dev/null 2>&1; then
-    kdialog --title "Bóveda no encontrada" \
-      --sorry "No se encontró la bóveda '${VAULT_NAME}' en Plasma Vaults."
+    kdialog --title "${NOT_FOUND}" --sorry "${NOT_FOUND_TEXT/"{name}"/"${VAULT_NAME}"}"
   fi
   exit 1
 fi
 
-# 1) Intenta desbloqueo nativo vía KDE Plasma Vault D-Bus si kded6 está activo
+# 1) Try the native unlock through the D-Bus of KDE Plasma Vault if kded6 is active
 if busctl --user call org.kde.kded6 /modules/plasmavault org.kde.plasmavault openVault s "${VAULT_DEVICE}" >/dev/null 2>&1; then
   for _ in $(seq 1 300); do
     if mountpoint -q "${VAULT_DIR}"; then
@@ -325,12 +345,13 @@ if busctl --user call org.kde.kded6 /modules/plasmavault org.kde.plasmavault ope
   exit 1
 fi
 
-# 2) Fallback universal (GNOME / Hyprland / non-KDE): diálogo + gocryptfs directo
+# 2) Universal fallback (GNOME / Hyprland / non-KDE): dialog + direct gocryptfs
+UNLOCK="${UNLOCK/"{name}"/"${VAULT_NAME}"}"
 PASS=""
 if command -v kdialog >/dev/null 2>&1; then
-  PASS="$(kdialog --title "Desbloquear bóveda: ${VAULT_NAME}" --password "Introduce la contraseña para '${VAULT_NAME}':" || true)"
+  PASS="$(kdialog --title "${UNLOCK}" --password "${PASSWORD/"{name}"/"${VAULT_NAME}"}" || true)"
 elif command -v zenity >/dev/null 2>&1; then
-  PASS="$(zenity --password --title="Desbloquear bóveda: ${VAULT_NAME}" || true)"
+  PASS="$(zenity --password --title="${UNLOCK}" || true)"
 fi
 
 if [[ -n "${PASS}" ]] && command -v gocryptfs >/dev/null 2>&1; then

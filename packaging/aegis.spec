@@ -58,6 +58,7 @@ if [ $1 -eq 0 ]; then systemctl --no-reload --global disable aegis-watchd.servic
 %{_bindir}/aegis-watchd
 %{_bindir}/aegisctl
 %{_datadir}/applications/aegis-gtk.desktop
+%{_datadir}/icons/hicolor/scalable/apps/merlon-security*.svg
 %{_datadir}/kio/servicemenus/aegis-*.desktop
 /usr/lib/systemd/user/aegis-watchd.service
 

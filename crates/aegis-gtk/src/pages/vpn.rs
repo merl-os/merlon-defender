@@ -6,6 +6,7 @@ use crate::ui_helpers::{
 use adw::prelude::*;
 use aegis_core::model::Severity;
 use aegis_core::vpn_config::{self, VpnLiveState, VpnMode};
+use aegis_core::{l10n::tr, trf, trn};
 use gtk4 as gtk;
 use libadwaita as adw;
 use std::cell::{Cell, RefCell};
@@ -20,7 +21,7 @@ pub struct VpnPage {
 impl VpnPage {
     pub fn build(ctx: AppCtx) -> Self {
         let page = adw::PreferencesPage::new();
-        page.set_title("VPN y Excepciones");
+        page.set_title(tr("VPN and exceptions"));
         page.set_icon_name(Some("network-vpn-symbolic"));
 
         let live_state: Rc<RefCell<Option<VpnLiveState>>> = Rc::new(RefCell::new(None));
@@ -34,28 +35,28 @@ impl VpnPage {
 
         // 1. Live VPN Tunnel Status & Global Policy
         let status_group = adw::PreferencesGroup::new();
-        status_group.set_title("Túnel VPN global (Cloudflare WARP / WireGuard)");
+        status_group.set_title(tr("Global VPN tunnel (Cloudflare WARP / WireGuard)"));
 
         let status_row = adw::ActionRow::builder().use_markup(false).build();
-        status_row.set_title("Túnel WireGuard");
-        status_row.set_subtitle("Comprobando estado...");
+        status_row.set_title(tr("WireGuard tunnel"));
+        status_row.set_subtitle(tr("Checking the status…"));
 
         let status = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        let btn_toggle_vpn = gtk::Button::with_label("Desconectar");
+        let btn_toggle_vpn = gtk::Button::with_label(tr("Disconnect"));
         btn_toggle_vpn.set_valign(gtk::Align::Center);
         status_row.add_suffix(&status);
         status_row.add_suffix(&btn_toggle_vpn);
 
         let mode_labels: Vec<&str> = VpnMode::ALL.iter().map(|m| m.label()).collect();
         let mode_row = adw::ComboRow::builder().use_markup(false).build();
-        mode_row.set_title("Política de arranque global");
-        mode_row.set_subtitle(
-            "Elige si la VPN se activa siempre al iniciar sesión, bajo demanda manual o desactivada",
-        );
+        mode_row.set_title(tr("Global startup policy"));
+        mode_row.set_subtitle(tr(
+            "Choose whether the VPN turns on always at login, manually on demand, or never",
+        ));
         mode_row.set_model(Some(&gtk::StringList::new(&mode_labels)));
 
         let live_bypass_row = adw::ActionRow::builder().use_markup(false).build();
-        live_bypass_row.set_title("Fuera de la VPN ahora mismo");
+        live_bypass_row.set_title(tr("Outside the VPN right now"));
 
         status_group.add(&status_row);
         status_group.add(&mode_row);
@@ -64,9 +65,9 @@ impl VpnPage {
 
         // 2. Flatpak App Exceptions (1-click, no root!)
         let fp_group = adw::PreferencesGroup::new();
-        fp_group.set_title("Excepciones de aplicaciones Flatpak");
+        fp_group.set_title(tr("Exceptions for Flatpak applications"));
         fp_group.set_description(Some(
-            "Activa el interruptor para que una app salga directo por tu red física (vpnbypass.slice, sin contraseña de root). Reinicia la app si ya estaba abierta.",
+            tr("Turn the switch on for an app to go out directly through your physical network (vpnbypass.slice, without the root password). Restart the app if it was already open."),
         ));
         let fp_list = gtk::ListBox::new();
         fp_list.add_css_class("boxed-list");
@@ -76,11 +77,11 @@ impl VpnPage {
 
         // 3. IP / CIDR Exceptions (nftables fwmark 0xca6c)
         let cidr_group = adw::PreferencesGroup::new();
-        cidr_group.set_title("Excepciones por IP o subred CIDR");
+        cidr_group.set_title(tr("Exceptions by IP or CIDR subnet"));
         cidr_group.set_description(Some(
-            "Destinos IPv4/CIDR que saltan el túnel mediante nftables (fwmark 0xca6c, persistente al reiniciar). Las redes locales LAN ya están excluidas automáticamente.",
+            tr("IPv4/CIDR destinations that skip the tunnel through nftables (fwmark 0xca6c, kept after a restart). Local networks are already excluded automatically."),
         ));
-        let btn_add_cidr = gtk::Button::with_label("+ Añadir IP / CIDR");
+        let btn_add_cidr = gtk::Button::with_label(tr("+ Add IP / CIDR"));
         btn_add_cidr.set_valign(gtk::Align::Center);
         cidr_group.set_header_suffix(Some(&btn_add_cidr));
 
@@ -92,11 +93,11 @@ impl VpnPage {
 
         // 4. Native .desktop Launcher Exceptions (sin-warp)
         let desk_group = adw::PreferencesGroup::new();
-        desk_group.set_title("Lanzadores nativos (.desktop con sin-warp)");
+        desk_group.set_title(tr("Native launchers (.desktop with sin-warp)"));
         desk_group.set_description(Some(
-            "Usa sin-warp para ejecutar aplicaciones nativas fuera del túnel, sin permisos de administrador.",
+            tr("Use sin-warp to run native applications outside the tunnel, without administrator permissions."),
         ));
-        let btn_add_desk = gtk::Button::with_label("+ Añadir .desktop");
+        let btn_add_desk = gtk::Button::with_label(tr("+ Add .desktop"));
         btn_add_desk.set_valign(gtk::Align::Center);
         desk_group.set_header_suffix(Some(&btn_add_desk));
 
@@ -126,22 +127,22 @@ impl VpnPage {
 
                 clear_box(&status);
                 status.append(&if st.active && st.interface_up {
-                    status_text("Conectada", Severity::Ok)
+                    status_text(tr("Connected"), Severity::Ok)
                 } else if st.active {
-                    status_text("Iniciando", Severity::Warn)
+                    status_text(tr("Starting"), Severity::Warn)
                 } else {
-                    status_text("Desconectada", Severity::Warn)
+                    status_text(tr("Disconnected"), Severity::Warn)
                 });
-                status_row.set_subtitle(&format!(
-                    "{} · interfaz {}\n{}",
-                    st.service_unit,
-                    st.interface,
-                    exceptions_summary(st)
+                status_row.set_subtitle(&trf!(
+                    "{unit} · interface {interface}\n{status}",
+                    unit = st.service_unit,
+                    interface = st.interface,
+                    status = exceptions_summary(st)
                 ));
                 btn_toggle_vpn.set_label(if st.active {
-                    "Desconectar VPN"
+                    tr("Disconnect VPN")
                 } else {
-                    "Conectar VPN"
+                    tr("Connect VPN")
                 });
                 set_css_class(&btn_toggle_vpn, "suggested-action", !st.active);
 
@@ -149,7 +150,7 @@ impl VpnPage {
                 mode_row.set_selected(m_idx);
 
                 live_bypass_row.set_subtitle(&if st.running_bypass_units.is_empty() {
-                    "Ninguna aplicación".into()
+                    tr("No application").into()
                 } else {
                     running_names(&st.running_bypass_units)
                 });
@@ -158,7 +159,7 @@ impl VpnPage {
                 clear_listbox(&fp_list);
                 if st.flatpak_apps.is_empty() {
                     let row = adw::ActionRow::builder().use_markup(false).build();
-                    row.set_title("No se han detectado aplicaciones Flatpak");
+                    row.set_title(tr("No Flatpak applications were found"));
                     fp_list.append(&row);
                 } else {
                     for app in &st.flatpak_apps {
@@ -166,7 +167,7 @@ impl VpnPage {
                         sw.set_title(&app.name);
                         // The switch already tells which apps skip the VPN.
                         if app.running_in_bypass {
-                            sw.set_subtitle(&format!("{} · Abierta fuera de la VPN", app.app_id));
+                            sw.set_subtitle(&trf!("{id} · Open outside the VPN", id = app.app_id));
                         } else {
                             sw.set_subtitle(&app.app_id);
                         }
@@ -201,24 +202,24 @@ impl VpnPage {
                 clear_listbox(&cidr_list);
                 if st.cidr_exceptions.is_empty() {
                     let row = adw::ActionRow::builder().use_markup(false).build();
-                    row.set_title("Sin reglas IP / CIDR personalizadas");
-                    row.set_subtitle(
-                        "Pulsa «+ Añadir IP / CIDR» para excluir un banco, servidor de juego o pasarela",
-                    );
+                    row.set_title(tr("No custom IP / CIDR rules"));
+                    row.set_subtitle(tr(
+                        "Press “+ Add IP / CIDR” to exclude a bank, a game server or a gateway",
+                    ));
                     cidr_list.append(&row);
                 } else {
                     for entry in &st.cidr_exceptions {
                         let row = adw::ActionRow::builder().use_markup(false).build();
                         row.set_title(&entry.cidr);
                         row.set_subtitle(if entry.label.is_empty() {
-                            "Salida directa (fwmark 0xca6c)"
+                            tr("Direct exit (fwmark 0xca6c)")
                         } else {
                             &entry.label
                         });
                         let rm_btn = gtk::Button::from_icon_name("user-trash-symbolic");
                         rm_btn.add_css_class("flat");
                         rm_btn.set_valign(gtk::Align::Center);
-                        rm_btn.set_tooltip_text(Some("Eliminar excepción"));
+                        rm_btn.set_tooltip_text(Some(tr("Delete exception")));
                         let cidr = entry.cidr.clone();
                         let c2 = ctx.clone();
                         let rh2 = Rc::clone(&rh);
@@ -228,7 +229,10 @@ impl VpnPage {
                             let eng = Arc::clone(&c2.engine);
                             let c3 = c2.clone();
                             let rh3 = Rc::clone(&rh2);
-                            c2.toast(&format!("Eliminando excepción {target} vía Polkit..."));
+                            c2.toast(&trf!(
+                                "Deleting the exception {target} through Polkit…",
+                                target
+                            ));
                             c2.spawn_action(
                                 move || {
                                     vpn_config::remove_cidr_vpn_bypass(&target, &eng.config, true)
@@ -250,11 +254,11 @@ impl VpnPage {
                 clear_listbox(&desk_list);
                 if st.desktop_apps.is_empty() {
                     let row = adw::ActionRow::builder().use_markup(false).build();
-                    row.set_title(
-                        "No hay lanzadores nativos personalizados en ~/.local/share/applications",
-                    );
+                    row.set_title(tr(
+                        "There are no custom native launchers in ~/.local/share/applications",
+                    ));
                     row.set_subtitle(
-                        "Usa «+ Añadir .desktop» para crear una excepción de cualquier app del sistema",
+                        tr("Use “+ Add .desktop” to create an exception for any application of the system"),
                     );
                     desk_list.append(&row);
                 } else {
@@ -330,9 +334,9 @@ impl VpnPage {
                 let rf2 = Rc::clone(&rf);
                 let b2 = btn.clone();
                 ctx.toast(if target_active {
-                    "Conectando VPN global vía Polkit..."
+                    tr("Connecting the global VPN through Polkit…")
                 } else {
-                    "Desconectando VPN global vía Polkit..."
+                    tr("Disconnecting the global VPN through Polkit…")
                 });
                 ctx.spawn_action(
                     move || vpn_config::set_vpn_active(target_active, &eng.config, true),
@@ -369,7 +373,10 @@ impl VpnPage {
                 let eng = Arc::clone(&ctx.engine);
                 let c2 = ctx.clone();
                 let rf2 = Rc::clone(&rf);
-                ctx.toast(&format!("Cambiando política VPN a {}...", mode.label()));
+                ctx.toast(&trf!(
+                    "Changing the VPN policy to {mode}…",
+                    mode = mode.label()
+                ));
                 ctx.spawn_action(
                     move || vpn_config::apply_vpn_mode(mode, &eng.config, true),
                     move |out| {
@@ -389,15 +396,15 @@ impl VpnPage {
                 let rf2 = Rc::clone(&rf);
                 prompt_two_inputs(
                     &ctx.window,
-                    "Añadir excepción IP / CIDR",
-                    "Introduce una dirección IPv4 o subred CIDR que deba salir fuera de la VPN global.",
-                    [Field::Text("Ej. 198.51.100.0/24 o 1.2.3.4"), Field::Text("Etiqueta opcional (ej. Banco, Trabajo, Juego)")],
-                    "Añadir excepción",
+                    tr("Add an IP / CIDR exception"),
+                    tr("Enter an IPv4 address or a CIDR subnet that must go out of the global VPN."),
+                    [Field::Text(tr("E.g. 198.51.100.0/24 or 1.2.3.4")), Field::Text(tr("Optional label (e.g. Bank, Work, Game)"))],
+                    tr("Add an exception"),
                     move |cidr, label| {
                         let eng = Arc::clone(&c2.engine);
                         let c3 = c2.clone();
                         let rf3 = Rc::clone(&rf2);
-                        c2.toast(&format!("Aplicando regla nftables para {cidr}..."));
+                        c2.toast(&trf!("Applying the nftables rule for {target}…", target = cidr));
                         c2.spawn_action(
                             move || {
                                 vpn_config::add_cidr_vpn_bypass(&cidr, &label, &eng.config, true)
@@ -421,10 +428,10 @@ impl VpnPage {
                 let rf2 = Rc::clone(&rf);
                 prompt_single_input(
                     &ctx.window,
-                    "Añadir lanzador nativo (.desktop)",
-                    "Nombre del fichero .desktop en ~/.local/share/applications o /usr/share/applications.",
-                    "Ej. rquickshare.desktop",
-                    "Añadir excepción",
+                    tr("Add a native launcher (.desktop)"),
+                    tr("Name of the .desktop file in ~/.local/share/applications or /usr/share/applications."),
+                    tr("E.g. rquickshare.desktop"),
+                    tr("Add an exception"),
                     false,
                     move |fname| {
                         let eng = Arc::clone(&c2.engine);
@@ -454,19 +461,20 @@ impl VpnPage {
 }
 
 fn exceptions_summary(st: &VpnLiveState) -> String {
-    let parts: Vec<_> = [
-        (st.bypassed_flatpak_count(), "Flatpak"),
-        (st.bypassed_desktop_count(), "lanzadores"),
-        (st.cidr_exceptions.len(), "IP o subredes"),
-    ]
-    .into_iter()
-    .filter(|(count, _)| *count > 0)
-    .map(|(count, kind)| format!("{kind} {count}"))
-    .collect();
+    let mut parts = Vec::new();
+    if let n @ 1.. = st.bypassed_flatpak_count() {
+        parts.push(trn!(n, "1 Flatpak application", "{n} Flatpak applications"));
+    }
+    if let n @ 1.. = st.bypassed_desktop_count() {
+        parts.push(trn!(n, "1 launcher", "{n} launchers"));
+    }
+    if let n @ 1.. = st.cidr_exceptions.len() {
+        parts.push(trn!(n, "1 IP or subnet", "{n} IPs or subnets"));
+    }
     if parts.is_empty() {
-        "Sin excepciones".into()
+        tr("No exceptions").into()
     } else {
-        format!("Excepciones · {}", parts.join(" · "))
+        trf!("Exceptions · {items}", items = parts.join(" · "))
     }
 }
 

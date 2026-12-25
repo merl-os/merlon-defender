@@ -8,8 +8,8 @@ foreach(page ${pages})
 endforeach()
 set(shields)
 foreach(shield merlon-security merlon-security-warning merlon-security-alert)
-    set_source_files_properties(${PROJECT_SOURCE_DIR}/data/${shield}.svg PROPERTIES QT_RESOURCE_ALIAS ${shield}.svg)
-    list(APPEND shields ${PROJECT_SOURCE_DIR}/data/${shield}.svg)
+    set_source_files_properties(${ENGINE_ICONS}/${shield}.svg PROPERTIES QT_RESOURCE_ALIAS ${shield}.svg)
+    list(APPEND shields ${ENGINE_ICONS}/${shield}.svg)
 endforeach()
 qt_add_qml_module(aegis_ui
     URI org.merlon.security.ui

@@ -4,6 +4,7 @@ use aegis_core::{
     env::RealEnv,
     wallet::{self, recovery},
 };
+use aegis_core::{l10n::tr, trf};
 use gtk4 as gtk;
 use libadwaita as adw;
 use std::path::PathBuf;
@@ -21,8 +22,8 @@ pub(super) fn attach(
     refresh: &RefreshSlot,
 ) -> gtk::Button {
     let group = adw::PreferencesGroup::builder()
-        .title("Recuperación de la cartera")
-        .description("La copia protege las claves. Guarda los archivos de las bóvedas por separado y renueva la copia cuando añadas o cambies claves.")
+        .title(tr("Wallet recovery"))
+        .description(tr("The copy protects the keys. Keep the files of the vaults separately, and renew the copy when you add or change keys."))
         .build();
     page.add(&group);
     let add = |title: &str, body: &str, icon: &str, label: &str, op: Operation| {
@@ -55,35 +56,37 @@ pub(super) fn attach(
                 match file {
                     Ok(file) => match file.path() {
                         Some(path) => ask(&ctx, refresh, op, path),
-                        None => ctx.toast("Elige un archivo local o un dispositivo montado."),
+                        None => ctx.toast(tr("Choose a local file or a mounted device.")),
                     },
                     Err(e) if e.matches(gtk::DialogError::Dismissed) => (),
-                    Err(e) => ctx.toast(&format!("No se pudo seleccionar el archivo. {e}")),
+                    Err(e) => {
+                        ctx.toast(&trf!("The file could not be selected. {error}", error = e))
+                    }
                 }
             });
         });
         button
     };
     let export = add(
-        "Copia cifrada",
-        "Guárdala en otro dispositivo con una contraseña distinta.",
+        tr("Encrypted copy"),
+        tr("Keep it on another device with a different password."),
         "document-save-as-symbolic",
-        "Crear copia…",
+        tr("Create copy…"),
         Operation::Export,
     );
     export.set_sensitive(false);
     add(
-        "Comprobar una copia",
-        "Comprueba la contraseña y las claves sin modificar la cartera.",
+        tr("Check a copy"),
+        tr("Checks the password and the keys without changing the wallet."),
         "emblem-ok-symbolic",
-        "Comprobar…",
+        tr("Check…"),
         Operation::Verify,
     );
     add(
-        "Recuperar las claves",
-        "Usa la copia para volver a acceder con una clave maestra nueva.",
+        tr("Recover the keys"),
+        tr("Uses the copy to regain access with a new master key."),
         "document-revert-symbolic",
-        "Restaurar…",
+        tr("Restore…"),
         Operation::Restore,
     );
     export
@@ -91,9 +94,9 @@ pub(super) fn attach(
 
 fn title_for(op: Operation) -> &'static str {
     match op {
-        Operation::Export => "Crear una copia cifrada",
-        Operation::Verify => "Comprobar la copia",
-        Operation::Restore => "Restaurar la cartera",
+        Operation::Export => tr("Create an encrypted copy"),
+        Operation::Verify => tr("Check the copy"),
+        Operation::Restore => tr("Restore the wallet"),
     }
 }
 
@@ -104,18 +107,18 @@ fn ask(ctx: &AppCtx, refresh: RefreshSlot, op: Operation, path: PathBuf) {
         let path = path.clone();
         let done = context.clone();
         let refresh = refresh.clone();
-        context.toast("Comprobando las claves…");
+        context.toast(tr("Checking the keys…"));
         context.spawn_bg(
             move || match op {
                 Operation::Export => recovery::export(&RealEnv,&path,&current,&new)
-                    .map(|n|format!("Claves guardadas y verificadas · {n}. Conserva la contraseña de recuperación separada de la copia.")),
+                    .map(|n|trf!("Keys saved and verified · {n}. Keep the recovery password apart from the copy.", n)),
                 Operation::Verify => recovery::verify(&path,&current)
-                    .map(|n|format!("Claves verificadas · {n}. La cartera actual sigue intacta.")),
+                    .map(|n|trf!("Keys verified · {n}. The current wallet is untouched.", n)),
                 Operation::Restore => recovery::restore(&RealEnv,&path,&current,&new,replace)
                     .map(|result|{
-                        let mut info = format!("Claves restauradas · {}. Si usabas el llavero del escritorio, vuelve a vincularlo.",result.count);
+                        let mut info = trf!("Keys restored · {n}. If you used the desktop keyring, link it again.",n = result.count);
                         if let Some(old) = result.previous {
-                            info.push_str(&format!("\n\nLa cartera anterior se conserva en {}",old.display()));
+                            info.push_str(&trf!("\n\nThe previous wallet is kept in {path}",path = old.display()));
                         }
                         info
                     }),
@@ -123,14 +126,14 @@ fn ask(ctx: &AppCtx, refresh: RefreshSlot, op: Operation, path: PathBuf) {
             move |result| {
                 let (title, body) = match result {
                     Ok(info) => (match op {
-                        Operation::Export => "Copia guardada",
-                        Operation::Verify => "Copia válida",
-                        Operation::Restore => "Cartera restaurada",
+                        Operation::Export => tr("Copy saved"),
+                        Operation::Verify => tr("Valid copy"),
+                        Operation::Restore => tr("Wallet restored"),
                     },info),
-                    Err(e) => ("No se pudo completar la operación",format!("{e:#}")),
+                    Err(e) => (tr("The operation could not be completed"),format!("{e:#}")),
                 };
                 let dialog = adw::AlertDialog::new(Some(title),Some(&body));
-                dialog.add_response("ok","Cerrar");
+                dialog.add_response("ok",tr("Close"));
                 dialog.present(Some(&done.window));
                 if let Some(refresh) = refresh.borrow().as_ref() {refresh();}
             },
@@ -141,38 +144,44 @@ fn ask(ctx: &AppCtx, refresh: RefreshSlot, op: Operation, path: PathBuf) {
         Operation::Export => prompt_fields(
             &ctx.window,
             title,
-            "Elige una contraseña de recuperación distinta de la clave maestra. Necesitarás esa contraseña para restaurar las claves.",
+            tr(
+                "Choose a recovery password other than the master key. You will need that password to restore the keys.",
+            ),
             [
-                Field::Password("Clave maestra actual"),
-                Field::NewPassword("Contraseña de recuperación"),
+                Field::Password(tr("Current master key")),
+                Field::NewPassword(tr("Recovery password")),
             ],
-            "Crear copia",
+            tr("Create copy"),
             move |[a, b]| run(a, b),
         ),
         Operation::Verify => prompt_fields(
             &ctx.window,
             title,
-            "Introduce la contraseña de recuperación para comprobar todas las claves de la copia.",
-            [Field::Password("Contraseña de recuperación")],
-            "Comprobar",
+            tr("Enter the recovery password to check all the keys of the copy."),
+            [Field::Password(tr("Recovery password"))],
+            tr("Check"),
             move |[a]| run(a, String::new()),
         ),
         Operation::Restore => prompt_fields(
             &ctx.window,
             title,
             if replace {
-                "Se sustituirá la cartera actual y se guardará su archivo cifrado anterior. Los datos de las bóvedas se conservarán. Elige una clave maestra distinta de la contraseña de recuperación."
+                tr(
+                    "The current wallet will be replaced and its previous encrypted file kept. The data of the vaults is preserved. Choose a master key other than the recovery password.",
+                )
             } else {
-                "Introduce la contraseña de la copia y elige una clave maestra distinta. Los archivos cifrados de las bóvedas deben conservarse por separado."
+                tr(
+                    "Enter the password of the copy and choose a different master key. The encrypted files of the vaults must be kept separately.",
+                )
             },
             [
-                Field::Password("Contraseña de recuperación"),
-                Field::NewPassword("Nueva clave maestra"),
+                Field::Password(tr("Recovery password")),
+                Field::NewPassword(tr("New master key")),
             ],
             if replace {
-                "Sustituir cartera"
+                tr("Replace wallet")
             } else {
-                "Restaurar"
+                tr("Restore")
             },
             move |[a, b]| run(a, b),
         ),

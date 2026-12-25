@@ -5,6 +5,7 @@ use aegis_core::dns_config::{
     self, CuratedDnsProvider, CustomUpstream, DnsFilteringSettings, DnsMode, DnsProtocol,
     DnsResolutionSettings, DnsSettings, DnsUpstream, validate_dns_settings,
 };
+use aegis_core::{l10n::tr, trf};
 use gtk4 as gtk;
 use libadwaita as adw;
 use std::cell::{Cell, RefCell};
@@ -40,15 +41,15 @@ impl Panel {
 
         // 1. Mode & Transport
         let transport_group = adw::PreferencesGroup::new();
-        transport_group.set_title("Modo de resolución y transporte");
+        transport_group.set_title(tr("Resolution mode and transport"));
         transport_group.set_description(Some(
-            "Define cómo resuelve DNS el equipo. El filtrado de dominios se configura aparte en «Filtrado».",
+            tr("Sets how the computer resolves DNS. Domain filtering is set up separately in “Filtering”."),
         ));
 
         let mode_labels: Vec<&str> = DnsMode::ALL.iter().map(|m| m.label()).collect();
         let mode_row = adw::ComboRow::builder()
             .use_markup(false)
-            .title("Modo de resolución")
+            .title(tr("Resolution mode"))
             .subtitle(DnsMode::Blocky.description())
             .model(&gtk::StringList::new(&mode_labels))
             .build();
@@ -56,9 +57,9 @@ impl Panel {
         let proto_labels: Vec<&str> = DnsProtocol::ALL.iter().map(|p| p.label()).collect();
         let proto_row = adw::ComboRow::builder()
             .use_markup(false)
-            .title("Protocolo cifrado en Blocky")
+            .title(tr("Encrypted protocol in Blocky"))
             .subtitle(
-                "DoH + DoT elige el más rápido en paralelo; Solo DoH funciona si la red bloquea el puerto 853",
+                tr("DoH + DoT picks the fastest in parallel; DoH only works if the network blocks port 853"),
             )
             .model(&gtk::StringList::new(&proto_labels))
             .build();
@@ -69,18 +70,18 @@ impl Panel {
 
         // 2. Upstream DNS Providers (curated primary+secondary OR custom)
         let upstream_group = adw::PreferencesGroup::new();
-        upstream_group.set_title("Servidores DNS upstream");
+        upstream_group.set_title(tr("Upstream DNS servers"));
         upstream_group.set_description(Some(
-            "Elige uno o dos proveedores verificados para redundancia, o configura tu propio servidor DoH/DoT",
+            tr("Choose one or two verified providers for redundancy, or set up your own DoH/DoT server"),
         ));
 
         let upstream_kind_row = adw::ComboRow::builder()
             .use_markup(false)
-            .title("Tipo de servidor DNS")
-            .subtitle("Usa proveedores verificados o un servidor cifrado personalizado")
+            .title(tr("Type of DNS server"))
+            .subtitle(tr("Use verified providers or a custom encrypted server"))
             .model(&gtk::StringList::new(&[
-                "Catálogo verificado (1 o 2 proveedores)",
-                "Servidor DoH / DoT personalizado",
+                tr("Verified catalog (1 or 2 providers)"),
+                tr("Custom DoH / DoT server"),
             ]))
             .build();
 
@@ -91,46 +92,52 @@ impl Panel {
         let curated_refs: Vec<&str> = curated_labels.iter().map(String::as_str).collect();
         let primary_row = adw::ComboRow::builder()
             .use_markup(false)
-            .title("Proveedor principal")
+            .title(tr("Main provider"))
             .model(&gtk::StringList::new(&curated_refs))
             .build();
 
-        let mut sec_labels = vec!["Ninguno (solo proveedor principal)".to_string()];
+        let mut sec_labels = vec![tr("None (main provider only)").to_string()];
         sec_labels.extend(curated_labels.iter().cloned());
         let sec_refs: Vec<&str> = sec_labels.iter().map(String::as_str).collect();
         let secondary_row = adw::ComboRow::builder()
             .use_markup(false)
-            .title("Proveedor secundario (redundancia opcional)")
-            .subtitle("Si el principal tarda o falla, Blocky / resolved usa el secundario")
+            .title(tr("Second provider (optional redundancy)"))
+            .subtitle(tr(
+                "If the main one is slow or fails, Blocky / resolved uses the second one",
+            ))
             .model(&gtk::StringList::new(&sec_refs))
             .build();
 
         let provider_info_row = adw::ActionRow::builder()
             .use_markup(false)
-            .title("Detalle del proveedor seleccionado")
+            .title(tr("Detail of the selected provider"))
             .subtitle(CuratedDnsProvider::Quad9.description())
             .build();
         provider_info_row.add_prefix(&gtk::Image::from_icon_name("dialog-information-symbolic"));
 
         let custom_doh_row = adw::EntryRow::builder()
-            .title("URL DoH pública (ej. https://dns.ejemplo.org/dns-query)")
+            .title(tr(
+                "Public DoH URL (e.g. https://dns.example.org/dns-query)",
+            ))
             .show_apply_button(true)
             .visible(false)
             .build();
         let custom_dot_row = adw::EntryRow::builder()
-            .title("Hostname TLS para DoT (ej. dns.ejemplo.org)")
+            .title(tr("TLS hostname for DoT (e.g. dns.example.org)"))
             .show_apply_button(true)
             .visible(false)
             .build();
         let custom_ips_row = adw::EntryRow::builder()
-            .title("IPv4 públicas (1 o 2 separadas por coma, ej. 9.9.9.9, 149.112.112.112)")
+            .title(tr(
+                "Public IPv4 addresses (1 or 2 separated by commas, e.g. 9.9.9.9, 149.112.112.112)",
+            ))
             .show_apply_button(true)
             .visible(false)
             .build();
 
         let validation_row = adw::ActionRow::builder()
             .use_markup(false)
-            .title("Este cambio aún no se ha aplicado")
+            .title(tr("This change has not been applied yet"))
             .visible(false)
             .build();
         let validation_icon = gtk::Image::from_icon_name("dialog-warning-symbolic");
@@ -150,21 +157,25 @@ impl Panel {
         let adv_group = adw::PreferencesGroup::new();
         let adv_exp = adw::ExpanderRow::builder()
             .use_markup(false)
-            .title("Ajustes avanzados de Blocky")
-            .subtitle("Privacidad de registros locales y errores DNS extendidos")
+            .title(tr("Advanced Blocky settings"))
+            .subtitle(tr("Privacy of local logs and extended DNS errors"))
             .expanded(false)
             .build();
 
         let privacy_row = adw::SwitchRow::builder()
             .use_markup(false)
-            .title("Ocultar dominios en registros locales (log.privacy)")
-            .subtitle("Ofusca los nombres consultados en journalctl; ocultará la lista de últimos bloqueos")
+            .title(tr("Hide domains in local logs (log.privacy)"))
+            .subtitle(tr(
+                "Obscures the names looked up in journalctl; it hides the list of last blocks",
+            ))
             .build();
 
         let ede_row = adw::SwitchRow::builder()
             .use_markup(false)
-            .title("Errores DNS extendidos (RFC 8914 · EDE)")
-            .subtitle("Incluye códigos de diagnóstico detallados cuando falla una resolución DNS")
+            .title(tr("Extended DNS errors (RFC 8914 · EDE)"))
+            .subtitle(tr(
+                "Includes detailed diagnostic codes when a DNS resolution fails",
+            ))
             .build();
 
         adv_exp.add_row(&privacy_row);
@@ -395,12 +406,12 @@ impl Panel {
 
         if let DnsUpstream::Curated { primary, secondary } = draft.upstream {
             let desc = match secondary {
-                Some(sec) if sec != primary => format!(
-                    "Principal: {} — {}\nSecundario: {} — {}",
-                    primary.label(),
-                    primary.description(),
-                    sec.label(),
-                    sec.description()
+                Some(sec) if sec != primary => trf!(
+                    "Main: {primary} — {about}\nSecond: {second} — {about2}",
+                    primary = primary.label(),
+                    about = primary.description(),
+                    second = sec.label(),
+                    about2 = sec.description()
                 ),
                 _ => format!("{} — {}", primary.label(), primary.description()),
             };

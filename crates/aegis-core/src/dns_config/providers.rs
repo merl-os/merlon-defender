@@ -1,3 +1,4 @@
+use crate::{l10n::tr, trf};
 use serde::{Deserialize, Serialize};
 
 /// Verified active encrypted DNS upstream providers (zero defunct endpoints).
@@ -74,57 +75,57 @@ impl CuratedDnsProvider {
             CuratedDnsProvider::Quad9 => "Quad9 Protective",
             CuratedDnsProvider::Dns4EuProtective => "DNS4EU Protective",
             CuratedDnsProvider::CloudflareSecurity => "Cloudflare Security (1.1.1.2)",
-            CuratedDnsProvider::Cloudflare => "Cloudflare Estándar (1.1.1.1)",
+            CuratedDnsProvider::Cloudflare => tr("Cloudflare Standard (1.1.1.1)"),
             CuratedDnsProvider::DigitaleGesellschaft => "Digitale Gesellschaft (CH)",
             CuratedDnsProvider::AdGuardDns => "AdGuard DNS",
-            CuratedDnsProvider::ControlDUnfiltered => "Control D Libre (p0)",
-            CuratedDnsProvider::ControlDMalware => "Control D Antimalware (p1)",
-            CuratedDnsProvider::ControlDAds => "Control D Anuncios + Malware (p2)",
+            CuratedDnsProvider::ControlDUnfiltered => tr("Control D Unfiltered (p0)"),
+            CuratedDnsProvider::ControlDMalware => tr("Control D Anti-malware (p1)"),
+            CuratedDnsProvider::ControlDAds => tr("Control D Ads + Malware (p2)"),
         }
     }
 
     pub fn filter_badge(self) -> &'static str {
         match self {
-            CuratedDnsProvider::Quad9 => "Antimalware · Suiza",
-            CuratedDnsProvider::Dns4EuProtective => "Antimalware · UE",
-            CuratedDnsProvider::CloudflareSecurity => "Antimalware",
-            CuratedDnsProvider::Cloudflare => "Sin filtrado",
-            CuratedDnsProvider::DigitaleGesellschaft => "Sin filtrado · Suiza",
-            CuratedDnsProvider::AdGuardDns => "Anuncios + malware",
-            CuratedDnsProvider::ControlDUnfiltered => "Sin filtrado",
-            CuratedDnsProvider::ControlDMalware => "Antimalware",
-            CuratedDnsProvider::ControlDAds => "Anuncios + malware",
+            CuratedDnsProvider::Quad9 => tr("Anti-malware · Switzerland"),
+            CuratedDnsProvider::Dns4EuProtective => tr("Anti-malware · EU"),
+            CuratedDnsProvider::CloudflareSecurity => tr("Malware protection"),
+            CuratedDnsProvider::Cloudflare => tr("No filtering"),
+            CuratedDnsProvider::DigitaleGesellschaft => tr("No filtering · Switzerland"),
+            CuratedDnsProvider::AdGuardDns => tr("Ads + malware"),
+            CuratedDnsProvider::ControlDUnfiltered => tr("No filtering"),
+            CuratedDnsProvider::ControlDMalware => tr("Malware protection"),
+            CuratedDnsProvider::ControlDAds => tr("Ads + malware"),
         }
     }
 
     pub fn description(self) -> &'static str {
         match self {
             CuratedDnsProvider::Quad9 => {
-                "Fundación suiza sin registros · DNSSEC y bloqueo de malware/phishing"
+                tr("Swiss foundation without logs · DNSSEC and blocking of malware/phishing")
             }
-            CuratedDnsProvider::Dns4EuProtective => {
-                "Resolvedor europeo compatible con RGPD · Protección contra malware y phishing"
-            }
+            CuratedDnsProvider::Dns4EuProtective => tr(
+                "European resolver that complies with the GDPR · Protection against malware and phishing",
+            ),
             CuratedDnsProvider::CloudflareSecurity => {
-                "Baja latencia global · Bloquea malware y phishing en origen"
+                tr("Low latency worldwide · Blocks malware and phishing at the source")
             }
             CuratedDnsProvider::Cloudflare => {
-                "Baja latencia global · Sin filtrado en origen (ideal con listas locales)"
+                tr("Low latency worldwide · No filtering at the source (ideal with local lists)")
             }
             CuratedDnsProvider::DigitaleGesellschaft => {
-                "ONG suiza de privacidad · Sin registros ni filtrado en origen · DNSSEC"
+                tr("Swiss privacy NGO · No logs or filtering at the source · DNSSEC")
             }
             CuratedDnsProvider::AdGuardDns => {
-                "Filtrado remoto integrado contra anuncios, rastreadores y malware"
+                tr("Built-in remote filtering against ads, trackers and malware")
             }
             CuratedDnsProvider::ControlDUnfiltered => {
-                "Resolvedor público gratuito sin filtrado en origen"
+                tr("Free public resolver without filtering at the source")
             }
             CuratedDnsProvider::ControlDMalware => {
-                "Resolvedor público gratuito con bloqueo de malware en origen"
+                tr("Free public resolver that blocks malware at the source")
             }
             CuratedDnsProvider::ControlDAds => {
-                "Resolvedor público gratuito con bloqueo de anuncios, rastreadores y malware"
+                tr("Free public resolver that blocks ads, trackers and malware")
             }
         }
     }
@@ -280,15 +281,15 @@ impl DnsUpstream {
             DnsUpstream::Curated { primary, .. } => primary.label().to_string(),
             DnsUpstream::Custom(c) => {
                 if let Some(ref host) = c.dot_hostname {
-                    format!("Personalizado ({host})")
+                    trf!("Custom ({host})", host)
                 } else if let Some(ref url) = c.doh_url {
                     let host = url
                         .strip_prefix("https://")
                         .and_then(|rest| rest.split('/').next())
                         .unwrap_or(url.as_str());
-                    format!("Personalizado ({host})")
+                    trf!("Custom ({host})", host)
                 } else {
-                    "Servidor personalizado".to_string()
+                    tr("Custom server").to_string()
                 }
             }
         }

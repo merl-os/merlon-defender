@@ -42,6 +42,7 @@ use aegis_core::model::Severity;
 use aegis_core::privacy;
 use aegis_core::shields::vaults::load_vault_state;
 use aegis_core::watch_guard;
+use aegis_core::{l10n::tr, trf};
 use std::collections::BTreeMap;
 use std::thread;
 use std::time::Duration;
@@ -65,19 +66,19 @@ fn run_once(
     let suppress_shield_alerts = boot.booting || maint.is_some();
 
     let transient_status = if let Some(ref m) = maint {
-        if m.reason.starts_with("Estabilizando") {
+        if m.reason == tr(watch_guard::RESUMING) {
             Some(format!("{}…", m.reason))
         } else {
-            Some(format!("Aplicando cambio: {}…", m.reason))
+            Some(trf!("Applying a change: {reason}…", reason = m.reason))
         }
     } else if boot.booting {
         if boot.grace_remaining_secs > 0 {
-            Some(format!(
-                "Iniciando sistema ({}s)…",
-                boot.grace_remaining_secs
+            Some(trf!(
+                "Starting the system ({seconds}s)…",
+                seconds = boot.grace_remaining_secs
             ))
         } else {
-            Some("Iniciando servicios del sistema…".into())
+            Some(tr("Starting the system services…").into())
         }
     } else {
         None

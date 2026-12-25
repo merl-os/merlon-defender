@@ -1,4 +1,6 @@
 use super::{TraySnapshot, open_aegis_page, open_summary};
+use aegis_core::icons;
+use aegis_core::l10n::tr;
 use std::sync::{Arc, Mutex};
 use zbus::{interface, object_server::SignalEmitter, zvariant::OwnedObjectPath};
 
@@ -21,7 +23,7 @@ impl AegisStatusNotifier {
 
     #[zbus(property)]
     fn title(&self) -> &'static str {
-        "Aegis Security Center"
+        tr("Security")
     }
 
     #[zbus(property)]
@@ -42,7 +44,7 @@ impl AegisStatusNotifier {
         self.state
             .lock()
             .map(|s| s.icon_name().to_string())
-            .unwrap_or_else(|_| "security-high".into())
+            .unwrap_or_else(|_| icons::OK.into())
     }
 
     #[zbus(property)]
@@ -67,7 +69,7 @@ impl AegisStatusNotifier {
 
     #[zbus(property)]
     fn attention_icon_name(&self) -> &'static str {
-        "security-low"
+        icons::ALERT
     }
 
     #[zbus(property)]

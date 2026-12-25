@@ -1,13 +1,14 @@
-//! "Configuración avanzada": state and controls of the system sensors.
+//! "Advanced configuration": state and controls of the system sensors.
 //!
 //! The collapsed row gives the only summary, so a problem inside is visible without opening it.
-//! Sensors get a color only for the issues that "Requiere tu atención" also lists.
+//! Sensors get a color only for the issues that "Needs your attention" also lists.
 use super::lsm::LsmControls;
 use crate::diagnostics::{area_summary, row_status, status_text, worst};
 use crate::posture::{SensorAction, SensorIssue};
 use crate::ui_helpers::{clear_box, set_css_class};
 use adw::prelude::*;
 use aegis_core::edr::{EdrStatus, EventLogStatus};
+use aegis_core::l10n::tr;
 use aegis_core::model::Severity;
 use gtk4 as gtk;
 use libadwaita as adw;
@@ -53,46 +54,46 @@ fn sensor_status(
     inactive: &'static str,
 ) -> (&'static str, Severity) {
     match (issues.iter().find(|issue| issue.action == action), active) {
-        (Some(issue), true) => ("Por revisar", issue.severity),
+        (Some(issue), true) => (tr("To review"), issue.severity),
         (Some(issue), false) => (inactive, issue.severity),
-        (None, true) => ("Activo", Severity::Ok),
+        (None, true) => (tr("Active"), Severity::Ok),
         (None, false) => (inactive, Severity::NotApplicable),
     }
 }
 
 fn audit_text(st: &EdrStatus) -> &'static str {
     if !st.auditd_active {
-        "El servicio de auditoría está detenido."
+        tr("The audit service is stopped.")
     } else if !st.auditd_rules_verifiable {
-        "Verificar las reglas requiere permisos de administrador"
+        tr("Verifying the rules requires administrator permissions")
     } else if st.auditd_rules_installed {
-        "Archivo de reglas de Aegis instalado"
+        tr("Security rules file installed")
     } else {
-        "Falta el archivo de reglas de Aegis"
+        tr("The Security rules file is missing")
     }
 }
 
 fn processes_text(st: &EdrStatus) -> &'static str {
     if !st.tetragon_active {
         if st.tetragon_policy_installed {
-            "Inicia el sensor para recibir eventos."
+            tr("Start the sensor to receive events.")
         } else {
-            "Aplica la configuración para instalar el sensor."
+            tr("Apply the configuration to install the sensor.")
         }
     } else if !st.tetragon_policy_installed {
-        "Falta configurar la detección"
+        tr("The detection has to be set up")
     } else if st.tetragon_log == EventLogStatus::Missing {
-        "Aún no hay un archivo de eventos."
+        tr("There is no event file yet.")
     } else if st.tetragon_log != EventLogStatus::Readable {
-        "No se pueden leer los eventos. Pulsa «Aplicar configuración» para recuperar el acceso."
+        tr("The events cannot be read. Press “Apply configuration” to recover the access.")
     } else if st.tetragon_enforce_sigkill {
-        "Bloqueo automático configurado"
+        tr("Automatic blocking set up")
     } else {
-        "Solo detección y avisos"
+        tr("Only detection and alerts")
     }
 }
 
-/// Whether "Aplicar configuración" would fix something or apply a change made here.
+/// Whether "Apply configuration" would fix something or apply a change made here.
 fn needs_deploy(st: &EdrStatus) -> bool {
     !st.tetragon_policy_installed
         || st.tetragon_active
@@ -106,49 +107,47 @@ fn needs_deploy(st: &EdrStatus) -> bool {
 impl Sensors {
     pub fn new() -> Self {
         let (advanced, summary) = sensor_row(
-            "Configuración avanzada",
-            "Sensores del sistema y detalles técnicos",
+            tr("Advanced configuration"),
+            tr("System sensors and technical details"),
         );
 
         let (audit, audit_status) =
-            sensor_row("Registro de actividad", "Comprobando la configuración…");
-        let install = button("Instalar reglas");
-        let remove = button("Quitar");
-        let rules = adw::ActionRow::builder()
-            .title("Reglas de auditoría")
-            .build();
+            sensor_row(tr("Activity log"), tr("Checking the configuration…"));
+        let install = button(tr("Install rules"));
+        let remove = button(tr("Remove"));
+        let rules = adw::ActionRow::builder().title(tr("Audit rules")).build();
         rules.add_suffix(&remove);
         rules.add_suffix(&install);
         audit.add_row(&rules);
 
         let (processes, processes_status) =
-            sensor_row("Vigilancia de procesos", "Comprobando el sensor…");
-        let service = button("Iniciar sensor");
+            sensor_row(tr("Process monitoring"), tr("Checking the sensor…"));
+        let service = button(tr("Start sensor"));
         let service_row = adw::ActionRow::builder()
-            .title("Servicio de vigilancia")
+            .title(tr("Monitoring service"))
             .build();
         service_row.add_suffix(&service);
         let enforce = adw::SwitchRow::builder().use_markup(false).build();
-        enforce.set_title("Bloquear accesos al llavero, SSH y AWS");
+        enforce.set_title(tr("Block access to the keyring, SSH and AWS"));
         enforce.set_subtitle(
-            "Puede cerrar aplicaciones sin guardar los cambios. Pulsa «Aplicar configuración» para confirmar.",
+            tr("It can close applications without saving the changes. Press “Apply configuration” to confirm."),
         );
-        let deploy = button("Aplicar configuración");
+        let deploy = button(tr("Apply configuration"));
         let policy = adw::ActionRow::builder()
-            .title("Cambios en la detección")
+            .title(tr("Changes in the detection"))
             .build();
         policy.add_suffix(&deploy);
         processes.add_row(&service_row);
         processes.add_row(&enforce);
         processes.add_row(&policy);
 
-        let (details, details_status) = sensor_row("Detalles técnicos", "");
+        let (details, details_status) = sensor_row(tr("Technical details"), "");
         details.add_row(
             &adw::ActionRow::builder()
-                .title("Sensores del sistema")
-                .subtitle(
-                    "Registro de actividad · auditd\nVigilancia de procesos · Tetragon (eBPF)",
-                )
+                .title(tr("System sensors"))
+                .subtitle(tr(
+                    "Activity log · auditd\nProcess monitoring · Tetragon (eBPF)",
+                ))
                 .build(),
         );
         let lsm = LsmControls::new(&details);
@@ -176,15 +175,15 @@ impl Sensors {
 
     pub fn update(&self, st: &EdrStatus, issues: &[SensorIssue]) {
         let (text, audit) =
-            sensor_status(issues, SensorAction::Audit, st.auditd_active, "Detenido");
+            sensor_status(issues, SensorAction::Audit, st.auditd_active, tr("Stopped"));
         row_status(&self.audit_status, text, audit);
         self.audit.set_subtitle(audit_text(st));
         self.install.set_label(if !st.auditd_rules_verifiable {
-            "Instalar o actualizar"
+            tr("Install or update")
         } else if st.auditd_rules_installed {
-            "Actualizar reglas"
+            tr("Update rules")
         } else {
-            "Instalar reglas"
+            tr("Install rules")
         });
         set_css_class(
             &self.install,
@@ -195,9 +194,9 @@ impl Sensors {
             .set_visible(st.auditd_rules_verifiable && st.auditd_rules_installed);
 
         let inactive = if st.tetragon_policy_installed {
-            "Detenido"
+            tr("Stopped")
         } else {
-            "Sin instalar"
+            tr("Not installed")
         };
         let (text, processes) = sensor_status(
             issues,
@@ -208,9 +207,9 @@ impl Sensors {
         row_status(&self.processes_status, text, processes);
         self.processes.set_subtitle(processes_text(st));
         self.service.set_label(if st.tetragon_active {
-            "Detener sensor"
+            tr("Stop sensor")
         } else {
-            "Iniciar sensor"
+            tr("Start sensor")
         });
         self.service
             .set_visible(st.tetragon_active || st.tetragon_policy_installed);
@@ -263,12 +262,11 @@ mod tests {
             severity: Severity::Warn,
         };
         let issues = [issue];
-        let processes =
-            |active| sensor_status(&issues, SensorAction::Processes, active, "Detenido");
-        assert_eq!(processes(true), ("Por revisar", Severity::Warn));
-        assert_eq!(processes(false), ("Detenido", Severity::Warn));
-        let audit = |active| sensor_status(&issues, SensorAction::Audit, active, "Detenido");
-        assert_eq!(audit(true), ("Activo", Severity::Ok));
-        assert_eq!(audit(false), ("Detenido", Severity::NotApplicable));
+        let processes = |active| sensor_status(&issues, SensorAction::Processes, active, "Stopped");
+        assert_eq!(processes(true), ("To review", Severity::Warn));
+        assert_eq!(processes(false), ("Stopped", Severity::Warn));
+        let audit = |active| sensor_status(&issues, SensorAction::Audit, active, "Stopped");
+        assert_eq!(audit(true), ("Active", Severity::Ok));
+        assert_eq!(audit(false), ("Stopped", Severity::NotApplicable));
     }
 }

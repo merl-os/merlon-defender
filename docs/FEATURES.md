@@ -1,7 +1,7 @@
 # Features
 
-What works today in Merlon Defender: `aegis-core`, `aegisctl`, `aegis-run`, `aegis-watchd` and the native `aegis-gtk` interface (GTK4 and
-Libadwaita). The interface is in Spanish for now.
+What works today in Security: `aegis-core`, `aegisctl`, `aegis-run`, `aegis-watchd` and the native `aegis-gtk` interface (GTK4 and
+Libadwaita). The interface is in English and Spanish.
 
 ## 1. Core engine and multi-distribution audit (`aegis-core`)
 
@@ -70,7 +70,7 @@ options applied with commands, Flatpak permissions and the state of services hav
 ### Connections by app (`app_network.rs`, `aegis-watchd`, Connections page)
 
 - **Which domains each app uses, without root.** The Blocky log does not say who is asking, because queries go through `systemd-resolved`.
-  Merlon Defender crosses the addresses returned by each query with the open sockets of each app. If several domains share an address, the
+  Security crosses the addresses returned by each query with the open sockets of each app. If several domains share an address, the
   result is marked as likely.
 - **The route of each app:** through the VPN, excluded by the user, or outside the VPN without being excluded, which is the only one that
   asks for a review.
