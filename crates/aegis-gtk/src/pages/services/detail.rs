@@ -1,6 +1,7 @@
 use crate::ui_helpers::AppCtx;
 use adw::prelude::*;
 use aegis_core::services::{self, ServiceAction, ServiceInfo, ServiceScope};
+use aegis_core::{l10n::tr, trf};
 use gtk4 as gtk;
 use libadwaita as adw;
 use std::cell::{Cell, RefCell};
@@ -37,7 +38,7 @@ impl ServiceDetailPanel {
         let on_close: Rc<RefCell<Option<Box<dyn Fn()>>>> = Rc::new(RefCell::new(None));
         let close_btn = gtk::Button::from_icon_name("window-close-symbolic");
         close_btn.add_css_class("flat");
-        close_btn.set_tooltip_text(Some("Cerrar panel de detalle"));
+        close_btn.set_tooltip_text(Some(tr("Close the detail panel")));
         {
             let root_cl = root.clone();
             let cb = Rc::clone(&on_close);
@@ -130,9 +131,9 @@ impl ServiceDetailPanel {
             ServiceAction::Start
         };
         let btn_toggle = gtk::Button::with_label(if svc.active_state == "active" {
-            "Detener"
+            tr("Stop")
         } else {
-            "Iniciar"
+            tr("Start")
         });
         if svc.active_state == "active" {
             btn_toggle.add_css_class("destructive-action");
@@ -149,7 +150,7 @@ impl ServiceDetailPanel {
         );
         self.actions.append(&btn_toggle);
 
-        let btn_restart = gtk::Button::with_label("Reiniciar");
+        let btn_restart = gtk::Button::with_label(tr("Restart"));
         btn_restart.add_css_class("flat");
         wire_action(
             &btn_restart,
@@ -172,9 +173,9 @@ impl ServiceDetailPanel {
                 ServiceAction::Enable
             };
             let btn_boot = gtk::Button::with_label(if is_enabled {
-                "Quitar del inicio"
+                tr("Remove from startup")
             } else {
-                "Activar al inicio"
+                tr("Turn on at startup")
             });
             btn_boot.add_css_class("flat");
             wire_action(
@@ -188,7 +189,7 @@ impl ServiceDetailPanel {
             self.actions.append(&btn_boot);
         }
 
-        let btn_copy = gtk::Button::with_label("Copiar");
+        let btn_copy = gtk::Button::with_label(tr("Copy"));
         btn_copy.add_css_class("flat");
         {
             let u = svc.unit.clone();
@@ -196,25 +197,25 @@ impl ServiceDetailPanel {
             btn_copy.connect_clicked(move |_| {
                 if let Some(display) = gtk::gdk::Display::default() {
                     display.clipboard().set_text(&u);
-                    c2.toast(&format!("Copiado: {u}"));
+                    c2.toast(&trf!("Copied: {name}", name = u));
                 }
             });
         }
         self.actions.append(&btn_copy);
 
         let desc = if svc.description.is_empty() {
-            "Sin descripción"
+            tr("No description")
         } else {
             svc.description.as_str()
         };
-        let summary = format!(
-            "Unidad: {} ({})\nEstado: {} ({}) · Arranque: {}\n{}\n\nConsultando systemctl status…",
-            svc.unit,
-            scope_label(svc.scope),
-            svc.active_state,
-            svc.sub_state,
-            svc.unit_file_state,
-            desc
+        let summary = trf!(
+            "Unit: {unit} ({scope})\nStatus: {state} ({substate}) · Startup: {startup}\n{about}\n\nReading systemctl status…",
+            unit = svc.unit,
+            scope = scope_label(svc.scope),
+            state = svc.active_state,
+            substate = svc.sub_state,
+            startup = svc.unit_file_state,
+            about = desc
         );
         self.body.set_label(&summary);
         self.widget.set_visible(true);
@@ -314,15 +315,15 @@ pub fn build_service_row(svc: &ServiceInfo) -> gtk::ListBoxRow {
 
 fn scope_short(scope: ServiceScope) -> &'static str {
     match scope {
-        ServiceScope::System => "SYS",
+        ServiceScope::System => tr("SYS"),
         ServiceScope::User => "USR",
     }
 }
 
 fn scope_label(scope: ServiceScope) -> &'static str {
     match scope {
-        ServiceScope::System => "Sistema",
-        ServiceScope::User => "Usuario",
+        ServiceScope::System => tr("System"),
+        ServiceScope::User => tr("User"),
     }
 }
 

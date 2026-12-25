@@ -4,18 +4,18 @@ export PATH=/usr/sbin:/usr/bin
 umask 077
 cd /etc/aegis
 exec 9>.browser-shield.lock
-flock -n 9 || { echo 'Otro cambio está en curso.' >&2; exit 1; }
+flock -n 9 || { echo 'Another change is in progress.' >&2; exit 1; }
 file=tetragon/aegis-browser-shield.yaml
 test ! -L "$file"
 if [[ -f "$file" ]]; then
-    [[ -n "$1" ]] && cmp -s "$file" <(printf '%s' "$1") || { echo 'La política cambió. Vuelve a abrir Aegis.' >&2; exit 1; }
+    [[ -n "$1" ]] && cmp -s "$file" <(printf '%s' "$1") || { echo 'The policy changed. Open Security again.' >&2; exit 1; }
 else
     test -z "$1"
 fi
-systemctl is-active --quiet aegis-tetragon.service || { echo 'Inicia el sensor de Aegis primero.' >&2; exit 1; }
+systemctl is-active --quiet aegis-tetragon.service || { echo 'Start the Security sensor first.' >&2; exit 1; }
 # The pinned Tetragon image supports current_task/cred.euid.val.
 if [[ -n "$2" ]]; then
-    podman inspect -f '{{.ImageName}}' aegis-tetragon | grep -Fxq 'quay.io/cilium/tetragon:v1.8.0' || { echo 'Versión de Tetragon sin validar.' >&2; exit 1; }
+    podman inspect -f '{{.ImageName}}' aegis-tetragon | grep -Fxq 'quay.io/cilium/tetragon:v1.8.0' || { echo 'This version of Tetragon has not been validated.' >&2; exit 1; }
 fi
 temp=$(mktemp .browser-shield.XXXXXXXX)
 trap 'rm -f -- "$temp"' EXIT
@@ -52,9 +52,9 @@ rollback(){
     previous=0
     [[ -z "$1" ]] || previous=1
     if systemctl restart aegis-tetragon.service && verify "$previous"; then
-        echo 'Se recuperó la política anterior.' >&2
+        echo 'The previous policy was restored.' >&2
     else
-        echo 'No se pudo comprobar la recuperación. Revisa aegis-tetragon.' >&2
+        echo 'The recovery could not be verified. Check aegis-tetragon.' >&2
     fi
     exit 1
 }

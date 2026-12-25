@@ -1,4 +1,5 @@
 use super::{SandboxPolicy, SandboxProfile, enforce_landlock_self};
+use crate::{l10n::tr, trf};
 use anyhow::{Context, Result};
 use std::os::unix::fs::FileTypeExt;
 use std::os::unix::process::CommandExt;
@@ -84,10 +85,15 @@ fn command(program: &str, args: &[String], policy: &SandboxPolicy) -> Command {
 pub fn exec_sandboxed(program: &str, args: &[String], policy: &SandboxPolicy) -> Result<()> {
     let mut cmd = command(program, args, policy);
     crate::sys::mark_inherited_fds_cloexec()
-        .context("No se pudieron aislar los descriptores heredados")?;
+        .context(tr("The inherited descriptors could not be isolated"))?;
     enforce_landlock_self(policy)?;
     let err = cmd.exec();
-    Err(err).with_context(|| format!("No se pudo ejecutar `{program}` en el entorno aislado"))
+    Err(err).with_context(|| {
+        trf!(
+            "`{program}` could not be run in the isolated environment",
+            program
+        )
+    })
 }
 
 #[cfg(test)]

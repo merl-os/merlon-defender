@@ -1,6 +1,7 @@
 //! Compact, presentation-only labels. Alert IDs, raw evidence and read keys stay intact.
 use super::{EdrAlert, browser::BROWSERS};
 use crate::notices::{Notice, brief};
+use crate::{l10n::tr, trf};
 use std::path::Path;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -24,7 +25,7 @@ fn basename(path: &str) -> &str {
     Path::new(path)
         .file_name()
         .and_then(|s| s.to_str())
-        .unwrap_or("archivo")
+        .unwrap_or(tr("file"))
 }
 
 impl AlertMessage {
@@ -63,17 +64,17 @@ fn browser_target(path: &str) -> Option<(String, String)> {
     })?;
     let (label, subject) = match basename(path) {
         "Cookies" | "Cookies-journal" | "cookies.sqlite" | "cookies.sqlite-wal" => {
-            ("Cookies", "las cookies")
+            ("Cookies", tr("the cookies"))
         }
-        "logins.json" | "Login Data" => ("Contraseñas", "las contraseñas"),
-        "key4.db" => ("Claves", "las claves"),
-        "History" | "places.sqlite" => ("Historial", "el historial"),
-        "Local State" => ("Ajustes", "los ajustes"),
+        "logins.json" | "Login Data" => (tr("Passwords"), tr("the passwords")),
+        "key4.db" => (tr("Keys"), tr("the keys")),
+        "History" | "places.sqlite" => (tr("History"), tr("the history")),
+        "Local State" => (tr("Settings"), tr("the settings")),
         "recovery.jsonlz4" | "recovery.baklz4" | "sessionstore.jsonlz4" => {
-            ("Sesiones", "las sesiones")
+            (tr("Sessions"), tr("the sessions"))
         }
         _ if path.contains("/Sessions/") || path.contains("/sessionstore-backups/") => {
-            ("Sesiones", "las sesiones")
+            (tr("Sessions"), tr("the sessions"))
         }
         _ => return None,
     };
@@ -82,13 +83,16 @@ fn browser_target(path: &str) -> Option<(String, String)> {
     } else {
         browser.label
     };
-    Some((format!("{label} de {name}"), format!("{subject} de {name}")))
+    Some((
+        trf!("{label} of {name}", label, name),
+        trf!("{subject} of {name}", subject, name),
+    ))
 }
 
 fn describe(rule: &str, process: &str, path: &str, killed: bool) -> AlertMessage {
     let process = short(
         if process.is_empty() || process == "unknown" {
-            "Proceso desconocido"
+            tr("Unknown process")
         } else {
             basename(process)
         },
@@ -98,11 +102,11 @@ fn describe(rule: &str, process: &str, path: &str, killed: bool) -> AlertMessage
     let access = |title: &str, subject: &str| {
         if killed {
             AlertMessage::new(
-                &format!("Bloqueado · {process}"),
-                &format!("Intentó abrir {subject}."),
+                &trf!("Blocked · {process}", process),
+                &trf!("It tried to open {subject}.", subject),
             )
         } else {
-            AlertMessage::new(title, &format!("{process} solicitó acceso."))
+            AlertMessage::new(title, &trf!("{process} asked for access.", process))
         }
     };
     let tetra = rule.starts_with("TETRAGON:");
@@ -117,28 +121,34 @@ fn describe(rule: &str, process: &str, path: &str, killed: bool) -> AlertMessage
     {
         return if killed {
             AlertMessage::new(
-                &format!("Bloqueado · {process}"),
-                "Intentó usar ptrace para inspeccionar otro proceso.",
+                &trf!("Blocked · {process}", process),
+                tr("It tried to use ptrace to inspect another process."),
             )
         } else {
-            AlertMessage::new("Inspección de procesos", &format!("{process} usó ptrace."))
+            AlertMessage::new(
+                tr("Process inspection"),
+                &trf!("{process} used ptrace.", process),
+            )
         };
     }
     if rule == "AEGIS-EDR-002" || (tetra && path.contains("/.local/share/aegis/keyrings")) {
-        return access("Llavero de Aegis", "el llavero de Aegis");
+        return access(tr("Security keyring"), tr("the Security keyring"));
     }
     if (tetra || rule == "AEGIS-EDR-006") && path.ends_with("/.ssh/known_hosts") && !killed {
-        return AlertMessage::new("Datos SSH", &format!("{process} consultó known_hosts."));
+        return AlertMessage::new(
+            tr("SSH data"),
+            &trf!("{process} read known_hosts.", process),
+        );
     }
     if tetra || rule == "AEGIS-EDR-006" {
         for (dir, label, subject) in [
-            ("/.ssh/", "Archivos SSH", "un archivo SSH"),
-            ("/.aws/", "Credenciales AWS", "un archivo de AWS"),
-            ("/.kube/", "Datos de Kubernetes", "un archivo de Kubernetes"),
+            ("/.ssh/", tr("SSH files"), tr("an SSH file")),
+            ("/.aws/", tr("AWS credentials"), tr("an AWS file")),
+            ("/.kube/", tr("Kubernetes data"), tr("a Kubernetes file")),
             (
                 "/.cargo/",
-                "Credenciales de Cargo",
-                "las credenciales de Cargo",
+                tr("Cargo credentials"),
+                tr("the Cargo credentials"),
             ),
         ] {
             if path.contains(dir) {
@@ -151,48 +161,52 @@ fn describe(rule: &str, process: &str, path: &str, killed: bool) -> AlertMessage
             let app = path
                 .split_once("/.var/app/")
                 .and_then(|(_, tail)| tail.split('/').next())
-                .unwrap_or("otra aplicación");
+                .unwrap_or(tr("another application"));
             AlertMessage::new(
-                "Acceso a una bóveda",
-                &format!("{process} abrió datos de {}.", short(app, 46)),
+                tr("Access to a vault"),
+                &trf!(
+                    "{process} opened data of {app}.",
+                    app = short(app, 46),
+                    process
+                ),
             )
         }
         "AEGIS-EDR-003" if path.ends_with(" (deleted)") => AlertMessage::new(
-            "Ejecutable eliminado",
-            &format!("{process} sigue en ejecución."),
+            tr("Deleted executable"),
+            &trf!("{process} is still running.", process),
         ),
         "AEGIS-EDR-003" => AlertMessage::new(
-            "Ejecución en memoria",
-            &format!("Revisa el origen de {process}."),
+            tr("Running from memory"),
+            &trf!("Check where {process} comes from.", process),
         ),
         "AEGIS-EDR-004" => AlertMessage::new(
-            "Inicio de la terminal",
-            &format!("Instrucciones inusuales en {file}."),
+            tr("Terminal startup"),
+            &trf!("Unusual instructions in {file}.", file),
         ),
         "AEGIS-EDR-005" => AlertMessage::new(
-            "Inicio automático",
-            &format!("Revisa las instrucciones de {file}."),
+            tr("Automatic startup"),
+            &trf!("Check the instructions of {file}.", file),
         ),
-        "AEGIS-EDR-006" => access("Credenciales", "un archivo de credenciales"),
+        "AEGIS-EDR-006" => access(tr("Credentials"), tr("a credentials file")),
         "AEGIS-EDR-007" => {
             let mut labels = path.trim_end_matches('.').rsplit('.');
             let body = match (labels.next(), labels.next()) {
-                (Some(tld), Some(domain)) => format!("Consulta hacia {domain}.{tld}."),
-                _ => "Revisa las consultas de DNS.".into(),
+                (Some(tld), Some(domain)) => trf!("Lookup of {domain}.{tld}.", domain, tld),
+                _ => tr("Check the DNS lookups.").into(),
             };
-            AlertMessage::new("DNS inusual", &body)
+            AlertMessage::new(tr("Unusual DNS"), &body)
         }
         _ if killed => AlertMessage::new(
-            &format!("Bloqueado · {process}"),
-            "Tetragon terminó el proceso.",
+            &trf!("Blocked · {process}", process),
+            tr("Tetragon ended the process."),
         ),
         _ if path.starts_with('/') => AlertMessage::new(
-            "Archivo protegido",
-            &format!("{process} intentó abrir {file}."),
+            tr("Protected file"),
+            &trf!("{process} tried to open {file}.", process, file),
         ),
         _ => AlertMessage::new(
-            &format!("Revisar · {process}"),
-            "Consulta los detalles del evento.",
+            &trf!("Review · {process}", process),
+            tr("See the details of the event."),
         ),
     }
 }
@@ -242,35 +256,35 @@ mod tests {
     #[test]
     fn short_titles_depend_on_resource_and_outcome() {
         let plain = describe(RULE, "chrome", TARGET, false);
-        assert_eq!(plain.title, "Cookies de Chromium");
-        assert_eq!(plain.body, "chrome solicitó acceso.");
+        assert_eq!(plain.title, "Cookies of Chromium");
+        assert_eq!(plain.body, "chrome asked for access.");
         let killed = describe(RULE, "cat", TARGET, true);
-        assert_eq!(killed.title, "Bloqueado · cat");
-        assert_eq!(killed.body, "Intentó abrir las cookies de Chromium.");
+        assert_eq!(killed.title, "Blocked · cat");
+        assert_eq!(killed.body, "It tried to open the cookies of Chromium.");
         for (target, title) in [
             (
                 "/home/user/.mozilla/profile/logins.json",
-                "Contraseñas de Firefox",
+                "Passwords of Firefox",
             ),
             (
                 "/home/user/.var/app/com.google.Chrome/Default/Login Data",
-                "Contraseñas de Chrome",
+                "Passwords of Chrome",
             ),
             (
                 "/home/user/.config/BraveSoftware/Default/History",
-                "Historial de Brave",
+                "History of Brave",
             ),
             (
                 "/home/user/.librewolf/p/sessionstore-backups/recovery.jsonlz4",
-                "Sesiones de LibreWolf",
+                "Sessions of LibreWolf",
             ),
             (
                 "/home/user/.local/share/aegis/keyrings/v1",
-                "Llavero de Aegis",
+                "Security keyring",
             ),
-            ("/home/user/.ssh/known_hosts", "Datos SSH"),
-            ("/home/user/.aws/credentials", "Credenciales AWS"),
-            ("__x64_sys_ptrace", "Inspección de procesos"),
+            ("/home/user/.ssh/known_hosts", "SSH data"),
+            ("/home/user/.aws/credentials", "AWS credentials"),
+            ("__x64_sys_ptrace", "Process inspection"),
         ] {
             let msg = describe(RULE, "helper", target, false);
             assert_eq!(msg.title, title);
@@ -293,7 +307,7 @@ mod tests {
         assert!(msg.body.ends_with("(+3)"));
         let msg = describe("other", "sample", "unknown", false);
         assert!(msg.title.contains("sample"));
-        assert!(!msg.title.contains("Bloqueado"));
+        assert!(!msg.title.contains("Blocked"));
     }
 
     #[test]
@@ -317,8 +331,8 @@ mod tests {
             resolved_at: None,
         };
         present_legacy(&mut notice);
-        assert_eq!(notice.title, "Cookies de Chromium");
-        assert_eq!(notice.body, "chrome solicitó acceso (+1)");
+        assert_eq!(notice.title, "Cookies of Chromium");
+        assert_eq!(notice.body, "chrome asked for access (+1)");
         assert_eq!(notice.details, raw);
         assert!(!notice.read);
         assert_eq!(notice.edr_ids, ["one", "two"]);

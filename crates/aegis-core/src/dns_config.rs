@@ -5,6 +5,7 @@ mod providers;
 mod render;
 mod validate;
 
+use crate::l10n::tr;
 pub use apply::{
     allow_domain, allow_domain_with_env, apply_dns_filtering, apply_dns_filtering_with_env,
     apply_dns_resolution, apply_dns_resolution_with_env, apply_dns_settings,
@@ -50,23 +51,23 @@ impl DnsMode {
 
     pub fn label(self) -> &'static str {
         match self {
-            DnsMode::Blocky => "Proxy local Blocky (recomendado)",
-            DnsMode::DirectDot => "DoT directo con systemd-resolved",
-            DnsMode::SystemDhcp => "DHCP del router / ISP (sin cifrar)",
+            DnsMode::Blocky => tr("Local Blocky proxy (recommended)"),
+            DnsMode::DirectDot => tr("Direct DoT with systemd-resolved"),
+            DnsMode::SystemDhcp => tr("DHCP of the router / ISP (not encrypted)"),
         }
     }
 
     pub fn description(self) -> &'static str {
         match self {
-            DnsMode::Blocky => {
-                "DNS cifrado (DoH/DoT), caché local y filtrado opcional de dominios sin depender del router"
-            }
-            DnsMode::DirectDot => {
-                "Desactiva Blocky de forma segura y cifra tus consultas por TLS (puerto 853) desde systemd-resolved"
-            }
-            DnsMode::SystemDhcp => {
-                "Desactiva Blocky y usa el DNS automático de la red local (útil para portales cautivos o diagnóstico)"
-            }
+            DnsMode::Blocky => tr(
+                "Encrypted DNS (DoH/DoT), local cache and optional domain filtering without depending on the router",
+            ),
+            DnsMode::DirectDot => tr(
+                "Turns Blocky off safely and encrypts your lookups with TLS (port 853) from systemd-resolved",
+            ),
+            DnsMode::SystemDhcp => tr(
+                "Turns Blocky off and uses the automatic DNS of the local network (useful for captive portals or diagnosis)",
+            ),
         }
     }
 
@@ -109,9 +110,9 @@ impl DnsProtocol {
 
     pub fn label(self) -> &'static str {
         match self {
-            DnsProtocol::DohAndDot => "DoH + DoT (el más rápido en paralelo)",
-            DnsProtocol::DohOnly => "Solo DoH (HTTPS · puerto 443)",
-            DnsProtocol::DotOnly => "Solo DoT (TLS · puerto 853)",
+            DnsProtocol::DohAndDot => tr("DoH + DoT (the fastest in parallel)"),
+            DnsProtocol::DohOnly => tr("Only DoH (HTTPS · port 443)"),
+            DnsProtocol::DotOnly => tr("Only DoT (TLS · port 853)"),
         }
     }
 

@@ -4,6 +4,7 @@ use crate::model::{ActionOutcome, ActionSpec, CheckResult, PlatformInfo, ShieldR
 use crate::shields::Shield;
 use crate::vault_manager::access::{Mode, mounted_mode};
 use crate::vault_monitor;
+use crate::{l10n::tr, trf};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -312,29 +313,31 @@ impl MountCounts {
     }
     fn report(&self, readable: bool) -> CheckResult {
         let id = "vault-private-mounts";
-        let title = "Acceso a bóvedas Flatpak";
+        let title = tr("Access to Flatpak vaults");
         if !readable {
             return CheckResult::warn(
                 id,
                 title,
-                "No se pudo verificar el acceso efectivo.",
-                "Comprueba los montajes del escritorio.",
+                tr("The effective access could not be verified."),
+                tr("Check the desktop mounts."),
                 40,
             );
         }
-        let detail = format!(
-            "En el escritorio: {} · Solo monitorización: {} · Interactivo: {} · Estricto: {}",
-            self.total(),
-            self.monitor,
-            self.interactive,
-            self.strict
+        let detail = trf!(
+            "On the desktop: {total} · Monitoring only: {monitor} · Interactive: {interactive} · Strict: {strict}",
+            total = self.total(),
+            monitor = self.monitor,
+            interactive = self.interactive,
+            strict = self.strict
         );
         if self.monitor > 0 {
             CheckResult::warn(
                 id,
                 title,
                 detail,
-                "Las bóvedas en monitorización permiten el acceso de otros procesos del usuario. Revisa su modo en Mis bóvedas.",
+                tr(
+                    "Vaults in monitoring mode allow access from other processes of the user. Review their mode in My vaults.",
+                ),
                 40,
             )
         } else {

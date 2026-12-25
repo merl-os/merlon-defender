@@ -12,6 +12,7 @@
 
 use crate::config::{AegisConfig, DEFAULT_MOUNT_ARTIFACT_MAX_BYTES, VaultMountIgnoreRule};
 use crate::env::RealEnv;
+use crate::l10n::tr;
 use std::collections::BTreeSet;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read};
@@ -424,7 +425,7 @@ pub(super) fn preview_entries(mount: &Path, limit: usize) -> (Vec<String>, usize
             } else {
                 let mut label = sanitize_label(&rel.to_string_lossy());
                 if ft.is_symlink() {
-                    label.push_str(" (enlace)");
+                    label.push_str(tr(" (link)"));
                 }
                 if shown.len() < limit {
                     shown.push(label);

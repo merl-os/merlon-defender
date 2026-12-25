@@ -1,6 +1,7 @@
 //! Landlock policy for filesystem, TCP/UDP, Unix sockets and signal isolation.
 //! Require the entire policy before executing the selected program.
 mod launch;
+use crate::{l10n::tr, trf};
 pub use launch::exec_sandboxed;
 pub const MIN_LANDLOCK_ABI: i32 = 10;
 
@@ -111,12 +112,12 @@ impl SandboxProfile {
 
     pub fn label(self) -> &'static str {
         match self {
-            SandboxProfile::Strict => "strict (directorio de trabajo, sin TCP ni UDP)",
+            SandboxProfile::Strict => tr("strict (working directory, without TCP or UDP)"),
             SandboxProfile::Dev => {
-                "dev (directorio de trabajo y cachés de desarrollo, solo TCP 443)"
+                tr("dev (working directory and development caches, only TCP 443)")
             }
             SandboxProfile::Media => {
-                "media (archivos seleccionados, Wayland y audio, sin TCP ni UDP)"
+                tr("media (selected files, Wayland and audio, without TCP or UDP)")
             }
         }
     }
@@ -268,9 +269,11 @@ pub fn landlock_abi_version() -> Result<i32> {
 
 fn ruleset_for_abi(policy: &SandboxPolicy, abi: i32) -> Result<LandlockRulesetAttr> {
     if abi < MIN_LANDLOCK_ABI {
-        bail!(
-            "Se necesita Landlock ABI {MIN_LANDLOCK_ABI} o posterior para aislar sockets Unix, señales y UDP. ABI disponible {abi}. No se ejecutó el programa."
-        );
+        bail!(trf!(
+            "Landlock ABI {needed} or later is needed to isolate Unix sockets, signals and UDP. Available ABI: {abi}. The program was not run.",
+            needed = MIN_LANDLOCK_ABI,
+            abi
+        ));
     }
     let handled_access_fs = ACCESS_FS_EXECUTE
         | ACCESS_FS_WRITE_FILE
@@ -370,9 +373,12 @@ pub fn enforce_landlock_self(policy: &SandboxPolicy) -> Result<i32> {
                 .read(true)
                 .custom_flags(O_PATH | O_CLOEXEC | if socket { O_NOFOLLOW } else { 0 })
                 .open(path)
-                .with_context(|| format!("No se puede autorizar {}", path.display()))?;
+                .with_context(|| trf!("{path} cannot be authorized", path = path.display()))?;
             if socket && !file.metadata()?.file_type().is_socket() {
-                bail!("Se esperaba un socket Unix en {}", path.display());
+                bail!(trf!(
+                    "A Unix socket was expected in {path}",
+                    path = path.display()
+                ));
             }
             let rule = LandlockPathBeneathAttr {
                 allowed_access: access,

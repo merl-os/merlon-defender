@@ -6,6 +6,10 @@ use aegis_core::dns_config::{
     self, CuratedBlocklist, DnsFilteringSettings, DnsMode, FilterProvider, MAX_CUSTOM_LISTS,
     MAX_DOMAIN_ENTRIES, validate_domain_entry, validate_public_https_url,
 };
+use aegis_core::{
+    l10n::{mark, tr},
+    trf,
+};
 use gtk4 as gtk;
 use libadwaita as adw;
 use std::cell::{Cell, RefCell};
@@ -13,7 +17,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 const ENABLED_SUBTITLE: &str =
-    "Bloquea anuncios, rastreadores, telemetría o malware según las fuentes elegidas";
+    mark("Blocks ads, trackers, telemetry or malware, depending on the chosen sources");
 
 #[derive(Clone)]
 pub(super) struct Panel {
@@ -54,11 +58,11 @@ impl Panel {
         mode_notice_group.set_visible(false);
         let mode_notice_row = adw::ActionRow::builder()
             .use_markup(false)
-            .title("El filtrado local requiere el proxy Blocky")
-            .subtitle("Puedes preparar tus listas aquí; se aplicarán en cuanto actives Blocky.")
+            .title(tr("Local filtering requires the Blocky proxy"))
+            .subtitle(tr("You can prepare your lists here; they will be applied as soon as you turn Blocky on."))
             .build();
         mode_notice_row.add_prefix(&gtk::Image::from_icon_name("dialog-information-symbolic"));
-        let btn_enable_blocky = gtk::Button::with_label("Activar Blocky");
+        let btn_enable_blocky = gtk::Button::with_label(tr("Turn on Blocky"));
         btn_enable_blocky.add_css_class("suggested-action");
         btn_enable_blocky.set_valign(gtk::Align::Center);
         mode_notice_row.add_suffix(&btn_enable_blocky);
@@ -67,44 +71,44 @@ impl Panel {
 
         // 1. Optional master toggle
         let master_group = adw::PreferencesGroup::new();
-        master_group.set_title("Filtrado DNS local (opcional)");
+        master_group.set_title(tr("Local DNS filtering (optional)"));
         master_group.set_description(Some(
-            "El bloqueo de dominios es totalmente opcional e independiente del DNS cifrado. Desactivarlo conserva tus listas guardadas.",
+            tr("Blocking domains is entirely optional and independent of encrypted DNS. Turning it off keeps your saved lists."),
         ));
         let sw_enabled = adw::SwitchRow::builder()
             .use_markup(false)
-            .title("Activar filtrado de dominios en Blocky")
-            .subtitle(ENABLED_SUBTITLE)
+            .title(tr("Turn on domain filtering in Blocky"))
+            .subtitle(tr(ENABLED_SUBTITLE))
             .build();
         master_group.add(&sw_enabled);
         page.add(&master_group);
 
         // 2. Curated blocklist provider + level + independent Threat Intel
         let lists_group = adw::PreferencesGroup::new();
-        lists_group.set_title("Proveedor de listas y protección antimalware");
+        lists_group.set_title(tr("Provider of lists and malware protection"));
         lists_group.set_description(Some(
-            "HaGeZi no es obligatorio: puedes elegir otro proveedor curado, usar solo antimalware o solo listas propias",
+            tr("HaGeZi is not mandatory: you can choose another curated provider, use only malware protection, or only your own lists"),
         ));
 
         let prov_labels: Vec<&str> = FilterProvider::ALL.iter().map(|p| p.label()).collect();
         let provider_row = adw::ComboRow::builder()
             .use_markup(false)
-            .title("Proveedor de listas curadas")
+            .title(tr("Provider of curated lists"))
             .subtitle(FilterProvider::HaGeZi.description())
             .model(&gtk::StringList::new(&prov_labels))
             .build();
 
         let level_row = adw::ComboRow::builder()
             .use_markup(false)
-            .title("Perfil / nivel de filtrado")
+            .title(tr("Filtering profile / level"))
             .subtitle("")
             .build();
 
         let sw_tif = adw::SwitchRow::builder()
             .use_markup(false)
-            .title("Protección antimalware y phishing (HaGeZi TIF)")
+            .title(tr("Malware and phishing protection (HaGeZi TIF)"))
             .subtitle(
-                "Capa independiente contra malware, phishing y estafas; combinable con cualquier proveedor o usable por sí sola",
+                tr("Independent layer against malware, phishing and scams; it can be combined with any provider or used alone"),
             )
             .build();
 
@@ -116,21 +120,25 @@ impl Panel {
         // 3-5. Custom HTTPS lists, Allowlist, and Manual Denylist
         let (custom_group, btn_add_url, custom_list) = build_list_group(
             page,
-            "Listas HTTPS personalizadas",
-            "Añade hasta 10 listas públicas por HTTPS (formato dominios, hosts o Adblock compatible con Blocky)",
-            "+ Añadir URL",
+            tr("Custom HTTPS lists"),
+            tr(
+                "Add up to 10 public HTTPS lists (domains, hosts or Adblock format compatible with Blocky)",
+            ),
+            tr("+ Add URL"),
         );
         let (_, btn_add_allow, allow_list) = build_list_group(
             page,
-            "Dominios permitidos (Allowlist)",
-            "Dominios siempre permitidos en /etc/blocky/allowlist.txt aunque aparezcan en alguna lista de bloqueo",
-            "+ Permitir dominio",
+            tr("Allowed domains (allowlist)"),
+            tr(
+                "Domains always allowed in /etc/blocky/allowlist.txt even if they are in a blocklist",
+            ),
+            tr("+ Allow domain"),
         );
         let (_, btn_add_deny, deny_list) = build_list_group(
             page,
-            "Dominios bloqueados manualmente (Denylist)",
-            "Dominios propios que Blocky bloqueará siempre que el filtrado local esté activado",
-            "+ Bloquear dominio",
+            tr("Manually blocked domains (denylist)"),
+            tr("Domains of your own that Blocky always blocks while local filtering is on"),
+            tr("+ Block domain"),
         );
 
         let panel = Self {
@@ -181,7 +189,7 @@ impl Panel {
                 let c2 = ctx.clone();
                 let rh2 = Rc::clone(&rh);
                 let b2 = btn.clone();
-                ctx.toast("Activando proxy local Blocky vía Polkit…");
+                ctx.toast(tr("Turning on the local Blocky proxy through Polkit…"));
                 ctx.spawn_action(
                     move || {
                         let mut res = eng.dns_state().settings.resolution;
@@ -277,12 +285,12 @@ impl Panel {
                     len,
                     PromptListSpec {
                         limit: MAX_CUSTOM_LISTS,
-                        limit_msg: "Ya alcanzaste el límite de 10 listas personalizadas.",
-                        heading: "Añadir lista HTTPS personalizada",
-                        body: "Introduce una URL HTTPS pública en formato de dominios, hosts o Adblock compatible con Blocky.",
+                        limit_msg: tr("You have already reached the limit of 10 custom lists."),
+                        heading: tr("Add a custom HTTPS list"),
+                        body: tr("Enter a public HTTPS URL in domains, hosts or Adblock format compatible with Blocky."),
                         placeholder: "https://ejemplo.org/lista-dominios.txt",
-                        confirm_label: "Añadir lista",
-                        dup_msg: "Esa lista personalizada ya está añadida.",
+                        confirm_label: tr("Add list"),
+                        dup_msg: tr("That custom list is already added."),
                     },
                     validate_public_https_url,
                     move |url| {
@@ -311,12 +319,12 @@ impl Panel {
                     len,
                     PromptListSpec {
                         limit: MAX_DOMAIN_ENTRIES,
-                        limit_msg: "Se alcanzó el límite de dominios permitidos.",
-                        heading: "Permitir dominio (Allowlist)",
-                        body: "El dominio y sus subdominios nunca serán bloqueados por Blocky.",
-                        placeholder: "Ej. analytics.ejemplo.com",
-                        confirm_label: "Permitir",
-                        dup_msg: "Ese dominio ya está en la lista de permitidos.",
+                        limit_msg: tr("The limit of allowed domains has been reached."),
+                        heading: tr("Allow domain (allowlist)"),
+                        body: tr("Blocky will never block the domain or its subdomains."),
+                        placeholder: tr("E.g. analytics.example.com"),
+                        confirm_label: tr("Allow"),
+                        dup_msg: tr("That domain is already in the allowlist."),
                     },
                     validate_domain_entry,
                     move |dom| {
@@ -345,12 +353,12 @@ impl Panel {
                     len,
                     PromptListSpec {
                         limit: MAX_DOMAIN_ENTRIES,
-                        limit_msg: "Se alcanzó el límite de bloqueos manuales.",
-                        heading: "Bloquear dominio manualmente",
-                        body: "El dominio y sus subdominios se bloquearán cuando el filtrado local esté activo.",
-                        placeholder: "Ej. tracker.ejemplo.com",
-                        confirm_label: "Bloquear",
-                        dup_msg: "Ese dominio ya está en la lista de bloqueos manuales.",
+                        limit_msg: tr("The limit of manual blocks has been reached."),
+                        heading: tr("Block domain manually"),
+                        body: tr("The domain and its subdomains are blocked while local filtering is on."),
+                        placeholder: tr("E.g. tracker.example.com"),
+                        confirm_label: tr("Lock"),
+                        dup_msg: tr("That domain is already in the list of manual blocks."),
                     },
                     validate_domain_entry,
                     move |dom| {
@@ -405,9 +413,9 @@ impl Panel {
         self.mode_notice_group
             .set_visible(active_mode != DnsMode::Blocky);
         if active_mode != DnsMode::Blocky {
-            self.mode_notice_row.set_subtitle(&format!(
-                "Ahora usas «{}». Puedes dejar configuradas tus listas aquí y activar Blocky cuando quieras.",
-                active_mode.label()
+            self.mode_notice_row.set_subtitle(&trf!(
+                "You are now using “{mode}”. You can leave your lists set up here and turn on Blocky whenever you want.",
+                mode = active_mode.label()
             ));
         }
         let should_reload = {
@@ -479,30 +487,30 @@ impl Panel {
         render_removable_list(
             &self.custom_list,
             &current.custom_lists,
-            "Sin listas personalizadas",
-            "Pulsa «+ Añadir URL» para añadir una lista HTTPS propia",
-            Some("Lista HTTPS personalizada"),
-            "Eliminar lista",
+            tr("No custom lists"),
+            tr("Press “+ Add URL” to add an HTTPS list of your own"),
+            Some(tr("Custom HTTPS list")),
+            tr("Remove list"),
             move |idx| p_custom.remove_from(idx, |d| &mut d.custom_lists),
         );
         let p_allow = self.clone();
         render_removable_list(
             &self.allow_list,
             &current.allowlist,
-            "Sin dominios en la lista de permitidos",
-            "Añade un dominio aquí si alguna lista bloquea un servicio que necesitas",
+            tr("No domains in the allowlist"),
+            tr("Add a domain here if a list blocks a service that you need"),
             None,
-            "Quitar de permitidos",
+            tr("Remove from the allowed ones"),
             move |idx| p_allow.remove_from(idx, |d| &mut d.allowlist),
         );
         let p_deny = self.clone();
         render_removable_list(
             &self.deny_list,
             &current.manual_denylist,
-            "Sin dominios bloqueados manualmente",
-            "Añade dominios concretos que quieras bloquear siempre en Blocky",
+            tr("No manually blocked domains"),
+            tr("Add specific domains that you always want to block in Blocky"),
             None,
-            "Quitar bloqueo manual",
+            tr("Remove manual block"),
             move |idx| p_deny.remove_from(idx, |d| &mut d.manual_denylist),
         );
     }
@@ -522,9 +530,9 @@ impl Panel {
 
         self.sw_enabled
             .set_subtitle(if draft.enabled && !draft.has_active_sources() {
-                "No se bloquea nada todavía: elige un proveedor o añade tus propias listas"
+                tr("Nothing is blocked yet: choose a provider or add your own lists")
             } else {
-                ENABLED_SUBTITLE
+                tr(ENABLED_SUBTITLE)
             });
     }
 }

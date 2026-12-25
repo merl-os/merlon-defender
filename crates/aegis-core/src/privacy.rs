@@ -5,6 +5,7 @@
 pub mod recovery;
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;
+use crate::{l10n::tr, trf};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -137,9 +138,9 @@ pub fn clear_clipboard_now_with_env(env: &dyn SystemEnv) -> ActionOutcome {
         action_id: "privacy-clear-clipboard".into(),
         success: cleared,
         message: if cleared {
-            "Portapapeles e historial de Klipper limpiados.".into()
+            tr("Clipboard and Klipper history cleared.").into()
         } else {
-            "No se encontró Klipper (`qdbus6`) ni `wl-copy` en la sesión activa.".into()
+            tr("Neither Klipper (`qdbus6`) nor `wl-copy` was found in the active session.").into()
         },
     }
 }
@@ -217,7 +218,7 @@ pub fn set_bluetooth_power_with_env(on: bool, env: &dyn SystemEnv) -> ActionOutc
         return ActionOutcome {
             action_id: "privacy-bluetooth-power".into(),
             success: false,
-            message: "`bluetoothctl` no está instalado.".into(),
+            message: tr("`bluetoothctl` is not installed.").into(),
         };
     }
     let arg = if on { "on" } else { "off" };
@@ -226,23 +227,24 @@ pub fn set_bluetooth_power_with_env(on: bool, env: &dyn SystemEnv) -> ActionOutc
             action_id: "privacy-bluetooth-power".into(),
             success: true,
             message: if on {
-                "Bluetooth encendido bajo demanda.".into()
+                tr("Bluetooth turned on on demand.").into()
             } else {
-                "Bluetooth apagado.".into()
+                tr("Bluetooth turned off.").into()
             },
         },
         Ok(out) => ActionOutcome {
             action_id: "privacy-bluetooth-power".into(),
             success: false,
-            message: format!(
-                "No se pudo cambiar Bluetooth a {arg}: {}",
-                out.stderr.trim()
+            message: trf!(
+                "Bluetooth could not be switched {state}: {error}",
+                error = out.stderr.trim(),
+                state = arg
             ),
         },
         Err(e) => ActionOutcome {
             action_id: "privacy-bluetooth-power".into(),
             success: false,
-            message: format!("Error ejecutando bluetoothctl: {e}"),
+            message: trf!("Error running bluetoothctl: {error}", error = e),
         },
     }
 }

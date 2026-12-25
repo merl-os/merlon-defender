@@ -10,6 +10,7 @@ mod ui_helpers;
 
 use adw::prelude::*;
 use aegis_core::AegisEngine;
+use aegis_core::l10n::tr;
 use aegis_core::model::Severity;
 use gtk4 as gtk;
 use gtk4::gio;
@@ -58,7 +59,7 @@ fn build_main_window(app: &adw::Application, initial_route: Route) -> WindowHand
     let engine = Arc::new(AegisEngine::new(config.config));
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .title("Aegis")
+        .title(tr("Security"))
         .default_width(1140)
         .default_height(780)
         .build();
@@ -95,12 +96,12 @@ fn build_main_window(app: &adw::Application, initial_route: Route) -> WindowHand
     toast_overlay.set_child(Some(&stack));
 
     // Clean Content HeaderBar (no redundant bell icon; live badges live in the sidebar)
-    let content_title = adw::WindowTitle::new("Resumen", "");
+    let content_title = adw::WindowTitle::new(tr("Overview"), "");
     let content_header = adw::HeaderBar::new();
     content_header.set_title_widget(Some(&content_title));
 
     let refresh_btn = gtk::Button::from_icon_name("view-refresh-symbolic");
-    refresh_btn.set_tooltip_text(Some("Actualizar esta sección"));
+    refresh_btn.set_tooltip_text(Some(tr("Refresh this section")));
     content_header.pack_end(&refresh_btn);
     content_header.pack_end(dns_page.lock.widget());
 
@@ -114,16 +115,16 @@ fn build_main_window(app: &adw::Application, initial_route: Route) -> WindowHand
             .collect::<Vec<_>>()
             .join("\n\n");
         let banner = adw::Banner::builder()
-            .title("Algunos ajustes de Aegis no se aplicaron")
-            .button_label("Ver detalles")
+            .title(tr("Some Security settings were not applied"))
+            .button_label(tr("See details"))
             .revealed(true)
             .build();
         let parent = window.downgrade();
         banner.connect_button_clicked(move |_| {
             if let Some(window) = parent.upgrade() {
-                let dialog = adw::AlertDialog::new(Some("Configuración de Aegis"), Some(&details));
+                let dialog = adw::AlertDialog::new(Some(tr("Security settings")), Some(&details));
                 dialog.set_body_use_markup(false);
-                dialog.add_response("close", "Cerrar");
+                dialog.add_response("close", tr("Close"));
                 dialog.present(Some(&window));
             }
         });
@@ -132,18 +133,18 @@ fn build_main_window(app: &adw::Application, initial_route: Route) -> WindowHand
     content_toolbar.set_content(Some(&toast_overlay));
 
     let content_nav_page = adw::NavigationPage::builder()
-        .title("Resumen")
+        .title(tr("Overview"))
         .child(&content_toolbar)
         .build();
 
     // Sidebar
     let sidebar_header = adw::HeaderBar::new();
     sidebar_header.set_show_end_title_buttons(false);
-    sidebar_header.set_title_widget(Some(&adw::WindowTitle::new("Aegis", "Centro de seguridad")));
+    sidebar_header.set_title_widget(Some(&adw::WindowTitle::new(tr("Security"), "")));
 
     let sidebar_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let search = gtk::SearchEntry::new();
-    search.set_placeholder_text(Some("Buscar sección"));
+    search.set_placeholder_text(Some(tr("Find a section")));
     search.set_margin_start(12);
     search.set_margin_end(12);
     search.set_margin_top(6);
@@ -163,7 +164,7 @@ fn build_main_window(app: &adw::Application, initial_route: Route) -> WindowHand
     sidebar_toolbar.set_content(Some(&sidebar_scroll));
 
     let sidebar_nav_page = adw::NavigationPage::builder()
-        .title("Aegis")
+        .title(tr("Security"))
         .child(&sidebar_toolbar)
         .build();
 
@@ -316,7 +317,7 @@ fn build_main_window(app: &adw::Application, initial_route: Route) -> WindowHand
             ac.set_visible_page(route.page == "activity");
             dns_header.set_visible(route.page == "dns");
             stack.set_visible_child_name(route.page);
-            let title = sb.titles.get(route.page).copied().unwrap_or("Aegis");
+            let title = sb.titles.get(route.page).copied().unwrap_or(tr("Security"));
             content_title.set_title(title);
             content_nav_page.set_title(title);
             split_view.set_show_content(true);
@@ -405,7 +406,7 @@ fn build_main_window(app: &adw::Application, initial_route: Route) -> WindowHand
             if let Some(id) = stack.visible_child_name() {
                 ctx.invalidate_audit();
                 refresh_page(id.as_str());
-                ctx.toast("Actualizando estado del sistema…");
+                ctx.toast(tr("Refreshing the status of the system…"));
             }
         });
     }

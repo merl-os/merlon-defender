@@ -8,6 +8,7 @@ use super::templates::{render_auditd_rules, render_tetragon_quadlet};
 use super::{AUDITD_RULES_PATH, TETRAGON_EVENTS_LOG, TETRAGON_POLICY_PATH, TETRAGON_QUADLET_PATH};
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;
+use crate::{l10n::tr, trf};
 use std::path::Path;
 
 /// Installs `/etc/audit/rules.d/99-aegis-edr.rules` and loads rules via `augenrules --load`
@@ -22,15 +23,15 @@ pub fn install_auditd_rules_with_env(prefer_pkexec: bool, env: &dyn SystemEnv) -
         Ok(o) if o.success => ActionOutcome {
             action_id,
             success: true,
-            message: "Reglas de auditd instaladas y recargadas.".into(),
+            message: tr("auditd rules installed and reloaded.").into(),
         },
         Ok(o) => ActionOutcome {
             action_id,
             success: false,
-            message: format!(
-                "Error al instalar las reglas de auditd. {}",
-                if o.stderr.trim().is_empty() {
-                    format!("código de salida {}", o.code)
+            message: trf!(
+                "The auditd rules could not be installed. {error}",
+                error = if o.stderr.trim().is_empty() {
+                    trf!("exit code {code}", code = o.code)
                 } else {
                     o.stderr.trim().to_string()
                 }
@@ -39,7 +40,7 @@ pub fn install_auditd_rules_with_env(prefer_pkexec: bool, env: &dyn SystemEnv) -
         Err(e) => ActionOutcome {
             action_id,
             success: false,
-            message: format!("No se pudo autorizar el cambio. {e}"),
+            message: trf!("The change could not be authorized. {error}", error = e),
         },
     }
 }
@@ -55,17 +56,20 @@ pub fn uninstall_auditd_rules_with_env(prefer_pkexec: bool, env: &dyn SystemEnv)
         Ok(o) if o.success => ActionOutcome {
             action_id,
             success: true,
-            message: "Reglas de Aegis retiradas de auditd.".into(),
+            message: tr("Security rules removed from auditd.").into(),
         },
         Ok(o) => ActionOutcome {
             action_id,
             success: false,
-            message: format!("Error al retirar las reglas de auditd. {}", o.stderr.trim()),
+            message: trf!(
+                "The auditd rules could not be removed. {error}",
+                error = o.stderr.trim()
+            ),
         },
         Err(e) => ActionOutcome {
             action_id,
             success: false,
-            message: format!("No se pudo autorizar el cambio. {e}"),
+            message: trf!("The change could not be authorized. {error}", error = e),
         },
     }
 }
@@ -107,15 +111,16 @@ pub fn stage_with_browser_block(
                 return ActionOutcome {
                     action_id,
                     success: false,
-                    message: "El secreto de vinculación del puente EDR está vacío.".into(),
+                    message: tr("The pairing secret of the EDR bridge is empty.").into(),
                 };
             }
             Err(e) => {
                 return ActionOutcome {
                     action_id,
                     success: false,
-                    message: format!(
-                        "No se pudo guardar el secreto de vinculación del puente EDR: {e}"
+                    message: trf!(
+                        "The pairing secret of the EDR bridge could not be saved: {error}",
+                        error = e
                     ),
                 };
             }
@@ -136,20 +141,21 @@ pub fn stage_with_browser_block(
                 return ActionOutcome {
                     action_id,
                     success: false,
-                    message: format!(
-                        "Política aplicada. No se pudo guardar la preferencia de usuario. {e}"
+                    message: trf!(
+                        "Policy applied. The user preference could not be saved. {error}",
+                        error = e
                     ),
                 };
             }
             ActionOutcome {
                 action_id,
                 success: true,
-                message: format!(
-                    "Tetragon eBPF ({}) y puente autenticado desplegados correctamente.",
-                    if enforce_sigkill || block.is_some() {
-                        "bloqueo activo"
+                message: trf!(
+                    "Tetragon eBPF ({mode}) and the authenticated bridge were deployed correctly.",
+                    mode = if enforce_sigkill || block.is_some() {
+                        tr("blocking on")
                     } else {
-                        "solo detección"
+                        tr("detection only")
                     }
                 ),
             }
@@ -157,12 +163,15 @@ pub fn stage_with_browser_block(
         Ok(o) => ActionOutcome {
             action_id,
             success: false,
-            message: format!("Error al configurar Tetragon. {}", o.stderr.trim()),
+            message: trf!(
+                "Tetragon could not be set up. {error}",
+                error = o.stderr.trim()
+            ),
         },
         Err(e) => ActionOutcome {
             action_id,
             success: false,
-            message: format!("No se pudo autorizar el cambio. {e}"),
+            message: trf!("The change could not be authorized. {error}", error = e),
         },
     }
 }
@@ -196,7 +205,7 @@ pub fn browser_policy(home: &Path, enforce: bool, block: Option<&str>) -> Result
                 .all(|b| b.is_ascii_alphanumeric() || b"/._+-".contains(&b))
             || exe.split('/').any(|s| s == ".." || s == "."))
     {
-        return Err("Indica la ruta absoluta de un ejecutable sin espacios".into());
+        return Err(tr("Give the absolute path of an executable without spaces").into());
     }
     Ok(super::templates::render_with_browser_block(
         home, enforce, block,
@@ -251,7 +260,7 @@ pub(crate) fn tetragon(
 ) -> anyhow::Result<()> {
     anyhow::ensure!(
         token.len() == 64 && token.bytes().all(|b| b.is_ascii_hexdigit()),
-        "Secreto de vinculación no válido"
+        tr("Invalid pairing secret")
     );
     let policy = browser_policy(&caller.home, enforce, block).map_err(anyhow::Error::msg)?;
     let bridge_cfg = BridgeConfig {
@@ -271,7 +280,7 @@ pub(crate) fn tetragon(
         let meta = dir.symlink_metadata()?;
         anyhow::ensure!(
             meta.is_dir() && meta.uid() == 0 && meta.mode() & 0o077 == 0,
-            "El registro de Aegis debe pertenecer a root y tener permisos 0700"
+            tr("The log must belong to root and have 0700 permissions")
         );
     }
     let mut plan = Plan::new(env);

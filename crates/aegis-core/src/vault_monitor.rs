@@ -18,6 +18,10 @@ use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;
 use crate::shields::vaults::{VaultEntry, VaultMonitorState};
 use crate::vault_manager;
+use crate::{
+    l10n::{tr, trc},
+    trf,
+};
 pub use autolock::{
     OpenMode, VaultAutolockConfig, autolock_config_path_with_env, load_autolock_config,
     load_autolock_config_with_env, save_autolock_config, save_autolock_config_with_env,
@@ -59,27 +63,27 @@ pub fn close_all_open_vaults_with_env(env: &dyn SystemEnv) -> ActionOutcome {
         ActionOutcome {
             action_id: "vault-close-all".into(),
             success: false,
-            message: format!(
-                "Cerradas: {}. Con errores: {}",
-                if closed.is_empty() {
-                    "ninguna".into()
+            message: trf!(
+                "Closed: {closed}. With errors: {failed}",
+                closed = if closed.is_empty() {
+                    trc("vaults", "none").into()
                 } else {
                     closed.join(", ")
                 },
-                failed.join(" | ")
+                failed = failed.join(" | ")
             ),
         }
     } else if closed.is_empty() {
         ActionOutcome {
             action_id: "vault-close-all".into(),
             success: true,
-            message: "No había ninguna bóveda abierta.".into(),
+            message: tr("There was no open vault.").into(),
         }
     } else {
         ActionOutcome {
             action_id: "vault-close-all".into(),
             success: true,
-            message: format!("Bóvedas cerradas: {}.", closed.join(", ")),
+            message: trf!("Vaults closed: {n}.", n = closed.join(", ")),
         }
     }
 }

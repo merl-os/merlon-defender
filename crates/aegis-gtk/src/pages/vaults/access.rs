@@ -6,30 +6,34 @@ use adw::prelude::*;
 use aegis_core::shields::vaults::VaultEntry;
 use aegis_core::vault_manager::access::{self, Mode};
 use aegis_core::vault_manager::{FlatpakAppVaultInfo, FlatpakVaultMode};
+use aegis_core::{
+    l10n::{mark, tr},
+    trf,
+};
 use gtk4 as gtk;
 use libadwaita as adw;
 use std::path::Path;
 
-const TITLE: &str = "Acceso a los datos";
+const TITLE: &str = mark("Access to the data");
 const MODES: [Mode; 3] = [Mode::Monitor, Mode::Interactive, Mode::Strict];
 
 fn name(mode: Mode) -> &'static str {
     match mode {
-        Mode::Monitor => "Monitorización",
-        Mode::Interactive => "Interactivo",
-        Mode::Strict => "Estricto",
+        Mode::Monitor => tr("Monitoring"),
+        Mode::Interactive => tr("Interactive"),
+        Mode::Strict => tr("Strict"),
     }
 }
 
 fn effect(mode: Mode) -> &'static str {
     match mode {
-        Mode::Monitor => {
-            "Otros programas pueden leer los datos mientras la bóveda está abierta. Aegis puede avisarte, pero no lo impide."
-        }
-        Mode::Interactive => {
-            "Aegis te pregunta cuando otro programa intenta abrir los datos. El permiso dura 30 segundos."
-        }
-        Mode::Strict => "Solo la aplicación puede abrir sus datos.",
+        Mode::Monitor => tr(
+            "Other programs can read the data while the vault is open. Security can warn you, but it does not prevent it.",
+        ),
+        Mode::Interactive => tr(
+            "Security asks you when another program tries to open the data. The permission lasts 30 seconds.",
+        ),
+        Mode::Strict => tr("Only the application can open its data."),
     }
 }
 
@@ -56,17 +60,21 @@ pub(super) fn exposure(
         return None;
     }
     Some(match configured {
-        Some(Mode::Interactive | Mode::Strict) => {
-            "Se abrió sin el límite de acceso elegido. Ciérrala y vuelve a abrirla desde Aegis."
-        }
-        _ => "Otros programas pueden leer sus datos mientras está abierta.",
+        Some(Mode::Interactive | Mode::Strict) => tr(
+            "It was opened without the chosen access limit. Close it and open it again from Security.",
+        ),
+        _ => tr("Other programs can read its data while it is open."),
     })
 }
 
 /// The reason with the way to fix it, for the tooltip of the status.
 pub(super) fn advice(reason: &str, configured: Option<Mode>) -> String {
     if configured == Some(Mode::Monitor) {
-        format!("{reason}\nDespliega la bóveda y cambia «{TITLE}» para limitarlo.")
+        trf!(
+            "{reason}\nExpand the vault and change “{setting}” to limit it.",
+            reason,
+            setting = tr(TITLE)
+        )
     } else {
         reason.to_owned()
     }
@@ -81,11 +89,11 @@ pub(super) fn row(
 ) -> gtk::Widget {
     let (Some(app), Some(current)) = (app, configured) else {
         return adw::ActionRow::builder()
-            .title(TITLE)
+            .title(tr(TITLE))
             .subtitle(if app.is_some() {
-                "Solo se puede limitar si la clave de la bóveda está en la cartera de Aegis."
+                tr("It can only be limited if the key of the vault is in the wallet.")
             } else {
-                "Cualquier programa puede leer los archivos mientras la bóveda está abierta. Solo se puede limitar en las aplicaciones cifradas."
+                tr("Any program can read the files while the vault is open. It can only be limited in encrypted applications.")
             })
             .build()
             .upcast();
@@ -96,8 +104,8 @@ pub(super) fn row(
         .position(|mode| Some(*mode) == current)
         .map_or(gtk::INVALID_LIST_POSITION, |index| index as u32);
     let row = adw::ComboRow::builder()
-        .title(TITLE)
-        .subtitle(current.map_or("Configuración dañada. Selecciona un modo.", effect))
+        .title(tr(TITLE))
+        .subtitle(current.map_or(tr("Damaged configuration. Select a mode."), effect))
         .model(&gtk::StringList::new(&MODES.map(name)))
         .selected(saved)
         .build();
@@ -140,7 +148,7 @@ pub(super) fn row(
         }
         let (heading, body, confirm) = confirmation(&app_name, mode, running);
         let dialog = adw::AlertDialog::new(Some(&heading), Some(&body));
-        dialog.add_response("cancel", "Cancelar");
+        dialog.add_response("cancel", tr("Cancel"));
         dialog.add_response("apply", confirm);
         dialog.set_default_response(Some("cancel"));
         dialog.set_close_response("cancel");
@@ -164,19 +172,23 @@ fn confirmation(app: &str, mode: Mode, running: bool) -> (String, String, &'stat
     let mode = name(mode);
     if running {
         (
-            format!("¿Salir de {app} para cambiar el acceso?"),
-            format!(
-                "Guarda los cambios en {app}. Aegis solicitará el cierre de la aplicación, cerrará la bóveda y guardará el modo {mode} para la próxima apertura."
+            trf!("Quit {app} to change the access?", app),
+            trf!(
+                "Save your changes in {app}. Security will ask the application to close, close the vault and save the mode {mode} for the next time it is opened.",
+                app,
+                mode
             ),
-            "Salir y cambiar",
+            tr("Quit and change"),
         )
     } else {
         (
-            "¿Cerrar la bóveda para cambiar el acceso?".into(),
-            format!(
-                "Aegis cerrará la bóveda de {app} y guardará el modo {mode} para la próxima apertura."
+            tr("Close the vault to change the access?").into(),
+            trf!(
+                "Security will close the vault of {app} and save the mode {mode} for the next time it is opened.",
+                app,
+                mode
             ),
-            "Cerrar y cambiar",
+            tr("Close and change"),
         )
     }
 }

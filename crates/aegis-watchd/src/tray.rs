@@ -2,7 +2,7 @@
 //! `com.canonical.dbusmenu`) implemented directly in Rust over D-Bus (`zbus 5`).
 //!
 //! Features:
-//! - Dynamic Breeze/Adwaita shield icon (`security-high` / `security-medium` / `security-low`).
+//! - Shield of the application, in amber or red when something needs attention.
 //! - Live tooltip showing pending checks, status, and active EDR alert count.
 //! - Left-click (`Activate`) opens `aegis-ui` directly on `edr` (if critical alerts) or `overview`.
 //! - Right-click native KDE menu with 1-click jumps to every Aegis section + privacy actions.
@@ -11,8 +11,10 @@
 mod connection;
 mod notifier;
 mod snapshot;
+use aegis_core::icons;
 use aegis_core::privacy;
 use aegis_core::vault_monitor;
+use aegis_core::{l10n::tr, trf, trn};
 pub use connection::spawn_tray;
 pub use snapshot::TraySnapshot;
 use std::collections::HashMap;
@@ -174,56 +176,52 @@ impl AegisDBusMenu {
         let snap = self.state.lock().map(|s| s.clone()).unwrap_or_default();
 
         let clip_label = if snap.clipboard_autoclear_secs > 0 {
-            format!(
-                "Limpiar portapapeles ahora (auto {}s)",
-                snap.clipboard_autoclear_secs
+            trf!(
+                "Clear the clipboard now (auto {seconds}s)",
+                seconds = snap.clipboard_autoclear_secs
             )
         } else {
-            "Limpiar portapapeles ahora".into()
+            tr("Clear the clipboard now").into()
         };
 
         let vaults_label = if snap.open_vault_names.is_empty() {
-            "Bóvedas Cifradas (todas cerradas)".to_string()
+            tr("Encrypted vaults (all closed)").to_string()
         } else {
-            format!(
-                "Bóvedas Cifradas ({} abierta(s))",
-                snap.open_vault_names.len()
+            trn!(
+                snap.open_vault_names.len(),
+                "Encrypted vaults (1 open)",
+                "Encrypted vaults ({n} open)"
             )
         };
         let autolock_label = if snap.vault_autolock_enabled {
-            "Autocierre de bóvedas: Activado (pausar)"
+            tr("Automatic closing of vaults: on (pause)")
         } else {
-            "Autocierre de bóvedas: Pausado (activar)"
+            tr("Automatic closing of vaults: paused (turn on)")
         };
 
         let mut children = vec![
             menu_item(1, &snap.header_label(), Some(snap.icon_name()), false),
             menu_separator(2),
-            menu_item(
-                10,
-                "Abrir Aegis Security Center",
-                Some("security-high"),
-                true,
-            ),
-            menu_item(11, "Protección en tiempo real", Some("security-low"), true),
-            menu_item(12, "Actividad y alertas", Some("view-history"), true),
+            menu_item(10, tr("Open Security"), Some(icons::OK), true),
+            menu_item(11, tr("Real-time protection"), Some("security-high"), true),
+            menu_item(12, tr("Activity and alerts"), Some("view-history"), true),
             menu_separator(19),
-            menu_item(13, "DNS y filtrado", Some("network-server"), true),
-            menu_item(14, "VPN y excepciones", Some("network-vpn"), true),
+            menu_item(13, tr("DNS and filtering"), Some("network-server"), true),
+            menu_item(14, tr("VPN and exceptions"), Some("network-vpn"), true),
             menu_item(
                 15,
-                "Cortafuegos OpenSnitch",
+                tr("OpenSnitch firewall"),
                 Some("preferences-system-firewall"),
                 true,
             ),
             menu_item(16, &vaults_label, Some("folder-locked"), true),
             menu_item(
                 17,
-                "Sistema · Servicios",
+                tr("System · Services"),
                 Some("preferences-system-services"),
                 true,
             ),
-            menu_item(18, "Sistema · Firmware y BIOS", Some("computer"), true),
+            menu_item(18, tr("System · Firmware and BIOS"), Some("computer"), true),
             menu_separator(20),
             menu_item(24, autolock_label, Some("object-locked"), true),
         ];
@@ -231,7 +229,7 @@ impl AegisDBusMenu {
         if !snap.open_vault_names.is_empty() {
             children.push(menu_item(
                 25,
-                "Cerrar todas las bóvedas ahora",
+                tr("Close all vaults now"),
                 Some("system-lock-screen"),
                 true,
             ));
@@ -241,9 +239,9 @@ impl AegisDBusMenu {
 
         if snap.bluetooth_available {
             let bt_label = if snap.bluetooth_powered {
-                "Apagar Bluetooth"
+                tr("Turn Bluetooth off")
             } else {
-                "Encender Bluetooth"
+                tr("Turn Bluetooth on")
             };
             children.push(menu_item(22, bt_label, Some("network-bluetooth"), true));
         }
@@ -417,20 +415,20 @@ mod tests {
     #[test]
     fn tray_snapshot_maps_severity_and_edr_alerts() {
         let mut snap = TraySnapshot::default();
-        assert_eq!(snap.icon_name(), "security-medium");
-        assert!(!snap.header_label().contains("Protegido"));
+        assert_eq!(snap.icon_name(), icons::WARNING);
+        assert!(!snap.header_label().contains("protected"));
         snap.status = Severity::Ok;
-        assert_eq!(snap.icon_name(), "security-high");
+        assert_eq!(snap.icon_name(), icons::OK);
         assert_eq!(snap.sni_status(), "Active");
 
         snap.status = Severity::Warn;
-        assert_eq!(snap.icon_name(), "security-medium");
+        assert_eq!(snap.icon_name(), icons::WARNING);
 
         snap.edr_alert_count = 2;
         snap.last_alert_summary = Some("[AEGIS-EDR-001] cross-vault".into());
-        assert_eq!(snap.icon_name(), "security-low");
+        assert_eq!(snap.icon_name(), icons::ALERT);
         assert_eq!(snap.sni_status(), "NeedsAttention");
-        assert!(snap.tooltip_subtitle().contains("2 alerta(s) EDR"));
+        assert!(snap.tooltip_subtitle().contains("2 active EDR alerts"));
     }
 
     #[test]

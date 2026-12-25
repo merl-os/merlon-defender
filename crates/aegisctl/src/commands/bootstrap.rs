@@ -4,6 +4,7 @@ use aegis_core::config::AegisConfig;
 use aegis_core::env::{ChrootFsEnv, RealEnv, SystemEnv};
 use aegis_core::model::ProvisionStatus;
 use aegis_core::provisioner::{AegisProvisioner, ProvisionOptions};
+use aegis_core::{l10n::tr, trf};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -87,7 +88,7 @@ pub(super) fn bootstrap(args: BootstrapArgs) -> ExitCode {
         let privileged = aegis_core::provisioner::privileged();
         anyhow::ensure!(
             !system_only || privileged,
-            "La fase del sistema requiere privilegios de administrador"
+            tr("The system phase requires administrator privileges")
         );
         let root = root
             .map(std::fs::canonicalize)
@@ -105,7 +106,7 @@ pub(super) fn bootstrap(args: BootstrapArgs) -> ExitCode {
         let cfg = if privileged || !live || dry_run {
             let report = AegisConfig::load_system_report(env.as_ref());
             if let Some(issue) = report.diagnostics.first() {
-                anyhow::bail!("Configuración de sistema inválida. {issue}");
+                anyhow::bail!(trf!("Invalid system configuration. {issue}", issue));
             }
             report.config
         } else {

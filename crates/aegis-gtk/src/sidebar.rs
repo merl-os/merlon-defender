@@ -1,3 +1,4 @@
+use aegis_core::l10n::{mark, tr};
 use aegis_core::model::Severity;
 use gtk::prelude::*;
 use gtk4 as gtk;
@@ -10,68 +11,75 @@ type Section = (
 
 const SECTIONS: &[Section] = &[
     (
-        "Inicio",
+        mark("Home"),
         &[(
             "overview",
-            "Resumen",
+            mark("Overview"),
             "view-grid-symbolic",
-            "estado equipo revisar pendientes informe exportar",
+            mark("status computer review pending report export"),
         )],
     ),
     (
-        "Protección",
+        mark("Protection"),
         &[
             (
                 "activity",
-                "Actividad y alertas",
+                mark("Activity and alerts"),
                 "view-list-symbolic",
-                "eventos alertas avisos notificaciones historial registro incidentes",
+                mark("events alerts warnings notifications history log incidents"),
             ),
             (
                 "edr",
-                "Protección en tiempo real",
+                mark("Real-time protection"),
                 "security-high-symbolic",
-                "sensores edr amenazas auditd tetragon ebpf bpf landlock kernel selinux reglas",
+                mark("sensors edr threats auditd tetragon ebpf bpf landlock kernel selinux rules"),
             ),
             (
                 "vaults",
-                "Bóvedas",
+                mark("Vaults"),
                 "changes-prevent-symbolic",
-                "datos cifrado cartera oo7 flatpak",
+                mark("data encryption wallet oo7 flatpak"),
             ),
         ],
     ),
     (
-        "Red",
+        mark("Network"),
         &[
             (
                 "connections",
-                "Conexiones",
+                mark("Connections"),
                 "network-transmit-receive-symbolic",
-                "aplicaciones dominios consultas dns trafico internet quien",
+                mark("applications domains lookups dns traffic internet who"),
             ),
             (
                 "dns",
-                "DNS y filtrado",
+                mark("DNS and filtering"),
                 "network-server-symbolic",
-                "blocky dominios anuncios fugas",
+                mark("blocky domains ads leaks"),
             ),
-            ("vpn", "VPN", "network-vpn-symbolic", "warp wireguard túnel"),
+            (
+                "vpn",
+                "VPN",
+                "network-vpn-symbolic",
+                mark("warp wireguard tunnel"),
+            ),
             (
                 "opensnitch",
-                "Cortafuegos",
+                mark("Firewall"),
                 "security-medium-symbolic",
-                "firewall opensnitch conexiones reglas",
+                mark("firewall opensnitch connections rules"),
             ),
         ],
     ),
     (
-        "Sistema",
+        mark("System"),
         &[(
             "system",
-            "Sistema",
+            mark("System"),
             "computer-symbolic",
-            "servicios systemd arranque firmware bios hardware uefi secure boot plan endurecimiento recomendaciones",
+            mark(
+                "services systemd startup boot firmware bios hardware uefi secure boot plan hardening recommendations",
+            ),
         )],
     ),
 ];
@@ -129,7 +137,7 @@ pub(super) fn build(container: &gtk::Box, search: &gtk::SearchEntry) -> Sidebar 
     let mut sidebar = Sidebar::default();
     let mut groups = Vec::new();
     for &(section, items) in SECTIONS {
-        let heading = gtk::Label::new(Some(section));
+        let heading = gtk::Label::new(Some(tr(section)));
         heading.set_margin_start(16);
         heading.set_halign(gtk::Align::Start);
         heading.add_css_class("sidebar-section-label");
@@ -147,7 +155,7 @@ pub(super) fn build(container: &gtk::Box, search: &gtk::SearchEntry) -> Sidebar 
             line.set_margin_start(6);
             line.set_margin_end(6);
             line.append(&gtk::Image::from_icon_name(icon));
-            let title = gtk::Label::new(Some(label));
+            let title = gtk::Label::new(Some(tr(label)));
             title.set_halign(gtk::Align::Start);
             title.set_hexpand(true);
             title.set_wrap(true);
@@ -164,17 +172,17 @@ pub(super) fn build(container: &gtk::Box, search: &gtk::SearchEntry) -> Sidebar 
             list.append(&row);
             entries.push((
                 row.clone(),
-                normalize(&format!("{section} {label} {keywords}")),
+                normalize(&[section, label, keywords].map(tr).join(" ")),
             ));
             sidebar.rows.insert(id, row);
-            sidebar.titles.insert(id, label);
+            sidebar.titles.insert(id, tr(label));
             sidebar.badges.insert(id, badge);
         }
         container.append(&list);
         sidebar.lists.push(list.clone());
         groups.push((heading, list, entries));
     }
-    let empty = gtk::Label::new(Some("Sin secciones coincidentes"));
+    let empty = gtk::Label::new(Some(tr("No matching sections")));
     empty.add_css_class("dim-label");
     empty.set_margin_top(24);
     empty.set_visible(false);

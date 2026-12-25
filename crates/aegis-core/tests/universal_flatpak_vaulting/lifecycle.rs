@@ -15,7 +15,7 @@ fn missing_process_snapshot_blocks_profile_changes() {
     for action in [encrypt_flatpak_app_with_env, decrypt_flatpak_app_with_env] {
         let result = action(ID, None, &env);
         assert!(!result.success);
-        assert!(result.message.contains("comprobar"), "{}", result.message);
+        assert!(result.message.contains("check"), "{}", result.message);
         assert_eq!(
             fs::read_to_string(profile.join("marker")).unwrap(),
             "unchanged"

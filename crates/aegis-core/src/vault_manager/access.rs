@@ -2,6 +2,7 @@
 //! retries with stock gocryptfs when the guard is missing or fails.
 use super::{is_path_mounted_with_env, session, validate_flatpak_id};
 use crate::env::{RealEnv, SystemEnv};
+use crate::l10n::tr;
 use crate::model::ActionOutcome;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -34,7 +35,7 @@ impl Mode {
             "monitor" => Ok(Self::Monitor),
             "interactive" => Ok(Self::Interactive),
             "strict" => Ok(Self::Strict),
-            _ => Err("Política de acceso no válida".into()),
+            _ => Err(tr("Invalid access policy").into()),
         }
     }
 }
@@ -73,10 +74,10 @@ pub fn guard_path() -> PathBuf {
 /// Whether this computer has what the mode needs to mount a vault.
 fn available(mode: Mode) -> Result<(), String> {
     if mode != Mode::Monitor && !guard_path().is_file() {
-        return Err("Falta instalar aegis-gocryptfs.".into());
+        return Err(tr("aegis-gocryptfs is not installed.").into());
     }
     if mode == Mode::Interactive && !Path::new("/usr/bin/kdialog").is_file() {
-        return Err("El modo interactivo requiere KDialog.".into());
+        return Err(tr("Interactive mode requires KDialog.").into());
     }
     Ok(())
 }
@@ -96,9 +97,9 @@ pub fn change_mode(device: &str, id: &str, mode: Mode, close: bool) -> ActionOut
     ActionOutcome {
         action_id: "vault-access".into(),
         success: result.is_ok(),
-        message: result
-            .err()
-            .unwrap_or_else(|| "Acceso guardado. Se aplicará al volver a abrir la bóveda.".into()),
+        message: result.err().unwrap_or_else(|| {
+            tr("Access saved. It will apply when the vault is opened again.").into()
+        }),
     }
 }
 
@@ -106,7 +107,7 @@ pub fn set_mode(id: &str, mode: Mode) -> Result<(), String> {
     let (home, device, mount) = session::direct_paths(id)?;
     let _guard = session::lock_device(&device)?;
     if is_path_mounted_with_env(&mount, &RealEnv) || !super::runtime::stopped(&RealEnv, id)? {
-        return Err("Cierra la aplicación y la bóveda antes de cambiar el acceso.".into());
+        return Err(tr("Close the application and the vault before changing the access.").into());
     }
     available(mode)?;
     let file = path(&home, id)?;
@@ -123,7 +124,7 @@ pub(super) fn for_mount(mount: &Path) -> Result<Mode, String> {
         mount
             .file_name()
             .and_then(|s| s.to_str())
-            .ok_or("ID inválido")?,
+            .ok_or(tr("Invalid ID"))?,
     )
 }
 

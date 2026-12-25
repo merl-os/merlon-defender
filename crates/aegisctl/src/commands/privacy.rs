@@ -1,6 +1,10 @@
 use crate::output::{BOLD, RESET};
 use aegis_core::history::{self, Operation, Origin};
 use aegis_core::privacy::recovery::{self, Change};
+use aegis_core::{
+    l10n::{tr, trc},
+    trf,
+};
 use clap::Subcommand;
 use std::process::ExitCode;
 
@@ -28,7 +32,7 @@ pub(super) fn privacy(action: PrivacyCommands) -> ExitCode {
     match action {
         PrivacyCommands::Undo => match change_timer(Change::Undo) {
             Ok(()) => {
-                println!("Preferencias de privacidad restauradas.");
+                println!("{}", tr("Privacy preferences restored."));
                 ExitCode::SUCCESS
             }
             Err(err) => {
@@ -43,51 +47,54 @@ pub(super) fn privacy(action: PrivacyCommands) -> ExitCode {
                 return ExitCode::SUCCESS;
             }
             println!(
-                "{BOLD}Aegis Privacidad e Higiene ({}){RESET}",
-                st.config_path
+                "{BOLD}{}{RESET}",
+                trf!("Privacy and hygiene ({path})", path = st.config_path)
             );
             println!(
-                "  Auto-limpieza portapapeles : {}",
+                "  {:<26} : {}",
+                tr("Clipboard clearing"),
                 if st.config.clipboard_autoclear_secs > 0 {
-                    format!(
-                        "ACTIVA cada {} s (Klipper: {})",
-                        st.config.clipboard_autoclear_secs,
-                        if st.klipper_available {
-                            "disponible"
+                    trf!(
+                        "ON every {seconds} s (Klipper: {state})",
+                        seconds = st.config.clipboard_autoclear_secs,
+                        state = if st.klipper_available {
+                            tr("available")
                         } else {
-                            "no detectado"
+                            tr("not found")
                         }
                     )
                 } else {
-                    "Desactivada (usa `aegisctl privacy clipboard 30`)".into()
+                    tr("Off (use `aegisctl privacy clipboard 30`)").into()
                 }
             );
             println!(
-                "  Bluetooth bajo demanda     : {}",
+                "  {:<26} : {}",
+                tr("Bluetooth on demand"),
                 if !st.bluetooth.available {
-                    "Sin adaptador detectado".into()
+                    tr("No adapter found").into()
                 } else if st.bluetooth.powered {
-                    format!(
-                        "ENCENDIDO (conectados: {})",
-                        if st.bluetooth.connected_devices.is_empty() {
-                            "ninguno".into()
+                    trf!(
+                        "ON (connected: {devices})",
+                        devices = if st.bluetooth.connected_devices.is_empty() {
+                            trc("devices", "none").into()
                         } else {
                             st.bluetooth.connected_devices.join(", ")
                         }
                     )
                 } else {
-                    "APAGADO".into()
+                    tr("OFF").into()
                 }
             );
             println!(
-                "  Auto-apagado Bluetooth     : {}",
+                "  {:<26} : {}",
+                tr("Bluetooth auto-off"),
                 if st.config.bluetooth_auto_off_mins > 0 {
-                    format!(
-                        "ACTIVO tras {} min sin dispositivos",
-                        st.config.bluetooth_auto_off_mins
+                    trf!(
+                        "ON after {minutes} min without devices",
+                        minutes = st.config.bluetooth_auto_off_mins
                     )
                 } else {
-                    "Desactivado (usa `aegisctl privacy bluetooth-auto-off 10`)".into()
+                    tr("Off (use `aegisctl privacy bluetooth-auto-off 10`)").into()
                 }
             );
             ExitCode::SUCCESS
@@ -96,10 +103,17 @@ pub(super) fn privacy(action: PrivacyCommands) -> ExitCode {
             Ok(()) => {
                 if seconds > 0 {
                     println!(
-                        "\x1b[32m[OK]\x1b[0m Auto-limpieza de portapapeles configurada en {seconds} s (gestionada por aegis-watchd)."
+                        "\x1b[32m[OK]\x1b[0m {}",
+                        trf!(
+                            "The clipboard is cleared after {seconds} s (managed by aegis-watchd).",
+                            seconds
+                        )
                     );
                 } else {
-                    println!("\x1b[32m[OK]\x1b[0m Auto-limpieza de portapapeles desactivada.");
+                    println!(
+                        "\x1b[32m[OK]\x1b[0m {}",
+                        tr("Automatic clearing of the clipboard turned off.")
+                    );
                 }
                 ExitCode::SUCCESS
             }
@@ -124,7 +138,10 @@ pub(super) fn privacy(action: PrivacyCommands) -> ExitCode {
                 "on" | "enable" | "true" | "1" => true,
                 "off" | "disable" | "false" | "0" => false,
                 _ => {
-                    eprintln!("Estado inválido `{state}` (usa `on` o `off`).");
+                    eprintln!(
+                        "{}",
+                        trf!("Invalid state `{state}` (use `on` or `off`).", state)
+                    );
                     return ExitCode::from(1);
                 }
             };
@@ -143,10 +160,17 @@ pub(super) fn privacy(action: PrivacyCommands) -> ExitCode {
                 Ok(()) => {
                     if minutes > 0 {
                         println!(
-                            "\x1b[32m[OK]\x1b[0m Auto-apagado de Bluetooth configurado tras {minutes} min sin dispositivos."
+                            "\x1b[32m[OK]\x1b[0m {}",
+                            trf!(
+                                "Bluetooth turns off after {minutes} min without devices.",
+                                minutes
+                            )
                         );
                     } else {
-                        println!("\x1b[32m[OK]\x1b[0m Auto-apagado de Bluetooth desactivado.");
+                        println!(
+                            "\x1b[32m[OK]\x1b[0m {}",
+                            tr("Automatic turning off of Bluetooth disabled.")
+                        );
                     }
                     ExitCode::SUCCESS
                 }

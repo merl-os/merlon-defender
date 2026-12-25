@@ -2,6 +2,7 @@ use super::firmware::{FirmwarePage, PlanPage};
 use super::services::ServicesPage;
 use crate::ui_helpers::AppCtx;
 use adw::prelude::*;
+use aegis_core::l10n::tr;
 use gtk4 as gtk;
 use libadwaita as adw;
 use std::rc::Rc;
@@ -24,11 +25,11 @@ impl SystemPage {
         let firmware = Rc::new(FirmwarePage::build(ctx.clone()));
         let plan = Rc::new(PlanPage::build(ctx));
 
-        let p_svc = stack.add_titled(&services.widget, Some("services"), "Servicios");
+        let p_svc = stack.add_titled(&services.widget, Some("services"), tr("Services"));
         p_svc.set_icon_name(Some("system-run-symbolic"));
-        let p_fw = stack.add_titled(&firmware.widget, Some("firmware"), "Firmware y BIOS");
+        let p_fw = stack.add_titled(&firmware.widget, Some("firmware"), tr("Firmware and BIOS"));
         p_fw.set_icon_name(Some("computer-symbolic"));
-        let p_plan = stack.add_titled(&plan.widget, Some("plan"), "Plan de endurecimiento");
+        let p_plan = stack.add_titled(&plan.widget, Some("plan"), tr("Hardening plan"));
         p_plan.set_icon_name(Some("security-high-symbolic"));
 
         let switcher = adw::ViewSwitcher::builder()

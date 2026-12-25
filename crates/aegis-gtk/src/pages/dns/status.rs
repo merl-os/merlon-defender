@@ -4,6 +4,10 @@ use crate::ui_helpers::{AppCtx, RefreshSlot, set_css_class};
 use adw::prelude::*;
 use aegis_core::dns_config::{self, BlockyStatus, DnsLiveState, DnsMode};
 use aegis_core::model::Severity;
+use aegis_core::{
+    l10n::{tr, trc},
+    trf, trn,
+};
 use gtk4 as gtk;
 use libadwaita as adw;
 use std::cell::RefCell;
@@ -43,12 +47,14 @@ impl Panel {
     ) -> Self {
         // 1. Hero status card
         let hero_group = adw::PreferencesGroup::new();
-        hero_group.set_title("Estado actual");
+        hero_group.set_title(tr("Current status"));
 
         let hero_row = adw::ActionRow::builder()
             .use_markup(false)
-            .title("Comprobando DNS…")
-            .subtitle("Leyendo estado en vivo de Blocky, systemd-resolved y NetworkManager")
+            .title(tr("Checking DNS…"))
+            .subtitle(tr(
+                "Reading the live status of Blocky, systemd-resolved and NetworkManager",
+            ))
             .build();
         let hero_icon = gtk::Image::from_icon_name("network-server-symbolic");
         hero_icon.set_pixel_size(36);
@@ -59,15 +65,15 @@ impl Panel {
 
         // 2. Clear 4-row live breakdown
         let summary_group = adw::PreferencesGroup::new();
-        summary_group.set_title("Resumen en vivo");
-        summary_group.set_description(Some(
-            "Resolución DNS, cifrado, fugas de red y filtrado mostrados de forma independiente",
-        ));
+        summary_group.set_title(tr("Live summary"));
+        summary_group.set_description(Some(tr(
+            "DNS resolution, encryption, network leaks and filtering, shown separately",
+        )));
 
         let row_resolution = adw::ActionRow::builder()
             .use_markup(false)
-            .title("Resolución DNS")
-            .subtitle("Consultando…")
+            .title(tr("DNS resolution"))
+            .subtitle(tr("Checking…"))
             .activatable(true)
             .build();
         row_resolution.add_prefix(&gtk::Image::from_icon_name("network-workgroup-symbolic"));
@@ -81,8 +87,8 @@ impl Panel {
 
         let row_upstream = adw::ActionRow::builder()
             .use_markup(false)
-            .title("Cifrado y proveedor DNS")
-            .subtitle("Consultando…")
+            .title(tr("Encryption and DNS provider"))
+            .subtitle(tr("Checking…"))
             .activatable(true)
             .build();
         row_upstream.add_prefix(&gtk::Image::from_icon_name("channel-secure-symbolic"));
@@ -94,8 +100,8 @@ impl Panel {
 
         let row_leaks = adw::ActionRow::builder()
             .use_markup(false)
-            .title("Protección contra fugas DNS")
-            .subtitle("Comprobando resolvectl y NetworkManager…")
+            .title(tr("Protection against DNS leaks"))
+            .subtitle(tr("Checking resolvectl and NetworkManager…"))
             .build();
         row_leaks.add_prefix(&gtk::Image::from_icon_name("security-medium-symbolic"));
         let leaks_status = gtk::Box::new(gtk::Orientation::Horizontal, 6);
@@ -103,8 +109,8 @@ impl Panel {
 
         let row_filtering = adw::ActionRow::builder()
             .use_markup(false)
-            .title("Filtrado de dominios")
-            .subtitle("Consultando…")
+            .title(tr("Domain filtering"))
+            .subtitle(tr("Checking…"))
             .activatable(true)
             .build();
         row_filtering.add_prefix(&gtk::Image::from_icon_name("security-high-symbolic"));
@@ -124,32 +130,32 @@ impl Panel {
 
         // 3. Quick Controls
         let controls_group = adw::PreferencesGroup::new();
-        controls_group.set_title("Controles rápidos");
+        controls_group.set_title(tr("Quick controls"));
 
         let proxy_row = adw::ActionRow::builder()
             .use_markup(false)
-            .title("Proxy local Blocky")
+            .title(tr("Local Blocky proxy"))
             .subtitle(
-                "Desactivar Blocky cambia de forma segura a DoT directo para no interrumpir internet",
+                tr("Turning Blocky off switches safely to direct DoT, so that the internet is not interrupted"),
             )
             .build();
-        let btn_toggle_blocky = gtk::Button::with_label("Desactivar Blocky");
+        let btn_toggle_blocky = gtk::Button::with_label(tr("Turn off Blocky"));
         btn_toggle_blocky.set_valign(gtk::Align::Center);
         proxy_row.add_suffix(&btn_toggle_blocky);
 
         let filter_controls_row = adw::ActionRow::builder()
             .use_markup(false)
-            .title("Filtrado en vivo")
-            .subtitle("No reinicia la red")
+            .title(tr("Live filtering"))
+            .subtitle(tr("Does not restart the network"))
             .visible(false)
             .build();
         let f_btns = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         f_btns.set_valign(gtk::Align::Center);
-        let btn_pause_5m = gtk::Button::with_label("Pausar 5 min");
-        let btn_pause_15m = gtk::Button::with_label("Pausar 15 min");
-        let btn_resume = gtk::Button::with_label("Reanudar bloqueo");
+        let btn_pause_5m = gtk::Button::with_label(tr("Pause 5 min"));
+        let btn_pause_15m = gtk::Button::with_label(tr("Pause 15 min"));
+        let btn_resume = gtk::Button::with_label(tr("Resume blocking"));
         btn_resume.add_css_class("suggested-action");
-        let btn_refresh_lists = gtk::Button::with_label("Recargar listas");
+        let btn_refresh_lists = gtk::Button::with_label(tr("Reload lists"));
         f_btns.append(&btn_pause_5m);
         f_btns.append(&btn_pause_15m);
         f_btns.append(&btn_resume);
@@ -162,11 +168,11 @@ impl Panel {
 
         // 4. Recent blocked domains with 1-click Allow
         let blocked_group = adw::PreferencesGroup::new();
-        blocked_group.set_title("Últimos dominios bloqueados");
+        blocked_group.set_title(tr("Last blocked domains"));
         blocked_group.set_description(Some(
-            "Si una web o aplicación falla por un bloqueo, puedes permitir el dominio en un clic",
+            tr("If a website or an application fails because of a block, you can allow the domain with one click"),
         ));
-        let btn_open_activity = gtk::Button::with_label("Ver en Actividad");
+        let btn_open_activity = gtk::Button::with_label(tr("See in Activity"));
         btn_open_activity.add_css_class("flat");
         btn_open_activity.set_valign(gtk::Align::Center);
         {
@@ -202,9 +208,9 @@ impl Panel {
                 let rh2 = Rc::clone(&rh);
                 let b2 = btn.clone();
                 c.toast(if st.blocky_service_active {
-                    "Desactivando Blocky de forma segura (cambiando a DoT directo)…"
+                    tr("Turning Blocky off safely (switching to direct DoT)…")
                 } else {
-                    "Activando Blocky DNS Proxy…"
+                    tr("Turning on the Blocky DNS proxy…")
                 });
                 c.spawn_action(
                     move || dns_config::apply_dns_resolution(&target, &eng.config, true),
@@ -252,7 +258,7 @@ impl Panel {
         wire_action(
             &btn_refresh_lists,
             "blocky-refresh",
-            "Recargando listas de filtrado DNS…",
+            tr("Reloading the DNS filtering lists…"),
         );
 
         Self {
@@ -285,20 +291,20 @@ impl Panel {
         // 1. Hero status
         let (headline, sub, icon_name, severity) = match (mode, status) {
             (DnsMode::Blocky, BlockyStatus::Filtering) => (
-                "DNS cifrado y filtrado activo",
-                format!(
-                    "{} · Filtrado: {}",
-                    st.settings.resolution.upstream.summary_label(),
-                    st.settings.filtering.summary_label()
+                tr("Encrypted DNS and filtering active"),
+                trf!(
+                    "{provider} · Filtering: {filter}",
+                    provider = st.settings.resolution.upstream.summary_label(),
+                    filter = st.settings.filtering.summary_label()
                 ),
                 "security-high-symbolic",
                 Severity::Ok,
             ),
             (DnsMode::Blocky, BlockyStatus::Disabled) => (
-                "DNS cifrado activo (sin filtrado local)",
-                format!(
-                    "Blocky cifra y cachea consultas con {} · El filtrado de dominios está desactivado",
-                    st.settings.resolution.upstream.summary_label()
+                tr("Encrypted DNS active (without local filtering)"),
+                trf!(
+                    "Blocky encrypts and caches lookups with {provider} · Domain filtering is off",
+                    provider = st.settings.resolution.upstream.summary_label()
                 ),
                 "channel-secure-symbolic",
                 Severity::Ok,
@@ -309,39 +315,42 @@ impl Panel {
                     .as_ref()
                     .and_then(|r| r.auto_enable_in_secs)
                     .map(format_remaining)
-                    .unwrap_or_else(|| "temporalmente".into());
+                    .unwrap_or_else(|| tr("temporarily").into());
                 (
-                    "Filtrado DNS en pausa",
-                    format!("El DNS sigue cifrado, pero el bloqueo está pausado ({remaining})"),
+                    tr("DNS filtering paused"),
+                    trf!(
+                        "DNS is still encrypted, but blocking is paused ({remaining})",
+                        remaining
+                    ),
                     "media-playback-pause-symbolic",
                     Severity::Warn,
                 )
             }
             (DnsMode::Blocky, BlockyStatus::ActiveUnknown) => (
-                "Proxy Blocky activo (API sin respuesta)",
-                "El servicio está en marcha, pero no se pudo leer el estado del filtrado".into(),
+                tr("Blocky proxy active (its API does not answer)"),
+                tr("The service is running, but the status of the filtering could not be read")
+                    .into(),
                 "dialog-warning-symbolic",
                 Severity::Warn,
             ),
             (DnsMode::Blocky, BlockyStatus::Stopped) => (
-                "Proxy Blocky detenido",
-                "El modo Blocky está configurado, pero el servicio blocky.service no está activo"
-                    .into(),
+                tr("Blocky proxy stopped"),
+                tr("The Blocky mode is set, but the service blocky.service is not active").into(),
                 "dialog-error-symbolic",
                 Severity::Critical,
             ),
             (DnsMode::DirectDot, _) => (
-                "DNS cifrado directo (DoT)",
-                format!(
-                    "systemd-resolved cifra las consultas hacia {} · Blocky desactivado",
-                    st.settings.resolution.upstream.summary_label()
+                tr("Direct encrypted DNS (DoT)"),
+                trf!(
+                    "systemd-resolved encrypts the lookups to {provider} · Blocky off",
+                    provider = st.settings.resolution.upstream.summary_label()
                 ),
                 "channel-secure-symbolic",
                 Severity::Ok,
             ),
             (DnsMode::SystemDhcp, _) => (
-                "DNS automático del router / ISP",
-                "Las consultas DNS usan la red local sin cifrado ni filtrado de Aegis".into(),
+                tr("Automatic DNS of the router / ISP"),
+                tr("DNS lookups use the local network, without encryption or filtering").into(),
                 "dialog-warning-symbolic",
                 Severity::Warn,
             ),
@@ -355,16 +364,20 @@ impl Panel {
 
         // 2. Breakdown rows
         let (text, severity) = match mode {
-            DnsMode::Blocky if !st.blocky_service_active => ("Detenida", Severity::Critical),
-            DnsMode::DirectDot if !st.resolved_active => ("Detenida", Severity::Critical),
-            DnsMode::SystemDhcp => ("Automática", Severity::Ok),
-            _ => ("Activa", Severity::Ok),
+            DnsMode::Blocky if !st.blocky_service_active => {
+                (trc("DNS resolution", "Stopped"), Severity::Critical)
+            }
+            DnsMode::DirectDot if !st.resolved_active => {
+                (trc("DNS resolution", "Stopped"), Severity::Critical)
+            }
+            DnsMode::SystemDhcp => (tr("Automatic"), Severity::Ok),
+            _ => (trc("DNS resolution", "Active"), Severity::Ok),
         };
         row_status(&self.res_status, text, severity);
-        self.row_resolution.set_subtitle(&format!(
-            "{} · DNS activo: {}",
-            mode.label(),
-            st.active_resolved_dns
+        self.row_resolution.set_subtitle(&trf!(
+            "{mode} · Active DNS: {server}",
+            mode = mode.label(),
+            server = st.active_resolved_dns
         ));
 
         let upstream_sub = match mode {
@@ -373,85 +386,89 @@ impl Panel {
                 st.settings.resolution.protocol.label(),
                 st.settings.resolution.upstream.summary_label()
             ),
-            DnsMode::DirectDot => format!(
-                "DNS-over-TLS (puerto 853) · {}",
-                st.settings.resolution.upstream.summary_label()
+            DnsMode::DirectDot => trf!(
+                "DNS-over-TLS (port 853) · {provider}",
+                provider = st.settings.resolution.upstream.summary_label()
             ),
             DnsMode::SystemDhcp => {
-                "Sin cifrado (usa los servidores DNS asignados por tu router o ISP)".into()
+                tr("No encryption (uses the DNS servers assigned by your router or ISP)").into()
             }
         };
         self.row_upstream.set_subtitle(&upstream_sub);
 
         let rt = &st.resolved_runtime;
         if mode == DnsMode::SystemDhcp {
-            row_status(&self.leaks_status, "Sin cifrar", Severity::Warn);
-            self.row_leaks.set_subtitle(
-                "Modo DHCP activo: NetworkManager entrega el DNS del router directamente",
-            );
+            row_status(&self.leaks_status, tr("Not encrypted"), Severity::Warn);
+            self.row_leaks.set_subtitle(tr(
+                "DHCP mode active: NetworkManager passes on the DNS of the router directly",
+            ));
         } else if !rt.leaked_links.is_empty() {
-            row_status(&self.leaks_status, "Fuga detectada", Severity::Critical);
-            self.row_leaks.set_subtitle(&format!(
-                "DNS por interfaz detectado en resolvectl: {}",
-                rt.leaked_links.join(", ")
+            row_status(&self.leaks_status, tr("Leak found"), Severity::Critical);
+            self.row_leaks.set_subtitle(&trf!(
+                "DNS per interface found in resolvectl: {links}",
+                links = rt.leaked_links.join(", ")
             ));
         } else if rt.query_ok && rt.nm_leak_protection {
-            row_status(&self.leaks_status, "Protegida", Severity::Ok);
-            self.row_leaks.set_subtitle(
-                "Sin servidores DNS por interfaz en resolvectl · NetworkManager bloqueado contra fugas",
-            );
+            row_status(&self.leaks_status, tr("Protected"), Severity::Ok);
+            self.row_leaks.set_subtitle(tr(
+                "No DNS servers per interface in resolvectl · NetworkManager locked against leaks",
+            ));
         } else if rt.nm_leak_protection {
-            row_status(&self.leaks_status, "Sin verificar", Severity::Unknown);
-            self.row_leaks.set_subtitle(
-                "Protección de NetworkManager activa (no se pudo consultar resolvectl)",
-            );
+            row_status(&self.leaks_status, tr("Not verified"), Severity::Unknown);
+            self.row_leaks.set_subtitle(tr(
+                "NetworkManager protection active (resolvectl could not be read)",
+            ));
         } else {
-            row_status(&self.leaks_status, "Por revisar", Severity::Warn);
+            row_status(&self.leaks_status, tr("To review"), Severity::Warn);
             self.row_leaks.set_subtitle(
-                "Falta la regla de bloqueo de DNS en NetworkManager (/etc/NetworkManager/conf.d/10-blocky-dns.conf)",
+                tr("The rule that blocks DNS in NetworkManager is missing (/etc/NetworkManager/conf.d/10-blocky-dns.conf)"),
             );
         }
 
         let flt = &st.settings.filtering;
         let sources = match flt.allowlist.len() {
             0 => flt.summary_label(),
-            1 => format!("{} · 1 dominio permitido", flt.summary_label()),
-            n => format!("{} · {n} dominios permitidos", flt.summary_label()),
+            n => format!(
+                "{} · {}",
+                flt.summary_label(),
+                trn!(n, "1 allowed domain", "{n} allowed domains")
+            ),
         };
         if mode != DnsMode::Blocky {
-            row_status(&self.filter_status, "Inactivo", Severity::NotApplicable);
-            self.row_filtering.set_subtitle(&format!(
-                "Requiere Blocky · Preferencia guardada: {sources}"
+            row_status(&self.filter_status, tr("Inactive"), Severity::NotApplicable);
+            self.row_filtering.set_subtitle(&trf!(
+                "Requires Blocky · Saved preference: {sources}",
+                sources
             ));
         } else if !flt.enabled {
-            row_status(&self.filter_status, "Desactivado", Severity::NotApplicable);
+            row_status(&self.filter_status, tr("Off"), Severity::NotApplicable);
             self.row_filtering
-                .set_subtitle("Opcional: bloquea anuncios, rastreadores y malware");
+                .set_subtitle(tr("Optional: blocks ads, trackers and malware"));
         } else if status == BlockyStatus::Stopped && flt.has_active_sources() {
-            row_status(&self.filter_status, "Sin filtrar", Severity::Warn);
+            row_status(&self.filter_status, tr("Not filtered"), Severity::Warn);
             self.row_filtering.set_subtitle(&sources);
         } else if status == BlockyStatus::Paused {
-            row_status(&self.filter_status, "En pausa", Severity::Warn);
+            row_status(&self.filter_status, tr("Paused"), Severity::Warn);
             self.row_filtering.set_subtitle(&sources);
         } else if status == BlockyStatus::ActiveUnknown && flt.has_active_sources() {
-            row_status(&self.filter_status, "Sin verificar", Severity::Unknown);
+            row_status(&self.filter_status, tr("Not verified"), Severity::Unknown);
             self.row_filtering.set_subtitle(&sources);
         } else if flt.has_active_sources() {
-            row_status(&self.filter_status, "Activo", Severity::Ok);
+            row_status(&self.filter_status, tr("Active"), Severity::Ok);
             self.row_filtering.set_subtitle(&sources);
         } else {
-            row_status(&self.filter_status, "Sin listas", Severity::Warn);
-            self.row_filtering.set_subtitle(
-                "Filtrado activado, pero no has seleccionado ninguna lista ni bloqueo manual",
-            );
+            row_status(&self.filter_status, tr("No lists"), Severity::Warn);
+            self.row_filtering.set_subtitle(tr(
+                "Filtering is on, but you have not selected any list or manual block",
+            ));
         }
 
         // 3. Quick controls visibility
         self.btn_toggle_blocky
             .set_label(if st.blocky_service_active {
-                "Desactivar Blocky"
+                tr("Turn off Blocky")
             } else {
-                "Activar Blocky"
+                tr("Turn on Blocky")
             });
         set_css_class(
             &self.btn_toggle_blocky,
@@ -483,8 +500,8 @@ impl Panel {
 fn format_remaining(secs: u64) -> String {
     if secs >= 60 {
         let mins = secs.div_ceil(60);
-        format!("quedan ~{mins} min")
+        trf!("~{minutes} min left", minutes = mins)
     } else {
-        format!("quedan {secs} s")
+        trf!("{seconds} s left", seconds = secs)
     }
 }

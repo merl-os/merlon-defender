@@ -1,6 +1,6 @@
 # Configuration
 
-Merlon Defender starts with its default values and then applies `/etc/aegis/aegis.toml` and `~/.config/aegis/aegis.toml`, in that
+Security starts with its default values and then applies `/etc/aegis/aegis.toml` and `~/.config/aegis/aegis.toml`, in that
 order. Both are optional. Each key replaces the value of the previous layer. Lists are replaced whole, and an empty list
 removes the inherited items.
 

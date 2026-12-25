@@ -3,6 +3,10 @@ use crate::ui_helpers::{AppCtx, clear_box};
 use aegis_core::edr::self_test::{self, CHECKS, Progress};
 use aegis_core::history::{self, Origin};
 use aegis_core::model::Severity;
+use aegis_core::{
+    l10n::{tr, trc},
+    trf,
+};
 use gtk4::{self as gtk, gio, glib};
 use libadwaita::{self as adw, prelude::*};
 use std::rc::Rc;
@@ -17,8 +21,8 @@ impl Row {
     fn new(index: usize) -> Self {
         let widget = adw::ActionRow::builder()
             .use_markup(false)
-            .title(CHECKS[index].title)
-            .subtitle(CHECKS[index].description)
+            .title(tr(CHECKS[index].title))
+            .subtitle(tr(CHECKS[index].description))
             .build();
         let status = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         status.set_valign(gtk::Align::Center);
@@ -29,31 +33,31 @@ impl Row {
     fn set(&self, index: usize, progress: Option<Progress>) {
         clear_box(&self.status);
         let text = match progress {
-            None => CHECKS[index].description,
+            None => tr(CHECKS[index].description),
             Some(Progress::Running) => {
                 self.status
                     .append(&gtk::Spinner::builder().spinning(true).build());
-                self.status.append(&value_text("En curso"));
-                CHECKS[index].description
+                self.status.append(&value_text(tr("Running")));
+                tr(CHECKS[index].description)
             }
             Some(Progress::Passed(reason)) => {
                 self.status.append(&severity_icon(Severity::Ok));
-                self.status.append(&value_text("Superada"));
+                self.status.append(&value_text(tr("Passed")));
                 reason
             }
             Some(Progress::Skipped(reason)) => {
-                self.status.append(&value_text("Omitida"));
+                self.status.append(&value_text(tr("Skipped")));
                 reason
             }
             Some(Progress::Failed(reason)) => {
                 self.status
-                    .append(&status_text("Fallida", Severity::Critical));
+                    .append(&status_text(trc("test", "Failed"), Severity::Critical));
                 reason
             }
         };
         if matches!(progress, Some(Progress::Failed(_) | Progress::Skipped(_))) {
             self.widget
-                .set_subtitle(&format!("{}\n{text}", CHECKS[index].description));
+                .set_subtitle(&format!("{}\n{text}", tr(CHECKS[index].description)));
         } else {
             self.widget.set_subtitle(text);
         }
@@ -78,7 +82,7 @@ impl View {
     }
 
     async fn run(&self, ctx: &AppCtx) {
-        self.start.set_label("En curso…");
+        self.start.set_label(tr("Running…"));
         self.scroll.vadjustment().set_value(0.);
         self.progress.set_fraction(0.);
         self.progress.set_visible(true);
@@ -100,11 +104,11 @@ impl View {
         while let Ok((i, status)) = receiver.recv().await {
             if status == Progress::Running {
                 started = Some(Instant::now());
-                self.summary.set_text(&format!(
-                    "{} de {} · {}",
-                    i + 1,
-                    CHECKS.len(),
-                    CHECKS[i].title
+                self.summary.set_text(&trf!(
+                    "{i} of {total} · {title}",
+                    i = i + 1,
+                    total = CHECKS.len(),
+                    title = tr(CHECKS[i].title)
                 ));
             } else {
                 // Very fast scans finish in a single frame. Pace only the display of results.
@@ -131,13 +135,13 @@ impl View {
             Err(_) => {
                 self.show_result(Severity::Error);
                 self.summary
-                    .set_text("La comprobación se interrumpió. Vuelve a intentarlo.");
+                    .set_text(tr("The check was interrupted. Try again."));
                 for (i, row) in self.rows.iter().enumerate().skip(completed) {
-                    row.set(i, Some(Progress::Skipped("La prueba se interrumpió.")));
+                    row.set(i, Some(Progress::Skipped(tr("The test was interrupted."))));
                 }
             }
         }
-        self.start.set_label("Repetir pruebas");
+        self.start.set_label(tr("Repeat the tests"));
         self.start.set_sensitive(true);
         ctx.invalidate_audit();
         ctx.refresh_badges();
@@ -146,7 +150,7 @@ impl View {
 
 pub(super) fn connect(button: &gtk::Button, ctx: &AppCtx, refresh: Rc<dyn Fn()>) {
     let dialog = adw::Dialog::builder()
-        .title("Probar detección")
+        .title(tr("Test the detection"))
         .content_width(748)
         .content_height(740)
         .build();
@@ -158,7 +162,7 @@ pub(super) fn connect(button: &gtk::Button, ctx: &AppCtx, refresh: Rc<dyn Fn()>)
     content.set_margin_top(8);
     content.set_margin_bottom(16);
     let intro = gtk::Label::builder()
-        .label("Aegis pone a prueba cinco detecciones con tus reglas actuales y datos ficticios. Después comprueba los avisos y limpia el perfil temporal.")
+        .label(tr("Security tests five detections with your current rules and made-up data. Then it checks the alerts and cleans the temporary profile."))
         .wrap(true).xalign(0.).build();
     intro.add_css_class("caption");
     content.append(&intro);
@@ -190,7 +194,7 @@ pub(super) fn connect(button: &gtk::Button, ctx: &AppCtx, refresh: Rc<dyn Fn()>)
     controls.set_margin_end(20);
     controls.set_margin_bottom(16);
     let summary = gtk::Label::builder()
-        .label("7 pruebas · Sin usar tus claves reales")
+        .label(tr("7 tests · Your real keys are not used"))
         .xalign(0.)
         .hexpand(true)
         .wrap(true)
@@ -199,7 +203,7 @@ pub(super) fn connect(button: &gtk::Button, ctx: &AppCtx, refresh: Rc<dyn Fn()>)
     let result = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     controls.append(&result);
     controls.append(&summary);
-    let start = gtk::Button::with_label("Iniciar pruebas");
+    let start = gtk::Button::with_label(tr("Start the tests"));
     start.add_css_class("suggested-action");
     start.set_valign(gtk::Align::Center);
     controls.append(&start);

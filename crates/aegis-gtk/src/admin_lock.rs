@@ -2,6 +2,7 @@
 //! Polkit grants the authorization to this process only and withdraws it after a few minutes.
 use crate::ui_helpers::AppCtx;
 use adw::prelude::*;
+use aegis_core::{l10n::tr, trf};
 use gtk::glib::{self, Variant, VariantTy};
 use gtk::{gio, gio::DBusConnection};
 use gtk4 as gtk;
@@ -119,7 +120,7 @@ impl AdminLock {
                 if let Err(e) = lock.revoke().await {
                     lock.0
                         .ctx
-                        .toast(&format!("No se pudo bloquear. {}", reason(e)));
+                        .toast(&trf!("Could not lock. {error}", error = reason(e)));
                 }
                 lock.refresh(true);
                 return;
@@ -132,14 +133,14 @@ impl AdminLock {
                 Ok(answer) => {
                     // Closing the dialog is a decision and needs no message.
                     if !answer.details.contains_key("polkit.dismissed") {
-                        lock.0.ctx.toast("No se pudo comprobar la contraseña.");
+                        lock.0.ctx.toast(tr("The password could not be checked."));
                     }
                     lock.refresh(true);
                 }
                 Err(e) => {
                     lock.0
                         .ctx
-                        .toast(&format!("No se pudo desbloquear. {}", reason(e)));
+                        .toast(&trf!("Could not unlock. {error}", error = reason(e)));
                     lock.0.button.set_sensitive(true);
                 }
             }
@@ -152,20 +153,20 @@ impl AdminLock {
         let (icon, label, tooltip) = if answer.authorized {
             (
                 "changes-allow-symbolic",
-                "Bloquear",
-                "Los ajustes se bloquearán solos pasados unos minutos",
+                tr("Lock"),
+                tr("The settings lock themselves after a few minutes"),
             )
         } else if answer.can_ask {
             (
                 "changes-prevent-symbolic",
-                "Desbloquear",
-                "Autentícate para cambiar estos ajustes",
+                tr("Unlock"),
+                tr("Authenticate to change these settings"),
             )
         } else {
             (
                 "changes-prevent-symbolic",
-                "Bloqueado",
-                "Esta sesión no puede cambiar estos ajustes",
+                tr("Locked"),
+                tr("This session cannot change these settings"),
             )
         };
         inner.icon.set_icon_name(Some(icon));

@@ -1,6 +1,7 @@
 //! Interactive recovery for closed, registered Flatpak vaults.
 //! The caller holds the device lock throughout the prompt and exchange.
 use super::{migration, session};
+use crate::{l10n::tr, trf};
 use std::{
     fs, io,
     os::unix::fs::{DirBuilderExt, MetadataExt},
@@ -47,9 +48,9 @@ fn check(id: &str, home: &Path, device: &Path, mount: &Path) -> io::Result<(u64,
         || !occupied(mount)
         || !super::runtime::stopped(&crate::env::RealEnv, id).map_err(io::Error::other)?
     {
-        return Err(io::Error::other(
-            "Cierra la aplicación y comprueba que la carpeta esté desmontada.",
-        ));
+        return Err(io::Error::other(tr(
+            "Close the application and check that the folder is unmounted.",
+        )));
     }
     Ok((meta.dev(), meta.ino()))
 }
@@ -61,7 +62,7 @@ fn exchange(
 ) -> io::Result<PathBuf> {
     let base = home.join(".local/share/aegis");
     if base.canonicalize()? != home.canonicalize()?.join(".local/share/aegis") {
-        return Err(io::Error::other("Ruta de recuperación no válida"));
+        return Err(io::Error::other(tr("Invalid recovery path")));
     }
     let folder = base.join(format!(
         "recovery-{}-{}",
@@ -74,7 +75,7 @@ fn exchange(
     let backup = folder.join(
         mount
             .file_name()
-            .ok_or_else(|| io::Error::other("Ruta no válida"))?,
+            .ok_or_else(|| io::Error::other(tr("Invalid path")))?,
     );
     let mut builder = fs::DirBuilder::new();
     builder.mode(0o700).create(&folder)?;
@@ -121,24 +122,26 @@ pub(super) fn offer(
                 lines.push('\n');
             }
             if extra > 0 {
-                lines.push_str(&format!("  • … y {extra} más\n"));
+                lines.push_str(&trf!("  • … and {n} more\n", n = extra));
             }
             lines
         };
-        let msg = format!(
-            "{id} tiene archivos fuera de la bóveda que impiden abrirla{listing}\nPuedes moverlos a una carpeta privada en ~/.local/share/aegis y continuar. Seguirán sin cifrar y separados del perfil cifrado."
+        let msg = trf!(
+            "{id} has files outside the vault that keep it from opening{files}\nYou can move them to a private folder in ~/.local/share/aegis and continue. They will stay unencrypted and apart from the encrypted profile.",
+            id,
+            files = listing
         );
         let choice = dialog(&[
             "--title",
-            "AEGIS · Bóveda bloqueada",
+            tr("Security · Vault blocked"),
             "--default",
             "cancel",
             "--menu",
             &msg,
             "cancel",
-            "Cancelar",
+            tr("Cancel"),
             "recover",
-            "Apartar archivos y continuar",
+            tr("Set the files aside and continue"),
         ])
         .map_err(io::Error::other)?;
         if !choice.success || choice.stdout.trim() != "recover" {
@@ -146,9 +149,7 @@ pub(super) fn offer(
         }
         exchange(home, mount, || {
             if check(id, home, device, mount)? != original {
-                return Err(io::Error::other(
-                    "La carpeta ha cambiado. Vuelve a intentarlo.",
-                ));
+                return Err(io::Error::other(tr("The folder has changed. Try again.")));
             }
             Ok(())
         })
@@ -158,16 +159,16 @@ pub(super) fn offer(
         Ok(Some(path)) => {
             let _ = dialog(&[
                 "--msgbox",
-                &format!(
-                    "Archivos sin cifrar guardados por separado en\n{}",
-                    path.display()
+                &trf!(
+                    "Unencrypted files saved separately in\n{path}",
+                    path = path.display()
                 ),
             ]);
             Ok(())
         }
-        Ok(None) => Err("Apertura cancelada.".into()),
+        Ok(None) => Err(tr("Opening canceled.").into()),
         Err(e) => {
-            let msg = format!("No se puede abrir {id}. {e}");
+            let msg = trf!("{id} cannot be opened. {error}", id, error = e);
             let _ = dialog(&["--sorry", &msg]);
             Err(msg)
         }

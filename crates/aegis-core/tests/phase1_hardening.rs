@@ -131,7 +131,7 @@ fn dolphin_menus_install_status_and_uninstall_roundtrip() {
     assert!(txt.contains("--profile media --desktop -- %f"));
     assert!(txt.contains("--desktop --allow-tcp 443"));
     assert!(!txt.contains("--allow-net"));
-    assert!(txt.contains("X-KDE-Submenu=Aegis Seguridad"));
+    assert!(txt.contains("X-KDE-Submenu=Security\nX-KDE-Submenu[es]=Seguridad\n"));
 
     let removed = desktop_menus::uninstall_dolphin_menus_with_env(&env).unwrap();
     assert_eq!(removed, desktop_menus::MENU_FILES.len());
@@ -272,13 +272,13 @@ fn watch_guard_boot_grace_and_maintenance_lease_work() {
     let env = ChrootFsEnv::new(root.clone(), false, Some("tester"));
     assert!(watch_guard::active_maintenance_window_with_env(&env).is_none());
 
-    watch_guard::begin_maintenance_window_with_env(30, "Aplicando DNS", &env);
+    watch_guard::begin_maintenance_window_with_env(30, "Applying DNS", &env);
     let active = watch_guard::active_maintenance_window_with_env(&env)
         .expect("maintenance window should be active");
-    assert_eq!(active.reason, "Aplicando DNS");
+    assert_eq!(active.reason, "Applying DNS");
 
     // Overlapping shorter lease must NOT shorten the existing window
-    watch_guard::begin_maintenance_window_with_env(10, "Acción corta", &env);
+    watch_guard::begin_maintenance_window_with_env(10, "Short action", &env);
     let extended = watch_guard::active_maintenance_window_with_env(&env).unwrap();
     assert!(extended.until_unix >= active.until_unix);
 

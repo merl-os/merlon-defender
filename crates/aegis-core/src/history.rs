@@ -1,5 +1,6 @@
 //! Per-user operation metadata. Never persist free-form outcome messages or IDs.
 use crate::model::ActionOutcome;
+use crate::{l10n::tr, trf};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File};
@@ -53,15 +54,15 @@ impl Operation {
             Self::Dns => "DNS",
             Self::Vpn => "VPN",
             Self::OpenSnitch => "OpenSnitch",
-            Self::Service => "Servicios",
+            Self::Service => tr("Services"),
             Self::Edr => "EDR",
-            Self::Privacy => "Privacidad",
-            Self::Wallet => "Cartera",
-            Self::VaultOpen => "Abrir bóveda",
-            Self::VaultClose => "Cerrar bóveda",
-            Self::Vault => "Bóvedas",
-            Self::QuickAction => "Acción de Aegis",
-            Self::PrivacyRestore => "Restaurar preferencias de privacidad",
+            Self::Privacy => tr("Privacy"),
+            Self::Wallet => tr("Wallet"),
+            Self::VaultOpen => tr("Open vault"),
+            Self::VaultClose => tr("Close vault"),
+            Self::Vault => tr("Vaults"),
+            Self::QuickAction => tr("Security action"),
+            Self::PrivacyRestore => tr("Restore privacy preferences"),
         }
     }
 }
@@ -84,7 +85,7 @@ fn directory() -> io::Result<PathBuf> {
                 .filter(|p| p.is_absolute())
                 .map(|p| p.join(".local/state"))
         })
-        .ok_or_else(|| io::Error::other("No se encontró el directorio de estado"))?;
+        .ok_or_else(|| io::Error::other(tr("The state directory was not found")))?;
     Ok(base.join("aegis"))
 }
 
@@ -136,7 +137,10 @@ pub fn record(origin: Origin, operation: Operation, success: bool) {
         success,
     };
     if let Err(e) = directory().and_then(|dir| append(&dir, entry)) {
-        eprintln!("Aegis: no se pudo guardar el historial: {e}");
+        eprintln!(
+            "{}",
+            trf!("Aegis: the history could not be saved: {error}", error = e)
+        );
     }
 }
 

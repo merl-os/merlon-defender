@@ -1,6 +1,7 @@
 use crate::config::AegisConfig;
 use crate::model::{ActivityEvent, ActivitySource, Severity};
 use crate::shields::vaults::load_vault_state;
+use crate::{l10n::tr, trf};
 use chrono::{DateTime, Local, NaiveDateTime, TimeZone};
 use std::fs;
 use std::path::Path;
@@ -24,14 +25,14 @@ pub fn collect_activity(cfg: &AegisConfig, limit: usize) -> Vec<ActivityEvent> {
             }
             if v.apps.is_empty() {
                 let detail = match v.closing_in {
-                    Some(s) => format!("Sin aplicaciones activas · cierre automático en {s}s"),
-                    None => "Sin aplicaciones activas · autocierre en pausa".into(),
+                    Some(s) => trf!("No active applications · automatic closing in {s}s", s),
+                    None => tr("No active applications · automatic closing paused").into(),
                 };
                 events.push(ActivityEvent {
                     timestamp: now.clone(),
                     source: ActivitySource::Vault,
                     severity: Severity::Warn,
-                    summary: format!("Bóveda «{}» abierta (inactiva)", v.name),
+                    summary: trf!("Vault “{name}” open (inactive)", name = v.name),
                     detail: detail.clone(),
                     raw: Some(format!("Vault '{}' open (idle): {detail}", v.name)),
                     technical: false,
@@ -39,15 +40,20 @@ pub fn collect_activity(cfg: &AegisConfig, limit: usize) -> Vec<ActivityEvent> {
                 });
             } else {
                 for app in v.apps {
-                    let detail = format!(
-                        "{} proceso(s) · {} archivo(s) abierto(s)",
-                        app.processes, app.handles
+                    let detail = trf!(
+                        "Processes: {processes} · Open files: {handles}",
+                        processes = app.processes,
+                        handles = app.handles
                     );
                     events.push(ActivityEvent {
                         timestamp: now.clone(),
                         source: ActivitySource::Vault,
                         severity: Severity::Ok,
-                        summary: format!("Bóveda «{}»: {} usando archivos", v.name, app.name),
+                        summary: trf!(
+                            "Vault “{name}”: {app} using files",
+                            name = v.name,
+                            app = app.name
+                        ),
                         detail: detail.clone(),
                         raw: Some(format!(
                             "Vault '{}': {} ({} processes, {} open handles)",
@@ -185,17 +191,19 @@ pub fn parse_blocky_line(line: &str) -> Option<ActivityEvent> {
 
     if trimmed.contains("BLOCKED") {
         let domain = extract_kv(trimmed, "question_name=")
-            .unwrap_or_else(|| "dominio desconocido".into())
+            .unwrap_or_else(|| tr("unknown domain").into())
             .trim_end_matches('.')
             .to_string();
-        let reason_raw =
-            extract_kv(trimmed, "response_reason=").unwrap_or_else(|| "BLOCKED".into());
-        let detail = format_blocky_reason(&reason_raw);
+        let detail = match block_reason(trimmed) {
+            Some(BlockReason::List(list)) => trf!("Blocked by list: {list}", list),
+            Some(BlockReason::Other(reason)) => reason,
+            None => tr("Blocked by the DNS filter").into(),
+        };
         return Some(ActivityEvent {
             timestamp,
             source: ActivitySource::Blocky,
             severity: Severity::Warn,
-            summary: format!("Dominio bloqueado: {domain}"),
+            summary: trf!("Domain blocked: {domain}", domain),
             detail,
             raw: Some(trimmed.to_string()),
             technical: false,
@@ -225,9 +233,9 @@ pub fn parse_blocky_line(line: &str) -> Option<ActivityEvent> {
                 Severity::Warn
             },
             summary: if is_error {
-                "Error en el proxy DNS Blocky".into()
+                tr("Error in the Blocky DNS proxy").into()
             } else {
-                "Aviso del proxy DNS Blocky".into()
+                tr("Warning from the Blocky DNS proxy").into()
             },
             detail: msg,
             raw: Some(trimmed.to_string()),
@@ -239,17 +247,38 @@ pub fn parse_blocky_line(line: &str) -> Option<ActivityEvent> {
     None
 }
 
-fn format_blocky_reason(reason: &str) -> String {
-    if let Some(inner) = reason
+enum BlockReason {
+    /// Name of the list and the rule that matched, such as `strict: ads.example.com`.
+    List(String),
+    Other(String),
+}
+
+fn block_reason(line: &str) -> Option<BlockReason> {
+    let reason = extract_kv(line, "response_reason=").filter(|reason| reason != "BLOCKED")?;
+    let list = reason
         .strip_prefix("BLOCKED (")
-        .and_then(|s| s.strip_suffix(')'))
-    {
-        format!("Bloqueado por lista: {inner}")
-    } else if reason == "BLOCKED" {
-        "Bloqueado por filtro DNS".into()
-    } else {
-        reason.to_string()
+        .and_then(|rest| rest.strip_suffix(')'))
+        .map(str::to_owned);
+    Some(match list {
+        Some(list) => BlockReason::List(list),
+        None => BlockReason::Other(reason),
+    })
+}
+
+/// The domain that a line of the Blocky log says was blocked, and the group of its list.
+pub(crate) fn blocked_domain(line: &str) -> Option<(String, Option<String>)> {
+    if !line.contains("BLOCKED") {
+        return None;
     }
+    let domain = extract_kv(line, "question_name=")?;
+    let group = match block_reason(line.trim()) {
+        Some(BlockReason::List(list)) => list.split(':').next().map(|g| g.trim().to_owned()),
+        _ => None,
+    };
+    Some((
+        domain.trim_end_matches('.').to_owned(),
+        group.filter(|group| !group.is_empty()),
+    ))
 }
 
 fn extract_blocky_message(line: &str) -> String {
@@ -300,17 +329,17 @@ pub fn parse_opensnitch_line(line: &str) -> Option<ActivityEvent> {
         });
     }
 
-    // 2. Internal daemon diagnostic noise (hidden by default unless "Ver diagnóstico técnico")
+    // 2. Internal daemon diagnostic noise (hidden by default unless the technical events are shown)
     if body.starts_with("UI connected") {
         let detail = body
             .split_once(':')
-            .map(|(_, n)| format!("Alertas en cola enviadas: {}", n.trim()))
-            .unwrap_or_else(|| "La interfaz gráfica de OpenSnitch se conectó al servicio".into());
+            .map(|(_, n)| trf!("Queued alerts sent: {n}", n = n.trim()))
+            .unwrap_or_else(|| tr("The OpenSnitch window connected to the service").into());
         return Some(ActivityEvent {
             timestamp,
             source: ActivitySource::OpenSnitch,
             severity: Severity::Ok,
-            summary: "Interfaz de OpenSnitch conectada".into(),
+            summary: tr("OpenSnitch window connected").into(),
             detail,
             raw: Some(trimmed.to_string()),
             technical: true,
@@ -321,13 +350,13 @@ pub fn parse_opensnitch_line(line: &str) -> Option<ActivityEvent> {
         let rule_name = body
             .rsplit_once('(')
             .and_then(|(_, tail)| tail.strip_suffix(')'))
-            .unwrap_or("regla sin nombre");
+            .unwrap_or(tr("unnamed rule"));
         return Some(ActivityEvent {
             timestamp,
             source: ActivitySource::OpenSnitch,
             severity: Severity::Ok,
-            summary: format!("Regla «{rule_name}» sin fecha de creación"),
-            detail: "OpenSnitch usó la hora actual al cargar esta regla (aviso interno inofensivo)"
+            summary: trf!("Rule “{name}” without a creation date", name = rule_name),
+            detail: tr("OpenSnitch used the current time when loading this rule (harmless internal warning)")
                 .into(),
             raw: Some(trimmed.to_string()),
             technical: true,
@@ -339,9 +368,11 @@ pub fn parse_opensnitch_line(line: &str) -> Option<ActivityEvent> {
             timestamp,
             source: ActivitySource::OpenSnitch,
             severity: Severity::Ok,
-            summary: "Fecha de regla ajustada automáticamente".into(),
-            detail: "OpenSnitch sustituyó una fecha vacía por la hora actual (aviso interno)"
-                .into(),
+            summary: tr("Rule date adjusted automatically").into(),
+            detail: tr(
+                "OpenSnitch replaced an empty date with the current time (internal warning)",
+            )
+            .into(),
             raw: Some(trimmed.to_string()),
             technical: true,
             sort_key,
@@ -354,7 +385,7 @@ pub fn parse_opensnitch_line(line: &str) -> Option<ActivityEvent> {
             timestamp,
             source: ActivitySource::OpenSnitch,
             severity: Severity::Critical,
-            summary: "Error del cortafuegos OpenSnitch".into(),
+            summary: tr("Error in the OpenSnitch firewall").into(),
             detail: body.to_string(),
             raw: Some(trimmed.to_string()),
             technical: false,
@@ -364,7 +395,7 @@ pub fn parse_opensnitch_line(line: &str) -> Option<ActivityEvent> {
             timestamp,
             source: ActivitySource::OpenSnitch,
             severity: Severity::Warn,
-            summary: "Aviso del cortafuegos OpenSnitch".into(),
+            summary: tr("Warning from the OpenSnitch firewall").into(),
             detail: body.to_string(),
             raw: Some(trimmed.to_string()),
             technical: false,
@@ -399,10 +430,10 @@ fn format_opensnitch_rule(rule: &str) -> (String, String, Severity) {
         None => (rule.to_lowercase(), ""),
     };
     let (action_label, severity) = match action_word.as_str() {
-        "allow" => ("Regla permitida", Severity::Ok),
-        "deny" => ("Regla denegada", Severity::Warn),
-        "reject" => ("Regla rechazada", Severity::Warn),
-        _ => ("Regla de cortafuegos", Severity::Ok),
+        "allow" => (tr("Rule allowed"), Severity::Ok),
+        "deny" => (tr("Rule denied"), Severity::Warn),
+        "reject" => (tr("Rule rejected"), Severity::Warn),
+        _ => (tr("Firewall rule"), Severity::Ok),
     };
 
     let target = extract_quoted_value(rest);
@@ -417,7 +448,7 @@ fn format_opensnitch_rule(rule: &str) -> (String, String, Severity) {
     };
 
     let detail = if rest.is_empty() {
-        "Condición registrada por OpenSnitch".into()
+        tr("Condition recorded by OpenSnitch").into()
     } else {
         humanize_condition(rest)
     };
@@ -444,12 +475,17 @@ fn short_target_name(raw: &str) -> String {
 }
 
 fn humanize_condition(cond: &str) -> String {
-    cond.replace("process.path is ", "Proceso: ")
-        .replace("dest.host is ", "Destino: ")
-        .replace("dest.ip is ", "IP destino: ")
-        .replace("dest.port is ", "Puerto destino: ")
-        .replace("user.id is ", "Usuario UID: ")
-        .replace('\'', "")
+    [
+        ("process.path", tr("Process")),
+        ("dest.host", tr("Destination")),
+        ("dest.ip", tr("Destination IP")),
+        ("dest.port", tr("Destination port")),
+        ("user.id", tr("User ID")),
+    ]
+    .into_iter()
+    .fold(cond.replace('\'', ""), |text, (operand, label)| {
+        text.replace(&format!("{operand} is "), &format!("{label}: "))
+    })
 }
 
 fn extract_kv(line: &str, prefix: &str) -> Option<String> {
@@ -497,7 +533,7 @@ fn extract_timestamp(line: &str) -> (String, i64) {
         search = &rest[end + 1..];
     }
 
-    ("reciente".into(), 0)
+    (tr("recent").into(), 0)
 }
 
 fn format_display_time(dt: &DateTime<Local>) -> String {
@@ -517,8 +553,8 @@ mod tests {
     fn strips_ansi_and_parses_opensnitch_rules() {
         let allow = "\x1b[2m[2026-12-17 08:55:36]\x1b[0m \x1b[97m\x1b[104m IMP \x1b[0m Added new rule: \x1b[32mallow\x1b[0m if \x1b[1mprocess.path\x1b[0m is '\x1b[33m/usr/bin/unbound-anchor\x1b[0m'";
         let ev = parse_opensnitch_line(allow).unwrap();
-        assert_eq!(ev.summary, "Regla permitida: unbound-anchor");
-        assert_eq!(ev.detail, "Proceso: /usr/bin/unbound-anchor");
+        assert_eq!(ev.summary, "Rule allowed: unbound-anchor");
+        assert_eq!(ev.detail, "Process: /usr/bin/unbound-anchor");
         assert_eq!(ev.severity, Severity::Ok);
         assert!(!ev.technical);
         assert!(!ev.raw.as_deref().unwrap().contains('\x1b'));
@@ -526,7 +562,7 @@ mod tests {
 
         let deny = "\x1b[2m[2026-12-16 09:24:39]\x1b[0m \x1b[97m\x1b[104m IMP \x1b[0m Added new rule: \x1b[31mdeny\x1b[0m if \x1b[1mprocess.path\x1b[0m is '\x1b[33m/usr/bin/podman\x1b[0m'";
         let ev = parse_opensnitch_line(deny).unwrap();
-        assert_eq!(ev.summary, "Regla denegada: podman");
+        assert_eq!(ev.summary, "Rule denied: podman");
         assert_eq!(ev.severity, Severity::Warn);
         assert!(!ev.technical);
     }
@@ -550,8 +586,8 @@ mod tests {
     fn parses_blocky_blocked_and_daemon_errors() {
         let blocked = "2026-12-17T16:40:12+0100 host blocky[1234]: question_name=ads.example.com. response_reason=BLOCKED (strict: ads.example.com)";
         let ev = parse_blocky_line(blocked).unwrap();
-        assert_eq!(ev.summary, "Dominio bloqueado: ads.example.com");
-        assert_eq!(ev.detail, "Bloqueado por lista: strict: ads.example.com");
+        assert_eq!(ev.summary, "Domain blocked: ads.example.com");
+        assert_eq!(ev.detail, "Blocked by list: strict: ads.example.com");
         assert_eq!(ev.severity, Severity::Warn);
         assert!(ev.sort_key > 0);
 

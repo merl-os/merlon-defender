@@ -10,6 +10,7 @@ use adw::prelude::*;
 use aegis_core::edr::EdrStatus;
 use aegis_core::model::{Severity, SystemSnapshot};
 use aegis_core::report;
+use aegis_core::{l10n::tr, trf};
 use area::{build_sensors_area_row, build_shield_area_row};
 use attention::{populate_attention_list, wire_attention_activation};
 use gtk4 as gtk;
@@ -70,26 +71,26 @@ pub struct OverviewPage {
 impl OverviewPage {
     pub fn build(ctx: AppCtx) -> Self {
         let page = adw::PreferencesPage::new();
-        page.set_title("Resumen");
+        page.set_title(tr("Overview"));
         page.set_icon_name(Some("view-grid-symbolic"));
 
         // 1. Unified Global Status & Real-Type Synchronized Metrics
         let state_group = adw::PreferencesGroup::new();
-        state_group.set_title("Estado del equipo");
+        state_group.set_title(tr("Computer status"));
 
         let state_row = adw::ActionRow::builder().use_markup(false).build();
-        state_row.set_title("Cargando auditoría…");
-        state_row.set_subtitle("Analizando escudos y sensores del sistema");
+        state_row.set_title(tr("Loading the audit…"));
+        state_row.set_subtitle(tr("Analyzing the shields and sensors of the system"));
 
         let shield_icon = gtk::Image::from_icon_name("security-medium-symbolic");
         shield_icon.set_pixel_size(36);
         state_row.add_prefix(&shield_icon);
 
-        let export = gtk::MenuButton::builder().label("Exportar").build();
-        export.set_tooltip_text(Some("Exportar el informe de seguridad"));
+        let export = gtk::MenuButton::builder().label(tr("Export")).build();
+        export.set_tooltip_text(Some(tr("Export the security report")));
         let menu = gtk::Popover::new();
         let formats = gtk::Box::new(gtk::Orientation::Vertical, 2);
-        for (label, json) in [("Informe Markdown", false), ("Datos JSON", true)] {
+        for (label, json) in [(tr("Markdown report"), false), (tr("JSON data"), true)] {
             let item = gtk::Button::with_label(label);
             item.add_css_class("flat");
             let popover = menu.downgrade();
@@ -110,18 +111,18 @@ impl OverviewPage {
 
         let metrics = gtk::Box::new(gtk::Orientation::Horizontal, 10);
         metrics.set_homogeneous(true);
-        let card_alerts = MetricCard::build(&metrics, "Alertas sin leer", "activity-alerts", &ctx);
-        let card_posture = MetricCard::build(&metrics, "Escudos y sensores", "edr", &ctx);
-        let card_unverified = MetricCard::build(&metrics, "Sin verificar", "system", &ctx);
+        let card_alerts = MetricCard::build(&metrics, tr("Unread alerts"), "activity-alerts", &ctx);
+        let card_posture = MetricCard::build(&metrics, tr("Shields and sensors"), "edr", &ctx);
+        let card_unverified = MetricCard::build(&metrics, tr("Not verified"), "system", &ctx);
         state_group.add(&metrics);
         page.add(&state_group);
 
-        // 2. Flat, unambiguous "Requiere tu atención" list (hidden when everything is clean)
+        // 2. Flat, unambiguous "Needs your attention" list (hidden when everything is clean)
         let attention_group = adw::PreferencesGroup::new();
-        attention_group.set_title("Requiere tu atención");
-        attention_group.set_description(Some(
-            "Fallos de sensores o escudos y alertas sin leer pendientes ahora mismo",
-        ));
+        attention_group.set_title(tr("Needs your attention"));
+        attention_group.set_description(Some(tr(
+            "Sensor or shield failures and unread alerts pending right now",
+        )));
         attention_group.set_visible(false);
         let attention_list = gtk::ListBox::new();
         attention_list.add_css_class("aegis-flat-summary");
@@ -135,8 +136,8 @@ impl OverviewPage {
 
         // 4. Protection by area (6 shield areas + Sensors & EDR)
         let shields_group = adw::PreferencesGroup::new();
-        shields_group.set_title("Protección por área");
-        shields_group.set_description(Some("Despliega un área para consultar sus comprobaciones."));
+        shields_group.set_title(tr("Protection by area"));
+        shields_group.set_description(Some(tr("Expand an area to see its checks.")));
         let shields_list = gtk::ListBox::new();
         shields_list.add_css_class("boxed-list");
         shields_list.set_selection_mode(gtk::SelectionMode::None);
@@ -149,8 +150,8 @@ impl OverviewPage {
         let latest_marks: Rc<RefCell<HashSet<String>>> = Rc::new(RefCell::new(HashSet::new()));
         let generation = Rc::new(Cell::new(0u64));
 
-        // Single synchronized render function — guarantees hero, counters, "Requiere tu atención",
-        // and "Protección por área" NEVER contradict each other.
+        // Single synchronized render function — guarantees hero, counters, "Needs your attention",
+        // and "Protection by area" NEVER contradict each other.
         let render_all: Rc<dyn Fn()> = {
             let ctx = ctx.clone();
             let latest_snap = Rc::clone(&latest_snap);
@@ -184,9 +185,10 @@ impl OverviewPage {
                 let color = summary_color(posture.overall_severity);
                 shield_icon.set_css_classes(color.as_slice());
                 if let Some(ref snap) = *snap_ref {
-                    state_row.set_subtitle(&format!(
-                        "{} · {} comprobaciones realizadas",
-                        snap.platform.hostname, snap.coverage.evaluated
+                    state_row.set_subtitle(&trf!(
+                        "{computer} · {count} checks done",
+                        computer = snap.platform.hostname,
+                        count = snap.coverage.evaluated
                     ));
                     state_row.set_tooltip_text(Some(&format!(
                         "Kernel {} · {} · {}",
@@ -194,9 +196,10 @@ impl OverviewPage {
                         snap.platform.inbound_firewall.label(),
                         snap.platform.mac_system.label()
                     )));
-                    card_unverified.number.set_tooltip_text(Some(&format!(
-                        "{} sin datos · {} errores",
-                        snap.coverage.unknown, snap.coverage.errors
+                    card_unverified.number.set_tooltip_text(Some(&trf!(
+                        "{unknown} without data · {errors} errors",
+                        unknown = snap.coverage.unknown,
+                        errors = snap.coverage.errors
                     )));
                 }
 
@@ -223,7 +226,7 @@ impl OverviewPage {
 
                 card_unverified.update(posture.unverified_count, "dim-label", "system");
 
-                // Flat "Requiere tu atención"
+                // Flat "Needs your attention"
                 populate_attention_list(
                     &ctx,
                     &attention_group,
@@ -232,7 +235,7 @@ impl OverviewPage {
                     &r_holder,
                 );
 
-                // Complete "Protección por área" (6 shields + Sensors & EDR)
+                // Complete "Protection by area" (6 shields + Sensors & EDR)
                 clear_listbox(&shields_list);
                 let mut area_rows: Vec<(u8, adw::ExpanderRow)> = Vec::new();
 
@@ -354,8 +357,11 @@ fn export_report_async(ctx: AppCtx, as_json: bool) {
             Ok(path)
         },
         move |res| match res {
-            Ok(p) => c2.toast(&format!("Informe exportado en {}", p.display())),
-            Err(e) => c2.toast(&format!("Error al exportar informe: {e}")),
+            Ok(p) => c2.toast(&trf!("Report exported to {path}", path = p.display())),
+            Err(e) => c2.toast(&trf!(
+                "The report could not be exported: {error}",
+                error = e
+            )),
         },
     );
 }

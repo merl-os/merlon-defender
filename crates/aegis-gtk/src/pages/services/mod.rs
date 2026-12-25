@@ -3,6 +3,10 @@ mod detail;
 use crate::ui_helpers::{AppCtx, clear_listbox};
 use adw::prelude::*;
 use aegis_core::services::{ServiceInfo, ServiceScope, ServicesReport, StateFilter};
+use aegis_core::{
+    l10n::{mark, tr},
+    trf,
+};
 use detail::{ServiceDetailPanel, build_service_row};
 use gtk4 as gtk;
 use libadwaita as adw;
@@ -11,11 +15,11 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 const STATE_CHIPS: &[(StateFilter, &str)] = &[
-    (StateFilter::Active, "Activos"),
-    (StateFilter::Boot, "Arranque"),
-    (StateFilter::Security, "Seguridad"),
-    (StateFilter::Failed, "Fallidos"),
-    (StateFilter::All, "Todos"),
+    (StateFilter::Active, mark("Running")),
+    (StateFilter::Boot, mark("Startup")),
+    (StateFilter::Security, mark("Security")),
+    (StateFilter::Failed, mark("Failed")),
+    (StateFilter::All, mark("All")),
 ];
 
 pub struct ServicesPage {
@@ -43,11 +47,13 @@ impl ServicesPage {
 
         let row_top = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         let search_entry = gtk::SearchEntry::new();
-        search_entry
-            .set_placeholder_text(Some("Buscar servicio o descripción (blocky, warp, smb…)"));
+        search_entry.set_placeholder_text(Some(tr(
+            "Find a service or a description (blocky, warp, smb…)",
+        )));
         search_entry.set_hexpand(true);
 
-        let scope_combo = gtk::DropDown::from_strings(&["Ámbito: todos", "Sistema", "Usuario"]);
+        let scope_combo =
+            gtk::DropDown::from_strings(&[tr("Scope: all"), tr("System"), tr("User")]);
         scope_combo.set_valign(gtk::Align::Center);
 
         row_top.append(&search_entry);
@@ -58,7 +64,7 @@ impl ServicesPage {
         let mut first_chip: Option<gtk::ToggleButton> = None;
         let mut chip_buttons: Vec<(StateFilter, gtk::ToggleButton)> = Vec::new();
         for &(filter, label) in STATE_CHIPS {
-            let btn = gtk::ToggleButton::with_label(label);
+            let btn = gtk::ToggleButton::with_label(tr(label));
             btn.add_css_class("flat");
             btn.add_css_class("aegis-chip");
             if let Some(ref head) = first_chip {
@@ -78,7 +84,7 @@ impl ServicesPage {
             .child(&chips_box)
             .build();
 
-        let count_label = gtk::Label::new(Some("Cargando servicios…"));
+        let count_label = gtk::Label::new(Some(tr("Loading services…")));
         count_label.add_css_class("caption");
         count_label.add_css_class("dim-label");
         count_label.set_valign(gtk::Align::Center);
@@ -144,16 +150,16 @@ impl ServicesPage {
                     .cloned()
                     .collect();
 
-                count_label.set_text(&format!(
-                    "{} mostrados · Activos: {} · Arranque: {} · Fallidos: {}",
-                    items.len(),
-                    rep.summary.active_count,
-                    rep.summary.boot_enabled_count,
-                    rep.summary.failed_count
+                count_label.set_text(&trf!(
+                    "{count} shown · Active: {active} · At startup: {boot} · Failed: {failed}",
+                    count = items.len(),
+                    active = rep.summary.active_count,
+                    boot = rep.summary.boot_enabled_count,
+                    failed = rep.summary.failed_count
                 ));
 
                 if items.is_empty() {
-                    let empty = gtk::Label::new(Some("Sin servicios para este filtro"));
+                    let empty = gtk::Label::new(Some(tr("No services for this filter")));
                     empty.add_css_class("dim-label");
                     empty.set_margin_top(28);
                     empty.set_margin_bottom(28);

@@ -25,7 +25,7 @@ on the same patched version and test every update again.
   flow goes on. Keep the encrypted storage available: a missing folder cannot tell a lost vault from an app that is not encrypted.
 - For an existing vault, it waits until `~/.local/bin/aegisctl vault prepare-flatpak ID` checks the registry and the mount. If that fails,
   the launch is stopped. Only the identifier of the app is passed.
-- Merlon Defender does not create launchers when `/usr/bin/flatpak --aegis-vault-api` answers `aegis-vault-v1`. It keeps the previous
+- Security does not create launchers when `/usr/bin/flatpak --aegis-vault-api` answers `aegis-vault-v1`. It keeps the previous
   launchers. Before going back to an unpatched client, restore opening from the launcher for the new vaults.
 - The encryption covers `~/.var/app/ID`. User and system installations of the same ID share those data. External files are left out. The
   check takes place when the app is launched: it does not guarantee that the mount is still there if it is unmounted later, and does not

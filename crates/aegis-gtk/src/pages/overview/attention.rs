@@ -1,10 +1,11 @@
 use crate::diagnostics::{
-    check_detail_es, check_title_es, page_label, quick_action_for_check, severity_icon,
+    check_detail, check_title, page_label, quick_action_for_check, severity_icon,
 };
 use crate::posture::{PostureReport, SensorIssue, ShieldIssue, UnreadAlertItem};
 use crate::ui_helpers::{AppCtx, clear_listbox};
 use adw::prelude::*;
 use aegis_core::model::Severity;
+use aegis_core::{l10n::tr, trn};
 use gtk4 as gtk;
 use libadwaita as adw;
 use std::rc::Rc;
@@ -18,8 +19,8 @@ fn page_tag(page: &str) -> &'static str {
         "dns" => "DNS",
         "vpn" => "VPN",
         "opensnitch" => "FW",
-        "vaults" => "BÓV",
-        _ => "SIS",
+        "vaults" => tr("VLT"),
+        _ => tr("SYS"),
     }
 }
 
@@ -39,7 +40,7 @@ pub fn wire_attention_activation(list: &gtk::ListBox, ctx: &AppCtx) {
     });
 }
 
-/// Renders the flat, clear "Requiere tu atención" list separating sensor issues,
+/// Renders the flat, clear "Needs your attention" list separating sensor issues,
 /// failing shield checks, and concrete unread alerts (with explicit click destinations).
 pub fn populate_attention_list(
     ctx: &AppCtx,
@@ -56,7 +57,7 @@ pub fn populate_attention_list(
     }
     group.set_visible(true);
 
-    // 1. Real sensor health issues -> Protección en tiempo real
+    // 1. Real sensor health issues -> Real-time protection
     for issue in &posture.sensor_issues {
         list.append(&build_sensor_row(issue));
     }
@@ -77,8 +78,10 @@ pub fn populate_attention_list(
         line.add_css_class("aegis-log-row");
         line.set_valign(gtk::Align::Center);
 
-        let lbl = gtk::Label::new(Some(&format!(
-            "Ver {extra} alerta(s) sin leer más en Actividad y alertas"
+        let lbl = gtk::Label::new(Some(&trn!(
+            extra,
+            "See 1 more unread alert in Activity and alerts",
+            "See {n} more unread alerts in Activity and alerts"
         )));
         lbl.add_css_class("aegis-log-sub");
         lbl.set_halign(gtk::Align::Start);
@@ -159,7 +162,7 @@ fn build_sensor_row(issue: &SensorIssue) -> gtk::ListBoxRow {
         "EDR",
         &issue.title,
         &issue.detail,
-        "Protección en tiempo real",
+        tr("Real-time protection"),
     );
     let row = gtk::ListBoxRow::builder()
         .activatable(true)
@@ -175,8 +178,8 @@ fn build_shield_row(
     item: &ShieldIssue,
     refresh_holder: &crate::ui_helpers::RefreshSlot,
 ) -> gtk::ListBoxRow {
-    let title = check_title_es(&item.check.id, &item.check.title);
-    let detail = check_detail_es(&item.check);
+    let title = check_title(&item.check.id, &item.check.title);
+    let detail = check_detail(&item.check);
     let dest_name = page_label(item.target_page);
     let (line, right_box) = build_flat_row_frame(
         item.check.status,
@@ -225,9 +228,9 @@ fn build_shield_row(
 
 fn build_alert_row(alert: &UnreadAlertItem) -> gtk::ListBoxRow {
     let dest_label = if alert.is_edr {
-        "Actividad (EDR)"
+        tr("Activity (EDR)")
     } else {
-        "Actividad"
+        tr("Activity")
     };
     let detail = if alert.detail.is_empty() {
         alert.time_label.clone()

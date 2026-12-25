@@ -5,6 +5,7 @@ use aegis_core::{
     model::ActionOutcome,
     wallet::{self, recovery},
 };
+use aegis_core::{l10n::tr, trf};
 use anyhow::{Result, ensure};
 use clap::Subcommand;
 use std::{io::BufRead, path::PathBuf, process::ExitCode};
@@ -70,7 +71,7 @@ fn line(input: &mut impl BufRead) -> Result<String> {
     }
     ensure!(
         !value.is_empty(),
-        "Falta una contraseña en la entrada estándar."
+        tr("A password is missing in the standard input.")
     );
     Ok(value)
 }
@@ -89,7 +90,7 @@ fn prompt(stdin: bool, label: &str, new: bool) -> Result<String> {
     let mut input = std::io::stdin().lock();
     let pw = line(&mut input)?;
     if new {
-        ensure!(pw == line(&mut input)?, "Las contraseñas no coinciden.");
+        ensure!(pw == line(&mut input)?, tr("The passwords do not match."));
     }
     Ok(pw)
 }
@@ -120,18 +121,24 @@ fn run(engine: &AegisEngine, action: WalletCommands) -> Result<()> {
                 return Ok(());
             }
             println!(
-                "Cartera de Aegis · {}",
-                if st.initialized {
-                    "Configurada"
-                } else {
-                    "Sin configurar"
-                }
+                "{}",
+                trf!(
+                    "Security wallet · {state}",
+                    state = if st.initialized {
+                        tr("Set up")
+                    } else {
+                        tr("Not set up")
+                    }
+                )
             );
             println!("  {}\n  {}", st.backend, st.keyring_path);
             println!(
-                "  Bóvedas vinculadas ({})  {}",
-                st.managed_vaults.len(),
-                st.managed_vaults.join(", ")
+                "{}",
+                trf!(
+                    "  Linked vaults ({n})  {names}",
+                    n = st.managed_vaults.len(),
+                    names = st.managed_vaults.join(", ")
+                )
             );
         }
         WalletCommands::Init { password_stdin } => outcome(wallet::init_wallet_interactive(
@@ -144,9 +151,9 @@ fn run(engine: &AegisEngine, action: WalletCommands) -> Result<()> {
             outcome(wallet::enroll_vault_interactive(&vault_id, None, None))?
         }
         WalletCommands::List { password_stdin } => {
-            let master = prompt(password_stdin, "Clave maestra de Aegis", false)?;
+            let master = prompt(password_stdin, tr("Master key"), false)?;
             let ids = wallet::list_wallet_vault_ids_with_env(&master, &RealEnv)?;
-            println!("Bóvedas vinculadas ({})", ids.len());
+            println!("{}", trf!("Linked vaults ({n})", n = ids.len()));
             for id in ids {
                 println!("  • {id}");
             }
@@ -155,20 +162,24 @@ fn run(engine: &AegisEngine, action: WalletCommands) -> Result<()> {
             archivo,
             password_stdin,
         } => {
-            let master = prompt(password_stdin, "Clave maestra de Aegis", false)?;
-            let password = prompt(password_stdin, "Nueva contraseña de recuperación", true)?;
+            let master = prompt(password_stdin, tr("Master key"), false)?;
+            let password = prompt(password_stdin, tr("New recovery password"), true)?;
             let n = recovery::export(&RealEnv, &archivo, &master, &password)?;
             println!(
-                "Copia cifrada y verificada. Claves guardadas · {n}. Guarda los datos de las bóvedas por separado."
+                "{}",
+                trf!(
+                    "Copy encrypted and verified. Keys saved · {n}. Keep the data of the vaults separately.",
+                    n
+                )
             );
         }
         WalletCommands::Verify {
             archivo,
             password_stdin,
         } => {
-            let password = prompt(password_stdin, "Contraseña de recuperación", false)?;
+            let password = prompt(password_stdin, tr("Recovery password"), false)?;
             let n = recovery::verify(&archivo, &password)?;
-            println!("Copia válida. Claves verificadas · {n}.");
+            println!("{}", trf!("Valid copy. Keys verified · {n}.", n));
         }
         WalletCommands::Restore {
             archivo,
@@ -177,17 +188,25 @@ fn run(engine: &AegisEngine, action: WalletCommands) -> Result<()> {
         } => {
             ensure!(
                 replace || !wallet::wallet_exists(),
-                "Ya tienes una cartera. Usa --replace para sustituirla y conservar una copia cifrada de la anterior."
+                tr(
+                    "You already have a wallet. Use --replace to replace it and keep an encrypted copy of the previous one."
+                )
             );
-            let password = prompt(password_stdin, "Contraseña de recuperación", false)?;
-            let master = prompt(password_stdin, "Nueva clave maestra de Aegis", true)?;
+            let password = prompt(password_stdin, tr("Recovery password"), false)?;
+            let master = prompt(password_stdin, tr("New master key"), true)?;
             let result = recovery::restore(&RealEnv, &archivo, &password, &master, replace)?;
             println!(
-                "Claves restauradas · {}. Si usabas el llavero del escritorio, vuelve a vincularlo.",
-                result.count
+                "{}",
+                trf!(
+                    "Keys restored · {n}. If you used the desktop keyring, link it again.",
+                    n = result.count
+                )
             );
             if let Some(previous) = result.previous {
-                println!("Cartera anterior guardada en {}", previous.display());
+                println!(
+                    "{}",
+                    trf!("Previous wallet saved in {path}", path = previous.display())
+                );
             }
         }
     }

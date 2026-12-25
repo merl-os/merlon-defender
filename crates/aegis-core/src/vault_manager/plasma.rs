@@ -2,6 +2,7 @@ use super::creation::prompt_password_with_env;
 use super::registration::notify_kde_vault_daemon;
 use super::{PlasmaVaultRecord, home_dir};
 use crate::env::{RealEnv, SystemEnv};
+use crate::l10n::tr;
 use crate::model::ActionOutcome;
 use crate::sys::run_cmd;
 use crate::wallet;
@@ -38,7 +39,7 @@ pub(crate) fn is_path_mounted_with_env(mount_point: &Path, env: &dyn SystemEnv) 
 pub(super) fn mounted_in_table(mount: &Path, env: &dyn SystemEnv) -> Result<bool, String> {
     let table = env
         .read_file(Path::new("/proc/mounts"))
-        .map_err(|_| "No se pudo consultar la tabla de montajes.")?;
+        .map_err(|_| tr("The mount table could not be read."))?;
     let real = fs::canonicalize(env.resolve_path(mount)).ok();
     Ok(table.lines().any(|line| {
         let mut fields = line.split_whitespace();
@@ -300,7 +301,7 @@ pub fn open_vault_by_name_or_app_with_env(
             success: result.is_ok(),
             message: result
                 .err()
-                .unwrap_or_else(|| "Bóveda protegida abierta.".into()),
+                .unwrap_or_else(|| tr("Protected vault opened.").into()),
         };
     }
 
@@ -334,7 +335,7 @@ pub fn open_vault_by_name_or_app_with_env(
         return ActionOutcome {
             action_id: format!("vault-open-{vault_id}"),
             success: false,
-            message: "La política ha cambiado. Vuelve a abrir la bóveda.".into(),
+            message: tr("The policy has changed. Open the vault again.").into(),
         };
     }
     // 1) If managed by Aegis `oo7` Master Wallet -> unlock with ONE Master Password!

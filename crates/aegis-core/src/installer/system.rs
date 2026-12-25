@@ -3,6 +3,7 @@ use crate::config::AegisConfig;
 use crate::env::SystemEnv;
 use crate::hardening;
 use crate::provisioner::{AegisProvisioner, ProvisionOptions};
+use crate::{l10n::tr, trf};
 use anyhow::Result;
 
 /// Applies both managed kernel `sysctl` hardening and NetworkManager Wi-Fi MAC randomization
@@ -19,20 +20,20 @@ pub(super) fn apply_system_hardening_step(
                 spec.key, spec.recommended
             )));
         }
-        on_event(InstallEvent::Verbose(format!(
-            "[plan] escribir {} (wifi.scan-rand-mac-address=yes, wifi.cloned-mac-address=stable, ethernet=preserve)",
-            hardening::NM_MAC_RAND_PATH
+        on_event(InstallEvent::Verbose(trf!(
+            "[plan] write {path} (wifi.scan-rand-mac-address=yes, wifi.cloned-mac-address=stable, ethernet=preserve)",
+            path = hardening::NM_MAC_RAND_PATH
         )));
         return Ok(InstallStepResult {
             id: "system-hardening".into(),
-            title: "Hardening sysctl del kernel + MAC randomization Wi-Fi".into(),
+            title: tr("Kernel sysctl hardening + Wi-Fi MAC randomization").into(),
             success: true,
             changed: false,
             skipped: false,
-            detail: format!(
-                "Se escribirían {} y {} y se recargarían sysctl + NetworkManager (1 sola elevación).",
-                hardening::HARDENING_SYSCTL_PATH,
-                hardening::NM_MAC_RAND_PATH
+            detail: trf!(
+                "{first} and {second} would be written, and sysctl + NetworkManager reloaded (a single elevation).",
+                first = hardening::HARDENING_SYSCTL_PATH,
+                second = hardening::NM_MAC_RAND_PATH
             ),
         });
     }
@@ -42,7 +43,7 @@ pub(super) fn apply_system_hardening_step(
         let s2 = hardening::set_mac_randomization_with_env(true, opts.prefer_pkexec, env)?;
         return Ok(InstallStepResult {
             id: "system-hardening".into(),
-            title: "Hardening sysctl del kernel + MAC randomization Wi-Fi".into(),
+            title: tr("Kernel sysctl hardening + Wi-Fi MAC randomization").into(),
             success: s1.success && s2.success,
             changed: true,
             skipped: false,
@@ -51,10 +52,11 @@ pub(super) fn apply_system_hardening_step(
     }
 
     let elev = if opts.prefer_pkexec { "pkexec" } else { "sudo" };
-    on_event(InstallEvent::Verbose(format!(
-        "$ {elev} escribiendo {} y {} + sysctl --load + nmcli general reload",
-        hardening::HARDENING_SYSCTL_PATH,
-        hardening::NM_MAC_RAND_PATH
+    on_event(InstallEvent::Verbose(trf!(
+        "$ {command} writing {first} and {second} + sysctl --load + nmcli general reload",
+        first = hardening::HARDENING_SYSCTL_PATH,
+        second = hardening::NM_MAC_RAND_PATH,
+        command = elev
     )));
 
     let out = crate::system::Request::Harden.submit(opts.prefer_pkexec, env)?;
@@ -63,24 +65,25 @@ pub(super) fn apply_system_hardening_step(
     }
     Ok(InstallStepResult {
         id: "system-hardening".into(),
-        title: "Hardening sysctl del kernel + MAC randomization Wi-Fi".into(),
+        title: tr("Kernel sysctl hardening + Wi-Fi MAC randomization").into(),
         success: out.success,
         changed: out.success,
         skipped: false,
         detail: if out.success {
-            format!(
-                "Aplicados {} y {} en una sola elevación.",
-                hardening::HARDENING_SYSCTL_PATH,
-                hardening::NM_MAC_RAND_PATH
+            trf!(
+                "{first} and {second} applied in a single elevation.",
+                first = hardening::HARDENING_SYSCTL_PATH,
+                second = hardening::NM_MAC_RAND_PATH
             )
         } else {
-            format!(
-                "Error aplicando hardening de sistema: {}",
-                out.stderr
+            trf!(
+                "The system hardening could not be applied: {error}",
+                error = out
+                    .stderr
                     .trim()
                     .lines()
                     .next()
-                    .unwrap_or("cancelado o sin permisos")
+                    .unwrap_or(tr("cancelled or without permissions"))
             )
         },
     })
@@ -105,7 +108,7 @@ pub(super) fn full_distro_bootstrap_step(
         && env.uid() != 0
     {
         on_event(InstallEvent::Verbose(
-            "Aplicando la fase de sistema con aegis-admin".into(),
+            tr("Applying the system phase with aegis-admin").into(),
         ));
         let out = crate::system::Request::Bootstrap {
             skip_packages: opts.skip_packages,
@@ -118,14 +121,17 @@ pub(super) fn full_distro_bootstrap_step(
                 .lines()
                 .last()
                 .or_else(|| out.stdout.trim().lines().last())
-                .unwrap_or("falló el aprovisionamiento del sistema");
+                .unwrap_or(tr("the provisioning of the system failed"));
             return Ok(InstallStepResult {
                 id: "distro-bootstrap".into(),
-                title: "Aprovisionamiento completo de distro".into(),
+                title: tr("Full provisioning of the distribution").into(),
                 success: false,
                 changed: false,
                 skipped: false,
-                detail: format!("Error ejecutando bootstrap elevado: {err_line}"),
+                detail: trf!(
+                    "Error running the bootstrap with privileges: {error}",
+                    error = err_line
+                ),
             });
         }
 
@@ -152,17 +158,18 @@ pub(super) fn full_distro_bootstrap_step(
     let changed_count = report.steps_executed.iter().filter(|s| s.changed).count();
     Ok(InstallStepResult {
         id: "distro-bootstrap".into(),
-        title: format!(
-            "Aprovisionamiento completo de distro ({})",
-            report.distro.label()
+        title: trf!(
+            "Full provisioning of the distribution ({distro})",
+            distro = report.distro.label()
         ),
         success: true,
         changed: changed_count > 0,
         skipped: false,
-        detail: format!(
-            "Completados {} pasos de AegisProvisioner ({changed_count} con cambios){}.",
-            report.steps_executed.len(),
-            if opts.dry_run { " [dry-run]" } else { "" }
+        detail: trf!(
+            "{n} AegisProvisioner steps completed ({changed} with changes){note}.",
+            n = report.steps_executed.len(),
+            note = if opts.dry_run { " [dry-run]" } else { "" },
+            changed = changed_count
         ),
     })
 }

@@ -1,10 +1,10 @@
-//! Rows of "Protección por área".
+//! Rows of "Protection by area".
 //!
 //! Each area has one status: green when correct, or the color of its worst problem. Its correct
 //! checks stay gray, and are folded into a single line when something is pending, so the problem
 //! is the first thing shown. Anything else is done in the page of the area, not here.
 use crate::diagnostics::{
-    area_meta, area_summary, check_detail_es, check_remediation_es, check_title_es, is_settled,
+    area_meta, area_summary, check_detail, check_remediation, check_title, is_settled,
     needs_review, page_label, quick_action_for_check, settled_summary, severity_icon,
     severity_priority, status_text, worst,
 };
@@ -13,6 +13,7 @@ use crate::ui_helpers::{AppCtx, RefreshSlot};
 use adw::prelude::*;
 use aegis_core::edr::EdrStatus;
 use aegis_core::model::{Severity, ShieldReport};
+use aegis_core::{l10n::tr, trf};
 use gtk4 as gtk;
 use libadwaita as adw;
 use std::rc::Rc;
@@ -36,7 +37,7 @@ fn action_button(ctx: &AppCtx, refresh: &RefreshSlot, label: &str, action_id: &s
     let id = action_id.to_owned();
     button.connect_clicked(move |button| {
         button.set_sensitive(false);
-        ctx.toast(&format!("Ejecutando {id}…"));
+        ctx.toast(&trf!("Running {id}…", id));
         let engine = Arc::clone(&ctx.engine);
         let id = id.clone();
         let button = button.clone();
@@ -127,7 +128,10 @@ fn link_row(title: &str, icon: &str) -> adw::ActionRow {
 }
 
 fn add_page_link(ctx: &AppCtx, area: &adw::ExpanderRow, page: &'static str) {
-    let link = link_row(&format!("Abrir {}", page_label(page)), "go-next-symbolic");
+    let link = link_row(
+        &trf!("Open {page}", page = page_label(page)),
+        "go-next-symbolic",
+    );
     let ctx = ctx.clone();
     link.connect_activated(move |_| ctx.navigate_to(page));
     area.add_row(&link);
@@ -135,7 +139,7 @@ fn add_page_link(ctx: &AppCtx, area: &adw::ExpanderRow, page: &'static str) {
 
 /// Flatseal is where Flatpak permissions are managed, so it is offered like one more page.
 fn add_flatseal_link(ctx: &AppCtx, area: &adw::ExpanderRow) {
-    let link = link_row("Abrir Flatseal", "adw-external-link-symbolic");
+    let link = link_row(tr("Open Flatseal"), "adw-external-link-symbolic");
     let ctx = ctx.clone();
     link.connect_activated(move |_| {
         let engine = Arc::clone(&ctx.engine);
@@ -163,11 +167,15 @@ pub fn build_shield_area_row(
         .checks
         .iter()
         .map(|check| {
-            let detail = check_detail_es(check);
+            let detail = check_detail(check);
             AreaCheck {
-                title: check_title_es(&check.id, &check.title).to_owned(),
-                detail: match check_remediation_es(check) {
-                    Some(remediation) => format!("{detail}\nSugerencia: {remediation}"),
+                title: check_title(&check.id, &check.title).to_owned(),
+                detail: match check_remediation(check) {
+                    Some(remediation) => trf!(
+                        "{detail}\nSuggestion: {suggestion}",
+                        detail,
+                        suggestion = remediation
+                    ),
                     None => detail,
                 },
                 severity: check.status,
@@ -190,19 +198,19 @@ fn settled_sensors(edr: &EdrStatus, issues: &[SensorIssue]) -> Vec<AreaCheck> {
     let sensors = [
         (
             SensorAction::StartMonitor,
-            "Monitor en segundo plano (aegis-watchd)",
-            "Vigila escudos, bóvedas y heurísticas en tiempo real".to_owned(),
+            tr("Background monitor (aegis-watchd)"),
+            tr("Watches shields, vaults and heuristics in real time").to_owned(),
             Severity::Ok,
         ),
         (
             SensorAction::Processes,
-            "Sensor Tetragon (eBPF)",
+            tr("Tetragon sensor (eBPF)"),
             if !edr.tetragon_active {
-                "No instalado (opcional)".into()
+                tr("Not installed (optional)").into()
             } else if edr.tetragon_enforce_sigkill {
-                "Política en modo bloqueo (SIGKILL) · registro legible".into()
+                tr("Policy in blocking mode (SIGKILL) · readable log").into()
             } else {
-                "Política en modo detección · registro legible".into()
+                tr("Policy in detection mode · readable log").into()
             },
             if edr.tetragon_active {
                 Severity::Ok
@@ -212,13 +220,13 @@ fn settled_sensors(edr: &EdrStatus, issues: &[SensorIssue]) -> Vec<AreaCheck> {
         ),
         (
             SensorAction::Audit,
-            "Auditoría del kernel (auditd)",
+            tr("Kernel audit (auditd)"),
             if !edr.auditd_active {
-                "No activo (opcional)".into()
+                tr("Not active (optional)").into()
             } else if edr.auditd_rules_installed {
-                "Con las reglas de auditoría de Aegis".into()
+                tr("With the Security audit rules").into()
             } else {
-                "Verificar las reglas requiere permisos de administrador".into()
+                tr("Verifying the rules requires administrator permissions").into()
             },
             if edr.auditd_active {
                 Severity::Ok
@@ -228,7 +236,7 @@ fn settled_sensors(edr: &EdrStatus, issues: &[SensorIssue]) -> Vec<AreaCheck> {
         ),
         (
             SensorAction::Restart,
-            "Seguridad del kernel (SELinux · Yama · BPF LSM · Landlock)",
+            tr("Kernel security (SELinux · Yama · BPF LSM · Landlock)"),
             format!(
                 "SELinux {} · Yama {} · BPF LSM {} · Landlock {}",
                 if edr.selinux_enforcing {
@@ -239,8 +247,16 @@ fn settled_sensors(edr: &EdrStatus, issues: &[SensorIssue]) -> Vec<AreaCheck> {
                 edr.yama_ptrace_scope
                     .map(|v| v.to_string())
                     .unwrap_or_else(|| "?".into()),
-                if edr.bpf_lsm_available { "sí" } else { "no" },
-                if edr.landlock_available { "sí" } else { "no" },
+                if edr.bpf_lsm_available {
+                    tr("yes")
+                } else {
+                    "no"
+                },
+                if edr.landlock_available {
+                    tr("yes")
+                } else {
+                    "no"
+                },
             ),
             Severity::Ok,
         ),
@@ -257,14 +273,14 @@ fn settled_sensors(edr: &EdrStatus, issues: &[SensorIssue]) -> Vec<AreaCheck> {
         .collect()
 }
 
-/// Builds the "Protección en tiempo real" row, so Overview covers every protection area.
+/// Builds the "Real-time protection" row, so Overview covers every protection area.
 pub fn build_sensors_area_row(
     ctx: &AppCtx,
     refresh: &RefreshSlot,
     edr: &EdrStatus,
     issues: &[SensorIssue],
 ) -> (Severity, adw::ExpanderRow) {
-    let area = area_row("Protección en tiempo real", "security-high-symbolic");
+    let area = area_row(tr("Real-time protection"), "security-high-symbolic");
     let mut checks: Vec<_> = issues
         .iter()
         .map(|issue| AreaCheck {

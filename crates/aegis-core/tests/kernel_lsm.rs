@@ -71,7 +71,7 @@ fn staged_lsm_on_newest_boot_entry_means_reboot_pending() {
     // Re-running the action must not prompt again: it just reminds to reboot.
     let out = enable_bpf_landlock_lsm_with_env(false, &env);
     assert!(out.success);
-    assert!(out.message.contains("Reinicia"));
+    assert!(out.message.contains("Restart"));
     assert!(env.recorded_commands().is_empty());
 }
 

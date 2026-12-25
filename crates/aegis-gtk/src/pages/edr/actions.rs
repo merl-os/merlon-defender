@@ -4,6 +4,7 @@ use aegis_core::{
     model::ActionOutcome,
     services::{self, ServiceAction, ServiceScope},
 };
+use aegis_core::{l10n::tr, trf};
 use gtk4::{Button, prelude::*};
 use std::{cell::RefCell, rc::Rc};
 
@@ -48,10 +49,10 @@ impl Buttons {
             button.connect_clicked(move |btn| run(&ctx, btn, &refresh, message, task));
         };
         super::self_test::connect(&self.test, ctx, refresh.clone());
-        wire(self.install, "Instalando reglas de auditoría…", || {
+        wire(self.install, tr("Installing the audit rules…"), || {
             edr::install_auditd_rules(true)
         });
-        wire(self.remove, "Quitando reglas de auditoría…", || {
+        wire(self.remove, tr("Removing the audit rules…"), || {
             edr::uninstall_auditd_rules(true)
         });
         {
@@ -62,10 +63,10 @@ impl Buttons {
                 let refresh = refresh.clone();
                 prompt_single_input(
                     &ctx.window,
-                    "Añadir excepción",
-                    "Indica el nombre del proceso que quieres excluir de las detecciones.",
-                    "Ej. backup-tool",
-                    "Añadir",
+                    tr("Add an exception"),
+                    tr("Enter the name of the process that you want to exclude from the detections."),
+                    tr("E.g. backup-tool"),
+                    tr("Add"),
                     false,
                     move |name| {
                         let c = done.clone();
@@ -97,7 +98,7 @@ impl Buttons {
                     &ctx,
                     btn,
                     &refresh,
-                    "Aplicando la configuración del sensor…",
+                    tr("Applying the sensor configuration…"),
                     move || edr::stage_tetragon_policy(enforce, true),
                 );
             });
@@ -117,7 +118,7 @@ impl Buttons {
                 &ctx,
                 btn,
                 &refresh,
-                &format!("{} aegis-tetragon.service…", verb.label()),
+                &trf!("{action} aegis-tetragon.service…", action = verb.label()),
                 move || {
                     services::control_service(
                         "aegis-tetragon.service",

@@ -2,8 +2,10 @@ use crate::notifications::notify;
 use crate::state::WatchState;
 use crate::tray;
 use aegis_core::AegisEngine;
+use aegis_core::icons;
 use aegis_core::sys::run_cmd;
 use aegis_core::vault_manager;
+use aegis_core::{l10n::tr, trf};
 use std::collections::BTreeSet;
 use std::thread;
 
@@ -28,9 +30,12 @@ pub(super) fn check_flatpak_vault_suggestions(
 
         let app_id = app.app_id.clone();
         let app_name = app.name.clone();
-        let title = format!("¿Proteger {app_name}?");
-        let body =
-            format!("{app_name} guarda sus datos sin cifrar. Puedes crear una bóveda.\n{app_id}");
+        let title = trf!("Protect {app}?", app = app_name);
+        let body = trf!(
+            "{app} keeps its data unencrypted. You can create a vault.\n{id}",
+            app = app_name,
+            id = app_id
+        );
         if !interactive {
             crate::notifications::notify_page(
                 "normal",
@@ -59,17 +64,17 @@ pub(super) fn check_flatpak_vault_suggestions(
                 "notify-send",
                 &[
                     "-a",
-                    "Aegis Vault",
+                    tr("Security"),
                     "-u",
                     "normal",
                     "-i",
                     "plasmavault",
                     "-A",
-                    "default=Ver detalles",
+                    &format!("default={}", tr("See details")),
                     "-A",
-                    "encrypt=Cifrar app",
+                    &format!("encrypt={}", tr("Encrypt application")),
                     "-A",
-                    "dismiss=No volver a recordar",
+                    &format!("dismiss={}", tr("Do not remind me again")),
                     "--",
                     &notice.title,
                     &notice.body,
@@ -87,14 +92,14 @@ pub(super) fn check_flatpak_vault_suggestions(
                     notify(
                         if res.success { "normal" } else { "critical" },
                         if res.success {
-                            "security-high"
+                            icons::OK
                         } else {
                             "dialog-warning"
                         },
                         if res.success {
-                            "Bóveda creada"
+                            tr("Vault created")
                         } else {
-                            "No se pudo crear la bóveda"
+                            tr("The vault could not be created")
                         },
                         &res.message,
                     );
@@ -105,8 +110,11 @@ pub(super) fn check_flatpak_vault_suggestions(
                         notify(
                             "low",
                             "plasmavault",
-                            "Recordatorio desactivado",
-                            &format!("No volveremos a sugerir el cifrado de {app_name}."),
+                            tr("Reminder turned off"),
+                            &trf!(
+                                "We will not suggest encrypting {app} again.",
+                                app = app_name
+                            ),
                         );
                     }
                 }

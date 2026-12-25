@@ -1,12 +1,11 @@
 # Boot integrity and browsers
 
-How to take a reference of a system you trust, review what is detected, and compare before and after a migration. The app is
-in Spanish for now; its labels are given as they appear, with the English meaning in brackets.
+How to take a reference of a system you trust, review what is detected, and compare before and after a migration.
 
 ## 1. Take a reference
 
-In **Protección en tiempo real → Integridad del arranque** (Real-time protection → Boot integrity), check the state of Secure
-Boot and open **Ver claves** (View keys). The EFI variables are read in read-only mode, and OpenSSL is used to show the
+In **Real-time protection → Boot integrity**, check the state of Secure
+Boot and open **See keys**. The EFI variables are read in read-only mode, and OpenSSL is used to show the
 subject, the issuer and the end of validity. Click a certificate to copy its SHA-256 fingerprint and compare it with a
 known copy.
 
@@ -18,8 +17,7 @@ known copy.
 - The summary compares the five variables with their stored fingerprints. If any is missing, it says which comparison is
   pending. A match only confirms that the observed data have not changed since that local reference.
 
-Expand **Referencia local** (Local reference) to see the full inventory. If you have no reference yet, press **Guardar
-referencia** (Save reference) on a system you consider trustworthy. The file is created with 0600 permissions and is never
+Expand **Local reference** to see the full inventory. If you have no reference yet, press **Save reference** on a system you consider trustworthy. The file is created with 0600 permissions and is never
 overwritten. The default path is `~/.local/share/aegis/boot-reference.json`; `XDG_DATA_HOME` is respected. Keep a copy
 outside the computer too.
 
@@ -69,7 +67,7 @@ Bluefin Classic uses the Fedora Atomic profile for packages and kernel arguments
 keeps its bootc image profile. Check the variant, the origin of the image, NVIDIA, the keys and the services before
 accepting changes.
 
-Press **Comparar** (Compare). The result first shows what needs a review, and then what a system update explains: the version,
+Press **Compare**. The result first shows what needs a review, and then what a system update explains: the version,
 the kernel, and the modules of a signer that was already in the reference. Fedora signs the modules of each kernel with a
 new key of the same name, so a different key is only accepted if the kernel has changed too. With the default reference,
 `aegis-watchd` compares when it starts and every 15 minutes, and only warns if something still needs a review. A module may
@@ -78,8 +76,7 @@ may miss transient changes. An attacker who controls the kernel or the account c
 
 ## 4. Browser credential shield
 
-Open **Protección en tiempo real → Escudo de credenciales del navegador → Cookies, contraseñas y sesiones** (Real-time
-protection → Browser credential shield → Cookies, passwords and sessions). The initial mode is Monitor. To block, choose the
+Open **Real-time protection → Browser credential shield → Cookies, passwords and sessions**. The initial mode is Monitor. To block, choose the
 mode and tick the browsers. Check the executables in Activity and review the paths before applying. The dialog shows every
 exception. Each list takes from one to eight absolute paths separated by commas. Apps that are not ticked keep the
 monitoring of the base policy.

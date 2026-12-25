@@ -1,5 +1,6 @@
 use crate::output::{BOLD, DIM, RESET};
 use aegis_core::env::{ChrootFsEnv, RealEnv};
+use aegis_core::{l10n::tr, trf};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -72,7 +73,13 @@ pub(super) fn install(args: InstallArgs) -> ExitCode {
     use std::io::Write;
 
     let Some(prof) = InstallProfile::parse(&profile) else {
-        eprintln!("Perfil desconocido `{profile}` (usa `user`, `recommended` o `full`).");
+        eprintln!(
+            "{}",
+            trf!(
+                "Unknown profile `{profile}` (use `user`, `recommended` or `full`).",
+                profile
+            )
+        );
         return ExitCode::from(1);
     };
 
@@ -99,9 +106,12 @@ pub(super) fn install(args: InstallArgs) -> ExitCode {
 
     if !json && !quiet {
         println!(
-            "{BOLD}Instalador Aegis{} — perfil {}{RESET}",
+            "{BOLD}{}{}{RESET}",
+            trf!(
+                "Security installer — profile {profile}",
+                profile = prof.label()
+            ),
             if dry_run { " [DRY-RUN]" } else { "" },
-            prof.label()
         );
         let _ = std::io::stdout().flush();
     }
@@ -164,7 +174,10 @@ pub(super) fn install(args: InstallArgs) -> ExitCode {
             }
         }
         Err(e) => {
-            eprintln!("\x1b[31m[ERR]\x1b[0m Error durante la instalación: {e}");
+            eprintln!(
+                "\x1b[31m[ERR]\x1b[0m {}",
+                trf!("Error during the installation: {error}", error = e)
+            );
             ExitCode::from(1)
         }
     }
@@ -229,7 +242,8 @@ pub(super) fn uninstall(args: UninstallArgs) -> ExitCode {
 
     if !json && !quiet {
         println!(
-            "{BOLD}Desinstalador Aegis{}{RESET}",
+            "{BOLD}{}{}{RESET}",
+            tr("Security uninstaller"),
             if dry_run { " [DRY-RUN]" } else { "" }
         );
         let _ = std::io::stdout().flush();
@@ -291,7 +305,10 @@ pub(super) fn uninstall(args: UninstallArgs) -> ExitCode {
             }
         }
         Err(e) => {
-            eprintln!("\x1b[31m[ERR]\x1b[0m Error durante la desinstalación: {e}");
+            eprintln!(
+                "\x1b[31m[ERR]\x1b[0m {}",
+                trf!("Error during the removal: {error}", error = e)
+            );
             ExitCode::from(1)
         }
     }

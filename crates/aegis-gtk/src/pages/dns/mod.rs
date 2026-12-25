@@ -9,6 +9,7 @@ use crate::admin_lock::{self, AdminLock};
 use crate::ui_helpers::{AppCtx, PageLoader, RefreshSlot};
 use adw::prelude::*;
 use aegis_core::dns_config::DnsLiveState;
+use aegis_core::{l10n::tr, trf};
 use gtk4 as gtk;
 use instant::Instant;
 use libadwaita as adw;
@@ -36,10 +37,13 @@ impl DnsPage {
             page
         };
 
-        let status_page = make_tab("status", "Estado", "network-server-symbolic");
-        let resolution_page =
-            make_tab("resolution", "Resolución DNS", "network-workgroup-symbolic");
-        let filtering_page = make_tab("filtering", "Filtrado", "security-high-symbolic");
+        let status_page = make_tab("status", tr("Status"), "network-server-symbolic");
+        let resolution_page = make_tab(
+            "resolution",
+            tr("DNS resolution"),
+            "network-workgroup-symbolic",
+        );
+        let filtering_page = make_tab("filtering", tr("Filtering"), "security-high-symbolic");
 
         let switcher = adw::ViewSwitcher::builder()
             .stack(&stack)
@@ -133,7 +137,7 @@ impl DnsPage {
                         banner.set_revealed(reason.is_some());
                         lock.refresh(reason.is_none());
                         if let Some(reason) = reason {
-                            banner.set_title(&format!("Ajustes de solo lectura. {reason}."));
+                            banner.set_title(&trf!("Read-only settings. {reason}.", reason));
                         }
                     },
                 );

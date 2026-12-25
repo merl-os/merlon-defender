@@ -1,6 +1,7 @@
 use super::{InstallEvent, InstallOptions, InstallStepResult};
 use crate::env::SystemEnv;
 use crate::privacy::{self, PrivacyConfig};
+use crate::{l10n::tr, trf};
 use anyhow::Result;
 
 pub(super) fn configure_privacy_step(
@@ -31,58 +32,62 @@ pub(super) fn configure_privacy_step(
     }
 
     if !updated && already_exists {
-        on_event(InstallEvent::Verbose(format!(
-            "Conservando configuración existente en {} (clipboard={}s, bt_auto_off={}m)",
-            path.display(),
-            cfg.clipboard_autoclear_secs,
-            cfg.bluetooth_auto_off_mins
+        on_event(InstallEvent::Verbose(trf!(
+            "Keeping the existing configuration in {path} (clipboard={clipboard}s, bt_auto_off={bluetooth}m)",
+            path = path.display(),
+            clipboard = cfg.clipboard_autoclear_secs,
+            bluetooth = cfg.bluetooth_auto_off_mins
         )));
         return Ok(InstallStepResult {
             id: "privacy-defaults".into(),
-            title: "Privacidad (portapapeles y Bluetooth)".into(),
+            title: tr("Privacy (clipboard and Bluetooth)").into(),
             success: true,
             changed: false,
             skipped: false,
-            detail: format!(
-                "Se respeta tu configuración existente en {} (portapapeles={}s, Bluetooth auto-off={}m).",
-                path.display(),
-                cfg.clipboard_autoclear_secs,
-                cfg.bluetooth_auto_off_mins
+            detail: trf!(
+                "Your existing configuration in {path} is respected (clipboard={clipboard}s, Bluetooth auto-off={bluetooth}m).",
+                path = path.display(),
+                clipboard = cfg.clipboard_autoclear_secs,
+                bluetooth = cfg.bluetooth_auto_off_mins
             ),
         });
     }
 
-    on_event(InstallEvent::Verbose(format!(
-        "{} {} -> clipboard_autoclear_secs={}, bluetooth_auto_off_mins={}",
-        if opts.dry_run {
-            "[plan] escribir"
-        } else {
-            "Escribiendo"
-        },
+    let values = format!(
+        "{} -> clipboard_autoclear_secs={}, bluetooth_auto_off_mins={}",
         path.display(),
         cfg.clipboard_autoclear_secs,
         cfg.bluetooth_auto_off_mins
-    )));
+    );
+    on_event(InstallEvent::Verbose(if opts.dry_run {
+        trf!("[plan] write {path}", path = values)
+    } else {
+        trf!("Writing {path}", path = values)
+    }));
     if !opts.dry_run {
         privacy::save_privacy_config_with_env(&cfg, env)?;
     }
 
     Ok(InstallStepResult {
         id: "privacy-defaults".into(),
-        title: "Privacidad (portapapeles y Bluetooth)".into(),
+        title: tr("Privacy (clipboard and Bluetooth)").into(),
         success: true,
         changed: !opts.dry_run,
         skipped: false,
-        detail: format!(
-            "{} {} (auto-limpieza portapapeles={}s, Bluetooth auto-off={}m).",
-            if opts.dry_run {
-                "Se configuraría"
-            } else {
-                "Configurado"
-            },
-            path.display(),
-            cfg.clipboard_autoclear_secs,
-            cfg.bluetooth_auto_off_mins
-        ),
+        detail: if opts.dry_run {
+            trf!(
+                "{path} would be configured (clipboard={clipboard}s, Bluetooth auto-off={bluetooth}m).",
+                path = path.display(),
+                clipboard = cfg.clipboard_autoclear_secs,
+                bluetooth = cfg.bluetooth_auto_off_mins
+            )
+        } else {
+            trf!(
+                "{path} configured (clipboard={clipboard}s, Bluetooth auto-off={bluetooth}m).",
+                path = path.display(),
+                clipboard = cfg.clipboard_autoclear_secs,
+                bluetooth = cfg.bluetooth_auto_off_mins
+            )
+        },
     })
 }

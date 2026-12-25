@@ -4,6 +4,7 @@ use adw::prelude::*;
 use aegis_core::edr::EdrStatus;
 use aegis_core::kernel_lsm::{self, LsmBootState};
 use aegis_core::model::Severity;
+use aegis_core::{l10n::tr, trf};
 use gtk4 as gtk;
 use libadwaita as adw;
 use std::rc::Rc;
@@ -22,19 +23,19 @@ pub(super) struct LsmControls {
 /// Mandatory access control in use. Distros with AppArmor do not need SELinux.
 fn mac_status(st: &EdrStatus) -> (&'static str, &'static str, Severity) {
     if st.selinux_enforcing {
-        ("SELinux", "Activo", Severity::Ok)
+        ("SELinux", tr("Active"), Severity::Ok)
     } else if st.lsm_boot.active_lsms.iter().any(|lsm| lsm == "apparmor") {
-        ("AppArmor", "Cargado", Severity::Ok)
+        ("AppArmor", tr("Loaded"), Severity::Ok)
     } else {
-        ("SELinux", "Sin aplicar", Severity::Warn)
+        ("SELinux", tr("Not applied"), Severity::Warn)
     }
 }
 
 fn yama_status(scope: Option<u8>) -> (String, Severity) {
     match scope {
-        Some(0) => ("Desactivado".into(), Severity::Warn),
-        Some(level) => (format!("Nivel {level}"), Severity::Ok),
-        None => ("Sin verificar".into(), Severity::Unknown),
+        Some(0) => (tr("Off").into(), Severity::Warn),
+        Some(level) => (trf!("Level {level}", level), Severity::Ok),
+        None => (tr("Not verified").into(), Severity::Unknown),
     }
 }
 
@@ -51,23 +52,23 @@ impl LsmControls {
         };
         let (mac_row, mac_status) = control(
             "SELinux",
-            "Limita los archivos y servicios que puede usar cada proceso.",
+            tr("Limits the files and services that each process can use."),
         );
         let (_, yama_status) = control(
             "Yama",
-            "Limita qué programas pueden leer la memoria de otros.",
+            tr("Limits which programs can read the memory of others."),
         );
 
         // BPF LSM + Landlock are chosen at boot via `lsm=`: show running vs next-boot state.
         let (lsm_boot_row, lsm_boot_status) = control(
-            "BPF LSM y Landlock",
-            "Comprobando configuración de arranque...",
+            tr("BPF LSM and Landlock"),
+            tr("Checking the boot configuration…"),
         );
-        let btn_lsm_enable = gtk::Button::with_label("Activar");
+        let btn_lsm_enable = gtk::Button::with_label(tr("Turn on"));
         btn_lsm_enable.add_css_class("suggested-action");
         btn_lsm_enable.set_valign(gtk::Align::Center);
         btn_lsm_enable.set_visible(false);
-        let btn_reboot = gtk::Button::with_label("Reiniciar ahora");
+        let btn_reboot = gtk::Button::with_label(tr("Restart now"));
         btn_reboot.add_css_class("destructive-action");
         btn_reboot.set_valign(gtk::Align::Center);
         btn_reboot.set_visible(false);
@@ -104,44 +105,45 @@ impl LsmControls {
             .filter(|(_, on)| !on)
             .map(|(n, _)| n)
             .collect();
-        let method = lb.method.map(|m| m.label()).unwrap_or("gestor de arranque");
+        let method = lb.method.map(|m| m.label()).unwrap_or(tr("boot loader"));
         // Missing modules are an optional improvement, offered with its button.
         let (text, boot) = match lb.state {
-            LsmBootState::Active => ("Activos", Severity::Ok),
-            LsmBootState::PendingReboot => ("Pendiente", Severity::Warn),
-            LsmBootState::NotConfigured => ("Sin activar", Severity::NotApplicable),
-            LsmBootState::Unknown => ("Sin verificar", Severity::Unknown),
+            LsmBootState::Active => (tr("Active"), Severity::Ok),
+            LsmBootState::PendingReboot => (tr("Pending"), Severity::Warn),
+            LsmBootState::NotConfigured => (tr("Not on"), Severity::NotApplicable),
+            LsmBootState::Unknown => (tr("Not verified"), Severity::Unknown),
         };
         row_status(&self.lsm_boot_status, text, boot);
         match lb.state {
             LsmBootState::Active => {
-                lsm_boot_row.set_subtitle("Ambos módulos están cargados en el kernel en ejecución");
+                lsm_boot_row.set_subtitle(tr("Both modules are loaded in the running kernel"));
                 btn_lsm_enable.set_visible(false);
                 btn_reboot.set_visible(false);
             }
             LsmBootState::PendingReboot => {
-                lsm_boot_row.set_subtitle(&format!(
-                    "Configurado lsm={} para el próximo arranque. {} se activará(n) al reiniciar.",
-                    lb.next_boot_lsm_arg
+                lsm_boot_row.set_subtitle(&trf!(
+                    "lsm={modules} set for the next boot. A restart will turn on: {missing}.",
+                    modules = lb
+                        .next_boot_lsm_arg
                         .as_deref()
-                        .unwrap_or("(por defecto del kernel)"),
-                    missing.join(" y ")
+                        .unwrap_or(tr("(kernel default)")),
+                    missing = missing.join(tr(" and "))
                 ));
                 btn_lsm_enable.set_visible(false);
                 btn_reboot.set_visible(true);
             }
             LsmBootState::NotConfigured => {
-                lsm_boot_row.set_subtitle(&format!(
-                            "Falta {} en el kernel. Aegis añadirá lsm= con {method} (conserva SELinux/AppArmor) y hará falta reiniciar.",
-                            missing.join(" y ")
-                        ));
+                lsm_boot_row.set_subtitle(&trf!(
+                            "The kernel is missing {missing}. Security will add lsm= with {method} (keeping SELinux/AppArmor), and a restart will be needed.",
+                            missing = missing.join(tr(" and "))
+                        , method));
                 btn_lsm_enable.set_visible(lb.method.is_some());
                 btn_reboot.set_visible(false);
             }
             LsmBootState::Unknown => {
-                lsm_boot_row.set_subtitle(
-                    "No se pudo leer /sys/kernel/security/lsm (¿securityfs no montado?)",
-                );
+                lsm_boot_row.set_subtitle(tr(
+                    "/sys/kernel/security/lsm could not be read (is securityfs mounted?)",
+                ));
                 btn_lsm_enable.set_visible(false);
                 btn_reboot.set_visible(false);
             }
@@ -163,7 +165,7 @@ impl LsmControls {
                 let c2 = ctx.clone();
                 let rf2 = Rc::clone(&rf);
                 let b2 = btn.clone();
-                ctx.toast("Configurando lsm= para el próximo arranque vía Polkit...");
+                ctx.toast(tr("Setting lsm= for the next boot through Polkit…"));
                 ctx.spawn_action(
                     move || kernel_lsm::enable_bpf_landlock_lsm(true),
                     move |out| {
@@ -178,11 +180,11 @@ impl LsmControls {
             let ctx = ctx.clone();
             btn_reboot.connect_clicked(move |_| {
                 let dialog = adw::AlertDialog::new(
-                    Some("¿Reiniciar ahora?"),
-                    Some("BPF LSM y Landlock se cargarán al arrancar. Guarda tu trabajo antes de continuar."),
+                    Some(tr("Restart now?")),
+                    Some(tr("BPF LSM and Landlock will be loaded at boot. Save your work before continuing.")),
                 );
-                dialog.add_response("cancel", "Cancelar");
-                dialog.add_response("reboot", "Reiniciar");
+                dialog.add_response("cancel", tr("Cancel"));
+                dialog.add_response("reboot", tr("Restart"));
                 dialog.set_response_appearance("reboot", adw::ResponseAppearance::Destructive);
                 dialog.set_default_response(Some("cancel"));
                 dialog.set_close_response("cancel");

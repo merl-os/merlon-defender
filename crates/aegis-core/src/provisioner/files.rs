@@ -2,6 +2,10 @@
 //! Only the original is backed up. Later runs update the installed fingerprint.
 use super::ExecutedStep;
 use crate::env::SystemEnv;
+use crate::{
+    l10n::{mark, tr},
+    trf,
+};
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -35,8 +39,10 @@ impl State {
         }
         ensure!(
             meta.is_file() && meta.nlink() == 1,
-            "No es un archivo regular independiente: {}",
-            path.display()
+            trf!(
+                "Not an independent regular file: {path}",
+                path = path.display()
+            )
         );
         Ok(Self::File {
             data: fs::read(path)?,
@@ -51,7 +57,7 @@ impl State {
     }
 
     fn restore(&self, path: &Path) -> Result<()> {
-        let parent = path.parent().context("Ruta sin directorio")?;
+        let parent = path.parent().context(tr("Path without a directory"))?;
         match self {
             Self::Missing => fs::remove_file(path)?,
             Self::Link(target) => {
@@ -103,12 +109,14 @@ fn regular_path(env: &dyn SystemEnv, path: &Path, user: bool, create: bool) -> R
     };
     ensure!(
         path.starts_with(&base) && path != base && path.is_absolute(),
-        "Ruta fuera del ámbito de bootstrap: {}",
-        path.display()
+        trf!(
+            "Path outside the scope of the bootstrap: {path}",
+            path = path.display()
+        )
     );
     ensure!(
         !user || !super::privileged(),
-        "La fase de usuario no se puede ejecutar como root"
+        tr("The user phase cannot run as root")
     );
     checked_path(env, path, create)
 }
@@ -121,13 +129,13 @@ fn checked_path(env: &dyn SystemEnv, path: &Path, create: bool) -> Result<PathBu
         let root = full.symlink_metadata()?;
         ensure!(
             root.is_dir() && root.uid() == 0 && root.mode() & 0o022 == 0,
-            "Raíz de destino no controlada por el administrador"
+            tr("The target root is not controlled by the administrator")
         );
     }
     let mut parts = path.strip_prefix("/")?.components().peekable();
     while let Some(part) = parts.next() {
         let Component::Normal(name) = part else {
-            bail!("Ruta no válida: {}", path.display())
+            bail!(trf!("Invalid path: {path}", path = path.display()))
         };
         full.push(name);
         if parts.peek().is_none() {
@@ -144,14 +152,18 @@ fn checked_path(env: &dyn SystemEnv, path: &Path, create: bool) -> Result<PathBu
         };
         ensure!(
             metadata.is_dir(),
-            "Directorio no seguro o enlace simbólico: {}",
-            full.display()
+            trf!(
+                "Unsafe directory or symbolic link: {path}",
+                path = full.display()
+            )
         );
         if super::privileged() {
             ensure!(
                 metadata.uid() == 0 && metadata.mode() & 0o022 == 0,
-                "Directorio no controlado por root: {}",
-                full.display()
+                trf!(
+                    "Directory not controlled by root: {path}",
+                    path = full.display()
+                )
             );
         }
     }
@@ -162,7 +174,7 @@ impl Manifest {
     fn open(env: &dyn SystemEnv, user: bool, create: bool) -> Result<Option<Self>> {
         ensure!(
             !user || !super::privileged(),
-            "Manifiesto de usuario inaccesible desde root"
+            tr("User manifest not accessible from root")
         );
         let file = if user {
             env.home_dir()
@@ -171,7 +183,7 @@ impl Manifest {
             PathBuf::from("/var/lib/aegis/bootstrap/manifest.json")
         };
         let path = checked_path(env, &file, create)?;
-        let dir = path.parent().context("Manifiesto sin directorio")?;
+        let dir = path.parent().context(tr("Manifest without a directory"))?;
         if !create && !dir.try_exists()? {
             return Ok(None);
         }
@@ -188,12 +200,14 @@ impl Manifest {
             } => {
                 ensure!(
                     mode & 0o077 == 0 && uid == directory.metadata()?.uid(),
-                    "Propietario o permisos no seguros en {}",
-                    path.display()
+                    trf!(
+                        "Unsafe owner or permissions in {path}",
+                        path = path.display()
+                    )
                 );
-                serde_json::from_slice(&data).context("Manifiesto de bootstrap dañado")?
+                serde_json::from_slice(&data).context(tr("Damaged bootstrap manifest"))?
             }
-            State::Link(_) => bail!("El manifiesto no puede ser un enlace simbólico"),
+            State::Link(_) => bail!(tr("The manifest cannot be a symbolic link")),
         };
         Ok(Some(Self {
             path,
@@ -257,13 +271,12 @@ fn write(
     }
     let target = regular_path(env, path, user, true)?;
     let mut manifest =
-        Manifest::open(env, user, true)?.context("No se pudo abrir el manifiesto")?;
+        Manifest::open(env, user, true)?.context(tr("The manifest could not be opened"))?;
     let before = State::read(&target)?;
     let desired = if let Some((content, mode)) = file {
         ensure!(
             !matches!(before, State::Link(_)),
-            "No se sobrescribe el enlace {}",
-            path.display()
+            trf!("The link {path} is not overwritten", path = path.display())
         );
         let mode = if let State::File {
             data, mode: old, ..
@@ -297,8 +310,10 @@ fn write(
     if let Some(record) = manifest.records.get_mut(path) {
         ensure!(
             record.installed == current || record.original.digest()? == current,
-            "Se conservan los cambios locales en {}",
-            path.display()
+            trf!(
+                "The local changes in {path} are kept",
+                path = path.display()
+            )
         );
         record.installed = installed;
     } else {
@@ -313,16 +328,17 @@ fn write(
     manifest.save()?;
     ensure!(
         State::read(&target)?.digest()? == current,
-        "El archivo cambió antes de escribir {}",
-        path.display()
+        trf!(
+            "The file changed before writing {path}",
+            path = path.display()
+        )
     );
     desired
         .restore(&target)
-        .with_context(|| format!("No se pudo instalar {}", path.display()))?;
+        .with_context(|| trf!("{path} could not be installed", path = path.display()))?;
     ensure!(
         State::read(&target)?.digest()? == installed,
-        "Error al verificar {}",
-        path.display()
+        trf!("{path} could not be verified", path = path.display())
     );
     Ok(true)
 }
@@ -346,8 +362,7 @@ pub(super) fn rollback(env: &dyn SystemEnv, user: bool, dry_run: bool) -> Result
                     record.original.restore(&target)?;
                     ensure!(
                         State::read(&target)?.digest()? == original,
-                        "Error al restaurar {}",
-                        path.display()
+                        trf!("{path} could not be restored", path = path.display())
                     );
                 }
                 count += 1;
@@ -358,22 +373,26 @@ pub(super) fn rollback(env: &dyn SystemEnv, user: bool, dry_run: bool) -> Result
             }
         }
     }
-    let scope = if user { "usuario" } else { "sistema" };
+    let scope = if user { mark("user") } else { mark("system") };
     Ok(ExecutedStep {
         id: "rollback".into(),
-        module: scope.into(),
-        description: format!("Archivos de {scope} para restaurar o retirar · {count}"),
+        module: tr(scope).into(),
+        description: trf!(
+            "Files of {scope} to restore or remove · {n}",
+            scope,
+            n = count
+        ),
         changed: count > 0,
         skipped: count == 0,
         note: if !conflicts.is_empty() {
-            Some(format!(
-                "Se conservan los archivos modificados y sus copias originales · {}",
-                conflicts.join(", ")
+            Some(trf!(
+                "The modified files and their original copies are kept · {conflicts}",
+                conflicts = conflicts.join(", ")
             ))
         } else if count == 0 {
-            Some("Sin cambios registrados pendientes".into())
+            Some(tr("No recorded changes pending").into())
         } else {
-            Some("Los paquetes y el estado de los servicios se conservan.".into())
+            Some(tr("The packages and the state of the services are kept.").into())
         },
     })
 }

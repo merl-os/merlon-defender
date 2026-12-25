@@ -1,4 +1,5 @@
 use crate::output::{BOLD, DIM, RESET};
+use aegis_core::{l10n::tr, trf};
 use clap::Subcommand;
 use std::process::ExitCode;
 
@@ -40,17 +41,24 @@ pub(super) fn harden(action: HardenCommands) -> ExitCode {
                 return ExitCode::SUCCESS;
             }
             println!(
-                "{BOLD}Aegis Kernel Hardening ({}/{} sysctls conformes){RESET}",
-                st.sysctl_compliant_count, st.sysctl_total_count
+                "{BOLD}{}{RESET}",
+                trf!(
+                    "Kernel hardening ({compliant}/{total} sysctls as recommended)",
+                    compliant = st.sysctl_compliant_count,
+                    total = st.sysctl_total_count
+                )
             );
             println!(
-                "  Archivo gestionado : {} ({})",
-                st.sysctl_config_path,
-                if st.sysctl_config_present {
-                    "presente"
-                } else {
-                    "no instalado"
-                }
+                "  {}",
+                trf!(
+                    "Managed file: {path} ({state})",
+                    path = st.sysctl_config_path,
+                    state = if st.sysctl_config_present {
+                        tr("present")
+                    } else {
+                        tr("not installed")
+                    }
+                )
             );
             for item in &st.sysctls {
                 let tag = if item.compliant {
@@ -59,9 +67,11 @@ pub(super) fn harden(action: HardenCommands) -> ExitCode {
                     "\x1b[33m[WARN]\x1b[0m"
                 };
                 println!(
-                    "  {tag} {:<36} actual={:<6} objetivo={}  {DIM}{}{RESET}",
+                    "  {tag} {:<36} {}={:<6} {}={}  {DIM}{}{RESET}",
                     item.key,
+                    tr("current"),
                     item.current.as_deref().unwrap_or("n/a"),
+                    tr("target"),
                     item.recommended,
                     item.description
                 );
@@ -73,16 +83,18 @@ pub(super) fn harden(action: HardenCommands) -> ExitCode {
                 "\x1b[32m[OK]\x1b[0m"
             };
             println!(
-                "{BOLD}Comprobación anti-fugas IPv6:{RESET} {v6_tag} {}",
+                "{BOLD}{}:{RESET} {v6_tag} {}",
+                tr("IPv6 leak check"),
                 st.ipv6.summary
             );
             let mac_tag = if st.mac_randomization.enabled {
-                "\x1b[32m[ACTIVO]\x1b[0m"
+                format!("\x1b[32m{}\x1b[0m", tr("[ON]"))
             } else {
-                "\x1b[33m[INACTIVO]\x1b[0m"
+                format!("\x1b[33m{}\x1b[0m", tr("[OFF]"))
             };
             println!(
-                "{BOLD}MAC Randomization (NetworkManager):{RESET} {mac_tag} {}",
+                "{BOLD}{}:{RESET} {mac_tag} {}",
+                tr("MAC randomization (NetworkManager)"),
                 st.mac_randomization.config_path
             );
             if st.ipv6.leaking {
@@ -137,7 +149,10 @@ pub(super) fn harden(action: HardenCommands) -> ExitCode {
                 "on" | "enable" | "true" | "1" => true,
                 "off" | "disable" | "false" | "0" => false,
                 _ => {
-                    eprintln!("Estado inválido `{state}` (usa `on` o `off`).");
+                    eprintln!(
+                        "{}",
+                        trf!("Invalid state `{state}` (use `on` or `off`).", state)
+                    );
                     return ExitCode::from(1);
                 }
             };

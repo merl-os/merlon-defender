@@ -1,5 +1,6 @@
 use crate::ui_helpers::{AppCtx, clear_listbox};
 use adw::prelude::*;
+use aegis_core::l10n::tr;
 use aegis_core::notices::{self, Notice};
 use gtk4::{self as gtk, glib};
 use libadwaita as adw;
@@ -22,7 +23,7 @@ pub fn format_time(micros: i64) -> String {
     if local.date_naive() == chrono::Local::now().date_naive() {
         local.format("%H:%M:%S").to_string()
     } else {
-        local.format("%d/%m %H:%M").to_string()
+        local.format(tr("%b %-d, %H:%M")).to_string()
     }
 }
 
@@ -38,8 +39,8 @@ fn page_short_tag(page: &str) -> &'static str {
         "dns" => "DNS",
         "vpn" => "VPN",
         "opensnitch" => "FW",
-        "vaults" => "BÓV",
-        _ => "SIS",
+        "vaults" => tr("VLT"),
+        _ => tr("SYS"),
     }
 }
 
@@ -59,7 +60,7 @@ pub fn populate_summary(list: &gtk::ListBox, limit: usize) {
     clear_listbox(list);
     let items = recent();
     if items.is_empty() {
-        let empty = gtk::Label::new(Some("Sin actividad registrada todavía"));
+        let empty = gtk::Label::new(Some(tr("No activity recorded yet")));
         empty.add_css_class("dim-label");
         empty.set_halign(gtk::Align::Start);
         empty.set_margin_top(10);
@@ -151,9 +152,9 @@ pub fn populate_summary(list: &gtk::ListBox, limit: usize) {
 
 pub fn summary(ctx: &AppCtx, page: &adw::PreferencesPage) -> gtk::ListBox {
     let group = adw::PreferencesGroup::new();
-    group.set_title("Actividad reciente");
+    group.set_title(tr("Recent activity"));
 
-    let all_btn = gtk::Button::with_label("Ver registro");
+    let all_btn = gtk::Button::with_label(tr("See the log"));
     all_btn.add_css_class("flat");
     all_btn.set_valign(gtk::Align::Center);
     let c = ctx.clone();
@@ -217,7 +218,7 @@ pub fn install_listener(ctx: &AppCtx, on_update: Rc<dyn Fn()>) {
                         let toast = adw::Toast::builder()
                             .use_markup(false)
                             .title(format!("{} · {}", n.title, n.body))
-                            .button_label("Ver detalle")
+                            .button_label(tr("See detail"))
                             .timeout(8)
                             .build();
                         let c2 = context.clone();

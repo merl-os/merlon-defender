@@ -1,10 +1,11 @@
-//! Shared Spanish check presentation and UI page routing.
+//! Shared check presentation and UI page routing.
 //!
 //! Single source of truth consumed by both `aegis-gtk` and `aegis-watchd` so
-//! notifications and desktop screens always show identical, plain-Spanish
+//! notifications and desktop screens always show identical, plain
 //! explanations and route every check to the right section.
 
 use crate::model::{CheckResult, Severity};
+use crate::{l10n::tr, trf};
 
 /// Maps a shield ID to its default UI section route.
 pub fn shield_target_page(shield_id: &str) -> &'static str {
@@ -40,129 +41,129 @@ pub fn check_target_page(shield_id: &str, check_id: &str) -> &'static str {
 }
 
 /// Short human-readable area name for notifications and summaries.
-pub fn area_label_es(page: &str) -> &'static str {
+pub fn area_label(page: &str) -> &'static str {
     match page {
         "dns" => "DNS",
         "vpn" => "VPN",
-        "opensnitch" => "Cortafuegos",
-        "vaults" => "Bóvedas",
+        "opensnitch" => tr("Firewall"),
+        "vaults" => tr("Vaults"),
         "edr" => "EDR",
-        "system" => "Sistema",
-        _ => "Seguridad",
+        "system" => tr("System"),
+        _ => tr("Security"),
     }
 }
 
-/// Plain-Spanish title for a security check.
-pub fn check_title_es<'a>(check_id: &str, fallback: &'a str) -> &'a str {
+/// Plain title for a security check.
+pub fn check_title<'a>(check_id: &str, fallback: &'a str) -> &'a str {
     match check_id {
-        "blocky-status" => "Resolución DNS cifrada y filtrado",
-        "dns-leaks" => "Protección contra fugas de DNS",
-        "warp-tunnel" => "Túnel VPN (Cloudflare WARP)",
-        "chrony-nts" => "Reloj autenticado (Chrony NTS)",
-        "opensnitch-daemon" => "Cortafuegos saliente OpenSnitch",
-        "inbound-firewall" | "firewalld-zone" => "Cortafuegos entrante del sistema",
-        "secure-boot" => "Arranque seguro (Secure Boot)",
-        "fwupd-hsi" => "Seguridad de hardware (fwupd HSI)",
+        "blocky-status" => tr("Encrypted DNS resolution and filtering"),
+        "dns-leaks" => tr("Protection against DNS leaks"),
+        "warp-tunnel" => tr("VPN tunnel (Cloudflare WARP)"),
+        "chrony-nts" => tr("Authenticated clock (Chrony NTS)"),
+        "opensnitch-daemon" => tr("OpenSnitch outgoing firewall"),
+        "inbound-firewall" | "firewalld-zone" => tr("Incoming firewall of the system"),
+        "secure-boot" => tr("Secure Boot"),
+        "fwupd-hsi" => tr("Hardware security (fwupd HSI)"),
         _ => fallback,
     }
 }
 
-/// Plain-Spanish explanation of a check's current status.
-pub fn check_detail_es(check: &CheckResult) -> String {
+/// Plain explanation of a check's current status.
+pub fn check_detail(check: &CheckResult) -> String {
     let d = check.detail.as_str();
     match check.id.as_str() {
         "blocky-status" if d.contains("PAUSED") => {
-            "El proxy Blocky está activo, pero el filtrado de dominios está en pausa.".into()
+            tr("The Blocky proxy is active, but domain filtering is paused.").into()
         }
         "blocky-status" if d.contains("local filtering disabled") => {
-            "Proxy Blocky activo con DNS cifrado (filtrado local desactivado intencionadamente)."
+            tr("Blocky proxy active with encrypted DNS (local filtering turned off on purpose).")
                 .into()
         }
         "blocky-status" if d.contains("Direct DoT mode active") => {
-            "Modo DoT directo activo con systemd-resolved (DNS cifrado sin Blocky).".into()
+            tr("Direct DoT mode active with systemd-resolved (encrypted DNS without Blocky).").into()
         }
         "blocky-status" if d.contains("System DHCP DNS mode active") => {
-            "El equipo usa el DNS automático del router/ISP sin cifrar (Blocky desactivado).".into()
+            tr("The computer uses the automatic, unencrypted DNS of the router/ISP (Blocky off).").into()
         }
         "blocky-status" if d.contains("systemd-resolved.service is not active") => {
-            "systemd-resolved está detenido mientras el modo DoT directo está configurado.".into()
+            tr("systemd-resolved is stopped while direct DoT mode is set.").into()
         }
         "blocky-status" if d.contains("not active") => {
-            "El servicio blocky.service está detenido; el proxy DNS configurado no está activo."
+            tr("The service blocky.service is stopped; the DNS proxy that is set up is not active.")
                 .into()
         }
         "blocky-status" if d.contains("unreachable") => {
-            format!("Blocky está activo, pero su API local no responde ({d}).")
+            trf!("Blocky is active, but its local API does not answer ({detail}).", detail = d)
         }
         "blocky-status" if d.contains("blocking enabled") => {
-            "Proxy Blocky activo con DNS cifrado y filtrado local en marcha.".into()
+            tr("Blocky proxy active with encrypted DNS and local filtering running.").into()
         }
         "dns-leaks" if d.contains("System DHCP mode active") => {
-            "Modo DHCP del router activo; las consultas DNS salen sin cifrar por la red local."
+            tr("DHCP mode of the router active; DNS lookups go out unencrypted through the local network.")
                 .into()
         }
         "dns-leaks" if d.contains("Per-link DNS") => {
-            format!(
-                "Se detectaron servidores DNS por interfaz fuera del DNS cifrado: {}",
-                d.trim_start_matches("Per-link DNS detected:").trim()
+            trf!(
+                "DNS servers per interface were found outside the encrypted DNS: {servers}",
+                servers = d.trim_start_matches("Per-link DNS detected:").trim()
             )
         }
         "dns-leaks" if d.contains("not pointing solely") => {
-            "El DNS global de systemd-resolved no apunta exclusivamente al resolvedor cifrado configurado."
+            tr("The global DNS of systemd-resolved does not point only to the encrypted resolver that is set up.")
                 .into()
         }
         "dns-leaks" if d.contains("exclusively using encrypted DoT") => {
-            "DNS global cifrado por DoT directo sin fugas hacia el proveedor de internet.".into()
+            tr("Global DNS encrypted with direct DoT, without leaks to the internet provider.").into()
         }
         "dns-leaks" if d.contains("Global DNS exclusively") => {
-            "DNS global dirigido exclusivamente a Blocky, sin fugas hacia el proveedor.".into()
+            tr("Global DNS sent only to Blocky, without leaks to the provider.").into()
         }
         "warp-tunnel" if check.status == Severity::Ok || d.contains("is UP") => {
-            "Túnel WireGuard activo y protegido.".into()
+            tr("WireGuard tunnel active and protected.").into()
         }
         "warp-tunnel" if d.contains("inactive") => {
-            "El túnel WireGuard de Cloudflare WARP está inactivo (tu IP real queda visible).".into()
+            tr("The Cloudflare WARP WireGuard tunnel is inactive (your real IP address is visible).").into()
         }
         "chrony-nts" if d.contains("synchronizing") => {
-            "Reloj protegido con NTS: sincronizando la hora en segundo plano (puede tardar unos minutos)."
+            tr("Clock protected with NTS: synchronizing the time in the background (it can take a few minutes).")
                 .into()
         }
         "chrony-nts" if d.contains("cannot reach") || d.contains("not yet locked") => {
-            "Chrony NTS está configurado, pero no consigue contactar con los servidores horarios seguros."
+            tr("Chrony NTS is set up, but it cannot reach the secure time servers.")
                 .into()
         }
         "chrony-nts" if d.contains("not using NTS") => {
-            "La sincronización horaria segura (Chrony NTS) no está activada.".into()
+            tr("Secure time synchronization (Chrony NTS) is not turned on.").into()
         }
         "chrony-nts" if d.contains("synchronized") => {
-            "Reloj sincronizado con servidores autenticados por TLS (NTS).".into()
+            tr("Clock synchronized with servers authenticated by TLS (NTS).").into()
         }
         _ => check.detail.clone(),
     }
 }
 
-/// Plain-Spanish remediation hint for non-technical users when a check has a remediation.
-pub fn check_remediation_es(check: &CheckResult) -> Option<String> {
+/// Plain remediation hint for non-technical users when a check has a remediation.
+pub fn check_remediation(check: &CheckResult) -> Option<String> {
     let rem = check.remediation.as_deref().filter(|s| !s.is_empty())?;
     let d = check.detail.as_str();
     let translated = match check.id.as_str() {
-        "chrony-nts" if d.contains("cannot reach") || d.contains("not yet locked") => {
-            "Comprueba tu conexión a internet o si el cortafuegos bloquea la sincronización horaria."
-        }
+        "chrony-nts" if d.contains("cannot reach") || d.contains("not yet locked") => tr(
+            "Check your internet connection, or whether the firewall blocks time synchronization.",
+        ),
         "chrony-nts" if d.contains("not using NTS") => {
-            "Activa Chrony NTS desde el plan de endurecimiento para proteger el reloj del sistema."
+            tr("Turn on Chrony NTS from the hardening plan to protect the system clock.")
         }
         "blocky-status" if d.contains("PAUSED") => {
-            "Reanuda el bloqueo de Blocky desde la sección DNS o con el botón rápido."
+            tr("Resume the Blocky block from the DNS section or with the quick button.")
         }
         "blocky-status" if d.contains("System DHCP") => {
-            "Cambia a Blocky o DoT directo en «DNS y filtrado» para cifrar las consultas."
+            tr("Switch to Blocky or direct DoT in “DNS and filtering” to encrypt the lookups.")
         }
-        "dns-leaks" if d.contains("System DHCP") => {
-            "Elige Blocky o DoT directo en «DNS y filtrado» cuando salgas del portal cautivo."
-        }
+        "dns-leaks" if d.contains("System DHCP") => tr(
+            "Choose Blocky or direct DoT in “DNS and filtering” when you leave the captive portal.",
+        ),
         "warp-tunnel" if check.status != Severity::Ok && d.contains("inactive") => {
-            "Activa el túnel WARP desde la sección VPN o con el botón rápido."
+            tr("Turn on the WARP tunnel from the VPN section or with the quick button.")
         }
         _ => rem,
     };
@@ -196,10 +197,10 @@ mod tests {
             25,
         );
         assert_eq!(
-            check_detail_es(&active),
-            "Túnel WireGuard activo y protegido."
+            check_detail(&active),
+            "WireGuard tunnel active and protected."
         );
-        assert!(check_remediation_es(&active).is_none());
+        assert!(check_remediation(&active).is_none());
 
         let inactive = CheckResult::warn(
             "warp-tunnel",
@@ -208,8 +209,8 @@ mod tests {
             "Enable tunnel",
             25,
         );
-        assert!(check_detail_es(&inactive).contains("inactivo"));
-        assert!(check_remediation_es(&inactive).is_some());
+        assert!(check_detail(&inactive).contains("inactive"));
+        assert!(check_remediation(&inactive).is_some());
     }
 
     #[test]
@@ -220,8 +221,8 @@ mod tests {
             "chronyd.service active with NTS configured in `/etc/chrony.conf` (synchronizing with TLS-authenticated servers)",
             25,
         );
-        assert!(check_detail_es(&syncing).contains("sincronizando"));
-        assert!(check_remediation_es(&syncing).is_none());
+        assert!(check_detail(&syncing).contains("synchronizing"));
+        assert!(check_remediation(&syncing).is_none());
 
         let unreachable = CheckResult::warn(
             "chrony-nts",
@@ -230,9 +231,9 @@ mod tests {
             "Check internet connectivity or firewall rules for NTS (TCP 4460 / UDP 123)",
             25,
         );
-        assert!(check_detail_es(&unreachable).contains("no consigue contactar"));
-        let rem = check_remediation_es(&unreachable).unwrap();
-        assert!(rem.contains("conexión a internet"));
+        assert!(check_detail(&unreachable).contains("cannot reach"));
+        let rem = check_remediation(&unreachable).unwrap();
+        assert!(rem.contains("internet connection"));
         assert!(!rem.contains("chronyc"));
     }
 }

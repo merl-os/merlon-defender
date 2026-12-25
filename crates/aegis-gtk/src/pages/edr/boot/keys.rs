@@ -1,31 +1,32 @@
-use super::{count, expired, expiry};
+use super::{expired, expiry};
 use crate::diagnostics::{status_text, value_text};
 use aegis_core::boot_trust::secure_boot::{Certificate, Comparison, Database, Overview, Store};
 use aegis_core::model::Severity;
+use aegis_core::{l10n::tr, trf, trn};
 use gtk4 as gtk;
 use libadwaita::{self as adw, prelude::*};
 
 fn store_text(store: Store) -> (&'static str, &'static str) {
     match store {
         Store::Platform => (
-            "Clave de plataforma · PK",
-            "Controla quién puede cambiar las claves de actualización.",
+            tr("Platform key · PK"),
+            tr("Controls who can change the update keys."),
         ),
         Store::Exchange => (
-            "Claves de actualización · KEK",
-            "Permiten actualizar las listas de firmas permitidas y revocadas.",
+            tr("Update keys · KEK"),
+            tr("They allow updating the lists of allowed and revoked signatures."),
         ),
         Store::Allowed => (
-            "Firmas permitidas · db",
-            "Identifican software que el firmware puede autorizar al arrancar.",
+            tr("Allowed signatures · db"),
+            tr("They identify software that the firmware can authorize at boot."),
         ),
         Store::Mok => (
-            "Claves de Linux · MOK",
-            "Pueden autorizar software de Linux, incluidos módulos del kernel.",
+            tr("Linux keys · MOK"),
+            tr("They can authorize Linux software, including kernel modules."),
         ),
         Store::Revoked => (
-            "Revocaciones · dbx",
-            "El firmware bloquea las firmas e imágenes de esta lista.",
+            tr("Revocations · dbx"),
+            tr("The firmware blocks the signatures and images of this list."),
         ),
     }
 }
@@ -42,18 +43,18 @@ fn certificate_row(cert: &Certificate) -> adw::ActionRow {
         .activatable(true)
         .build();
     let date = expiry(cert)
-        .map(|d| d.format("%d/%m/%Y").to_string())
+        .map(|d| d.format(tr("%Y-%m-%d")).to_string())
         .unwrap_or_else(|| cert.expires.clone());
-    row.set_subtitle(&format!("Fin de validez · {date}"));
+    row.set_subtitle(&trf!("Valid until · {date}", date));
     if expired(cert) {
         // The firmware ignores this date and it does not revoke the key, so it is not a problem.
-        row.add_suffix(&value_text("Fecha vencida"));
+        row.add_suffix(&value_text(tr("Expired")));
     }
     row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
     let cert = cert.clone();
     row.connect_activated(move |row| {
         let dialog = adw::Dialog::builder()
-            .title("Certificado de arranque")
+            .title(tr("Boot certificate"))
             .content_width(660)
             .content_height(530)
             .build();
@@ -62,12 +63,12 @@ fn certificate_row(cert: &Certificate) -> adw::ActionRow {
         let page = adw::PreferencesPage::new();
         let identity = adw::PreferencesGroup::new();
         let end = expiry(&cert)
-            .map(|d| d.format("%d/%m/%Y · %H:%M UTC").to_string())
+            .map(|d| d.format(tr("%Y-%m-%d · %H:%M UTC")).to_string())
             .unwrap_or_else(|| cert.expires.clone());
         for (title, text) in [
-            ("Titular", &cert.subject),
-            ("Emisor", &cert.issuer),
-            ("Fin de validez", &end),
+            (tr("Owner"), &cert.subject),
+            (tr("Issuer"), &cert.issuer),
+            (tr("Valid until"), &end),
         ] {
             identity.add(
                 &adw::ActionRow::builder()
@@ -79,13 +80,13 @@ fn certificate_row(cert: &Certificate) -> adw::ActionRow {
         }
         page.add(&identity);
         let fingerprint = adw::PreferencesGroup::builder()
-            .title("Huella SHA-256")
+            .title(tr("SHA-256 fingerprint"))
             .build();
-        let copy = gtk::Button::with_label("Copiar huella");
+        let copy = gtk::Button::with_label(tr("Copy fingerprint"));
         let text = cert.fingerprint.clone();
         copy.connect_clicked(move |button| {
             button.clipboard().set_text(&text);
-            button.set_label("Copiada");
+            button.set_label(tr("Copied"));
         });
         fingerprint.set_header_suffix(Some(&copy));
         let formatted = cert
@@ -126,22 +127,26 @@ fn database_row(db: &Database, has_reference: bool) -> adw::ExpanderRow {
         .use_markup(false)
         .build();
     let Some(entries) = &db.entries else {
-        row.set_subtitle("No se pudo leer esta lista. Comprueba el acceso a las variables UEFI.");
-        row.add_suffix(&value_text("Sin verificar"));
+        row.set_subtitle(tr(
+            "This list could not be read. Check the access to the UEFI variables.",
+        ));
+        row.add_suffix(&value_text(tr("Not verified")));
         return row;
     };
     let past = entries.certificates.iter().filter(|c| expired(c)).count();
     if past > 0 && db.store != Store::Revoked {
-        row.set_subtitle(&format!(
-            "{description}\n{past} con fecha de validez vencida."
+        row.set_subtitle(&trf!(
+            "{about}\n{expired} past their expiry date.",
+            about = description,
+            expired = past
         ));
     } else {
         row.set_subtitle(description);
     }
     match db.comparison {
-        Comparison::Changed => row.add_suffix(&status_text("Cambios", Severity::Warn)),
-        Comparison::Unknown if has_reference => row.add_suffix(&value_text("Sin comparar")),
-        _ if entries.count() == 0 => row.add_suffix(&status_text("Vacía", Severity::Warn)),
+        Comparison::Changed => row.add_suffix(&status_text(tr("Changes"), Severity::Warn)),
+        Comparison::Unknown if has_reference => row.add_suffix(&value_text(tr("Not compared"))),
+        _ if entries.count() == 0 => row.add_suffix(&status_text(tr("Empty"), Severity::Warn)),
         _ => row.add_suffix(&value_text(&entries.count().to_string())),
     }
     for cert in &entries.certificates {
@@ -162,19 +167,23 @@ fn database_row(db: &Database, has_reference: bool) -> adw::ExpanderRow {
             .child(&hashes)
             .height_request(180)
             .build();
-        let details = adw::ActionRow::builder().title("Huellas SHA-256").build();
+        let details = adw::ActionRow::builder()
+            .title(tr("SHA-256 fingerprints"))
+            .build();
         row.add_row(&details);
         row.add_row(&scroll);
     }
     if entries.unrecognized > 0 {
         row.add_row(
             &adw::ActionRow::builder()
-                .title(count(
+                .title(trn!(
                     entries.unrecognized,
-                    "entrada sin identificar",
-                    "entradas sin identificar",
+                    "1 unidentified entry",
+                    "{n} unidentified entries"
                 ))
-                .subtitle("Formato no reconocido o certificado que OpenSSL no pudo leer.")
+                .subtitle(tr(
+                    "Unknown format, or a certificate that OpenSSL could not read.",
+                ))
                 .build(),
         );
     }
@@ -183,7 +192,7 @@ fn database_row(db: &Database, has_reference: bool) -> adw::ExpanderRow {
 
 pub(super) fn show(parent: &gtk::Button, data: &Overview) {
     let dialog = adw::Dialog::builder()
-        .title("Claves de Secure Boot")
+        .title(tr("Secure Boot keys"))
         .content_width(780)
         .content_height(750)
         .build();
@@ -191,7 +200,7 @@ pub(super) fn show(parent: &gtk::Button, data: &Overview) {
     toolbar.add_top_bar(&adw::HeaderBar::new());
     let page = adw::PreferencesPage::new();
     let group = adw::PreferencesGroup::builder()
-        .title("Certificados y revocaciones")
+        .title(tr("Certificates and revocations"))
         .build();
     for db in &data.databases {
         group.add(&database_row(db, data.reference.is_ok()));
@@ -204,9 +213,13 @@ pub(super) fn show(parent: &gtk::Button, data: &Overview) {
                 .is_some_and(|e| e.certificates.iter().any(expired))
     });
     let text = if past {
-        "Una fecha vencida no implica revocación. Abre el certificado para comparar su huella SHA-256 con la del proveedor."
+        tr(
+            "An expired date does not mean revocation. Open the certificate to compare its SHA-256 fingerprint with the one of the vendor.",
+        )
     } else {
-        "Abre un certificado para ver el emisor y comparar su huella SHA-256 con la del proveedor."
+        tr(
+            "Open a certificate to see the issuer and compare its SHA-256 fingerprint with the one of the vendor.",
+        )
     };
     let hint = gtk::Label::builder()
         .xalign(0.)
@@ -220,25 +233,25 @@ pub(super) fn show(parent: &gtk::Button, data: &Overview) {
     let system = adw::PreferencesGroup::new();
     let (mode, note) = match data.lockdown.as_deref() {
         Some("integrity") => (
-            "Integridad",
-            "El kernel limita los cambios en su código y sus datos.",
+            tr("Integrity"),
+            tr("The kernel limits changes to its code and its data."),
         ),
         Some("confidentiality") => (
-            "Confidencialidad",
-            "También se restringe la lectura de la memoria del kernel.",
+            tr("Confidentiality"),
+            tr("Reading the memory of the kernel is also restricted."),
         ),
         Some("none") => (
-            "Desactivado",
-            "Las restricciones adicionales de Lockdown están desactivadas.",
+            tr("Off"),
+            tr("The additional Lockdown restrictions are off."),
         ),
         _ => (
-            "Sin verificar",
-            "No se pudo consultar el modo de protección del kernel.",
+            tr("Not verified"),
+            tr("The protection mode of the kernel could not be read."),
         ),
     };
     system.add(
         &adw::ActionRow::builder()
-            .title(format!("Protección del kernel · {mode}"))
+            .title(trf!("Kernel protection · {mode}", mode))
             .subtitle(note)
             .build(),
     );

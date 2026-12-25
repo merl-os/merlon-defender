@@ -1,4 +1,5 @@
 use crate::output::{BOLD, RESET};
+use aegis_core::{l10n::tr, trf};
 use clap::Subcommand;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -26,14 +27,14 @@ pub(super) fn desktop_menus(action: DesktopMenusCommands) -> ExitCode {
                 return ExitCode::SUCCESS;
             }
             println!(
-                "{BOLD}Menús contextuales de KDE Dolphin ({}){RESET}",
-                st.directory
+                "{BOLD}{}{RESET}",
+                trf!("KDE Dolphin context menus ({path})", path = st.directory)
             );
             for e in &st.entries {
                 let tag = if e.installed {
-                    "\x1b[32m[INSTALADO]\x1b[0m"
+                    format!("\x1b[32m{}\x1b[0m", tr("[INSTALLED]"))
                 } else {
-                    "\x1b[33m[FALTA]\x1b[0m"
+                    format!("\x1b[33m{}\x1b[0m", tr("[MISSING]"))
                 };
                 println!("  {tag} {}", e.filename);
             }
@@ -46,9 +47,12 @@ pub(super) fn desktop_menus(action: DesktopMenusCommands) -> ExitCode {
         DesktopMenusCommands::Install => match desktop_menus::install_dolphin_menus() {
             Ok(st) => {
                 println!(
-                    "\x1b[32m[OK]\x1b[0m {} menús contextuales instalados en {}",
-                    st.entries.len(),
-                    st.directory
+                    "\x1b[32m[OK]\x1b[0m {}",
+                    trf!(
+                        "{n} context menus installed in {path}",
+                        n = st.entries.len(),
+                        path = st.directory
+                    )
                 );
                 ExitCode::SUCCESS
             }
@@ -59,7 +63,10 @@ pub(super) fn desktop_menus(action: DesktopMenusCommands) -> ExitCode {
         },
         DesktopMenusCommands::Uninstall => match desktop_menus::uninstall_dolphin_menus() {
             Ok(n) => {
-                println!("\x1b[32m[OK]\x1b[0m Eliminados {n} menú(s) contextuales de Dolphin.");
+                println!(
+                    "\x1b[32m[OK]\x1b[0m {}",
+                    trf!("Dolphin context menus removed: {n}", n)
+                );
                 ExitCode::SUCCESS
             }
             Err(e) => {
@@ -74,10 +81,13 @@ pub(super) fn open_isolated(file: PathBuf) -> ExitCode {
     match launch_viewer(file) {
         Ok(code) => code,
         Err(e) => {
-            let msg = format!("No se pudo abrir el archivo en aislamiento.\n{e:#}");
+            let msg = trf!(
+                "The file could not be opened in isolation.\n{error}",
+                error = format_args!("{e:#}")
+            );
             eprintln!("{msg}");
             let _ = std::process::Command::new("/usr/bin/kdialog")
-                .args(["--title", "Aegis", "--error", &msg])
+                .args(["--title", tr("Security"), "--error", &msg])
                 .status();
             ExitCode::FAILURE
         }
@@ -88,7 +98,7 @@ fn launch_viewer(file: PathBuf) -> anyhow::Result<ExitCode> {
     use anyhow::{Context, ensure};
     use std::process::{Command, Stdio};
     let path = file.canonicalize()?;
-    ensure!(path.is_file(), "Selecciona un archivo normal.");
+    ensure!(path.is_file(), tr("Select a normal file."));
     let ext = path
         .extension()
         .and_then(|s| s.to_str())
@@ -121,10 +131,12 @@ fn launch_viewer(file: PathBuf) -> anyhow::Result<ExitCode> {
             .status()
             .is_ok_and(|s| s.success())
     }) {
-        let file = path.to_str().context("Ruta no compatible con Flatpak")?;
+        let file = path
+            .to_str()
+            .context(tr("Path not compatible with Flatpak"))?;
         ensure!(
             !file.contains([':', '\n', '\r', '\\']),
-            "La ruta contiene caracteres incompatibles con los permisos de Flatpak."
+            tr("The path contains characters not compatible with the Flatpak permissions.")
         );
         let mut cmd = Command::new(flatpak);
         cmd.args(["run", "--sandbox", "--unshare=network", "--socket=wayland"]);
@@ -136,14 +148,17 @@ fn launch_viewer(file: PathBuf) -> anyhow::Result<ExitCode> {
             .arg(app)
             .arg(path)
             .status()?;
-        ensure!(status.success(), "El visor {app} terminó con {status}.");
+        ensure!(
+            status.success(),
+            trf!("The viewer {app} ended with {status}.", app, status)
+        );
         Ok(ExitCode::SUCCESS)
     } else {
         let viewer = native
             .iter()
             .map(|name| PathBuf::from("/usr/bin").join(name))
             .find(|p| p.is_file())
-            .context("No se encontró un visor compatible instalado.")?;
+            .context(tr("No supported viewer was found."))?;
         let runner = std::env::current_exe()?.with_file_name("aegis-run");
         let status = Command::new(runner)
             .args(["--profile", "media", "--desktop", "--ro"])

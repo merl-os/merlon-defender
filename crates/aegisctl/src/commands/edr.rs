@@ -1,5 +1,6 @@
 use crate::output::{BOLD, DIM, RESET};
 use aegis_core::AegisEngine;
+use aegis_core::{l10n::tr, trf};
 use clap::Subcommand;
 use std::process::ExitCode;
 
@@ -106,7 +107,7 @@ pub(super) fn edr(engine: &AegisEngine, action: EdrCommands) -> ExitCode {
             };
             for value in allow {
                 let Some((id, path)) = value.split_once('=') else {
-                    eprintln!("Usa navegador=/ruta/absoluta");
+                    eprintln!("{}", tr("Use browser=/absolute/path"));
                     return ExitCode::FAILURE;
                 };
                 cfg.readers.entry(id.into()).or_default().push(path.into());
@@ -124,7 +125,10 @@ pub(super) fn edr(engine: &AegisEngine, action: EdrCommands) -> ExitCode {
             match cfg.render(&RealEnv.home_dir()) {
                 Ok(policy) => {
                     if policy.is_empty() {
-                        println!("Se retirará la política adicional de bloqueo del navegador.");
+                        println!(
+                            "{}",
+                            tr("The additional browser blocking policy will be removed.")
+                        );
                     } else {
                         print!("{policy}");
                     }
@@ -158,7 +162,10 @@ pub(super) fn edr(engine: &AegisEngine, action: EdrCommands) -> ExitCode {
                     eprintln!("{e}");
                     return ExitCode::FAILURE;
                 }
-                println!("Inventario guardado en {}", path.display());
+                println!(
+                    "{}",
+                    trf!("Inventory saved in {path}", path = path.display())
+                );
             } else {
                 println!("{}", serde_json::to_string_pretty(&current).unwrap());
             }
@@ -365,7 +372,7 @@ pub(super) fn edr(engine: &AegisEngine, action: EdrCommands) -> ExitCode {
                             "[Test {}/{}] {}",
                             i + 1,
                             self_test::CHECKS.len(),
-                            self_test::CHECKS[i].title
+                            tr(self_test::CHECKS[i].title)
                         );
                         return;
                     }

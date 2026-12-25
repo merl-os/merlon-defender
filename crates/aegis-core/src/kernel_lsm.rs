@@ -9,6 +9,7 @@
 
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;
+use crate::{l10n::tr, trf};
 use serde::{Deserialize, Serialize};
 mod boot;
 pub use boot::set_lsm_in_option_line;
@@ -165,19 +166,22 @@ pub struct LsmStagingPlan {
 
 pub fn plan_lsm_staging(env: &dyn SystemEnv) -> Result<LsmStagingPlan, String> {
     let active = read_active_lsms(env).ok_or_else(|| {
-        format!(
-            "No se pudo leer {LSM_SECURITYFS}; no se modifica lsm= para no desactivar SELinux/AppArmor por error."
-        )
+        trf!(
+            "{path} could not be read; lsm= is not changed, so as not to turn SELinux/AppArmor off by mistake."
+        , path = LSM_SECURITYFS)
     })?;
-    let method = detect_method(env)
-        .ok_or("No se ha encontrado un gestor de arranque compatible para cambiar lsm=.")?;
+    let method =
+        detect_method(env).ok_or(tr("No supported boot loader was found to change lsm=."))?;
     let lsm_value = desired_lsm_value(&active);
     let karg = format!("lsm={lsm_value}");
 
     let mut file = None;
     let mut rewrite = |path: &'static str, key: &str| -> Result<(), String> {
         let current = env.read_file(Path::new(path)).map_err(|_| {
-            format!("No se pudo leer {path}. Se conserva la configuración de arranque.")
+            trf!(
+                "{path} could not be read. The boot configuration is kept.",
+                path
+            )
         })?;
         let updated = set_lsm_in_option_line(&current, key, &karg);
         file = Some((path, Some(current), updated));
@@ -186,7 +190,7 @@ pub fn plan_lsm_staging(env: &dyn SystemEnv) -> Result<LsmStagingPlan, String> {
     let command = match method {
         KargsMethod::RpmOstree => {
             let pending = next_boot_cmdline(env, method)
-                .ok_or("No se pudieron leer los parámetros de arranque de rpm-ostree.")?;
+                .ok_or(tr("The boot parameters of rpm-ostree could not be read."))?;
             match lsm_arg(&pending) {
                 Some(existing) if existing == lsm_value => None,
                 Some(_) => Some((
@@ -266,7 +270,7 @@ pub(crate) fn apply_boot_plan(env: &dyn SystemEnv) -> anyhow::Result<()> {
         if let Some(raw) = &old {
             anyhow::ensure!(
                 current == Some(raw.as_str()),
-                "Cambió la configuración de arranque en {path}"
+                trf!("The boot configuration in {path} changed", path)
             );
         }
         Ok(Some(new))
@@ -298,16 +302,16 @@ pub fn enable_bpf_landlock_lsm_with_env(prefer_pkexec: bool, env: &dyn SystemEnv
         return ActionOutcome {
             action_id,
             success: true,
-            message: "BPF LSM y Landlock ya están activos en el kernel en ejecución.".into(),
+            message: tr("BPF LSM and Landlock are already active in the running kernel.").into(),
         };
     }
     if before.state == LsmBootState::PendingReboot {
         return ActionOutcome {
             action_id,
             success: true,
-            message: format!(
-                "lsm={} ya está configurado para el próximo arranque. Reinicia para activar BPF LSM y Landlock.",
-                before.next_boot_lsm_arg.unwrap_or_default()
+            message: trf!(
+                "lsm={modules} is already set for the next boot. Restart to turn on BPF LSM and Landlock.",
+                modules = before.next_boot_lsm_arg.unwrap_or_default()
             ),
         };
     }
@@ -321,16 +325,22 @@ pub fn enable_bpf_landlock_lsm_with_env(prefer_pkexec: bool, env: &dyn SystemEnv
         Ok(o) if o.success => {}
         Ok(o) => {
             let detail = if o.stderr.trim().is_empty() {
-                format!("código de salida {}", o.code)
+                trf!("exit code {code}", code = o.code)
             } else {
                 o.stderr.trim().to_string()
             };
-            return fail(format!(
-                "No se pudo configurar lsm= con {}: {detail}",
-                plan.method.label()
+            return fail(trf!(
+                "lsm= could not be set with {method}: {error}",
+                method = plan.method.label(),
+                error = detail
             ));
         }
-        Err(e) => return fail(format!("Falló la elevación de privilegios: {e}")),
+        Err(e) => {
+            return fail(trf!(
+                "The elevation of privileges failed: {error}",
+                error = e
+            ));
+        }
     }
 
     let after = inspect_lsm_boot_status_with_env(env);
@@ -339,16 +349,17 @@ pub fn enable_bpf_landlock_lsm_with_env(prefer_pkexec: bool, env: &dyn SystemEnv
         action_id,
         success: true,
         message: if verified {
-            format!(
-                "lsm={} configurado con {}. Reinicia el equipo para activar BPF LSM y Landlock.",
-                plan.lsm_value,
-                plan.method.label()
+            trf!(
+                "lsm={modules} set with {method}. Restart the computer to turn on BPF LSM and Landlock.",
+                modules = plan.lsm_value,
+                method = plan.method.label()
             )
         } else {
-            format!(
-                "Se aplicó lsm={} con {}, pero no se pudo verificar la configuración del próximo arranque. Reinicia y comprueba {LSM_SECURITYFS}.",
-                plan.lsm_value,
-                plan.method.label()
+            trf!(
+                "lsm={modules} was applied with {method}, but the configuration of the next boot could not be verified. Restart and check {path}.",
+                modules = plan.lsm_value,
+                method = plan.method.label(),
+                path = LSM_SECURITYFS
             )
         },
     }
@@ -365,17 +376,17 @@ pub fn request_reboot_with_env(env: &dyn SystemEnv) -> ActionOutcome {
         Ok(o) if o.success => ActionOutcome {
             action_id,
             success: true,
-            message: "Reiniciando el sistema…".into(),
+            message: tr("Restarting the system…").into(),
         },
         Ok(o) => ActionOutcome {
             action_id,
             success: false,
-            message: format!("No se pudo reiniciar: {}", o.stderr.trim()),
+            message: trf!("Could not restart: {error}", error = o.stderr.trim()),
         },
         Err(e) => ActionOutcome {
             action_id,
             success: false,
-            message: format!("No se pudo reiniciar: {e}"),
+            message: trf!("Could not restart: {error}", error = e),
         },
     }
 }

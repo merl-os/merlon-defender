@@ -12,6 +12,7 @@ use super::validation::validate_flatpak_id;
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;
 use crate::wallet;
+use crate::{l10n::tr, trf};
 use anyhow::{Context, Result, ensure};
 use std::fs;
 use std::os::unix::fs::DirBuilderExt;
@@ -62,7 +63,11 @@ pub fn encrypt_flatpak_app_with_env(
 
     // 2. Refuse if the Flatpak is currently running
     if let Err(message) = super::runtime::require_stopped(env, app_id, || {
-        format!("Cierra {friendly_name} ({app_id}) antes de cifrar sus datos.")
+        trf!(
+            "Close {app} ({id}) before encrypting its data.",
+            app = friendly_name,
+            id = app_id
+        )
     }) {
         return ActionOutcome {
             action_id,
@@ -107,7 +112,7 @@ pub fn encrypt_flatpak_app_with_env(
         action_id: format!("vault-encrypt-{app_id}"),
         success: result.is_ok(),
         message: match result {
-            Ok(note) => format!("Datos de {friendly_name} cifrados. {note}"),
+            Ok(note) => trf!("Data of {app} encrypted. {note}", app = friendly_name, note),
             Err(error) => format!("{error:#}"),
         },
     };
@@ -140,10 +145,11 @@ pub fn encrypt_flatpak_app_with_env(
         if !super::registration::is_registered_with_env(env, &enc_dir, &app_dir)
             && !wallet::is_vault_in_wallet_with_env(app_id, env)
         {
-            return finished(Err(anyhow::anyhow!(
-                "Hay una bóveda sin terminar o con otra clave en {}. Los datos de {friendly_name} siguen sin cifrar. Mueve esa carpeta a otro lugar y vuelve a intentarlo.",
-                enc_dir.display()
-            )));
+            return finished(Err(anyhow::anyhow!(trf!(
+                "There is an unfinished vault, or one with another key, in {path}. The data of {app} is still unencrypted. Move that folder elsewhere and try again.",
+                path = enc_dir.display(),
+                app = friendly_name
+            ))));
         }
         if let Err(e) =
             register_in_plasmavaultrc_with_env(env, &vault_display_name, &enc_dir, &app_dir)
@@ -173,7 +179,7 @@ pub fn encrypt_flatpak_app_with_env(
         return ActionOutcome {
             action_id,
             success: false,
-            message: "El perfil debe ser una carpeta local sin montajes activos.".into(),
+            message: tr("The profile must be a local folder without active mounts.").into(),
         };
     }
     // 5. Detect any external ~/Vaults/<Name>/... symlinks to migrate seamlessly
@@ -189,9 +195,10 @@ pub fn encrypt_flatpak_app_with_env(
             return ActionOutcome {
                 action_id,
                 success: false,
-                message: format!(
-                    "Abre la bóveda «{}» para importar los datos de {}.",
-                    link.vault_name, friendly_name
+                message: trf!(
+                    "Open the vault “{name}” to import the data of {app}.",
+                    name = link.vault_name,
+                    app = friendly_name
                 ),
             };
         }
@@ -298,9 +305,12 @@ impl Encryption<'_> {
         match self.build(&mut journal, links, master) {
             Ok(_lock) => self.complete(journal),
             Err(error) => match self.discard(journal) {
-                Ok(_) => Err(error.context("Migración cancelada. El perfil original está intacto")),
-                Err(e) => Err(error.context(format!(
-                    "Migración cancelada. El perfil original está intacto. {e:#}"
+                Ok(_) => {
+                    Err(error.context(tr("Migration cancelled. The original profile is intact")))
+                }
+                Err(e) => Err(error.context(trf!(
+                    "Migration cancelled. The original profile is intact. {error}",
+                    error = format_args!("{e:#}")
                 ))),
             },
         }
@@ -324,9 +334,9 @@ impl Encryption<'_> {
             .mode(0o700)
             .create(&device)
             .with_context(|| {
-                format!(
-                    "No se puede crear la bóveda sin sobrescribir datos en {}",
-                    device.display()
+                trf!(
+                    "The vault cannot be created without overwriting data in {path}",
+                    path = device.display()
                 )
             })?;
         journal.state.device = Some(journal::inode(&device)?);
@@ -356,11 +366,11 @@ impl Encryption<'_> {
         source: &Path,
         imported: usize,
     ) -> Result<()> {
-        let profiles = source.parent().context("Ruta de perfil no válida")?;
+        let profiles = source.parent().context(tr("Invalid profile path"))?;
         let backup = migration::private_dir(profiles, journal::BACKUP_PREFIX)?;
         let name = backup.file_name().and_then(|name| name.to_str());
         journal.state.swap = Some(Swap {
-            backup: name.context("Ruta de copia no válida")?.to_owned(),
+            backup: name.context(tr("Invalid copy path"))?.to_owned(),
             plan: plan.clone(),
             imported,
         });
@@ -385,8 +395,10 @@ impl Encryption<'_> {
             Some(created) if device.try_exists()? => {
                 ensure!(
                     journal::inode(&device)? == created,
-                    "La carpeta {} no pertenece a este cifrado",
-                    device.display()
+                    trf!(
+                        "The folder {path} does not belong to this encryption",
+                        path = device.display()
+                    )
                 );
                 fs::remove_dir_all(&device)?;
             }
@@ -407,9 +419,13 @@ impl Encryption<'_> {
     }
 
     fn recheck(&self, journal: &Journal, master: &str) -> Result<()> {
-        let swap = journal.state.swap.as_ref().context("Falta el destino")?;
+        let swap = journal
+            .state
+            .swap
+            .as_ref()
+            .context(tr("The destination is missing"))?;
         let key = wallet::get_vault_key_with_env(self.id, master, self.env)?
-            .context("La clave de la bóveda no está en la cartera")?;
+            .context(tr("The key of the vault is not in the wallet"))?;
         journal.detach(self.env)?;
         let stage = journal.stage()?;
         self.verify_vault(&stage, swap.plan.encrypted, &Zeroizing::new(key))?;
@@ -420,7 +436,11 @@ impl Encryption<'_> {
     fn complete(&self, mut journal: Journal) -> Result<String> {
         let env = self.env;
         let source = self.source();
-        let swap = journal.state.swap.clone().context("Falta el destino")?;
+        let swap = journal
+            .state
+            .swap
+            .clone()
+            .context(tr("The destination is missing"))?;
         let backup = source.with_file_name(&swap.backup);
         if !journal.state.cleaning {
             // The application may have kept writing to the folder that was moved away.
@@ -436,13 +456,13 @@ impl Encryption<'_> {
             register_in_plasmavaultrc_with_env(env, self.name, self.device, self.app)
                 .map_err(anyhow::Error::msg)?;
             env.remove_path(&backup)?;
-            ensure!(!backup.try_exists()?, "No se pudo eliminar");
+            ensure!(!backup.try_exists()?, tr("Could not delete it"));
             Ok(())
         };
         if let Err(error) = clean() {
-            return Err(error.context(format!(
-                "Cifrado verificado, pero queda una copia sin cifrar en {}. Vuelve a intentarlo para eliminarla",
-                backup.display()
+            return Err(error.context(trf!(
+                "Encryption verified, but an unencrypted copy is left in {path}. Try again to delete it",
+                path = backup.display()
             )));
         }
         journal.detach(env)?;
@@ -453,16 +473,18 @@ impl Encryption<'_> {
         notify_kde_vault_daemon(env);
         let mut note = configure_launch(self.id, self.device, self.app, env).to_owned();
         if swap.imported > 0 {
-            note.push_str(&format!(
-                " Enlaces importados de otras bóvedas · {}",
-                swap.imported
+            note.push_str(&trf!(
+                " Links imported from other vaults · {n}",
+                n = swap.imported
             ));
         }
         if swap.plan.has_games() {
-            note.push_str(" Los juegos están en ~/SteamLibrary.");
+            note.push_str(tr(" The games are in ~/SteamLibrary."));
         }
         if dir_is_non_empty(&source) && !is_path_mounted_with_env(self.app, env) {
-            note.push_str(" Hay archivos nuevos fuera de la bóveda. Revísalos desde Bóvedas.");
+            note.push_str(tr(
+                " There are new files outside the vault. Review them from Vaults.",
+            ));
         }
         Ok(note)
     }
@@ -480,14 +502,17 @@ impl Encryption<'_> {
             && !super::recovery::mounted_below_path(&source)
             && migration::exchange(&source, &backup).is_ok();
         if !restored {
-            return error.context(format!(
-                "Se conserva el original sin cifrar en {}",
-                backup.display()
+            return error.context(trf!(
+                "The unencrypted original is kept in {path}",
+                path = backup.display()
             ));
         }
         match self.discard(journal) {
-            Ok(_) => error.context("Se restauró el perfil original"),
-            Err(e) => error.context(format!("Se restauró el perfil original. {e:#}")),
+            Ok(_) => error.context(tr("The original profile was restored")),
+            Err(e) => error.context(trf!(
+                "The original profile was restored. {error}",
+                error = format_args!("{e:#}")
+            )),
         }
     }
 
@@ -504,7 +529,7 @@ impl Encryption<'_> {
         )?;
         ensure!(
             out.success && is_path_mounted_with_env(stage, self.env),
-            "No se pudo montar la bóveda temporal"
+            tr("The temporary vault could not be mounted")
         );
         Ok(())
     }
@@ -522,7 +547,7 @@ impl Encryption<'_> {
             &["-init", "-q", &self.device.to_string_lossy()],
             &input,
         )?;
-        ensure!(init.success, "No se pudo inicializar gocryptfs");
+        ensure!(init.success, tr("gocryptfs could not be initialized"));
         self.mount(stage, key)?;
         let copied = Migration::prepare(self.env, self.id, self.app, stage, links, journal);
         journal::unmount(stage, self.env)?;
@@ -544,7 +569,7 @@ impl Encryption<'_> {
         let saved = Zeroizing::new(wallet::get_vault_key_with_env(self.id, master, self.env)?);
         ensure!(
             saved.as_deref() == Some(key),
-            "No se pudo verificar la clave guardada"
+            tr("The saved key could not be verified")
         );
         Ok(())
     }

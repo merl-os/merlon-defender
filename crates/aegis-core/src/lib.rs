@@ -10,10 +10,12 @@ pub mod edr;
 pub mod env;
 pub mod hardening;
 pub mod history;
+pub mod icons;
 pub mod installer;
 pub mod journal;
 pub mod kernel_lsm;
 mod kernel_modules;
+pub mod l10n;
 pub mod landlock_sandbox;
 pub mod local_file;
 pub mod memo;
@@ -128,7 +130,7 @@ impl AegisEngine {
     ) -> ActionOutcome {
         watch_guard::begin_maintenance_window_with_env(
             20,
-            &format!("Acción Aegis: {action_id}"),
+            &trf!("Security action: {id}", id = action_id),
             env,
         );
         for shield in &self.shields {

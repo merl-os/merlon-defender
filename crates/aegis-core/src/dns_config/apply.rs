@@ -5,6 +5,7 @@ use super::{
 use crate::config::AegisConfig;
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;
+use crate::{l10n::tr, trf};
 
 /// Validates and applies a complete DNS + Filtering configuration.
 pub fn apply_dns_settings(
@@ -121,7 +122,10 @@ pub fn allow_domain_with_env(
         return ActionOutcome {
             action_id: "dns-allow-domain".into(),
             success: true,
-            message: format!("El dominio «{normalized}» ya estaba en la lista de permitidos."),
+            message: trf!(
+                "The domain “{domain}” was already in the allowlist.",
+                domain = normalized
+            ),
         };
     }
     settings.filtering.allowlist.push(normalized.clone());
@@ -133,7 +137,10 @@ pub fn allow_domain_with_env(
         env,
     );
     if out.success {
-        out.message = format!("Dominio «{normalized}» añadido a permitidos y listas recargadas.");
+        out.message = trf!(
+            "Domain “{domain}” added to the allowed ones, and lists reloaded.",
+            domain = normalized
+        );
     }
     out
 }
@@ -163,11 +170,11 @@ pub fn apply_dns_settings_with_scope_and_env(
     }
 
     let window_msg = match scope {
-        DnsApplyScope::FilteringOnly => "Aplicando filtrado DNS en Blocky".to_string(),
-        DnsApplyScope::AllowlistOnly => "Actualizando lista de dominios permitidos".to_string(),
-        DnsApplyScope::Full | DnsApplyScope::ResolutionOnly => format!(
-            "Aplicando configuración DNS ({})",
-            settings.resolution.mode.label()
+        DnsApplyScope::FilteringOnly => tr("Applying the DNS filtering in Blocky").to_string(),
+        DnsApplyScope::AllowlistOnly => tr("Updating the list of allowed domains").to_string(),
+        DnsApplyScope::Full | DnsApplyScope::ResolutionOnly => trf!(
+            "Applying the DNS configuration ({mode})",
+            mode = settings.resolution.mode.label()
         ),
     };
     crate::watch_guard::begin_maintenance_window_with_env(30, &window_msg, env);
@@ -184,24 +191,22 @@ pub fn apply_dns_settings_with_scope_and_env(
             action_id,
             success: true,
             message: match scope {
-                DnsApplyScope::FilteringOnly => format!(
-                    "Filtrado DNS actualizado · {}.",
-                    settings.filtering.summary_label()
+                DnsApplyScope::FilteringOnly => trf!(
+                    "DNS filtering updated · {filtering}.",
+                    filtering = settings.filtering.summary_label()
                 ),
-                DnsApplyScope::AllowlistOnly => {
-                    "Lista de dominios permitidos actualizada.".to_string()
-                }
-                DnsApplyScope::ResolutionOnly => format!(
-                    "Resolución DNS actualizada · {} · {} · {}.",
-                    settings.resolution.mode.label(),
-                    settings.resolution.upstream.summary_label(),
-                    settings.resolution.protocol.label(),
+                DnsApplyScope::AllowlistOnly => tr("List of allowed domains updated.").to_string(),
+                DnsApplyScope::ResolutionOnly => trf!(
+                    "DNS resolution updated · {mode} · {provider} · {protocol}.",
+                    mode = settings.resolution.mode.label(),
+                    provider = settings.resolution.upstream.summary_label(),
+                    protocol = settings.resolution.protocol.label(),
                 ),
-                DnsApplyScope::Full => format!(
-                    "DNS actualizado · {} · {} · Filtrado: {}.",
-                    settings.resolution.mode.label(),
-                    settings.resolution.upstream.summary_label(),
-                    settings.filtering.summary_label()
+                DnsApplyScope::Full => trf!(
+                    "DNS updated · {mode} · {resolver} · Filtering: {filtering}.",
+                    mode = settings.resolution.mode.label(),
+                    resolver = settings.resolution.upstream.summary_label(),
+                    filtering = settings.filtering.summary_label()
                 ),
             },
         },
@@ -209,15 +214,15 @@ pub fn apply_dns_settings_with_scope_and_env(
         Ok(o) if prefer_pkexec && o.code == 126 => ActionOutcome {
             action_id,
             success: false,
-            message: "Cambio cancelado. Se mantiene la configuración anterior.".into(),
+            message: tr("Change cancelled. The previous configuration is kept.").into(),
         },
         Ok(o) => ActionOutcome {
             action_id,
             success: false,
-            message: format!(
-                "Falló la actualización del DNS. {}",
-                if o.stderr.trim().is_empty() {
-                    format!("código de salida {}", o.code)
+            message: trf!(
+                "The DNS update failed. {detail}",
+                detail = if o.stderr.trim().is_empty() {
+                    trf!("exit code {code}", code = o.code)
                 } else {
                     o.stderr.trim().to_string()
                 }
@@ -226,7 +231,7 @@ pub fn apply_dns_settings_with_scope_and_env(
         Err(e) => ActionOutcome {
             action_id,
             success: false,
-            message: format!("No se pudo autorizar el cambio. {e}"),
+            message: trf!("The change could not be authorized. {error}", error = e),
         },
     }
 }

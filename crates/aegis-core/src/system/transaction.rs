@@ -1,6 +1,7 @@
 //! Only internally generated paths and content belong here. Requests from
 //! clients describe a setting, never an arbitrary file or command.
 use crate::env::SystemEnv;
+use crate::{l10n::tr, trf};
 use anyhow::{Context, Result, ensure};
 use std::fs::{self, File};
 use std::io::Write;
@@ -21,8 +22,7 @@ fn read(path: &Path) -> Result<Option<Vec<u8>>> {
         Ok(meta) => {
             ensure!(
                 meta.is_file() && meta.len() <= 16 * 1024 * 1024,
-                "Archivo no válido o demasiado grande en {}",
-                path.display()
+                trf!("Invalid or too large file in {path}", path = path.display())
             );
             Ok(Some(fs::read(path)?))
         }
@@ -37,7 +37,7 @@ fn protected(env: &dyn SystemEnv, path: &Path) -> Result<PathBuf> {
             && path
                 .components()
                 .all(|c| matches!(c, Component::RootDir | Component::Normal(_))),
-        "Ruta de sistema no válida"
+        tr("Invalid system path")
     );
     let mut full = env.root().to_path_buf();
     for component in path.strip_prefix("/")? {
@@ -46,14 +46,15 @@ fn protected(env: &dyn SystemEnv, path: &Path) -> Result<PathBuf> {
             Ok(meta) => {
                 ensure!(
                     !meta.is_symlink(),
-                    "Se rechazó un enlace simbólico en {}",
-                    full.display()
+                    trf!(
+                        "A symbolic link was rejected in {path}",
+                        path = full.display()
+                    )
                 );
                 if env.root() == Path::new("/") {
                     ensure!(
                         meta.uid() == 0 && meta.mode() & 0o022 == 0,
-                        "Ruta de sistema sin proteger en {}",
-                        full.display()
+                        trf!("Unprotected system path in {path}", path = full.display())
                     );
                 }
             }
@@ -90,8 +91,7 @@ impl<'a> Plan<'a> {
         let path = protected(self.env, Path::new(path))?;
         ensure!(
             !self.edits.iter().any(|e| e.path == path),
-            "Cambio duplicado en {}",
-            path.display()
+            trf!("Repeated change in {path}", path = path.display())
         );
         let before = read(&path)?;
         let text = before.as_deref().map(std::str::from_utf8).transpose()?;
@@ -152,8 +152,7 @@ impl<'a> Plan<'a> {
             for (edit, file) in self.edits.iter().zip(staged) {
                 ensure!(
                     read(&edit.path)? == edit.before,
-                    "Cambio simultáneo en {}",
-                    edit.path.display()
+                    trf!("Simultaneous change in {path}", path = edit.path.display())
                 );
                 if let Some(file) = file {
                     file.persist(&edit.path)?;
@@ -164,8 +163,10 @@ impl<'a> Plan<'a> {
                 File::open(edit.path.parent().unwrap())?.sync_all()?;
                 ensure!(
                     read(&edit.path)? == edit.after,
-                    "Falló la verificación de {}",
-                    edit.path.display()
+                    trf!(
+                        "The verification of {path} failed",
+                        path = edit.path.display()
+                    )
                 );
             }
             started = true;
@@ -179,8 +180,7 @@ impl<'a> Plan<'a> {
             let undo = (|| -> Result<()> {
                 ensure!(
                     read(&edit.path)? == edit.after,
-                    "Cambio externo en {}",
-                    edit.path.display()
+                    trf!("External change in {path}", path = edit.path.display())
                 );
                 if let Some(backup) = &edit.backup {
                     fs::rename(backup.path().join("original"), &edit.path)?;
@@ -190,24 +190,30 @@ impl<'a> Plan<'a> {
                 File::open(edit.path.parent().unwrap())?.sync_all()?;
                 ensure!(
                     read(&edit.path)? == edit.before,
-                    "No se pudo verificar la restauración"
+                    tr("The restoration could not be verified")
                 );
                 Ok(())
             })();
             if let Err(e) = undo {
                 errors.push(format!("{} · {e}", edit.path.display()));
                 if let Some(backup) = edit.backup.take() {
-                    errors.push(format!("Revisa {}", backup.keep().display()));
+                    errors.push(trf!("Check {path}", path = backup.keep().display()));
                 }
             }
         }
         if started && let Err(e) = recover() {
-            errors.push(format!("No se pudo recuperar el servicio. {e:#}"));
+            errors.push(trf!(
+                "The service could not be recovered. {error}",
+                error = format_args!("{e:#}")
+            ));
         }
         if errors.is_empty() {
-            Err(error).context("Operación cancelada. Se conservaron los archivos anteriores")
+            Err(error).context(tr("Operation cancelled. The previous files were kept"))
         } else {
-            Err(error).context(format!("Restauración incompleta. {}", errors.join(" · ")))
+            Err(error).context(trf!(
+                "Incomplete restoration. {errors}",
+                errors = errors.join(" · ")
+            ))
         }
     }
 }
@@ -234,7 +240,7 @@ mod tests {
             || {
                 assert_eq!(fs::read(&file)?, b"new");
                 assert!(!dir.path().join("etc/remove").exists());
-                anyhow::bail!("fallo de prueba")
+                anyhow::bail!("test failure")
             },
             || {
                 assert_eq!(fs::read(&file)?, b"old");

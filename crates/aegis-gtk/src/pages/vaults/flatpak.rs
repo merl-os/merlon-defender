@@ -4,6 +4,10 @@ use crate::ui_helpers::{AppCtx, RefreshSlot};
 use crate::ui_helpers::{Field, prompt_fields, prompt_single_input};
 use adw::prelude::*;
 use aegis_core::vault_manager::{self, FlatpakAppVaultInfo, format_bytes};
+use aegis_core::{
+    l10n::{tr, trc},
+    trf,
+};
 use gtk4 as gtk;
 use libadwaita as adw;
 use std::cell::RefCell;
@@ -29,29 +33,33 @@ pub(super) struct Catalog {
 impl Catalog {
     pub fn new(page: &adw::PreferencesPage) -> Rc<Self> {
         let group = adw::PreferencesGroup::builder()
-            .title("Aplicaciones Flatpak")
+            .title(tr("Flatpak applications"))
             .build();
-        let reset = gtk::Button::with_label("Restaurar recomendaciones");
+        let reset = gtk::Button::with_label(tr("Restore recommendations"));
         reset.add_css_class("flat");
         reset.set_visible(false);
         group.set_header_suffix(Some(&reset));
         let body = gtk::Box::new(gtk::Orientation::Vertical, 12);
         let controls = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         let search = gtk::SearchEntry::builder()
-            .placeholder_text("Buscar por nombre o identificador")
+            .placeholder_text(tr("Find by name or identifier"))
             .hexpand(true)
             .build();
         controls.append(&search);
-        let filter =
-            gtk::DropDown::from_strings(&["Todas", "Cifradas", "Sin cifrar", "Recomendadas"]);
-        filter.set_tooltip_text(Some("Filtrar aplicaciones por estado de cifrado"));
+        let filter = gtk::DropDown::from_strings(&[
+            trc("applications", "All"),
+            trc("applications", "Encrypted"),
+            tr("Not encrypted"),
+            tr("Recommended"),
+        ]);
+        filter.set_tooltip_text(Some(tr("Filter applications by encryption status")));
         controls.append(&filter);
         body.append(&controls);
         let list = gtk::ListBox::new();
         list.add_css_class("boxed-list");
         list.set_selection_mode(gtk::SelectionMode::None);
         let empty = adw::ActionRow::builder()
-            .title("Buscando aplicaciones…")
+            .title(tr("Looking for applications…"))
             .build();
         list.set_placeholder(Some(&empty));
         body.append(&list);
@@ -93,18 +101,18 @@ impl Catalog {
         }
         let (title, subtitle) = if rows.is_empty() {
             (
-                "No se encontraron aplicaciones Flatpak",
-                "Comprueba que Flatpak está disponible y actualiza la página.",
+                tr("No Flatpak applications were found"),
+                tr("Check that Flatpak is available and refresh the page."),
             )
         } else if query.is_empty() && filter == 3 {
             (
-                "Sin recomendaciones pendientes",
-                "Puedes consultar el resto de aplicaciones en «Todas».",
+                tr("No pending recommendations"),
+                tr("You can see the rest of the applications in “All”."),
             )
         } else {
             (
-                "Sin resultados",
-                "Prueba con otro nombre o cambia el filtro.",
+                tr("No results"),
+                tr("Try another name or change the filter."),
             )
         };
         self.empty.set_title(title);
@@ -126,16 +134,17 @@ impl Catalog {
             .iter()
             .filter(|a| Status::for_app(a) == Status::Recommended)
             .count();
-        self.group.set_title(&format!(
-            "Aplicaciones Flatpak · {encrypted} de {} cifradas",
-            apps.len()
+        self.group.set_title(&trf!(
+            "Flatpak applications · {encrypted} of {total} encrypted",
+            total = apps.len(),
+            encrypted
         ));
-        self.group.set_description(Some(
-            "Solo se cifran los datos de la aplicación guardados en la bóveda.",
-        ));
+        self.group.set_description(Some(tr(
+            "Only the data of the application kept in the vault is encrypted.",
+        )));
         self.reset
             .set_visible(apps.iter().any(|a| a.suggestion_dismissed));
-        let recommended = format!("Recomendadas ({pending})");
+        let recommended = trf!("Recommended ({pending})", pending);
         if let Some(model) = self.filter.model().and_downcast::<gtk::StringList>()
             && model.string(3).as_deref() != Some(&recommended)
         {
@@ -183,28 +192,28 @@ fn app_row(
     let (label, severity) = status.label(app);
     let status_box = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     row_status(&status_box, label, severity);
-    row.set_subtitle(&format!(
-        "{} · {} aprox.",
-        app.app_id,
-        format_bytes(app.data_size_bytes)
+    row.set_subtitle(&trf!(
+        "{id} · about {size}",
+        id = app.app_id,
+        size = format_bytes(app.data_size_bytes)
     ));
     if status == Status::Encrypted && app.running && !app.vault_open {
-        row.set_subtitle(APP_ONLY);
-        explain_status(&status_box, APP_ONLY);
+        row.set_subtitle(tr(APP_ONLY));
+        explain_status(&status_box, tr(APP_ONLY));
     }
     let info = adw::ActionRow::builder()
-        .title("Datos de la aplicación")
+        .title(tr("Application data"))
         .subtitle(&app.mount_point)
         .use_markup(false)
         .build();
     row.add_row(&info);
     if status == Status::Interrupted {
         row.set_subtitle(if app.running {
-            "Quedan datos sin cifrar. Cierra la aplicación para terminar."
+            tr("There is still unencrypted data. Close the application to finish.")
         } else {
-            "Quedan datos sin cifrar."
+            tr("There is still unencrypted data.")
         });
-        let resume = gtk::Button::with_label("Reanudar…");
+        let resume = gtk::Button::with_label(tr("Resume…"));
         resume.set_valign(gtk::Align::Center);
         resume.set_sensitive(!app.running);
         let (ctx, rh) = (ctx.clone(), Rc::clone(rh));
@@ -228,9 +237,9 @@ fn app_row(
     }
     if status == Status::Review {
         row.set_subtitle(if app.running {
-            "Cierra la aplicación para revisar los archivos fuera de la bóveda."
+            tr("Close the application to review the files outside the vault.")
         } else {
-            "Hay archivos fuera de la bóveda."
+            tr("There are files outside the vault.")
         });
         row.add_suffix(&review_button(ctx, rh, app));
         row.add_suffix(&status_box);
@@ -238,10 +247,10 @@ fn app_row(
     }
     if status == Status::Recommended {
         let recommendation = adw::ActionRow::builder()
-            .title("Recomendación de cifrado")
-            .subtitle("Puedes ocultar este aviso y restaurarlo más adelante.")
+            .title(tr("Encryption recommendation"))
+            .subtitle(tr("You can hide this notice and restore it later."))
             .build();
-        let dis_btn = gtk::Button::with_label("Descartar");
+        let dis_btn = gtk::Button::with_label(tr("Dismiss"));
         dis_btn.add_css_class("flat");
         dis_btn.set_valign(gtk::Align::Center);
         let id2 = app.app_id.clone();
@@ -265,21 +274,21 @@ fn app_row(
         row.add_row(&recommendation);
     }
     if status.encrypted() && app.managed_by_wallet {
-        let launch = gtk::Button::with_label("Abrir en privado");
+        let launch = gtk::Button::with_label(tr("Open privately"));
         launch.set_valign(gtk::Align::Center);
         let reason = vault_manager::private::incompatible_reason(&app.app_id);
         launch.set_sensitive(reason.is_none() && !app.running && !app.vault_open);
         let note = if let Some(reason) = reason {
             reason
         } else if app.running || app.vault_open {
-            "Cierra la aplicación y la bóveda del escritorio para iniciar una sesión privada."
+            tr("Close the application and the desktop vault to start a private session.")
         } else if app.app_id == "com.valvesoftware.Steam" {
-            "Steam usa un portal privado. Algunas funciones de KDE pueden no estar disponibles."
+            tr("Steam uses a private portal. Some KDE features may not be available.")
         } else {
-            "Los procesos iniciados por el portal pueden guardar datos fuera de la bóveda."
+            tr("The processes started by the portal can save data outside the vault.")
         };
         let session = adw::ActionRow::builder()
-            .title("Sesión privada experimental")
+            .title(tr("Experimental private session"))
             .subtitle(note)
             .build();
         session.add_suffix(&launch);
@@ -310,7 +319,7 @@ fn app_row(
                             button.set_sensitive(true);
                         }
                         if !ok {
-                            done.toast("La ejecución privada falló o se canceló. No se ha intentado un montaje en el escritorio.");
+                            done.toast(tr("The private run failed or was cancelled. No desktop mount was attempted."));
                         }
                         gtk::glib::ControlFlow::Break
                     }
@@ -329,16 +338,16 @@ fn app_row(
     }
     let is_enc = status.encrypted();
     let btn = if is_enc {
-        let remove = gtk::Button::with_label("Quitar cifrado…");
+        let remove = gtk::Button::with_label(tr("Remove encryption…"));
         let protection = adw::ActionRow::builder()
-            .title("Cifrado de datos")
-            .subtitle("Al quitarlo, los datos se guardarán sin cifrar.")
+            .title(tr("Data encryption"))
+            .subtitle(tr("If you remove it, the data will be kept unencrypted."))
             .build();
         protection.add_suffix(&remove);
         row.add_row(&protection);
         remove
     } else {
-        let encrypt = gtk::Button::with_label("Cifrar");
+        let encrypt = gtk::Button::with_label(tr("Encrypt"));
         if status == Status::Recommended {
             encrypt.add_css_class("suggested-action");
         }
@@ -379,10 +388,10 @@ pub(super) fn review_button(
     rh: &RefreshSlot,
     app: &FlatpakAppVaultInfo,
 ) -> gtk::Button {
-    let launch = gtk::Button::with_label("Revisar…");
+    let launch = gtk::Button::with_label(tr("Review…"));
     launch.set_valign(gtk::Align::Center);
     launch.set_tooltip_text(Some(
-        "Limpia los restos de integración y te permite revisar los archivos antes de moverlos.",
+        tr("Cleans up what is left of the integration and lets you review the files before moving them."),
     ));
     launch.set_sensitive(!app.running);
     let context = ctx.clone();
@@ -416,30 +425,34 @@ fn prompt_encrypt_app(
     refresh_holder: RefreshSlot,
 ) {
     let body = if wallet_ready {
-        format!(
-            "Introduce tu clave maestra de Aegis para cifrar los datos de {display_name} ({app_id}) con una clave individual. Cierra la aplicación antes de continuar."
+        trf!(
+            "Enter your master key to encrypt the data of {app} ({id}) with a key of its own. Close the application before continuing.",
+            app = display_name,
+            id = app_id
         )
     } else {
-        format!(
-            "Crea una clave maestra para tu cartera y cifra los datos de {display_name} ({app_id}). Cierra la aplicación antes de continuar."
+        trf!(
+            "Create a master key for your wallet and encrypt the data of {app} ({id}). Close the application before continuing.",
+            app = display_name,
+            id = app_id
         )
     };
     let c2 = ctx.clone();
     prompt_fields(
         &ctx.window,
-        &format!("Cifrar {display_name}"),
+        &trf!("Encrypt {app}", app = display_name),
         &body,
         [if wallet_ready {
-            Field::Password("Clave maestra")
+            Field::Password(tr("Master key"))
         } else {
-            Field::NewPassword("Nueva clave maestra")
+            Field::NewPassword(tr("New master key"))
         }],
-        "Cifrar aplicación",
+        tr("Encrypt application"),
         move |[pw]| {
             let id = app_id.clone();
             let c3 = c2.clone();
             let rh = Rc::clone(&refresh_holder);
-            c2.toast(&format!("Cifrando {display_name}..."));
+            c2.toast(&trf!("Encrypting {app}…", app = display_name));
             c2.spawn_action(
                 move || vault_manager::encrypt_flatpak_app(&id, Some(pw)),
                 move |out| {
@@ -458,31 +471,33 @@ fn prompt_decrypt_app(
     wallet_ready: bool,
     refresh_holder: RefreshSlot,
 ) {
-    let body = format!(
-        "Introduce tu {} para descifrar y restaurar los datos de {display_name} ({app_id}) a texto plano. Cierra la aplicación antes de continuar.",
-        if wallet_ready {
-            "Clave maestra"
+    let body = trf!(
+        "Enter your {secret} to decrypt the data of {app} ({id}) and restore it as plain text. Close the application before continuing.",
+        secret = if wallet_ready {
+            tr("Master key")
         } else {
-            "contraseña de la bóveda"
-        }
+            tr("vault password")
+        },
+        app = display_name,
+        id = app_id
     );
     let c2 = ctx.clone();
     prompt_single_input(
         &ctx.window,
-        &format!("Descifrar {display_name}"),
+        &trf!("Decrypt {app}", app = display_name),
         &body,
         if wallet_ready {
-            "Clave maestra"
+            tr("Master key")
         } else {
-            "Contraseña de la bóveda"
+            tr("Vault password")
         },
-        "Descifrar aplicación",
+        tr("Decrypt application"),
         true,
         move |pw| {
             let id = app_id.clone();
             let c3 = c2.clone();
             let rh = Rc::clone(&refresh_holder);
-            c2.toast(&format!("Descifrando {display_name}..."));
+            c2.toast(&trf!("Decrypting {app}…", app = display_name));
             c2.spawn_action(
                 move || vault_manager::decrypt_flatpak_app(&id, Some(pw)),
                 move |out| {

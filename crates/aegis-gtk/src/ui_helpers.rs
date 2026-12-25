@@ -1,6 +1,7 @@
 use crate::audit_cache::{AuditCache, Request, View};
 use adw::prelude::*;
 use aegis_core::AegisEngine;
+use aegis_core::l10n::tr;
 use aegis_core::model::SystemSnapshot;
 use gtk4 as gtk;
 use libadwaita as adw;
@@ -99,7 +100,7 @@ impl AppCtx {
                         let Ok(snapshot) = gtk::gio::spawn_blocking(move || engine.inspect()).await
                         else {
                             *ctx.audit.borrow_mut() = AuditCache::new();
-                            ctx.toast("No se pudo completar la auditoría. Vuelve a actualizar.");
+                            ctx.toast(tr("The audit could not be completed. Refresh again."));
                             return;
                         };
                         let callbacks = ctx.audit.borrow_mut().finish(Instant::now(), &snapshot);
@@ -189,7 +190,7 @@ impl PageLoader {
                         render(value);
                         page.set_sensitive(true);
                     }
-                    Err(_) => ctx.toast("No se pudo cargar la sección. Vuelve a actualizar."),
+                    Err(_) => ctx.toast(tr("The section could not be loaded. Refresh again.")),
                 }
             }
         });
@@ -252,9 +253,9 @@ fn input_value(value: &str, password: bool) -> String {
 fn password_pair(entry: &gtk::PasswordEntry, container: &gtk::Box, dialog: &adw::AlertDialog) {
     let repeat = gtk::PasswordEntry::new();
     repeat.set_show_peek_icon(true);
-    repeat.set_placeholder_text(Some("Repite la contraseña"));
+    repeat.set_placeholder_text(Some(tr("Repeat the password")));
     container.append(&repeat);
-    let error = gtk::Label::new(Some("Las contraseñas no coinciden"));
+    let error = gtk::Label::new(Some(tr("The passwords do not match")));
     error.add_css_class("error");
     error.add_css_class("caption");
     error.set_visible(false);
@@ -286,7 +287,7 @@ pub fn prompt_fields<const N: usize>(
     on_confirm: impl Fn([String; N]) + 'static,
 ) {
     let dialog = adw::AlertDialog::new(Some(heading), Some(body));
-    dialog.add_response("cancel", "Cancelar");
+    dialog.add_response("cancel", tr("Cancel"));
     dialog.add_response("ok", confirm_label);
     dialog.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
     dialog.set_default_response(Some("ok"));

@@ -2,6 +2,7 @@ use super::files::write_managed;
 use super::{ExecutedStep, ProvisionOptions};
 use crate::distro::DistroProfile;
 use crate::env::SystemEnv;
+use crate::l10n::tr;
 use crate::model::DistroKind;
 use anyhow::Result;
 use std::path::Path;
@@ -129,9 +130,9 @@ pub(super) fn step_auto_updates(
         id: "auto-updates".into(),
         module: "system-updates".into(),
         description: match phase {
-            super::Phase::User => "Activar las actualizaciones de Flatpak",
-            super::Phase::System => "Configurar las actualizaciones del sistema",
-            super::Phase::Both => "Configurar las actualizaciones del sistema y Flatpak",
+            super::Phase::User => tr("Turn on Flatpak updates"),
+            super::Phase::System => tr("Set up system updates"),
+            super::Phase::Both => tr("Set up system and Flatpak updates"),
         }
         .into(),
         changed: changed || opts.dry_run,

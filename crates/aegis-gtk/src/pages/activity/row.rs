@@ -2,6 +2,7 @@ use super::model::{LogEntry, format_resolved};
 use crate::pages::edr::read_state;
 use crate::ui_helpers::AppCtx;
 use adw::prelude::*;
+use aegis_core::l10n::tr;
 use aegis_core::notices as core_notices;
 use gtk4 as gtk;
 use libadwaita as adw;
@@ -23,9 +24,9 @@ pub fn mark_entry_read(entry: &LogEntry) {
 
 pub fn build_empty_row(all_read: bool) -> gtk::ListBoxRow {
     let empty = gtk::Label::new(Some(if all_read {
-        "No hay nada sin leer"
+        tr("Nothing unread")
     } else {
-        "Sin entradas para este filtro"
+        tr("No entries for this filter")
     }));
     empty.add_css_class("dim-label");
     empty.set_margin_top(28);
@@ -39,13 +40,13 @@ pub fn build_empty_row(all_read: bool) -> gtk::ListBoxRow {
 
 pub fn confirm_clear_log(ctx: &AppCtx, on_cleared: impl Fn() + 'static) {
     let dialog = adw::AlertDialog::new(
-        Some("¿Limpiar el registro de Aegis?"),
-        Some(
-            "Se borrarán las alertas, avisos y cambios guardados en disco. Los eventos en vivo de DNS y cortafuegos se leen directamente del sistema.",
-        ),
+        Some(tr("Clear the Security log?")),
+        Some(tr(
+            "The alerts, warnings and changes saved on disk will be deleted. The live DNS and firewall events are read straight from the system.",
+        )),
     );
-    dialog.add_response("cancel", "Cancelar");
-    dialog.add_response("clear", "Limpiar registro");
+    dialog.add_response("cancel", tr("Cancel"));
+    dialog.add_response("clear", tr("Clear the log"));
     dialog.set_response_appearance("clear", adw::ResponseAppearance::Destructive);
     dialog.set_default_response(Some("cancel"));
     dialog.set_close_response("cancel");
@@ -64,7 +65,7 @@ pub fn confirm_clear_log(ctx: &AppCtx, on_cleared: impl Fn() + 'static) {
                 move |()| {
                     cb();
                     c3.refresh_badges();
-                    c3.toast("Registro limpiado");
+                    c3.toast(tr("Log cleared"));
                 },
             );
         }

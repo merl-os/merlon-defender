@@ -16,6 +16,8 @@ mod system;
 mod uninstall;
 mod watchd;
 
+use crate::icons;
+use crate::l10n::{mark, tr};
 pub use install::{install_aegis, install_aegis_with_env, install_aegis_with_progress};
 pub use uninstall::{uninstall_aegis, uninstall_aegis_with_env, uninstall_aegis_with_progress};
 
@@ -62,11 +64,13 @@ struct DesktopAppSpec {
 const DESKTOP_APPS: &[DesktopAppSpec] = &[DesktopAppSpec {
     bin: "aegis-gtk",
     desktop_file: "aegis-gtk.desktop",
-    name: "Aegis Security Center",
-    generic_name: "Centro de Seguridad",
-    comment: "Panel nativo GTK4 + Libadwaita de seguridad, DNS, VPN, OpenSnitch, EDR, bóvedas y servicios",
-    icon: "security-high",
-    keywords: "security;gtk;libadwaita;firewall;dns;vpn;vault;edr;aegis;defender;",
+    name: mark("Security"),
+    generic_name: mark("Security Center"),
+    comment: mark(
+        "See how protected this computer is and manage its DNS, VPN, firewall, alerts, vaults and services",
+    ),
+    icon: icons::OK,
+    keywords: mark("security;firewall;dns;vpn;vault;edr;aegis;defender;"),
     wm_class: "io.aegis.ControlCenter",
 }];
 
@@ -93,9 +97,9 @@ impl InstallProfile {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::User => "user (sin root: apps, watchdog, Dolphin y privacidad)",
-            Self::Recommended => "recommended (user + hardening sysctl + MAC randomization)",
-            Self::Full => "full (recommended + bootstrap completo de la distribución)",
+            Self::User => tr("user (without root: apps, watchdog, Dolphin and privacy)"),
+            Self::Recommended => tr("recommended (user + sysctl hardening + MAC randomization)"),
+            Self::Full => tr("full (recommended + full bootstrap of the distribution)"),
         }
     }
 }
