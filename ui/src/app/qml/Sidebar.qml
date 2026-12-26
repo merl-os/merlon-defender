@@ -11,16 +11,16 @@ QQC2.ScrollView {
     property bool compact: false
     signal opened(string page)
 
-    readonly property list<var> pages: [
-        {id: "home", glyph: "home"},
-        {id: "activity", glyph: "alert"},
-        {id: "edr", glyph: "shield_checkmark"},
-        {id: "vaults", glyph: "lock_closed"},
-        {id: "connections", glyph: "pulse"},
-        {id: "dns", glyph: "globe_search"},
-        {id: "vpn", glyph: "globe_shield"},
-        {id: "opensnitch", glyph: "shield_lock"},
-        {id: "system", glyph: "laptop"},
+    readonly property var pages: [
+        {id: "home", file: "HomePage", glyph: "home"},
+        {id: "activity", file: "ActivityPage", glyph: "alert"},
+        {id: "edr", file: "ProtectionPage", glyph: "shield_checkmark"},
+        {id: "vaults", file: "VaultsPage", glyph: "lock_closed"},
+        {id: "connections", file: "ConnectionsPage", glyph: "pulse"},
+        {id: "dns", file: "DnsPage", glyph: "globe_search"},
+        {id: "vpn", file: "VpnPage", glyph: "globe_shield"},
+        {id: "opensnitch", file: "FirewallPage", glyph: "shield_lock"},
+        {id: "system", file: "SystemPage", glyph: "laptop"},
     ]
 
     implicitWidth: compact ? 64 : 292

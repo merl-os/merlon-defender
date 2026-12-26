@@ -7,7 +7,7 @@ PartedPage {
 
     signal opened(string page)
 
-    readonly property var state: Vaults.shown(source.value)
+    readonly property var state: Vaults.shown(reading.value)
 
     title: Security.pageTitle("vaults")
     parts: [
@@ -17,7 +17,7 @@ PartedPage {
     ]
 
     EngineSource {
-        id: source
+        id: reading
         method: "vaults"
         active: page.visible
     }
@@ -25,7 +25,7 @@ PartedPage {
     Timer {
         id: later
         interval: 6000
-        onTriggered: source.refresh()
+        onTriggered: reading.refresh()
     }
     Connections {
         target: Security
@@ -47,23 +47,26 @@ PartedPage {
         }
     }
 
-    VaultsPart {
-        anchors.fill: parent
-        visible: page.part === "vaults"
-        loaded: source.loaded
-        state: page.state
-        onTurned: part => page.show(part)
+    Part {
+        current: page.part === "vaults"
+        sourceComponent: VaultsPart {
+            loaded: reading.loaded
+            state: page.state
+            onTurned: part => page.show(part)
+        }
     }
-    VaultAppsPart {
-        anchors.fill: parent
-        visible: page.part === "apps"
-        loaded: source.loaded
-        state: page.state
+    Part {
+        current: page.part === "apps"
+        sourceComponent: VaultAppsPart {
+            loaded: reading.loaded
+            state: page.state
+        }
     }
-    WalletPart {
-        anchors.fill: parent
-        visible: page.part === "wallet"
-        loaded: source.loaded
-        state: page.state
+    Part {
+        current: page.part === "wallet"
+        sourceComponent: WalletPart {
+            loaded: reading.loaded
+            state: page.state
+        }
     }
 }

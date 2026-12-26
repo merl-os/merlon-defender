@@ -2,6 +2,8 @@
 
 #include "engine.h"
 
+#include <QJSEngine>
+
 Source::Source(QObject *parent)
     : QObject(parent)
 {
@@ -47,14 +49,14 @@ void Source::setInterval(int milliseconds)
     }
 }
 
-QVariant Source::value() const
+QJSValue Source::value() const
 {
     return m_value;
 }
 
 bool Source::isLoaded() const
 {
-    return m_value.isValid();
+    return !m_answer.isUndefined();
 }
 
 QString Source::error() const
@@ -76,11 +78,14 @@ void Source::refresh()
             refresh(); // something has changed since it started
             return;
         }
-        const QVariant value = answer.error.isEmpty() ? answer.value.toVariant() : m_value;
-        if (value == m_value && value.isValid() == m_value.isValid() && answer.error == m_error) {
+        const QJsonValue value = answer.error.isEmpty() ? answer.value : m_answer;
+        if (value == m_answer && answer.error == m_error) {
             return; // so that the page does not make its rows again for nothing
         }
-        m_value = value;
+        if (value != m_answer) {
+            m_answer = value;
+            m_value = qjsEngine(this)->toScriptValue(value);
+        }
         m_error = answer.error;
         Q_EMIT changed();
     });

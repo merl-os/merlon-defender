@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls as QQC2
+import QtQuick.Layouts
 import org.merlon.security.core
 
 /** A vault, with what can be done with it. */
@@ -13,7 +14,7 @@ Expander {
     /** Another mode of access has been chosen. */
     signal limited(string mode)
 
-    readonly property list<var> modes: [
+    readonly property var modes: [
         {value: "monitor", text: i18nc("@item:inlistbox access to a vault", "Any program")},
         {value: "interactive", text: i18nc("@item:inlistbox access to a vault", "Ask")},
         {value: "strict", text: i18nc("@item:inlistbox access to a vault", "Only its application")},
@@ -47,57 +48,61 @@ Expander {
         }
     }
 
-    SettingRow {
-        id: access
-        nested: true
-        title: i18nc("@label:listbox", "Who can read it while it is open")
-        detail: ({
-            monitor: i18nc("@info", "Any program can read the data. Security can warn you, but does not stop it."),
-            interactive: i18nc("@info", "Security asks you when another program tries to open the data. The permission lasts 30 seconds."),
-            strict: i18nc("@info", "Only the application can open its data."),
-            damaged: i18nc("@info", "The setting is damaged. Choose one."),
-        })[row.vault.access] ?? (row.vault.app ? i18nc("@info", "Any program. It can only be limited if the key of the vault is in the wallet.")
-            : i18nc("@info", "Any program. It can only be limited in the vaults of applications."))
+    content: ColumnLayout {
+        spacing: 0
 
-        SettingCombo {
-            visible: Boolean(row.vault.access)
-            enabled: !Security.acting
-            value: row.vault.access
-            label: access.title
-            choices: row.modes
-            onChosen: mode => row.limited(mode)
-        }
-    }
-    SettingRow {
-        nested: true
-        title: i18nc("@title", "Place")
-        detail: row.vault.place ?? ""
-
-        QQC2.Button {
-            visible: row.vault.action === "review"
-            enabled: !Security.acting
-            text: i18nc("@action:button", "Open")
-            onClicked: Security.act("open-vault", {device: row.vault.device})
-        }
-        QQC2.Button {
-            visible: row.vault.open ?? false
-            text: i18nc("@action:button", "Open folder")
-            onClicked: Qt.openUrlExternally("file://" + encodeURI(row.vault.place))
-        }
-    }
-    SettingRow {
-        nested: true
-        visible: Boolean(row.vault.backend)
-        title: i18nc("@title", "Encryption")
-        detail: row.vault.backend ?? ""
-    }
-    Repeater {
-        model: row.vault.users ?? []
         SettingRow {
-            required property var modelData
+            id: access
             nested: true
-            title: modelData.title
-            detail: modelData.detail
+            title: i18nc("@label:listbox", "Who can read it while it is open")
+            detail: ({
+                monitor: i18nc("@info", "Any program can read the data. Security can warn you, but does not stop it."),
+                interactive: i18nc("@info", "Security asks you when another program tries to open the data. The permission lasts 30 seconds."),
+                strict: i18nc("@info", "Only the application can open its data."),
+                damaged: i18nc("@info", "The setting is damaged. Choose one."),
+            })[row.vault.access] ?? (row.vault.app ? i18nc("@info", "Any program. It can only be limited if the key of the vault is in the wallet.")
+                : i18nc("@info", "Any program. It can only be limited in the vaults of applications."))
+
+            SettingCombo {
+                visible: Boolean(row.vault.access)
+                enabled: !Security.acting
+                value: row.vault.access
+                label: access.title
+                choices: row.modes
+                onChosen: mode => row.limited(mode)
+            }
+        }
+        SettingRow {
+            nested: true
+            title: i18nc("@title", "Place")
+            detail: row.vault.place ?? ""
+
+            QQC2.Button {
+                visible: row.vault.action === "review"
+                enabled: !Security.acting
+                text: i18nc("@action:button", "Open")
+                onClicked: Security.act("open-vault", {device: row.vault.device})
+            }
+            QQC2.Button {
+                visible: row.vault.open ?? false
+                text: i18nc("@action:button", "Open folder")
+                onClicked: Qt.openUrlExternally("file://" + encodeURI(row.vault.place))
+            }
+        }
+        SettingRow {
+            nested: true
+            visible: Boolean(row.vault.backend)
+            title: i18nc("@title", "Encryption")
+            detail: row.vault.backend ?? ""
+        }
+        Repeater {
+            model: row.vault.users ?? []
+            SettingRow {
+                required property var modelData
+                nested: true
+                title: modelData.title
+                detail: modelData.detail
+            }
         }
     }
 }

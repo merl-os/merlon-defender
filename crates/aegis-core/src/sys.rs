@@ -106,6 +106,19 @@ pub(crate) fn trusted_system_file(
     Ok(path)
 }
 
+/// Whether another process has `text` in its command line, as `pgrep -f` would tell.
+pub(crate) fn process_runs(text: &str) -> bool {
+    let own = std::process::id().to_string();
+    let processes = std::fs::read_dir("/proc").into_iter().flatten().flatten();
+    processes
+        .map(|entry| entry.file_name())
+        .filter(|name| name.as_encoded_bytes()[0].is_ascii_digit() && *name != *own)
+        .any(|pid| {
+            std::fs::read(Path::new("/proc").join(pid).join("cmdline"))
+                .is_ok_and(|line| line.windows(text.len()).any(|part| part == text.as_bytes()))
+        })
+}
+
 pub fn run_privileged(program: &str, args: &[&str], prefer_pkexec: bool) -> Result<CmdOutput> {
     if current_uid() == 0 {
         return run_cmd(program, args);

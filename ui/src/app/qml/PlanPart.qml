@@ -6,7 +6,7 @@ import org.merlon.security.core
 ScrollColumn {
     id: part
 
-    readonly property list<var> steps: plan.value ?? []
+    readonly property var steps: plan.value ?? []
     readonly property int pending: steps.filter(step => step.status === "pending").length
 
     EngineSource {

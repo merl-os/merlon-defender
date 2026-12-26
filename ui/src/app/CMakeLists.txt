@@ -27,3 +27,5 @@ target_link_libraries(aegis_ui PUBLIC
 
 add_executable(aegis-ui main.cpp)
 target_link_libraries(aegis-ui PRIVATE aegis_ui KF6::CoreAddons KF6::Crash KF6::DBusAddons KF6::IconThemes)
+# The engine is one library with everything, and the window only uses a part.
+target_link_options(aegis-ui PRIVATE -Wl,--gc-sections)

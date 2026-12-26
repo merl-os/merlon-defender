@@ -50,7 +50,7 @@ pub(super) fn dir_size_bounded(path: &Path, max_entries: usize) -> u64 {
             if visited >= max_entries {
                 break;
             }
-            let Ok(meta) = entry.path().symlink_metadata() else {
+            let Ok(meta) = entry.metadata() else {
                 continue;
             };
             if meta.file_type().is_symlink() {

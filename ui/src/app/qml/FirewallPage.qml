@@ -11,7 +11,7 @@ Page {
 
     readonly property var state: firewall.value ?? {}
     readonly property var settings: state.settings ?? {}
-    readonly property list<var> rules: state.rules ?? []
+    readonly property var rules: state.rules ?? []
     readonly property bool ready: firewall.loaded && !Security.acting
     /** Without its window, only the default action decides about new connections. */
     readonly property bool unattended: Boolean(state.daemon_active) && !state.ui_running
@@ -140,27 +140,31 @@ Page {
             onClicked: Security.act("open-firewall")
         }
 
-        Repeater {
-            model: page.rules
-            SettingRow {
-                id: rule
-                required property var modelData
-                nested: true
-                title: modelData.display_name
-                detail: modelData.filename
-                severity: "none"
-                status: ({
-                    allow: i18nc("@info status of a rule", "Allows"),
-                    deny: i18nc("@info status of a rule", "Blocks"),
-                    system: i18nc("@info status of a rule", "Of the system"),
-                })[modelData.kind] ?? ""
+        content: ColumnLayout {
+            spacing: 0
 
-                QQC2.Button {
-                    visible: rule.modelData.kind !== "system"
-                    enabled: page.ready
-                    text: i18nc("@action:button", "Remove")
-                    Accessible.description: rule.title
-                    onClicked: Security.act("remove-firewall-rule", {file: rule.modelData.filename})
+            Repeater {
+                model: page.rules
+                SettingRow {
+                    id: rule
+                    required property var modelData
+                    nested: true
+                    title: modelData.display_name
+                    detail: modelData.filename
+                    severity: "none"
+                    status: ({
+                        allow: i18nc("@info status of a rule", "Allows"),
+                        deny: i18nc("@info status of a rule", "Blocks"),
+                        system: i18nc("@info status of a rule", "Of the system"),
+                    })[modelData.kind] ?? ""
+
+                    QQC2.Button {
+                        visible: rule.modelData.kind !== "system"
+                        enabled: page.ready
+                        text: i18nc("@action:button", "Remove")
+                        Accessible.description: rule.title
+                        onClicked: Security.act("remove-firewall-rule", {file: rule.modelData.filename})
+                    }
                 }
             }
         }
@@ -173,53 +177,57 @@ Page {
         title: i18nc("@title", "How it works")
         detail: i18nc("@info", "Each change restarts the firewall")
 
-        Option {
-            nested: true
-            name: "queue_bypass"
-            title: i18nc("@option:check", "Let through what it has no time to look at")
-            detail: i18nc("@info", "So that the internet does not stop when there are too many connections. It is best left on")
-        }
-        Option {
-            nested: true
-            name: "enable_checksums"
-            title: i18nc("@option:check", "Check that programs have not changed")
-            detail: i18nc("@info", "After an update, you will have to allow its programs again")
-        }
-        Option {
-            nested: true
-            name: "flush_conns_on_start"
-            title: i18nc("@option:check", "Look at the open connections when it starts")
-        }
-        Choice {
-            nested: true
-            name: "proc_monitor_method"
-            title: i18nc("@label:listbox", "How it finds out which program connects")
-            choices: [
-                {value: "ebpf", text: i18nc("@item:inlistbox", "eBPF (recommended)")},
-                {value: "proc", text: i18nc("@item:inlistbox", "Reading /proc")},
-                {value: "audit", text: i18nc("@item:inlistbox", "Audit of Linux")},
-            ]
-        }
-        Choice {
-            nested: true
-            name: "firewall_backend"
-            title: i18nc("@label:listbox", "Packet filter")
-            choices: [
-                {value: "nftables", text: i18nc("@item:inlistbox", "nftables (recommended)")},
-                {value: "iptables", text: i18nc("@item:inlistbox", "iptables")},
-            ]
-        }
-        Choice {
-            nested: true
-            name: "log_level"
-            title: i18nc("@label:listbox", "What it writes in the log")
-            choices: [
-                {value: "error", text: i18nc("@item:inlistbox", "Only errors")},
-                {value: "warning", text: i18nc("@item:inlistbox", "Warnings")},
-                {value: "important", text: i18nc("@item:inlistbox", "What is important")},
-                {value: "info", text: i18nc("@item:inlistbox", "Information")},
-                {value: "debug", text: i18nc("@item:inlistbox", "Everything")},
-            ]
+        content: ColumnLayout {
+            spacing: 0
+
+            Option {
+                nested: true
+                name: "queue_bypass"
+                title: i18nc("@option:check", "Let through what it has no time to look at")
+                detail: i18nc("@info", "So that the internet does not stop when there are too many connections. It is best left on")
+            }
+            Option {
+                nested: true
+                name: "enable_checksums"
+                title: i18nc("@option:check", "Check that programs have not changed")
+                detail: i18nc("@info", "After an update, you will have to allow its programs again")
+            }
+            Option {
+                nested: true
+                name: "flush_conns_on_start"
+                title: i18nc("@option:check", "Look at the open connections when it starts")
+            }
+            Choice {
+                nested: true
+                name: "proc_monitor_method"
+                title: i18nc("@label:listbox", "How it finds out which program connects")
+                choices: [
+                    {value: "ebpf", text: i18nc("@item:inlistbox", "eBPF (recommended)")},
+                    {value: "proc", text: i18nc("@item:inlistbox", "Reading /proc")},
+                    {value: "audit", text: i18nc("@item:inlistbox", "Audit of Linux")},
+                ]
+            }
+            Choice {
+                nested: true
+                name: "firewall_backend"
+                title: i18nc("@label:listbox", "Packet filter")
+                choices: [
+                    {value: "nftables", text: i18nc("@item:inlistbox", "nftables (recommended)")},
+                    {value: "iptables", text: i18nc("@item:inlistbox", "iptables")},
+                ]
+            }
+            Choice {
+                nested: true
+                name: "log_level"
+                title: i18nc("@label:listbox", "What it writes in the log")
+                choices: [
+                    {value: "error", text: i18nc("@item:inlistbox", "Only errors")},
+                    {value: "warning", text: i18nc("@item:inlistbox", "Warnings")},
+                    {value: "important", text: i18nc("@item:inlistbox", "What is important")},
+                    {value: "info", text: i18nc("@item:inlistbox", "Information")},
+                    {value: "debug", text: i18nc("@item:inlistbox", "Everything")},
+                ]
+            }
         }
     }
 }

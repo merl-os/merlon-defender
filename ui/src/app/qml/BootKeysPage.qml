@@ -38,51 +38,61 @@ Page {
                 : modelData.comparison === "changed" ? i18nc("@info status", "Changed")
                 : entries.count === 0 ? i18nc("@info status", "Empty") : entries.count
 
-            Repeater {
-                model: list.entries?.certificates ?? []
+            content: ColumnLayout {
+                spacing: 0
+
+                Repeater {
+                    model: list.entries?.certificates ?? []
+                    SettingRow {
+                        id: certificate
+                        required property var modelData
+                        readonly property bool past: new Date(modelData.expires.replace(" ", "T")) < new Date()
+                        nested: true
+                        title: /(?:^|,)\s*CN=([^,]+)/.exec(modelData.subject)?.[1] ?? modelData.subject
+                        // The firmware does not look at this date, so it is not a problem.
+                        detail: past ? i18nc("@info %1 is a date", "Expired on %1", page.date(modelData.expires)) : i18nc("@info %1 is a date", "Valid until %1", page.date(modelData.expires))
+
+                        QQC2.Button {
+                            text: i18nc("@action:button", "Details")
+                            onClicked: {
+                                const data = certificate.modelData;
+                                details.title = certificate.title;
+                                details.text = [i18nc("@info of a certificate", "Holder: %1", data.subject), i18nc("@info of a certificate", "Issuer: %1", data.issuer),
+                                    i18nc("@info of a certificate", "Valid until: %1", data.expires), i18nc("@info of a certificate", "SHA-256: %1", data.fingerprint)].join("\n\n");
+                                details.open();
+                            }
+                        }
+                    }
+                }
                 SettingRow {
-                    id: certificate
-                    required property var modelData
-                    readonly property bool past: new Date(modelData.expires.replace(" ", "T")) < new Date()
                     nested: true
-                    title: /(?:^|,)\s*CN=([^,]+)/.exec(modelData.subject)?.[1] ?? modelData.subject
-                    // The firmware does not look at this date, so it is not a problem.
-                    detail: past ? i18nc("@info %1 is a date", "Expired on %1", page.date(modelData.expires)) : i18nc("@info %1 is a date", "Valid until %1", page.date(modelData.expires))
+                    visible: (list.entries?.hashes?.length ?? 0) > 0
+                    title: i18ncp("@info", "%1 file by its SHA-256", "%1 files by their SHA-256", list.entries?.hashes?.length ?? 0)
 
                     QQC2.Button {
-                        text: i18nc("@action:button", "Details")
+                        text: i18nc("@action:button", "See")
                         onClicked: {
-                            const data = certificate.modelData;
-                            details.title = certificate.title;
-                            details.text = [i18nc("@info of a certificate", "Holder: %1", data.subject), i18nc("@info of a certificate", "Issuer: %1", data.issuer),
-                                i18nc("@info of a certificate", "Valid until: %1", data.expires), i18nc("@info of a certificate", "SHA-256: %1", data.fingerprint)].join("\n\n");
+                            details.title = list.title;
+                            details.text = list.entries.hashes.join("\n");
                             details.open();
                         }
                     }
                 }
-            }
-            SettingRow {
-                nested: true
-                visible: (list.entries?.hashes?.length ?? 0) > 0
-                title: i18ncp("@info", "%1 file by its SHA-256", "%1 files by their SHA-256", list.entries?.hashes?.length ?? 0)
-
-                QQC2.Button {
-                    text: i18nc("@action:button", "See")
-                    onClicked: {
-                        details.title = list.title;
-                        details.text = list.entries.hashes.join("\n");
-                        details.open();
-                    }
+                SettingRow {
+                    nested: true
+                    visible: (list.entries?.unrecognized ?? 0) > 0
+                    detail: i18ncp("@info", "%1 entry was not recognized", "%1 entries were not recognized", list.entries?.unrecognized ?? 0)
                 }
-            }
-            SettingRow {
-                nested: true
-                visible: (list.entries?.unrecognized ?? 0) > 0
-                detail: i18ncp("@info", "%1 entry was not recognized", "%1 entries were not recognized", list.entries?.unrecognized ?? 0)
             }
         }
     }
-    TextDialog {
+    Later {
         id: details
+        property string title
+        property string text
+        sourceComponent: TextDialog {
+            title: details.title
+            text: details.text
+        }
     }
 }

@@ -192,7 +192,8 @@ pub(super) fn vault(engine: &AegisEngine, action: VaultCommands) -> ExitCode {
             ExitCode::SUCCESS
         }
         VaultCommands::Suggestions { json } => {
-            let suggestions = engine.pending_vault_suggestions();
+            let mut suggestions = engine.pending_vault_suggestions();
+            aegis_core::vault_manager::complete_suggestions(&mut suggestions);
             if json {
                 println!("{}", serde_json::to_string_pretty(&suggestions).unwrap());
                 return ExitCode::SUCCESS;

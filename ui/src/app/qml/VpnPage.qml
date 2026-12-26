@@ -10,15 +10,15 @@ Page {
     signal opened(string page)
 
     readonly property var state: vpn.value ?? {}
-    readonly property list<var> flatpaks: state.flatpak_apps ?? []
-    readonly property list<var> launchers: state.desktop_apps ?? []
-    readonly property list<var> addresses: state.cidr_exceptions ?? []
+    readonly property var flatpaks: state.flatpak_apps ?? []
+    readonly property var launchers: state.desktop_apps ?? []
+    readonly property var addresses: state.cidr_exceptions ?? []
     readonly property bool ready: vpn.loaded && !Security.acting
 
     function exclude(kind: string, id: string, on: bool, label: string) {
         Security.act("leave-out-of-vpn", {kind: kind, id: id, on: on, label: label});
     }
-    function counted(apps: list<var>): string {
+    function counted(apps: var): string {
         const out = apps.filter(app => app.bypassed).length;
         return out > 0 ? i18ncp("@info", "%1 application goes out without the VPN", "%1 applications go out without the VPN", out)
             : i18nc("@info", "All of them use the VPN");
@@ -87,22 +87,26 @@ Page {
         title: i18nc("@title", "Flatpak applications")
         detail: page.flatpaks.length > 0 || !vpn.loaded ? page.counted(page.flatpaks) : i18nc("@info", "There are none installed")
 
-        Repeater {
-            model: page.flatpaks.length
-            SettingRow {
-                id: flatpak
-                required property int index
-                readonly property var app: page.flatpaks[index] ?? {}
-                nested: true
-                icon: app.app_id ?? ""
-                title: app.name ?? ""
-                detail: app.running_in_bypass ? i18nc("@info", "Open now outside the VPN") : ""
+        content: ColumnLayout {
+            spacing: 0
 
-                SettingSwitch {
-                    enabled: page.ready
-                    on: flatpak.app.bypassed ?? false
-                    label: flatpak.title
-                    onSwitched: on => page.exclude("flatpak", flatpak.app.app_id, on, "")
+            Repeater {
+                model: page.flatpaks.length
+                SettingRow {
+                    id: flatpak
+                    required property int index
+                    readonly property var app: page.flatpaks[index] ?? {}
+                    nested: true
+                    icon: app.app_id ?? ""
+                    title: app.name ?? ""
+                    detail: app.running_in_bypass ? i18nc("@info", "Open now outside the VPN") : ""
+
+                    SettingSwitch {
+                        enabled: page.ready
+                        on: flatpak.app.bypassed ?? false
+                        label: flatpak.title
+                        onSwitched: on => page.exclude("flatpak", flatpak.app.app_id, on, "")
+                    }
                 }
             }
         }
@@ -116,21 +120,25 @@ Page {
             onClicked: launcher.open()
         }
 
-        Repeater {
-            model: page.launchers.length
-            SettingRow {
-                id: native
-                required property int index
-                readonly property var app: page.launchers[index] ?? {}
-                nested: true
-                title: app.name ?? ""
-                detail: app.desktop_file ?? ""
+        content: ColumnLayout {
+            spacing: 0
 
-                SettingSwitch {
-                    enabled: page.ready
-                    on: native.app.bypassed ?? false
-                    label: native.title
-                    onSwitched: on => page.exclude("launcher", native.app.desktop_file, on, "")
+            Repeater {
+                model: page.launchers.length
+                SettingRow {
+                    id: native
+                    required property int index
+                    readonly property var app: page.launchers[index] ?? {}
+                    nested: true
+                    title: app.name ?? ""
+                    detail: app.desktop_file ?? ""
+
+                    SettingSwitch {
+                        enabled: page.ready
+                        on: native.app.bypassed ?? false
+                        label: native.title
+                        onSwitched: on => page.exclude("launcher", native.app.desktop_file, on, "")
+                    }
                 }
             }
         }
@@ -154,12 +162,14 @@ Page {
         detail: page.running(page.state.running_bypass_units ?? [])
     }
 
-    AskText {
+    Later {
         id: launcher
-        title: i18nc("@title:window", "Leave an application out of the VPN")
-        subtitle: i18nc("@info", "Write the name of its launcher, the file that the menu uses to open it.")
-        placeholder: i18nc("@info:placeholder", "For example, org.kde.falkon.desktop")
-        action: i18nc("@action:button", "Leave out")
-        onGiven: file => page.exclude("launcher", file, true, "")
+        sourceComponent: AskText {
+            title: i18nc("@title:window", "Leave an application out of the VPN")
+            subtitle: i18nc("@info", "Write the name of its launcher, the file that the menu uses to open it.")
+            placeholder: i18nc("@info:placeholder", "For example, org.kde.falkon.desktop")
+            action: i18nc("@action:button", "Leave out")
+            onGiven: file => page.exclude("launcher", file, true, "")
+        }
     }
 }

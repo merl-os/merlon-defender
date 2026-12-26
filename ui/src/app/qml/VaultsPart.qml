@@ -10,7 +10,7 @@ ScrollColumn {
     required property var state
     readonly property bool watched: Boolean(state.monitor)
     readonly property bool autolock: state.monitor?.autolock_enabled ?? false
-    readonly property list<var> vaults: state.vaults ?? []
+    readonly property var vaults: state.vaults ?? []
     readonly property int open: vaults.filter(vault => vault.open).length
     readonly property bool wallet: state.wallet?.initialized ?? false
     /** To another part of the page. */
@@ -101,34 +101,40 @@ ScrollColumn {
         }
     }
 
-    AskPassword {
+    Later {
         id: creating
-        title: i18nc("@title:window", "New vault")
-        subtitle: part.wallet ? i18nc("@info", "Its folder is made in “Vaults”, in your personal folder. The master key of your wallet will open it.")
-            : i18nc("@info", "Its folder is made in “Vaults”, in your personal folder. You do not have a wallet yet: choose the master key that will open it.")
-        nameLabel: i18nc("@info:placeholder", "Name of the vault")
-        passwordLabel: part.wallet ? i18nc("@info:placeholder", "Master key") : ""
-        newLabel: part.wallet ? "" : i18nc("@info:placeholder", "New master key")
-        action: i18nc("@action:button", "Create")
-        onGiven: (name, password, renewed) => Security.act("create-vault", {name: name, password: password || renewed})
+        sourceComponent: AskPassword {
+            title: i18nc("@title:window", "New vault")
+            subtitle: part.wallet ? i18nc("@info", "Its folder is made in “Vaults”, in your personal folder. The master key of your wallet will open it.")
+                : i18nc("@info", "Its folder is made in “Vaults”, in your personal folder. You do not have a wallet yet: choose the master key that will open it.")
+            nameLabel: i18nc("@info:placeholder", "Name of the vault")
+            passwordLabel: part.wallet ? i18nc("@info:placeholder", "Master key") : ""
+            newLabel: part.wallet ? "" : i18nc("@info:placeholder", "New master key")
+            action: i18nc("@action:button", "Create")
+            onGiven: (name, password, renewed) => Security.act("create-vault", {name: name, password: password || renewed})
+        }
     }
-    Confirm {
+    Later {
         id: quitting
         property var vault: ({})
-        title: i18nc("@title:window %1 is an application", "Quit %1 and close its vault?", vault.appName ?? "")
-        subtitle: i18nc("@info", "Save first what you are doing in it. The vault is closed when the application has ended.")
-        action: i18nc("@action:button", "Quit and close")
-        onConfirmed: Security.act("close-vault", {device: vault.device, app: vault.app})
+        sourceComponent: Confirm {
+            title: i18nc("@title:window %1 is an application", "Quit %1 and close its vault?", quitting.vault.appName ?? "")
+            subtitle: i18nc("@info", "Save first what you are doing in it. The vault is closed when the application has ended.")
+            action: i18nc("@action:button", "Quit and close")
+            onConfirmed: Security.act("close-vault", {device: quitting.vault.device, app: quitting.vault.app})
+        }
     }
-    Confirm {
+    Later {
         id: limiting
         property var vault: ({})
         property string mode
-        title: vault.running ? i18nc("@title:window %1 is an application", "Quit %1 to change who can read it?", vault.appName ?? "")
-            : i18nc("@title:window", "Close the vault to change who can read it?")
-        subtitle: vault.running ? i18nc("@info", "Save first what you are doing in it. The application ends, the vault is closed, and the change is seen the next time that it is opened.")
-            : i18nc("@info", "The change is seen the next time that it is opened.")
-        action: vault.running ? i18nc("@action:button", "Quit and change") : i18nc("@action:button", "Close and change")
-        onConfirmed: Security.act("set-vault-access", {device: vault.device, app: vault.app, mode: mode, close: true})
+        sourceComponent: Confirm {
+            title: limiting.vault.running ? i18nc("@title:window %1 is an application", "Quit %1 to change who can read it?", limiting.vault.appName ?? "")
+                : i18nc("@title:window", "Close the vault to change who can read it?")
+            subtitle: limiting.vault.running ? i18nc("@info", "Save first what you are doing in it. The application ends, the vault is closed, and the change is seen the next time that it is opened.")
+                : i18nc("@info", "The change is seen the next time that it is opened.")
+            action: limiting.vault.running ? i18nc("@action:button", "Quit and change") : i18nc("@action:button", "Close and change")
+            onConfirmed: Security.act("set-vault-access", {device: limiting.vault.device, app: limiting.vault.app, mode: limiting.mode, close: true})
+        }
     }
 }

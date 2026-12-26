@@ -12,7 +12,7 @@ ColumnLayout {
     signal keysOpened()
     signal changed()
 
-    readonly property list<var> databases: boot.databases ?? []
+    readonly property var databases: boot.databases ?? []
     readonly property var secure: ({
         "enabled": {severity: "ok", status: i18nc("@info status of Secure Boot", "On"), detail: i18nc("@info", "The firmware checks what software can start.")},
         "disabled": {severity: "warning", status: i18nc("@info status of Secure Boot", "Off"), detail: i18nc("@info", "The firmware does not check what starts. Look at the UEFI settings.")},
@@ -112,7 +112,13 @@ ColumnLayout {
             }
         }
     }
-    TextDialog {
+    Later {
         id: result
+        property string title
+        property string text
+        sourceComponent: TextDialog {
+            title: result.title
+            text: result.text
+        }
     }
 }

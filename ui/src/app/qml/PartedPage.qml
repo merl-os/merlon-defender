@@ -8,7 +8,7 @@ ColumnLayout {
 
     property string title
     /** Each one with its id and its text. */
-    required property list<var> parts
+    required property var parts
     property string part: parts[0].id
     /** That of the parts, without their scroll bar. */
     property real contentWidth: width

@@ -13,16 +13,18 @@ Page {
     readonly property var report: connections.value ?? {}
     readonly property string words: search.text.trim().toLowerCase()
     /** What the user has unfolded, which stays that way when it is read again. */
-    property var unfolded: ({})
+    property list<string> unfolded
+    /** What the user has folded of what the search unfolds. */
+    property list<string> folded
 
-    readonly property list<var> apps: (report.apps ?? []).map(app => {
+    readonly property var apps: (report.apps ?? []).map(app => {
         const name = app.name || i18nc("@info", "Unknown program");
         const named = name.toLowerCase().includes(words);
         return {id: `${app.key.kind}:${app.key.id}`, name: name, app: app, named: named,
             domains: named ? app.domains : app.domains.filter(domain => domain.name.includes(words))};
     }).filter(entry => entry.named || entry.domains.length > 0)
 
-    readonly property list<var> others: {
+    readonly property var others: {
         const found = (report.unmatched ?? []).filter(domain => domain.name.includes(words));
         return [
             {id: "blocked", title: i18nc("@title queries", "Blocked"), detail: i18nc("@info", "The filter did not give their address, so nobody could connect."), domains: found.filter(domain => domain.blocked)},
@@ -31,6 +33,19 @@ Page {
         ].filter(group => group.domains.length > 0);
     }
 
+    /** @param found whether it is unfolded because of the search */
+    function isUnfolded(id: string, found: bool): bool {
+        return found ? !folded.includes(id) : unfolded.includes(id);
+    }
+    function toggle(id: string, found: bool) {
+        const list = found ? folded : unfolded;
+        const at = list.indexOf(id);
+        if (at >= 0) {
+            list.splice(at, 1);
+        } else {
+            list.push(id);
+        }
+    }
     function clock(seconds: real): string {
         const time = new Date(seconds * 1000);
         return time.toDateString() === new Date().toDateString() ? time.toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
@@ -64,6 +79,7 @@ Page {
         return ["", app.route === "excluded" ? i18nc("@info status", "Left out of the VPN") : ""];
     }
 
+    onWordsChanged: folded = []
     title: Security.pageTitle("connections")
     actions: QQC2.Button {
         text: i18nc("@action:button", "Refresh")
@@ -157,37 +173,43 @@ Page {
         wrapMode: Text.Wrap
     }
     Repeater {
-        model: page.apps
+        model: page.apps.length // only how many, so that what changes in one does not make all of them again
         Expander {
             id: row
-            required property var modelData
-            readonly property var app: modelData.app
+            required property int index
+            readonly property var entry: page.apps[index] ?? {id: "", name: "", named: true, domains: [], app: {key: {}, domains: []}}
+            readonly property var app: entry.app
 
             icon: app.icon || fallbackIcon
             fallbackIcon: ({flatpak: "application-x-executable", desktop: "application-x-executable", program: "utilities-terminal"})[app.key.kind] ?? "system-run"
-            title: modelData.name
+            title: entry.name
             detail: page.describe(app)
             severity: page.route(app)[0]
             status: page.route(app)[1]
-            expanded: !modelData.named || (page.unfolded[modelData.id] ?? false)
-            onExpandedChanged: if (modelData.named) page.unfolded[modelData.id] = expanded
+            controlled: true
+            expanded: page.isUnfolded(entry.id, !entry.named)
+            onClicked: page.toggle(entry.id, !entry.named)
 
-            Note {
-                visible: Boolean(row.app.outside)
-                nested: true
-                title: i18nc("@title", "It has connected outside the VPN")
-                detail: i18nc("@info %1 is a time", "The last time, at %1. You have not left it out: look at its network settings, or leave it out if you want it that way.", page.clock(row.app.outside ?? 0))
-                action: i18nc("@action:button", "See the VPN")
-                where: "vpn"
-            }
-            Domains {
-                entries: row.expanded ? row.modelData.domains : []
-            }
-            SettingRow {
-                nested: true
-                visible: row.app.unnamed > 0
-                title: i18ncp("@info", "%1 address without a name", "%1 addresses without a name", row.app.unnamed)
-                detail: i18nc("@info", "It connected without asking for a domain, as P2P programs do.")
+            content: ColumnLayout {
+                spacing: 0
+
+                Note {
+                    visible: Boolean(row.app.outside)
+                    nested: true
+                    title: i18nc("@title", "It has connected outside the VPN")
+                    detail: i18nc("@info %1 is a time", "The last time, at %1. You have not left it out: look at its network settings, or leave it out if you want it that way.", page.clock(row.app.outside ?? 0))
+                    action: i18nc("@action:button", "See the VPN")
+                    where: "vpn"
+                }
+                Domains {
+                    entries: row.expanded ? row.entry.domains : []
+                }
+                SettingRow {
+                    nested: true
+                    visible: row.app.unnamed > 0
+                    title: i18ncp("@info", "%1 address without a name", "%1 addresses without a name", row.app.unnamed)
+                    detail: i18nc("@info", "It connected without asking for a domain, as P2P programs do.")
+                }
             }
         }
     }
@@ -197,21 +219,27 @@ Page {
         text: i18nc("@title:group", "Queries without an application")
     }
     Repeater {
-        model: page.others
+        model: page.others.length
         Expander {
             id: group
-            required property var modelData
-            readonly property bool review: modelData.domains.some(domain => domain.review)
+            required property int index
+            readonly property var entry: page.others[index] ?? {id: "", title: "", detail: "", domains: []}
+            readonly property bool review: entry.domains.some(domain => domain.review)
 
-            title: modelData.title
-            detail: modelData.detail
+            title: entry.title
+            detail: entry.detail
             severity: review ? "warning" : ""
-            status: review ? i18nc("@info status", "To review") : i18ncp("@info", "%1 domain", "%1 domains", modelData.domains.length)
-            expanded: page.words.length > 0 || (page.unfolded[modelData.id] ?? false)
-            onExpandedChanged: if (page.words.length === 0) page.unfolded[modelData.id] = expanded
+            status: review ? i18nc("@info status", "To review") : i18ncp("@info", "%1 domain", "%1 domains", entry.domains.length)
+            controlled: true
+            expanded: page.isUnfolded(entry.id, page.words.length > 0)
+            onClicked: page.toggle(entry.id, page.words.length > 0)
 
-            Domains {
-                entries: group.expanded ? group.modelData.domains : []
+            content: ColumnLayout {
+                spacing: 0
+
+                Domains {
+                    entries: group.expanded ? group.entry.domains : []
+                }
             }
         }
     }

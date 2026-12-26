@@ -31,39 +31,43 @@ ColumnLayout {
         status: !section.loaded ? "" : section.state.tetragon_active ? i18nc("@info status of a sensor", "Active")
             : section.state.tetragon_policy_installed ? i18nc("@info status of a sensor", "Stopped") : i18nc("@info status of a sensor", "Not installed")
 
-        SettingRow {
-            nested: true
-            title: i18nc("@label", "Service")
-            visible: Boolean(section.state.tetragon_active || section.state.tetragon_policy_installed)
+        content: ColumnLayout {
+            spacing: 0
 
-            QQC2.Button {
-                enabled: !Security.acting
-                text: section.state.tetragon_active ? i18nc("@action:button", "Stop") : i18nc("@action:button", "Start")
-                onClicked: Security.run(section.state.tetragon_active ? "stop-sensor" : "start-sensor")
+            SettingRow {
+                nested: true
+                title: i18nc("@label", "Service")
+                visible: Boolean(section.state.tetragon_active || section.state.tetragon_policy_installed)
+
+                QQC2.Button {
+                    enabled: !Security.acting
+                    text: section.state.tetragon_active ? i18nc("@action:button", "Stop") : i18nc("@action:button", "Start")
+                    onClicked: Security.run(section.state.tetragon_active ? "stop-sensor" : "start-sensor")
+                }
             }
-        }
-        SettingRow {
-            nested: true
-            title: i18nc("@option:check", "Block the accesses to the keyring, SSH and AWS")
-            detail: i18nc("@info", "It can close applications without saving their changes.")
+            SettingRow {
+                nested: true
+                title: i18nc("@option:check", "Block the accesses to the keyring, SSH and AWS")
+                detail: i18nc("@info", "It can close applications without saving their changes.")
 
-            SettingSwitch {
-                enabled: section.loaded && !Security.acting
-                on: section.state.config?.tetragon_enforce_sigkill ?? false
-                label: i18nc("@option:check", "Block the accesses to the keyring, SSH and AWS")
-                onSwitched: on => Security.act("set-detection", {name: "tetragon_enforce_sigkill", on: on})
+                SettingSwitch {
+                    enabled: section.loaded && !Security.acting
+                    on: section.state.config?.tetragon_enforce_sigkill ?? false
+                    label: i18nc("@option:check", "Block the accesses to the keyring, SSH and AWS")
+                    onSwitched: on => Security.act("set-detection", {name: "tetragon_enforce_sigkill", on: on})
+                }
             }
-        }
-        SettingRow {
-            nested: true
-            title: i18nc("@label", "Configuration of the sensor")
-            detail: section.enforceChanged ? i18nc("@info", "Apply it for the change to have an effect.") : ""
+            SettingRow {
+                nested: true
+                title: i18nc("@label", "Configuration of the sensor")
+                detail: section.enforceChanged ? i18nc("@info", "Apply it for the change to have an effect.") : ""
 
-            QQC2.Button {
-                enabled: section.loaded && !Security.acting
-                highlighted: section.enforceChanged
-                text: section.state.tetragon_policy_installed ? i18nc("@action:button", "Apply") : i18nc("@action:button", "Install")
-                onClicked: Security.run("apply-sensor")
+                QQC2.Button {
+                    enabled: section.loaded && !Security.acting
+                    highlighted: section.enforceChanged
+                    text: section.state.tetragon_policy_installed ? i18nc("@action:button", "Apply") : i18nc("@action:button", "Install")
+                    onClicked: Security.run("apply-sensor")
+                }
             }
         }
     }
@@ -128,11 +132,13 @@ ColumnLayout {
             onClicked: restarting.open()
         }
     }
-    Confirm {
+    Later {
         id: restarting
-        title: i18nc("@title:window", "Restart the computer?")
-        subtitle: i18nc("@info", "Save your work before going on.")
-        action: i18nc("@action:button", "Restart")
-        onConfirmed: Security.run("restart")
+        sourceComponent: Confirm {
+            title: i18nc("@title:window", "Restart the computer?")
+            subtitle: i18nc("@info", "Save your work before going on.")
+            action: i18nc("@action:button", "Restart")
+            onConfirmed: Security.run("restart")
+        }
     }
 }

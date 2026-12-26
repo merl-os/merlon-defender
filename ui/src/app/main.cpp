@@ -11,11 +11,47 @@
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QTimer>
+#include <dlfcn.h>
+#include <malloc.h>
+#include <thread>
 
 using namespace Qt::StringLiterals;
 
+namespace
+{
+/** Loads the drivers of the graphics card, which take longer than anything else, while the rest is prepared. */
+void loadGraphics()
+{
+    if (qEnvironmentVariable("QT_QUICK_BACKEND") == "software"_L1) {
+        return;
+    }
+    // Qt opens it by itself later. This only asks for what it can do, which is what loads the drivers.
+    if (void *egl = dlopen("libEGL.so.1", RTLD_LAZY)) {
+        using QueryString = const char *(*)(void *display, int name);
+        constexpr int extensions = 0x3055;
+        if (const auto query = reinterpret_cast<QueryString>(dlsym(egl, "eglQueryString"))) {
+            query(nullptr, extensions);
+        }
+    }
+}
+
+/** Uses less memory, at no cost that can be seen. */
+void saveMemory()
+{
+    // Otherwise each thread keeps for itself what it has used, and the threads of the engine come and go.
+    mallopt(M_ARENA_MAX, 2);
+    // Our pictures are small icons. By default there is room for one as large as the window.
+    for (const char *side : {"QSG_ATLAS_WIDTH", "QSG_ATLAS_HEIGHT"}) {
+        if (!qEnvironmentVariableIsSet(side)) {
+            qputenv(side, "512");
+        }
+    }
+}
+}
+
 int main(int argc, char **argv)
 {
+    saveMemory();
     KIconTheme::initTheme();
     // With QApplication, the platform theme of Plasma chooses the style of the controls: that of the global theme.
     QApplication app(argc, argv);
@@ -77,7 +113,8 @@ int main(int argc, char **argv)
         return app.exec();
     }
 
-    KDBusService service(KDBusService::Unique);
+    KDBusService service(KDBusService::Unique); // if there is another one, this one ends here
+    std::thread(loadGraphics).detach();
     Application application;
     if (!application.load()) {
         return 1;

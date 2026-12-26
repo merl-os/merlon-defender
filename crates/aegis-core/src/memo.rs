@@ -11,7 +11,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 /// Limits the error if something changes without touching the files.
-const FLATPAK_AGE: Duration = Duration::from_secs(600);
+const MAX_AGE: Duration = Duration::from_secs(600);
 
 /// Identity, size and dates of a file. `None` if it does not exist.
 pub(crate) type Stamp = Option<(u64, u64, u64, i64, i64, i64, i64)>;
@@ -81,7 +81,17 @@ pub fn flatpak_list(env: &dyn SystemEnv, options: &[&str]) -> Result<CmdOutput> 
         env.home_dir().join(".local/share/flatpak/.changed"),
         "/var/lib/flatpak/.changed".into(),
     ];
-    run(env, "flatpak", &args, &files, FLATPAK_AGE)
+    run(env, "flatpak", &args, &files, MAX_AGE)
+}
+
+/// `systemctl list-unit-files`, for which systemd reads every unit file. `folders` are the ones
+/// that hold them.
+pub(crate) fn unit_files(
+    env: &dyn SystemEnv,
+    args: &[&str],
+    folders: &[PathBuf],
+) -> Result<CmdOutput> {
+    run(env, "systemctl", args, folders, MAX_AGE)
 }
 
 /// Permissions that the user changed for one application.
@@ -91,7 +101,7 @@ pub(crate) fn flatpak_override(env: &dyn SystemEnv, id: &str) -> Result<CmdOutpu
         .join(".local/share/flatpak/overrides")
         .join(id);
     let args = ["override", "--user", "--show", id];
-    run(env, "flatpak", &args, &[file], FLATPAK_AGE)
+    run(env, "flatpak", &args, &[file], MAX_AGE)
 }
 
 /// The deployment that waits for the next boot, if there is one.

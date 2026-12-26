@@ -247,10 +247,7 @@ impl Shield for FirewallsShield {
 
         // 2. OpenSnitch daemon + UI
         let os_daemon = env.service_is_active("opensnitch.service", false);
-        let os_ui = env
-            .run_cmd("pgrep", &["-f", "opensnitch-ui"])
-            .map(|o| o.success)
-            .unwrap_or(false);
+        let os_ui = env.process_runs("opensnitch-ui");
         let rules_count = env
             .list_dir(Path::new("/etc/opensnitchd/rules"))
             .map(|v| v.len())

@@ -1815,8 +1815,11 @@ msgstr "Directorio personal no válido"
 msgid "Install the administration package of Security from a trusted source"
 msgstr "Instala el paquete de administración de Seguridad desde una fuente de confianza"
 
-msgid "Update the Polkit policy of Security"
-msgstr "Actualiza la política de Polkit de Seguridad"
+msgid "Restart the computer to finish updating Security"
+msgstr "Reinicia el equipo para terminar de actualizar Seguridad"
+
+msgid "The administration package of Security is from another version. Update it."
+msgstr "El paquete de administración de Seguridad es de otra versión. Actualízalo."
 
 msgid "Administration request too large"
 msgstr "Solicitud de administración demasiado grande"

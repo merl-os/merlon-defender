@@ -22,6 +22,7 @@ Application::Application(QObject *parent)
         m_activity.refresh();
     });
     KLocalization::setupLocalizedContext(&m_engine);
+    m_security.refresh(); // it is read while the window is prepared
 }
 
 bool Application::load()

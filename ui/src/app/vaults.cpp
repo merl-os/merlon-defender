@@ -34,9 +34,9 @@ QStringList Vaults::sessions() const
     return m_sessions;
 }
 
-QVariant Vaults::shown(const QVariant &answer) const
+QJsonObject Vaults::shown(const QJsonObject &answer) const
 {
-    return VaultView::from(QJsonObject::fromVariantMap(answer.toMap())).toVariantMap();
+    return VaultView::from(answer);
 }
 
 void Vaults::openPrivately(const QString &app)

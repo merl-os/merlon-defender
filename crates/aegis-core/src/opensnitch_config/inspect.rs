@@ -72,10 +72,7 @@ pub fn inspect_opensnitch_state_with_env(
         })
         .unwrap_or(false);
 
-    let ui_running = env
-        .run_cmd("pgrep", &["-f", "opensnitch-ui"])
-        .map(|o| o.success)
-        .unwrap_or(false);
+    let ui_running = env.process_runs("opensnitch-ui");
 
     let config_raw = env.read_file(Path::new(OPENSNITCH_CONFIG_PATH)).ok();
     let config_present = config_raw

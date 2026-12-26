@@ -15,16 +15,16 @@ PartedPage {
         {id: "plan", text: i18nc("@title:tab", "Hardening")},
     ]
 
-    FirmwarePart {
-        anchors.fill: parent
-        visible: page.part === "firmware"
+    Part {
+        current: page.part === "firmware"
+        sourceComponent: FirmwarePart {}
     }
-    ServicesPart {
-        anchors.fill: parent
-        visible: page.part === "services"
+    Part {
+        current: page.part === "services"
+        sourceComponent: ServicesPart {}
     }
-    PlanPart {
-        anchors.fill: parent
-        visible: page.part === "plan"
+    Part {
+        current: page.part === "plan"
+        sourceComponent: PlanPart {}
     }
 }

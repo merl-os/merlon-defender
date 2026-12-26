@@ -3,6 +3,7 @@ mod review;
 pub mod secure_boot;
 use crate::{l10n::tr, trf};
 pub use review::Review;
+pub(crate) use secure_boot::usual as usual_secure_boot;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},

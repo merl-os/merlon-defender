@@ -17,10 +17,10 @@ Page {
     readonly property bool paused: Boolean(state.blocky_service_active) && Boolean(state.has_lists) && state.blocky_blocking_enabled === false
     readonly property bool ready: dns.loaded && !state.read_only && !Security.acting
 
-    readonly property list<var> servers: choices.value?.servers ?? []
-    readonly property list<var> providers: choices.value?.providers ?? []
+    readonly property var servers: choices.value?.servers ?? []
+    readonly property var providers: choices.value?.providers ?? []
     readonly property var provider: providers.find(provider => provider.value === state.provider) ?? {}
-    readonly property list<var> levels: provider.levels ?? []
+    readonly property var levels: provider.levels ?? []
 
     /** What it says at the top: severity, title and detail. */
     readonly property var summary: {
@@ -69,7 +69,7 @@ Page {
     function change(list: string, entry: string, on: bool) {
         Security.act("change-dns-list", {list: list, entry: entry, on: on});
     }
-    function detailOf(list: list<var>, value: var): string {
+    function detailOf(list: var, value: var): string {
         return list.find(choice => choice.value === value)?.detail ?? "";
     }
 

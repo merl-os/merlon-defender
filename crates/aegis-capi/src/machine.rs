@@ -7,6 +7,7 @@ use serde_json::Value;
 /// `None` when it is not something of the system.
 pub fn dispatch(engine: &AegisEngine, method: &str, args: &Value) -> Option<Answer> {
     Some(match method {
+        "services" if args["loaded"] == true => to_json(services::collect_loaded_services()),
         "services" => to_json(engine.list_services()),
         "service-status" => {
             service(args).map(|(unit, scope)| services::service_status_detail(unit, scope).into())

@@ -8,17 +8,19 @@ import org.merlon.security.core
 ColumnLayout {
     id: part
 
-    readonly property list<var> services: report.value?.services ?? []
-    readonly property var summary: report.value?.summary ?? {}
+    /** The one with everything takes seconds. What is running is known at once. */
+    readonly property Source answer: report.loaded || !["active", "failed"].includes(kind.currentValue) ? report : loaded
+    readonly property var services: answer.value?.services ?? []
+    readonly property var summary: answer.value?.summary ?? {}
     readonly property string words: search.text.trim().toLowerCase()
-    readonly property list<var> kinds: [
+    readonly property var kinds: [
         {value: "active", text: i18nc("@item:inlistbox which services", "Running")},
         {value: "boot", text: i18nc("@item:inlistbox which services", "Start on their own")},
         {value: "security", text: i18nc("@item:inlistbox which services", "Of security")},
         {value: "failed", text: i18nc("@item:inlistbox which services", "Failed")},
         {value: "all", text: i18nc("@item:inlistbox which services", "All")},
     ]
-    readonly property list<var> shown: services.filter(service => (scope.currentValue === "" || service.scope === scope.currentValue)
+    readonly property var shown: services.filter(service => (scope.currentValue === "" || service.scope === scope.currentValue)
         && ({active: service.active_state === "active", boot: service.starts_on_boot, security: service.is_security_service, failed: service.active_state === "failed"}[kind.currentValue] ?? true)
         && (service.unit.toLowerCase().includes(words) || service.description.toLowerCase().includes(words)))
     /** The one that is unfolded. */
@@ -26,10 +28,17 @@ ColumnLayout {
 
     spacing: 0
 
+    Source {
+        id: loaded
+        method: "services"
+        parameters: ({loaded: true})
+        active: part.visible && !report.loaded
+    }
     EngineSource {
         id: report
         method: "services"
-        active: part.visible
+        // systemd answers one question at a time, and the short one goes first.
+        active: part.visible && (report.loaded || loaded.loaded || loaded.error.length > 0)
     }
 
     RowLayout {
@@ -72,7 +81,7 @@ ColumnLayout {
         Layout.margins: 8
         Layout.leftMargin: 32
         Layout.rightMargin: 32
-        text: !report.loaded ? i18nc("@info", "Reading the services…")
+        text: !part.answer.loaded ? i18nc("@info", "Reading the services…")
             : part.shown.length === 0 ? i18nc("@info", "No service matches")
             : [i18ncp("@info", "%1 service", "%1 services", part.shown.length),
                i18ncp("@info services", "%1 running", "%1 running", part.summary.active_count),

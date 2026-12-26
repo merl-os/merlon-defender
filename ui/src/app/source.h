@@ -1,9 +1,11 @@
 #pragma once
 
+#include <QJSValue>
+#include <QJsonValue>
 #include <QObject>
 #include <QQmlParserStatus>
 #include <QTimer>
-#include <QVariant>
+#include <QVariantMap>
 
 /** Something that the engine knows, for a page. It is read when the page is opened, and again while it is looked at. */
 class Source : public QObject, public QQmlParserStatus
@@ -17,8 +19,11 @@ class Source : public QObject, public QQmlParserStatus
     Q_PROPERTY(bool active MEMBER m_active WRITE setActive NOTIFY activeChanged)
     /** Milliseconds to read it again while it is active, or 0 to read it only once each time. */
     Q_PROPERTY(int interval MEMBER m_interval WRITE setInterval NOTIFY intervalChanged)
-    /** The last answer. It stays there while there is another on its way. */
-    Q_PROPERTY(QVariant value READ value NOTIFY changed)
+    /**
+     * The last answer. It stays there while there is another on its way. It is an object of JavaScript:
+     * a QVariant would be converted again, whole, each time that somebody looks at a part of it.
+     */
+    Q_PROPERTY(QJSValue value READ value NOTIFY changed)
     Q_PROPERTY(bool loaded READ isLoaded NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
 public:
@@ -28,7 +33,7 @@ public:
     void componentComplete() override;
     void setActive(bool active);
     void setInterval(int milliseconds);
-    QVariant value() const;
+    QJSValue value() const;
     bool isLoaded() const;
     QString error() const;
 
@@ -46,7 +51,8 @@ private:
 
     QString m_method;
     QVariantMap m_parameters;
-    QVariant m_value;
+    QJsonValue m_answer = QJsonValue::Undefined;
+    QJSValue m_value;
     QString m_error;
     QTimer m_timer;
     int m_interval = 0;

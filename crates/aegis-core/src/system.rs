@@ -14,7 +14,7 @@ use crate::{
     l10n::{mark, tr},
     trf,
 };
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 pub(crate) use transaction::Plan;
@@ -158,16 +158,33 @@ pub fn unavailable_reason() -> Option<String> {
     preflight(true).err().map(|e| e.to_string())
 }
 
+/// Whether one of the systems that are installed beside this one already has this policy.
+fn in_some_deployment(systems: &Path, policy: &str) -> bool {
+    let inside = |dir: &Path| std::fs::read_dir(dir).into_iter().flatten().flatten();
+    inside(systems)
+        .flat_map(|system| inside(&system.path().join("deploy")))
+        .any(|deployment| {
+            let file = deployment.path().join(POLICY.trim_start_matches('/'));
+            std::fs::read_to_string(file).is_ok_and(|text| text == policy)
+        })
+}
+
 pub(crate) fn preflight(prefer_pkexec: bool) -> Result<()> {
     sys::trusted_system_file(Path::new(HELPER), true).context(tr(
         "Install the administration package of Security from a trusted source",
     ))?;
     if prefer_pkexec || !Path::new("/usr/bin/sudo").exists() {
         sys::trusted_system_file(Path::new(POLICY), false)?;
-        ensure!(
-            std::fs::read_to_string(POLICY)? == policy_xml(),
-            tr("Update the Polkit policy of Security")
-        );
+        let policy = policy_xml();
+        if std::fs::read_to_string(POLICY)? != policy {
+            let staged = Path::new(crate::memo::STAGED_DEPLOYMENT).exists()
+                && in_some_deployment(Path::new("/ostree/deploy"), &policy);
+            bail!(if staged {
+                tr("Restart the computer to finish updating Security")
+            } else {
+                tr("The administration package of Security is from another version. Update it.")
+            });
+        }
     }
     Ok(())
 }
@@ -327,6 +344,25 @@ pub(crate) fn wait_for_blocky(env: &dyn SystemEnv, cfg: &crate::config::AegisCon
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_policy_that_waits_for_the_next_boot_is_found() {
+        let dir = tempfile::tempdir().unwrap();
+        for (deployment, policy) in [("a.0", "old"), ("b.0", "new")] {
+            let file = dir
+                .path()
+                .join("fedora/deploy")
+                .join(deployment)
+                .join(&POLICY[1..]);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, policy).unwrap();
+        }
+        std::fs::write(dir.path().join("fedora/deploy/b.0.origin"), "new").unwrap();
+        assert!(in_some_deployment(dir.path(), "new"));
+        assert!(!in_some_deployment(dir.path(), "newer"));
+        assert!(!in_some_deployment(&dir.path().join("none"), "new"));
+    }
+
     #[test]
     fn only_the_authorized_operation_is_accepted() {
         let valid = br#"{"operation":"mac-on"}"#;

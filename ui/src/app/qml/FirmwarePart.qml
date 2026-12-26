@@ -7,10 +7,10 @@ ScrollColumn {
     id: part
 
     readonly property var report: firmware.value ?? {}
-    readonly property list<var> checks: report.hsi_items ?? []
-    readonly property list<var> open: checks.filter(check => ["critical", "error", "warn", "unknown"].includes(check.status))
+    readonly property var checks: report.hsi_items ?? []
+    readonly property var open: checks.filter(check => ["critical", "error", "warn", "unknown"].includes(check.status))
         .sort((a, b) => order(a.status) - order(b.status))
-    readonly property list<var> settled: checks.filter(check => !open.includes(check))
+    readonly property var settled: checks.filter(check => !open.includes(check))
     readonly property var secureBoot: !report.secure_boot_enabled
         ? ["critical", i18nc("@info status", "Off"), i18nc("@info", "Turn it on in the settings of the board (UEFI).")]
         : report.setup_mode ? ["warning", i18nc("@info status", "Setup mode"), i18nc("@info", "The board lets anybody change the keys that it trusts.")]
@@ -103,25 +103,31 @@ ScrollColumn {
         title: i18nc("@title", "What is right")
         detail: i18ncp("@info", "%1 check", "%1 checks", part.settled.length)
 
-        Repeater {
-            model: part.settled.length
-            SettingRow {
-                required property int index
-                readonly property var check: part.settled[index] ?? {}
-                nested: true
-                title: check.title ?? ""
-                detail: check.detail ?? ""
-                severity: part.severityOf(check.status ?? "")
-                status: severity === "ok" ? i18nc("@info status", "Right") : i18nc("@info status", "Not applicable")
+        content: ColumnLayout {
+            spacing: 0
+
+            Repeater {
+                model: part.settled.length
+                SettingRow {
+                    required property int index
+                    readonly property var check: part.settled[index] ?? {}
+                    nested: true
+                    title: check.title ?? ""
+                    detail: check.detail ?? ""
+                    severity: part.severityOf(check.status ?? "")
+                    status: severity === "ok" ? i18nc("@info status", "Right") : i18nc("@info status", "Not applicable")
+                }
             }
         }
     }
 
-    Confirm {
+    Later {
         id: restarting
-        title: i18nc("@title:window", "Restart in the settings of the board?")
-        subtitle: i18nc("@info", "The computer restarts now. Save your work before going on.")
-        action: i18nc("@action:button", "Restart")
-        onConfirmed: Security.run("reboot-firmware")
+        sourceComponent: Confirm {
+            title: i18nc("@title:window", "Restart in the settings of the board?")
+            subtitle: i18nc("@info", "The computer restarts now. Save your work before going on.")
+            action: i18nc("@action:button", "Restart")
+            onConfirmed: Security.run("reboot-firmware")
+        }
     }
 }

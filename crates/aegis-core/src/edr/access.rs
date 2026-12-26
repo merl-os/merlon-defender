@@ -145,14 +145,18 @@ pub(super) fn evaluate_access(
     target_path: &str,
     home_str: &str,
 ) -> Option<EdrAlert> {
-    let now = Local::now().format("%H:%M:%S").to_string();
+    // Every rule is about something in the home folder, and most open files are not there.
+    if !target_path.starts_with(home_str) {
+        return None;
+    }
+    let now = || Local::now().format("%H:%M:%S").to_string();
 
     // 1. AEGIS-EDR-002: Unauthorized access to Aegis oo7 Master Wallet keyring
     let keyring_prefix = format!("{home_str}/.local/share/aegis/keyrings");
     if target_path.starts_with(&keyring_prefix) && !is_trusted_vault_helper(comm, exe) {
         return Some(EdrAlert {
             id: format!("edr-wallet-{pid}-{comm}"),
-            timestamp: now,
+            timestamp: now(),
             severity: Severity::Critical,
             source: EdrSource::LiveHeuristic,
             rule_id: "AEGIS-EDR-002".into(),
@@ -183,7 +187,7 @@ pub(super) fn evaluate_access(
             };
             return Some(EdrAlert {
                 id: format!("edr-xvault-{pid}-{victim_app}"),
-                timestamp: now,
+                timestamp: now(),
                 severity: Severity::Critical,
                 source: EdrSource::LiveHeuristic,
                 rule_id: "AEGIS-EDR-001".into(),
@@ -222,7 +226,7 @@ pub(super) fn evaluate_access(
     } {
         return Some(EdrAlert {
             id: format!("edr-cred-{pid}-{comm}"),
-            timestamp: now,
+            timestamp: now(),
             severity: if native_browser {
                 Severity::Warn
             } else {

@@ -73,6 +73,14 @@ fn flag(name: &str, guid: &str) -> Option<bool> {
     }
 }
 
+/// Whether Secure Boot is on, if nothing else about it has to be told.
+pub(crate) fn usual() -> Option<bool> {
+    if flag("SetupMode", GLOBAL)? {
+        return None;
+    }
+    flag("SecureBoot", GLOBAL)
+}
+
 fn state(
     efi: Option<bool>,
     setup: Option<bool>,

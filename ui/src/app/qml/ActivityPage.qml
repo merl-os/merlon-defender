@@ -10,7 +10,7 @@ PartedPage {
 
     signal opened(string page)
 
-    readonly property list<var> kinds: [
+    readonly property var kinds: [
         {value: "relevant", text: i18nc("@item:inlistbox which events", "Important")},
         {value: "alerts", text: i18nc("@item:inlistbox which events", "Alerts")},
         {value: "changes", text: i18nc("@item:inlistbox which events", "Changes")},
@@ -172,20 +172,24 @@ PartedPage {
             : !Activity.history ? i18nc("@info", "Nothing pending. What you dismiss stays in the history.")
             : i18nc("@info", "Nothing has happened yet")
     }
-    Confirm {
+    Later {
         id: clearing
-        title: i18nc("@title:window", "Clear the history?")
-        subtitle: i18nc("@info", "The alerts that you dismissed, the notices and the changes will be deleted. What is pending stays. What the DNS filter and the firewall write is read from the system and stays.")
-        action: i18nc("@action:button", "Clear")
-        onConfirmed: Activity.clear()
+        sourceComponent: Confirm {
+            title: i18nc("@title:window", "Clear the history?")
+            subtitle: i18nc("@info", "The alerts that you dismissed, the notices and the changes will be deleted. What is pending stays. What the DNS filter and the firewall write is read from the system and stays.")
+            action: i18nc("@action:button", "Clear")
+            onConfirmed: Activity.clear()
+        }
     }
-    Confirm {
+    Later {
         id: ending
         property string eventId
         property string process
-        title: i18nc("@title:window %1 is a program", "End %1?", process)
-        subtitle: i18nc("@info", "It closes at once, and what it had not saved is lost.")
-        action: i18nc("@action:button", "End process")
-        onConfirmed: Activity.endProcess(eventId)
+        sourceComponent: Confirm {
+            title: i18nc("@title:window %1 is a program", "End %1?", ending.process)
+            subtitle: i18nc("@info", "It closes at once, and what it had not saved is lost.")
+            action: i18nc("@action:button", "End process")
+            onConfirmed: Activity.endProcess(ending.eventId)
+        }
     }
 }

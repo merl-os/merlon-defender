@@ -12,8 +12,8 @@ ScrollColumn {
     required property var state
     readonly property bool wallet: state.wallet?.initialized ?? false
     readonly property string words: search.text.trim().toLowerCase()
-    readonly property list<var> apps: state.apps ?? []
-    readonly property list<var> shown: apps.filter(app =>
+    readonly property var apps: state.apps ?? []
+    readonly property var shown: apps.filter(app =>
         ({encrypted: app.encrypted, plain: !app.encrypted, recommended: app.recommended}[kind.currentValue] ?? true)
         && `${app.title} ${app.id}`.toLowerCase().includes(words))
     /** Those that are unfolded, which stay that way although the list changes. */
@@ -87,24 +87,28 @@ ScrollColumn {
         }
     }
 
-    AskPassword {
+    Later {
         id: encrypting
         property var app: ({})
-        title: i18nc("@title:window %1 is an application", "Encrypt %1", app.title ?? "")
-        subtitle: part.wallet ? i18nc("@info", "Close the application before going on. Its data is moved to a vault with a key of its own, which is kept in your wallet.")
-            : i18nc("@info", "Close the application before going on. Its data is moved to a vault with a key of its own. You do not have a wallet to keep it yet: choose its master key.")
-        passwordLabel: part.wallet ? i18nc("@info:placeholder", "Master key") : ""
-        newLabel: part.wallet ? "" : i18nc("@info:placeholder", "New master key")
-        action: i18nc("@action:button", "Encrypt")
-        onGiven: (name, password, renewed) => Security.act("encrypt-app", {app: app.id, password: password || renewed})
+        sourceComponent: AskPassword {
+            title: i18nc("@title:window %1 is an application", "Encrypt %1", encrypting.app.title ?? "")
+            subtitle: part.wallet ? i18nc("@info", "Close the application before going on. Its data is moved to a vault with a key of its own, which is kept in your wallet.")
+                : i18nc("@info", "Close the application before going on. Its data is moved to a vault with a key of its own. You do not have a wallet to keep it yet: choose its master key.")
+            passwordLabel: part.wallet ? i18nc("@info:placeholder", "Master key") : ""
+            newLabel: part.wallet ? "" : i18nc("@info:placeholder", "New master key")
+            action: i18nc("@action:button", "Encrypt")
+            onGiven: (name, password, renewed) => Security.act("encrypt-app", {app: encrypting.app.id, password: password || renewed})
+        }
     }
-    AskPassword {
+    Later {
         id: decrypting
         property var app: ({})
-        title: i18nc("@title:window %1 is an application", "Remove the encryption of %1?", app.title ?? "")
-        subtitle: i18nc("@info", "Close the application before going on. Its data goes back to its folder, where any program can read it.")
-        passwordLabel: part.wallet ? i18nc("@info:placeholder", "Master key") : i18nc("@info:placeholder", "Password of the vault")
-        action: i18nc("@action:button", "Remove encryption")
-        onGiven: (name, password) => Security.act("decrypt-app", {app: app.id, password: password})
+        sourceComponent: AskPassword {
+            title: i18nc("@title:window %1 is an application", "Remove the encryption of %1?", decrypting.app.title ?? "")
+            subtitle: i18nc("@info", "Close the application before going on. Its data goes back to its folder, where any program can read it.")
+            passwordLabel: part.wallet ? i18nc("@info:placeholder", "Master key") : i18nc("@info:placeholder", "Password of the vault")
+            action: i18nc("@action:button", "Remove encryption")
+            onGiven: (name, password) => Security.act("decrypt-app", {app: decrypting.app.id, password: password})
+        }
     }
 }

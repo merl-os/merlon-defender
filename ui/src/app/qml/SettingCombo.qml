@@ -6,7 +6,7 @@ QQC2.ComboBox {
     id: control
 
     /** Each one with its value and its text. */
-    property list<var> choices
+    property var choices: []
     property var value
     /** Name of the setting, for screen readers. */
     property string label

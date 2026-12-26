@@ -20,9 +20,18 @@ FocusScope {
     property bool expanded: false
     /** Whoever uses it decides when it unfolds. */
     property bool controlled: false
+    /** What it shows when it unfolds. It is made then, and stays. */
+    property Component content
     signal clicked()
-    default property alias content: body.data
 
+    function make() {
+        if (expanded) {
+            body.active = true;
+        }
+    }
+
+    onExpandedChanged: make()
+    Component.onCompleted: make()
     Layout.fillWidth: true
     implicitHeight: head.height + (expanded ? body.implicitHeight + 8 : 0)
 
@@ -76,11 +85,12 @@ FocusScope {
             }
         }
     }
-    ColumnLayout {
+    Loader {
         id: body
         anchors { top: head.bottom; left: parent.left; right: parent.right; leftMargin: expander.nested || head.glyph ? 20 : 0 }
+        active: false
         visible: expander.expanded
-        spacing: 0
+        sourceComponent: expander.content
     }
     Rectangle {
         anchors { top: head.bottom; left: parent.left; right: parent.right }

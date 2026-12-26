@@ -2,13 +2,14 @@ use super::creation::prompt_password_with_env;
 use super::filesystem::{
     dir_is_non_empty, find_external_vault_symlinks, strip_vault_entries_from_flatpak_override,
 };
-use super::inventory::list_flatpak_apps_with_env;
+use super::inventory::list_briefly;
 use super::journal::{self, Journal, Swap};
 use super::launchers::configure_launch;
 use super::migration::{self, Migration};
 use super::plasma::is_path_mounted_with_env;
 use super::registration::{notify_kde_vault_daemon, register_in_plasmavaultrc_with_env};
 use super::validation::validate_flatpak_id;
+use crate::config::AegisConfig;
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;
 use crate::wallet;
@@ -55,7 +56,7 @@ pub fn encrypt_flatpak_app_with_env(
         };
     }
 
-    let friendly_name = list_flatpak_apps_with_env(env)
+    let friendly_name = list_briefly(&AegisConfig::load_with_env(env), env)
         .into_iter()
         .find(|a| a.app_id == app_id)
         .map(|a| a.name)

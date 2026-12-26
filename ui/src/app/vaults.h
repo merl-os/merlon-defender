@@ -1,8 +1,8 @@
 #pragma once
 
+#include <QJsonObject>
 #include <QObject>
 #include <QStringList>
-#include <QVariant>
 
 /** What the page of the vaults needs besides what the engine answers. */
 class Vaults : public QObject
@@ -15,7 +15,7 @@ public:
 
     QStringList sessions() const;
     /** What the engine answers, ready to be shown (vaultview.h). */
-    Q_INVOKABLE QVariant shown(const QVariant &answer) const;
+    Q_INVOKABLE QJsonObject shown(const QJsonObject &answer) const;
     /** Opens an application with its vault mounted only for it. The session goes on although this window is closed. */
     Q_INVOKABLE void openPrivately(const QString &app);
 

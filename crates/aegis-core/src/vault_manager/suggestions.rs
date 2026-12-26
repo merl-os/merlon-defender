@@ -1,4 +1,4 @@
-use super::inventory::list_flatpak_apps_for_config_with_env;
+use super::inventory::{complete, list_briefly};
 use super::validation::validate_flatpak_id;
 use super::{FlatpakAppVaultInfo, FlatpakVaultMode, VaultSuggestionPrefs};
 use crate::config::AegisConfig;
@@ -111,7 +111,8 @@ pub fn reset_flatpak_suggestion_with_env(
 }
 
 /// Returns installed Flatpaks that are recommended to encrypt, currently unprotected,
-/// and have NOT been dismissed by the user ("Don't remind me again").
+/// and have NOT been dismissed by the user ("Don't remind me again"). The watchdog asks every
+/// minute, so their sizes and whether they run stay empty until [`complete_suggestions`].
 pub fn pending_vault_suggestions(cfg: &AegisConfig) -> Vec<FlatpakAppVaultInfo> {
     pending_vault_suggestions_with_env(cfg, &RealEnv)
 }
@@ -120,7 +121,7 @@ pub fn pending_vault_suggestions_with_env(
     cfg: &AegisConfig,
     env: &dyn SystemEnv,
 ) -> Vec<FlatpakAppVaultInfo> {
-    list_flatpak_apps_for_config_with_env(cfg, env)
+    list_briefly(cfg, env)
         .into_iter()
         .filter(|app| {
             matches!(app.mode, FlatpakVaultMode::Unprotected)
@@ -128,4 +129,9 @@ pub fn pending_vault_suggestions_with_env(
                 && !app.suggestion_dismissed
         })
         .collect()
+}
+
+/// Fills in how much each of the suggested applications keeps, and whether it runs.
+pub fn complete_suggestions(apps: &mut [FlatpakAppVaultInfo]) {
+    complete(apps, &RealEnv);
 }

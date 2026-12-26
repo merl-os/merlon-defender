@@ -12,8 +12,8 @@ Item {
     readonly property var state: sensors.value ?? {}
     readonly property var config: state.config ?? {}
     readonly property list<string> allowed: config.ignored_processes ?? []
-    readonly property list<var> problems: Security.pending.filter(entry => entry.page === "edr")
-    readonly property list<var> detections: [
+    readonly property var problems: Security.pending.filter(entry => entry.page === "edr")
+    readonly property var detections: [
         {id: "rule_cross_vault", title: i18nc("@option:check detection", "Data of other applications"), detail: i18nc("@info detection", "An application tries to read the vault of another one.")},
         {id: "rule_wallet_access", title: i18nc("@option:check detection", "Password wallet"), detail: i18nc("@info detection", "A program without permission reads the wallet of Security.")},
         {id: "rule_fileless_exec", title: i18nc("@option:check detection", "Hidden programs"), detail: i18nc("@info detection", "A program runs from memory or from a file that has been deleted.")},
@@ -105,24 +105,28 @@ Item {
                 onClicked: allowing.open()
             }
 
-            Repeater {
-                model: page.allowed
-                SettingRow {
-                    id: program
-                    required property string modelData
-                    nested: true
-                    title: modelData
+            content: ColumnLayout {
+                spacing: 0
 
-                    QQC2.Button {
-                        enabled: !Security.acting
-                        text: i18nc("@action:button", "Remove")
-                        onClicked: Security.act("forbid-process", {name: program.modelData})
+                Repeater {
+                    model: page.allowed
+                    SettingRow {
+                        id: program
+                        required property string modelData
+                        nested: true
+                        title: modelData
+
+                        QQC2.Button {
+                            enabled: !Security.acting
+                            text: i18nc("@action:button", "Remove")
+                            onClicked: Security.act("forbid-process", {name: program.modelData})
+                        }
                     }
                 }
-            }
-            SettingRow {
-                nested: true
-                detail: i18nc("@info", "This only silences the alerts. What can read the browser data is chosen below, in its shield.")
+                SettingRow {
+                    nested: true
+                    detail: i18nc("@info", "This only silences the alerts. What can read the browser data is chosen below, in its shield.")
+                }
             }
         }
 
@@ -164,15 +168,18 @@ Item {
         onActivated: page.keys = false
     }
 
-    AskText {
+    Later {
         id: allowing
-        title: i18nc("@title:window", "Allow a program")
-        subtitle: i18nc("@info", "Write the name of its process. Security will no longer give alerts about it.")
-        placeholder: i18nc("@info:placeholder", "For example, backup-tool")
-        action: i18nc("@action:button", "Allow")
-        onGiven: text => Security.act("allow-process", {name: text})
+        sourceComponent: AskText {
+            title: i18nc("@title:window", "Allow a program")
+            subtitle: i18nc("@info", "Write the name of its process. Security will no longer give alerts about it.")
+            placeholder: i18nc("@info:placeholder", "For example, backup-tool")
+            action: i18nc("@action:button", "Allow")
+            onGiven: text => Security.act("allow-process", {name: text})
+        }
     }
-    SelfTest {
+    Later {
         id: test
+        sourceComponent: SelfTest {}
     }
 }

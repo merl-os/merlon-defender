@@ -41,8 +41,7 @@ FocusScope {
         expanded: root.unfolded
         onClicked: root.toggled()
 
-        Loader {
-            Layout.fillWidth: true
+        content: Loader {
             active: root.unfolded && root.service !== null
             sourceComponent: ColumnLayout {
                 spacing: 8

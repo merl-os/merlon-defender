@@ -36,8 +36,6 @@ QQC2.ApplicationWindow {
     minimumHeight: 420
     title: i18nc("@title:window", "Security")
 
-    Component.onCompleted: Security.refresh()
-
     Shortcut {
         sequences: [StandardKey.Refresh]
         onActivated: {
@@ -80,65 +78,14 @@ QQC2.ApplicationWindow {
                     id: place
                     required property var modelData
                     anchors.fill: parent
-                    active: window.visited.includes(modelData.id)
                     visible: window.page === modelData.id
-                    sourceComponent: ({
-                        activity: activityPage,
-                        edr: protectionPage,
-                        connections: connectionsPage,
-                        dns: dnsPage,
-                        vpn: vpnPage,
-                        opensnitch: firewallPage,
-                        system: systemPage,
-                        vaults: vaultsPage,
-                    })[modelData.id]
+                    // By its file, so that what only a page needs is not read when the window opens.
+                    source: window.visited.includes(modelData.id) ? `${modelData.file}.qml` : ""
 
-                    Component {
-                        id: activityPage
-                        ActivityPage {
-                            onOpened: page => window.open(page)
-                        }
-                    }
-                    Component {
-                        id: protectionPage
-                        ProtectionPage {
-                            onOpened: page => window.open(page)
-                        }
-                    }
-                    Component {
-                        id: connectionsPage
-                        ConnectionsPage {
-                            onOpened: page => window.open(page)
-                        }
-                    }
-                    Component {
-                        id: dnsPage
-                        DnsPage {
-                            onOpened: page => window.open(page)
-                        }
-                    }
-                    Component {
-                        id: vpnPage
-                        VpnPage {
-                            onOpened: page => window.open(page)
-                        }
-                    }
-                    Component {
-                        id: firewallPage
-                        FirewallPage {
-                            onOpened: page => window.open(page)
-                        }
-                    }
-                    Component {
-                        id: systemPage
-                        SystemPage {
-                            onOpened: page => window.open(page)
-                        }
-                    }
-                    Component {
-                        id: vaultsPage
-                        VaultsPage {
-                            onOpened: page => window.open(page)
+                    Connections {
+                        target: place.item
+                        function onOpened(page) {
+                            window.open(page);
                         }
                     }
                 }

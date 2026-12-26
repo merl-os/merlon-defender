@@ -159,40 +159,45 @@ ScrollColumn {
         }
     }
 
-    AskPassword {
+    Later {
         id: making
-        title: i18nc("@title:window", "Set up the wallet")
-        subtitle: i18nc("@info", "Choose a master key to protect those of your vaults. If you forget it, nobody can recover it.")
-        newLabel: i18nc("@info:placeholder", "New master key")
-        action: i18nc("@action:button", "Set up")
-        onGiven: (name, password, renewed) => Security.act("create-wallet", {password: renewed})
+        sourceComponent: AskPassword {
+            title: i18nc("@title:window", "Set up the wallet")
+            subtitle: i18nc("@info", "Choose a master key to protect those of your vaults. If you forget it, nobody can recover it.")
+            newLabel: i18nc("@info:placeholder", "New master key")
+            action: i18nc("@action:button", "Set up")
+            onGiven: (name, password, renewed) => Security.act("create-wallet", {password: renewed})
+        }
     }
-    AskPassword {
+    Later {
         id: changing
-        title: i18nc("@title:window", "Change the master key")
-        subtitle: i18nc("@info", "The key of each vault stays the same.")
-        passwordLabel: i18nc("@info:placeholder", "Current master key")
-        newLabel: i18nc("@info:placeholder", "New master key")
-        action: i18nc("@action:button", "Change")
-        onGiven: (name, password, renewed) => Security.act("change-wallet-password", {password: password, "new": renewed})
+        sourceComponent: AskPassword {
+            title: i18nc("@title:window", "Change the master key")
+            subtitle: i18nc("@info", "The key of each vault stays the same.")
+            passwordLabel: i18nc("@info:placeholder", "Current master key")
+            newLabel: i18nc("@info:placeholder", "New master key")
+            action: i18nc("@action:button", "Change")
+            onGiven: (name, password, renewed) => Security.act("change-wallet-password", {password: password, "new": renewed})
+        }
     }
-    AskPassword {
+    Later {
         id: linking
-        title: i18nc("@title:window", "Link the wallet to the desktop")
-        subtitle: i18nc("@info", "The keyring of the desktop will keep the master key. Other applications that can read the keyring could read it. Then you can choose which vaults to open when the session is unlocked.")
-        passwordLabel: i18nc("@info:placeholder", "Master key")
-        action: i18nc("@action:button", "Link")
-        onGiven: (name, password) => Security.act("link-wallet", {password: password})
+        sourceComponent: AskPassword {
+            title: i18nc("@title:window", "Link the wallet to the desktop")
+            subtitle: i18nc("@info", "The keyring of the desktop will keep the master key. Other applications that can read the keyring could read it. Then you can choose which vaults to open when the session is unlocked.")
+            passwordLabel: i18nc("@info:placeholder", "Master key")
+            action: i18nc("@action:button", "Link")
+            onGiven: (name, password) => Security.act("link-wallet", {password: password})
+        }
     }
 
     /** What is done with the file that is chosen, always after asking for its password. */
-    component CopyDialog: AskPassword {
-        property url file
-        readonly property string path: decodeURIComponent(String(file).replace(/^file:\/\//, ""))
+    component CopyDialog: Later {
+        property string path
 
         function ask(chosen: url) {
             if (String(chosen).startsWith("file:///")) {
-                file = chosen;
+                path = decodeURIComponent(String(chosen).replace(/^file:\/\//, ""));
                 open();
             } else {
                 Security.tell(i18nc("@info", "Choose a file of this computer, or of a device that is connected to it."), true);
@@ -201,58 +206,74 @@ ScrollColumn {
     }
     CopyDialog {
         id: exporting
-        title: i18nc("@title:window", "Make a copy of the keys")
-        subtitle: i18nc("@info", "Choose a password for the copy, other than the master key. Without it, the keys cannot be recovered.")
-        passwordLabel: i18nc("@info:placeholder", "Current master key")
-        newLabel: i18nc("@info:placeholder", "Password of the copy")
-        action: i18nc("@action:button", "Make the copy")
-        onGiven: (name, password, renewed) => Security.act("export-wallet", {path: path, password: password, "new": renewed})
+        sourceComponent: AskPassword {
+            title: i18nc("@title:window", "Make a copy of the keys")
+            subtitle: i18nc("@info", "Choose a password for the copy, other than the master key. Without it, the keys cannot be recovered.")
+            passwordLabel: i18nc("@info:placeholder", "Current master key")
+            newLabel: i18nc("@info:placeholder", "Password of the copy")
+            action: i18nc("@action:button", "Make the copy")
+            onGiven: (name, password, renewed) => Security.act("export-wallet", {path: exporting.path, password: password, "new": renewed})
+        }
     }
     CopyDialog {
         id: checking
-        title: i18nc("@title:window", "Check the copy")
-        subtitle: i18nc("@info", "Every key in it is tried.")
-        passwordLabel: i18nc("@info:placeholder", "Password of the copy")
-        action: i18nc("@action:button", "Check")
-        onGiven: (name, password) => Security.act("check-wallet-copy", {path: path, password: password})
+        sourceComponent: AskPassword {
+            title: i18nc("@title:window", "Check the copy")
+            subtitle: i18nc("@info", "Every key in it is tried.")
+            passwordLabel: i18nc("@info:placeholder", "Password of the copy")
+            action: i18nc("@action:button", "Check")
+            onGiven: (name, password) => Security.act("check-wallet-copy", {path: checking.path, password: password})
+        }
     }
     CopyDialog {
         id: restoring
-        title: part.made ? i18nc("@title:window", "Replace the wallet?") : i18nc("@title:window", "Recover the wallet")
-        subtitle: part.made ? i18nc("@info", "The wallet that you have is replaced, and its file is kept, encrypted. The data of the vaults is not touched. Choose a master key other than the password of the copy.")
-            : i18nc("@info", "Choose a master key other than the password of the copy. The encrypted folders of the vaults are kept separately.")
-        passwordLabel: i18nc("@info:placeholder", "Password of the copy")
-        newLabel: i18nc("@info:placeholder", "New master key")
-        action: part.made ? i18nc("@action:button", "Replace") : i18nc("@action:button", "Recover")
-        onGiven: (name, password, renewed) => Security.act("restore-wallet", {path: path, password: password, "new": renewed, replace: part.made})
+        sourceComponent: AskPassword {
+            title: part.made ? i18nc("@title:window", "Replace the wallet?") : i18nc("@title:window", "Recover the wallet")
+            subtitle: part.made ? i18nc("@info", "The wallet that you have is replaced, and its file is kept, encrypted. The data of the vaults is not touched. Choose a master key other than the password of the copy.")
+                : i18nc("@info", "Choose a master key other than the password of the copy. The encrypted folders of the vaults are kept separately.")
+            passwordLabel: i18nc("@info:placeholder", "Password of the copy")
+            newLabel: i18nc("@info:placeholder", "New master key")
+            action: part.made ? i18nc("@action:button", "Replace") : i18nc("@action:button", "Recover")
+            onGiven: (name, password, renewed) => Security.act("restore-wallet", {path: restoring.path, password: password, "new": renewed, replace: part.made})
+        }
     }
-    FileDialog {
+    Later {
         id: saving
-        title: i18nc("@title:window", "Make a copy of the keys")
-        fileMode: FileDialog.SaveFile
-        defaultSuffix: "keyring"
-        nameFilters: [i18nc("@item:inlistbox kind of file", "Copies of the wallet (%1)", "*.keyring")]
-        onAccepted: exporting.ask(selectedFile)
+        sourceComponent: FileDialog {
+            title: i18nc("@title:window", "Make a copy of the keys")
+            fileMode: FileDialog.SaveFile
+            defaultSuffix: "keyring"
+            nameFilters: [i18nc("@item:inlistbox kind of file", "Copies of the wallet (%1)", "*.keyring")]
+            onAccepted: exporting.ask(selectedFile)
+        }
     }
-    FileDialog {
+    Later {
         id: choosing
-        property var next: null
-        function choose(dialog) {
+        property Later next
+        function choose(dialog: Later) {
             next = dialog;
             open();
         }
-        title: i18nc("@title:window", "Choose the copy")
-        nameFilters: [i18nc("@item:inlistbox kind of file", "Copies of the wallet (%1)", "*.keyring"), i18nc("@item:inlistbox kind of file", "All files (%1)", "*")]
-        onAccepted: next.ask(selectedFile)
+        sourceComponent: FileDialog {
+            title: i18nc("@title:window", "Choose the copy")
+            nameFilters: [i18nc("@item:inlistbox kind of file", "Copies of the wallet (%1)", "*.keyring"), i18nc("@item:inlistbox kind of file", "All files (%1)", "*")]
+            onAccepted: choosing.next.ask(selectedFile)
+        }
     }
-    Kirigami.PromptDialog {
+    Later {
         id: told
+        property string heading
+        property string text
         function show(heading: string, text: string) {
-            title = heading;
-            subtitle = text;
+            told.heading = heading;
+            told.text = text;
             open();
         }
-        standardButtons: Kirigami.Dialog.Close
-        showCloseButton: false
+        sourceComponent: Kirigami.PromptDialog {
+            title: told.heading
+            subtitle: told.text
+            standardButtons: Kirigami.Dialog.Close
+            showCloseButton: false
+        }
     }
 }
