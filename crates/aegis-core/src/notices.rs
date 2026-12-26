@@ -27,10 +27,18 @@ pub struct Notice {
     pub check_id: Option<String>,
     #[serde(default)]
     pub resolved_at: Option<i64>,
+    /// Dismissed, so it is only in the history.
     #[serde(default)]
     pub read: bool,
     #[serde(default)]
     pub edr_ids: Vec<String>,
+}
+
+impl Notice {
+    /// Whether it waits for somebody: neither dismissed nor solved.
+    pub fn pending(&self) -> bool {
+        self.review && !self.read && self.resolved_at.is_none()
+    }
 }
 
 /// Runtime directory used exclusively for the live foreground notification socket.
@@ -120,8 +128,13 @@ pub fn save(dir: &Path, notice: Notice) -> io::Result<()> {
     let lock = fs::File::open(dir)?;
     lock.lock()?;
     let mut items = read(dir)?;
-    items.insert(0, notice);
-    items.truncate(LOG_LIMIT);
+    let place = items.partition_point(|item| item.time > notice.time);
+    items.insert(place, notice);
+    // The history gives way first, so that nothing pending goes away by itself.
+    while items.len() > LOG_LIMIT {
+        let oldest = items.iter().rposition(|item| !item.pending());
+        items.remove(oldest.unwrap_or(items.len() - 1));
+    }
     crate::local_file::replace(&dir.join(EVENTS_FILE), &serde_json::to_vec(&items)?)
 }
 
@@ -175,7 +188,7 @@ pub fn mark_read(dir: &Path, times: &[i64], read_state: bool) -> io::Result<Vec<
     Ok(items)
 }
 
-/// Clears all persisted log entries in `dir` and removes legacy `incidents.json` if present.
+/// Clears the history in `dir`, but not what is pending, and removes legacy `incidents.json` if present.
 pub fn clear(dir: &Path) -> io::Result<()> {
     fs::DirBuilder::new()
         .recursive(true)
@@ -183,7 +196,9 @@ pub fn clear(dir: &Path) -> io::Result<()> {
         .create(dir)?;
     let lock = fs::File::open(dir)?;
     lock.lock()?;
-    crate::local_file::replace(&dir.join(EVENTS_FILE), b"[]")?;
+    let mut items = read(dir).unwrap_or_default();
+    items.retain(Notice::pending);
+    crate::local_file::replace(&dir.join(EVENTS_FILE), &serde_json::to_vec(&items)?)?;
     let legacy_incidents = dir.join("incidents.json");
     if legacy_incidents.exists() {
         let _ = fs::remove_file(legacy_incidents);
@@ -191,7 +206,7 @@ pub fn clear(dir: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Clears the persisted event log and any legacy runtime `recent.json` file.
+/// Clears the persisted history and any legacy runtime `recent.json` file.
 pub fn clear_default() -> io::Result<()> {
     if let Some(state_dir) = state_directory() {
         clear(&state_dir)?;
@@ -262,6 +277,46 @@ mod tests {
         assert!(read(&dir).unwrap().is_empty());
         assert!(!dir.join("incidents.json").exists());
 
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn what_is_pending_is_neither_cleared_nor_pushed_out() {
+        let dir = std::env::temp_dir().join(format!("aegis-pending-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let notice = |time, review, read| Notice {
+            title: "DNS".into(),
+            body: String::new(),
+            page: "dns".into(),
+            critical: false,
+            review,
+            rules: Vec::new(),
+            details: String::new(),
+            time,
+            check_id: None,
+            resolved_at: None,
+            read,
+            edr_ids: Vec::new(),
+        };
+        let times =
+            |dir: &Path| -> Vec<i64> { read(dir).unwrap().iter().map(|item| item.time).collect() };
+        save(&dir, notice(1, true, false)).unwrap();
+        save(&dir, notice(3, false, false)).unwrap();
+        // One that is saved when it is dismissed goes to its place.
+        save(&dir, notice(2, true, true)).unwrap();
+        assert_eq!(times(&dir), [3, 2, 1]);
+        for time in 0..LOG_LIMIT as i64 {
+            save(&dir, notice(10 + time, false, false)).unwrap();
+        }
+        let kept = times(&dir);
+        assert_eq!(kept.len(), LOG_LIMIT);
+        assert_eq!(kept[LOG_LIMIT - 2..], [11, 1]);
+
+        clear(&dir).unwrap();
+        assert_eq!(times(&dir), [1]);
+        mark_read(&dir, &[1], true).unwrap();
+        clear(&dir).unwrap();
+        assert!(times(&dir).is_empty());
         fs::remove_dir_all(&dir).unwrap();
     }
 

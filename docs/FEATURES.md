@@ -191,7 +191,8 @@ offers to encrypt them or never ask again (`~/.config/aegis/vault-suggestions.js
   - Watches `rpm-ostree`/`bootc` and Flatpak updates, NVIDIA mismatches between host and Flatpak, Blocky, degraded shields, vault suggestions and
     critical EDR alerts, and takes care of the clipboard and Bluetooth timers.
 - **Interface** (`aegis-ui`, C++20, Qt 6 and Kirigami): a single-instance app (`io.aegis.ControlCenter`) with the layout of Windows 11. Its controls,
-  colours and fonts are those of the global theme of Plasma. It has `--page <section>` navigation and `--toggle` to minimise and restore. It reaches
-  `aegis-core` through a small C library (`crates/aegis-capi`), so that no logic is duplicated.
+  colours and fonts are those of the global theme of Plasma. "Activity and alerts" shows what nobody has dismissed yet; what is dismissed, or solved
+  by itself, goes to its history. It has `--page <section>` navigation and `--toggle` to minimise and restore. It reaches `aegis-core` through a small
+  C library (`crates/aegis-capi`), so that no logic is duplicated.
 - **Isolated development container** (`.devcontainer/` and `scripts/dev-container.sh`): mounts **only the repository** in `/workspace`, without
   `$HOME`, vaults or D-Bus, with `--cap-drop=ALL`, `no-new-privileges` and an `--offline` mode.

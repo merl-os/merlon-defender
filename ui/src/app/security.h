@@ -19,7 +19,7 @@ class Security : public QObject
     Q_PROPERTY(QString severity READ severity NOTIFY changed)
     Q_PROPERTY(QString title READ title NOTIFY changed)
     Q_PROPERTY(QString subtitle READ subtitle NOTIFY changed)
-    /** Checks and unread alerts that need attention. */
+    /** Checks and pending alerts that need attention. */
     Q_PROPERTY(QVariantList pending READ pending NOTIFY changed)
     Q_PROPERTY(QVariantList areas READ areas NOTIFY changed)
     /** The last things that happened. */

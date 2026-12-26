@@ -56,10 +56,6 @@ msgid "Clear"
 msgstr "Borrar"
 
 msgctxt "@action:button"
-msgid "Clear…"
-msgstr "Borrar…"
-
-msgctxt "@action:button"
 msgid "Close"
 msgstr "Cerrar"
 
@@ -150,10 +146,6 @@ msgstr "Crear la copia"
 msgctxt "@action:button"
 msgid "Make…"
 msgstr "Crear…"
-
-msgctxt "@action:button"
-msgid "Mark all as read"
-msgstr "Marcar todo como leído"
 
 msgctxt "@action:button"
 msgid "New vault…"
@@ -446,10 +438,10 @@ msgstr[0] "%1 dominio más"
 msgstr[1] "%1 dominios más"
 
 msgctxt "@info"
-msgid "%1 more unread alert"
-msgid_plural "%1 more unread alerts"
-msgstr[0] "%1 alerta más sin leer"
-msgstr[1] "%1 alertas más sin leer"
+msgid "%1 more pending alert"
+msgid_plural "%1 more pending alerts"
+msgstr[0] "%1 alerta más pendiente"
+msgstr[1] "%1 alertas más pendientes"
 
 msgctxt "@info"
 msgid "%1 open file"
@@ -500,10 +492,10 @@ msgstr[0] "Falta %1 paso"
 msgstr[1] "Faltan %1 pasos"
 
 msgctxt "@info"
-msgid "%1 unread alert"
-msgid_plural "%1 unread alerts"
-msgstr[0] "%1 alerta sin leer"
-msgstr[1] "%1 alertas sin leer"
+msgid "%1 pending alert"
+msgid_plural "%1 pending alerts"
+msgstr[0] "%1 alerta pendiente"
+msgstr[1] "%1 alertas pendientes"
 
 msgctxt "@info"
 msgid "Add a program only if it gives alerts by mistake"
@@ -900,10 +892,6 @@ msgid "Nothing is blocked yet: choose a list or add your own"
 msgstr "Todavía no se bloquea nada: elige una lista o añade las tuyas"
 
 msgctxt "@info"
-msgid "Nothing left to read"
-msgstr "No queda nada por leer"
-
-msgctxt "@info"
 msgid "Nothing left to recommend"
 msgstr "No queda nada que recomendar"
 
@@ -1066,18 +1054,6 @@ msgstr "Dice a los programas por qué no se pudo consultar un nombre (RFC 8914)"
 msgctxt "@info"
 msgid "That process has already ended"
 msgstr "Ese proceso ya ha terminado"
-
-msgctxt "@info"
-msgid "The activity log is empty"
-msgstr "El registro de actividad está vacío"
-
-msgctxt "@info"
-msgid "The alerts could not be marked as read"
-msgstr "No se pudieron marcar las alertas como leídas"
-
-msgctxt "@info"
-msgid "The alerts, notices and changes that are saved will be deleted. What the DNS filter and the firewall write is read from the system and stays."
-msgstr "Se borrarán las alertas, los avisos y los cambios guardados. Lo que escriben el filtro DNS y el cortafuegos se lee del sistema y se conserva."
 
 msgctxt "@info"
 msgid "The application is open"
@@ -1394,10 +1370,6 @@ msgstr "UEFI deja que cualquiera cambie las claves. Revisa la clave de plataform
 msgctxt "@info"
 msgid "Unknown program"
 msgstr "Programa desconocido"
-
-msgctxt "@info"
-msgid "Unread"
-msgstr "Sin leer"
 
 msgctxt "@info"
 msgid "Up to ten, from the web"
@@ -2291,10 +2263,6 @@ msgctxt "@item:inlistbox which events"
 msgid "Important"
 msgstr "Relevante"
 
-msgctxt "@item:inlistbox which events"
-msgid "Unread"
-msgstr "Sin leer"
-
 msgctxt "@item:inlistbox which services"
 msgid "All"
 msgstr "Todos"
@@ -2982,10 +2950,6 @@ msgid "Choose the copy"
 msgstr "Elegir la copia"
 
 msgctxt "@title:window"
-msgid "Clear the activity log?"
-msgstr "¿Borrar el registro de actividad?"
-
-msgctxt "@title:window"
 msgid "Close the vault to change who can read it?"
 msgstr "¿Cerrar la bóveda para cambiar quién puede leerla?"
 
@@ -3076,3 +3040,47 @@ msgstr "¿Salir de %1 para cambiar quién puede leerla?"
 msgctxt "@title:window %1 is an application"
 msgid "Remove the encryption of %1?"
 msgstr "¿Quitar el cifrado de %1?"
+
+msgctxt "@action:button"
+msgid "Clear history…"
+msgstr "Borrar historial…"
+
+msgctxt "@action:button"
+msgid "Dismiss all"
+msgstr "Descartar todas"
+
+msgctxt "@action:button %1 is an alert"
+msgid "Dismiss %1"
+msgstr "Descartar %1"
+
+msgctxt "@info"
+msgid "Nothing pending. What you dismiss stays in the history."
+msgstr "No hay nada pendiente. Lo que descartas queda en el historial."
+
+msgctxt "@info"
+msgid "The alerts could not be dismissed"
+msgstr "No se pudieron descartar las alertas"
+
+msgctxt "@info"
+msgid "The alerts that you dismissed, the notices and the changes will be deleted. What is pending stays. What the DNS filter and the firewall write is read from the system and stays."
+msgstr "Se borrarán las alertas descartadas, los avisos y los cambios. Lo pendiente se conserva. Lo que escriben el filtro de DNS y el cortafuegos se lee del sistema y no se borra."
+
+msgctxt "@info"
+msgid "The history is empty"
+msgstr "El historial está vacío"
+
+msgctxt "@info:tooltip"
+msgid "Dismiss: it stays in the history"
+msgstr "Descartar: queda en el historial"
+
+msgctxt "@title:tab"
+msgid "History"
+msgstr "Historial"
+
+msgctxt "@title:tab alerts"
+msgid "Pending"
+msgstr "Pendientes"
+
+msgctxt "@title:window"
+msgid "Clear the history?"
+msgstr "¿Borrar el historial?"

@@ -10,6 +10,7 @@ use aegis_core::config::AegisConfig;
 use aegis_core::env::RealEnv;
 use aegis_core::history::{self, Origin};
 use aegis_core::model::{ActionOutcome, CheckResult};
+use aegis_core::notices::Notice;
 use aegis_core::{edr, notices, presentation, report};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -127,16 +128,23 @@ fn timeline(engine: &AegisEngine, live: bool) -> Answer {
     }))
 }
 
-fn mark_read(args: &Value) -> Answer {
+/// Leaves notices only in the history. `alerts` are those that had none, which get one there.
+fn dismiss(args: &Value) -> Answer {
     let times: Vec<i64> =
         serde_json::from_value(args["times"].clone()).map_err(|error| error.to_string())?;
+    let alerts: Vec<Notice> =
+        serde_json::from_value(args["alerts"].clone()).map_err(|error| error.to_string())?;
     if let Some(dir) = notices::state_directory() {
+        for mut alert in alerts {
+            alert.read = true;
+            notices::save(&dir, alert).map_err(|error| error.to_string())?;
+        }
         notices::mark_read(&dir, &times, true).map_err(|error| error.to_string())?;
     }
     Ok(Value::Null)
 }
 
-fn clear_log() -> Answer {
+fn clear_history() -> Answer {
     notices::clear_default().map_err(|error| error.to_string())?;
     history::clear().map_err(|error| error.to_string())?;
     Ok(Value::Null)
@@ -160,8 +168,8 @@ fn dispatch(method: &str, args: &Value) -> Answer {
             Ok(report::to_markdown(&engine.inspect(), Some(&bios)).into())
         }
         "timeline" => timeline(engine, args["live"] == true),
-        "mark-read" => mark_read(args),
-        "clear-log" => clear_log(),
+        "dismiss" => dismiss(args),
+        "clear-history" => clear_history(),
         "end-process" => {
             let pid = args["pid"].as_u64().and_then(|pid| u32::try_from(pid).ok());
             done(edr::kill_suspicious_pid(pid.ok_or("Missing `pid`")?))
@@ -231,7 +239,7 @@ mod tests {
             ("end-process", "{}"),
             ("end-process", r#"{"pid":4294967297}"#),
             ("allow-process", "{}"),
-            ("mark-read", "{}"),
+            ("dismiss", "{}"),
             ("set-detection", "{}"),
             ("inventory", "{}"),
             ("apply-shield", "{}"),

@@ -21,7 +21,7 @@ FocusScope {
     required property string page
     required property string process
     required property var pid
-    required property bool unread
+    required property bool pending
 
     readonly property bool unfolded: Activity.open === eventId
     signal opened(string page)
@@ -48,12 +48,13 @@ FocusScope {
             focus: true
             focusPolicy: Qt.StrongFocus
             text: root.title
-            Accessible.description: [mark.meaning, root.summary, root.time, root.unread ? i18nc("@info", "Unread") : ""].filter(Boolean).join(". ")
+            Accessible.description: [mark.meaning, root.summary, root.time].filter(Boolean).join(". ")
             Accessible.expandable: true
             Accessible.expanded: root.unfolded
             onClicked: Activity.toggle(root.eventId)
             Keys.onReturnPressed: click()
             Keys.onEnterPressed: click()
+            Keys.onDeletePressed: Activity.dismiss(root.eventId)
 
             contentItem: RowLayout {
                 id: row
@@ -71,7 +72,7 @@ FocusScope {
                     Label {
                         Layout.fillWidth: true
                         text: root.title
-                        strong: root.unread
+                        strong: root.pending
                     }
                     Label {
                         Layout.fillWidth: true
@@ -103,13 +104,6 @@ FocusScope {
                         dim: true
                     }
                 }
-                Rectangle {
-                    implicitWidth: 8
-                    implicitHeight: 8
-                    radius: 4
-                    color: Kirigami.Theme.focusColor
-                    opacity: root.unread ? 1 : 0
-                }
                 Glyph {
                     Layout.rightMargin: 14
                     implicitWidth: 20
@@ -121,6 +115,28 @@ FocusScope {
                     Behavior on rotation {
                         NumberAnimation { duration: Kirigami.Units.shortDuration }
                     }
+                }
+                QQC2.ToolButton {
+                    id: dismissing
+                    objectName: "dismiss"
+                    Layout.leftMargin: -8
+                    Layout.rightMargin: 10
+                    visible: root.pending
+                    implicitWidth: 36
+                    implicitHeight: 36
+                    Accessible.name: i18nc("@action:button %1 is an alert", "Dismiss %1", root.title)
+                    onClicked: Activity.dismiss(root.eventId)
+
+                    Glyph {
+                        anchors.centerIn: parent
+                        implicitWidth: 18
+                        implicitHeight: 18
+                        opacity: 0.8
+                        name: "dismiss"
+                    }
+                    QQC2.ToolTip.text: i18nc("@info:tooltip", "Dismiss: it stays in the history")
+                    QQC2.ToolTip.visible: dismissing.hovered
+                    QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
                 }
             }
         }

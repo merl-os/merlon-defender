@@ -106,28 +106,33 @@ QString Security::title() const
 
 QString Security::subtitle() const
 {
-    return m_loaded ? i18ncp("@info %2 is the computer and %3 its system", "%2 · %3 · %1 check done", "%2 · %3 · %1 checks done", m_report.done, m_report.computer, m_report.system)
+    return m_loaded ? i18ncp("@info %2 is the computer and %3 its system",
+                             "%2 · %3 · %1 check done",
+                             "%2 · %3 · %1 checks done",
+                             m_report.done,
+                             m_report.computer,
+                             m_report.system)
                     : i18nc("@info", "Looking at the settings and the sensors of the system");
 }
 
 QVariantList Security::pending() const
 {
     QVariantList alerts;
-    const QList<Unread> unread = m_report.unread.first(std::min<qsizetype>(s_alerts, m_report.unread.size()));
-    for (const Unread &alert : unread) {
+    const QList<PendingAlert> shown = m_report.alerts.first(std::min<qsizetype>(s_alerts, m_report.alerts.size()));
+    for (const PendingAlert &alert : shown) {
         alerts.append(QVariantMap{
             {u"severity"_s, severityName(alert.severity)},
             {u"title"_s, alert.title},
             {u"detail"_s, alert.body},
-            {u"page"_s, alert.notice > 0 ? u"activity/%1"_s.arg(alert.notice) : u"activity/unread"_s},
+            {u"page"_s, alert.notice > 0 ? u"activity/%1"_s.arg(alert.notice) : u"activity/pending"_s},
             {u"place"_s, shortTime(alert.time)},
         });
     }
-    if (const int more = int(m_report.unread.size() - unread.size()); more > 0) {
+    if (const int more = int(m_report.alerts.size() - shown.size()); more > 0) {
         alerts.append(QVariantMap{
             {u"severity"_s, severityName(Severity::Warning)},
-            {u"title"_s, i18ncp("@info", "%1 more unread alert", "%1 more unread alerts", more)},
-            {u"page"_s, u"activity/unread"_s},
+            {u"title"_s, i18ncp("@info", "%1 more pending alert", "%1 more pending alerts", more)},
+            {u"page"_s, u"activity/pending"_s},
             {u"place"_s, ::pageTitle(u"activity"_s)},
         });
     }
@@ -182,7 +187,7 @@ QVariantMap Security::badges() const
     for (const Check &check : checks) {
         found[check.page].append(check.severity);
     }
-    for (const Unread &alert : m_report.unread) {
+    for (const PendingAlert &alert : m_report.alerts) {
         found[u"activity"_s].append(alert.severity);
     }
     QVariantMap result;

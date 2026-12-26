@@ -1,9 +1,12 @@
 #include "application.h"
 
+#include <QClipboard>
+#include <QDir>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QGuiApplication>
 #include <QQuickItem>
 #include <QQuickWindow>
-#include <QClipboard>
-#include <QGuiApplication>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -51,7 +54,7 @@ private Q_SLOTS:
         QCOMPARE(pageFor(u"overview"_s), u"home"_s);
         QCOMPARE(pageFor(u"Alerts"_s), u"activity"_s);
         QCOMPARE(pageFor(u"firmware"_s), u"system/firmware"_s);
-        QCOMPARE(pageFor(u"activity-unread"_s), u"activity/unread"_s);
+        QCOMPARE(pageFor(u"activity-unread"_s), u"activity/pending"_s);
         QCOMPARE(pageFor(u"nothing"_s), u"home"_s);
     }
 
@@ -78,7 +81,7 @@ private Q_SLOTS:
                          .glyph = u"globe_shield"_s,
                          .pages = {u"vpn"_s},
                          .checks = {{.severity = Severity::Critical, .title = u"<b>Tunnel</b>"_s, .page = u"vpn"_s, .fix = u"x"_s, .fixText = u"Fix"_s}}}};
-        report.unread = QList<Unread>(5, {.title = u"Alert"_s, .time = 1});
+        report.alerts = QList<PendingAlert>(5, {.title = u"Alert"_s, .time = 1});
         application.security().setReport(report);
         QCOMPARE(application.security().pending().size(), 5); // three alerts, how many more, and the check
         QCOMPARE(application.security().badges()[u"activity"_s].toMap()[u"count"_s].toInt(), 5);
@@ -164,45 +167,172 @@ private Q_SLOTS:
         QTest::failOnWarning(QRegularExpression(u"qrc:.*"_s));
         Application application;
         QVERIFY(application.load());
-        application.show(u"activity/unread"_s);
+        application.show(u"activity/dns"_s);
         Activity &activity = application.activity();
-        QCOMPARE(activity.kind(), u"unread"_s);
+        QVERIFY(activity.isHistory());
+        QCOMPARE(activity.kind(), u"dns"_s);
+        application.show(u"activity/pending"_s);
+        QVERIFY(!activity.isHistory());
         QTRY_VERIFY(activity.isLoaded());
 
-        const Event unread{.id = u"notice:3"_s, .time = 3, .severity = Severity::Critical, .source = u"edr"_s, .title = u"<b>Three</b>"_s, .details = u"All of it"_s,
-                           .page = u"edr"_s, .unread = true, .notice = 3, .process = u"helper"_s, .pid = 1, .started = "never"};
-        const Event read{.id = u"notice:2"_s, .time = 2, .source = u"dns"_s, .title = u"Two"_s};
+        const Event pending{.id = u"notice:3"_s,
+                            .time = 3,
+                            .severity = Severity::Critical,
+                            .source = u"edr"_s,
+                            .title = u"<b>Three</b>"_s,
+                            .details = u"All of it"_s,
+                            .page = u"edr"_s,
+                            .pending = true,
+                            .notice = 3,
+                            .process = u"helper"_s,
+                            .pid = 1,
+                            .started = "never"};
+        const Event old{.id = u"notice:2"_s, .time = 2, .source = u"dns"_s, .title = u"Two"_s};
         const Event live{.id = u"live:1"_s, .time = 1, .source = u"dns"_s, .title = u"One"_s, .live = true};
-        activity.setEvents({unread, read, live});
+        activity.setEvents({pending, old, live});
         QCOMPARE(activity.count(), 1);
-        QCOMPARE(activity.unread(), 1);
-        activity.setKind(u"relevant"_s);
-        QCOMPARE(activity.count(), 2);
+        QCOMPARE(activity.pending(), 1);
+        application.show(u"activity/relevant"_s);
+        QVERIFY(activity.isHistory());
+        QCOMPARE(activity.data(activity.index(0), Activity::IdRole), old.id);
+        QCOMPARE(activity.count(), 1);
 
         // The rows that stay are not made again, so the list does not jump.
         QSignalSpy resets(&activity, &QAbstractItemModel::modelReset);
-        Event later = read;
+        Event later = old;
         later.id = u"notice:4"_s;
         later.time = 4;
-        activity.setEvents({later, unread, read});
+        activity.setEvents({later, pending, old});
         QCOMPARE(activity.data(activity.index(0), Activity::IdRole), later.id);
-        QCOMPARE(activity.count(), 3);
-        activity.setEvents({unread, later});
-        QCOMPARE(activity.data(activity.index(0), Activity::IdRole), unread.id);
+        QCOMPARE(activity.count(), 2);
+        activity.setEvents({pending, old, later});
+        QCOMPARE(activity.data(activity.index(0), Activity::IdRole), old.id);
         QCOMPARE(activity.count(), 2);
         QVERIFY(resets.isEmpty());
 
         // The number of its process is that of another one by now: it is not touched.
         QSignalSpy messages(&activity, &Activity::message);
-        activity.endProcess(unread.id);
+        activity.endProcess(pending.id);
         QCOMPARE(messages.size(), 1);
-        activity.setEvents({unread, later});
-        activity.copy(unread.id);
-        QCOMPARE(QGuiApplication::clipboard()->text(), unread.details);
+        activity.setEvents({pending, later});
+        activity.copy(pending.id);
+        QCOMPARE(QGuiApplication::clipboard()->text(), pending.details);
 
-        activity.toggle(unread.id);
-        QCOMPARE(activity.open(), unread.id);
-        QCOMPARE(activity.unread(), 0);
+        // To look at it is not to dismiss it.
+        application.show(u"activity/pending"_s);
+        activity.toggle(pending.id);
+        QCOMPARE(activity.open(), pending.id);
+        QCOMPARE(activity.pending(), 1);
+        activity.dismiss(pending.id);
+        QVERIFY(activity.open().isEmpty());
+        QCOMPARE(activity.pending(), 0);
+        QCOMPARE(activity.count(), 0);
+        activity.setHistory(true);
+        QCOMPARE(activity.data(activity.index(0), Activity::IdRole), pending.id);
+        QTest::qWait(100);
+    }
+
+    /** With the button of the page, and what the monitor saved. */
+    void dismissing()
+    {
+        QTest::failOnWarning(QRegularExpression(u"qrc:.*"_s));
+        const auto notice = [](qint64 time, const QString &title, const QString &body, const QJsonValue &solved) {
+            return QJsonObject{{u"title"_s, title}, {u"body"_s, body}, {u"details"_s, body}, {u"page"_s, u"edr"_s}, {u"critical"_s, true},
+                               {u"review"_s, true}, {u"time"_s, time}, {u"read"_s, false}, {u"resolved_at"_s, solved}};
+        };
+        const qint64 now = QDateTime::currentMSecsSinceEpoch() * 1000;
+        QVERIFY(QDir(m_folder.path()).mkpath(u"aegis"_s));
+        QFile state(m_folder.filePath(u"aegis/events.json"_s));
+        QVERIFY(state.open(QFile::WriteOnly));
+        state.write(QJsonDocument(QJsonArray{notice(now, u"SSH keys"_s, u"helper read a private key"_s, QJsonValue::Null),
+                                             notice(now - 1, u"Hidden program"_s, u"updater ran from memory"_s, QJsonValue::Null),
+                                             notice(now - 2, u"Solved"_s, u"It went away"_s, now)}).toJson());
+        state.close();
+
+        Application application;
+        QVERIFY(application.load());
+        application.show(u"activity"_s);
+        Activity &activity = application.activity();
+        // The sensors are the real ones, and may see something else in this computer.
+        const auto notices = [&activity] {
+            int count = 0;
+            for (int row = 0; row < activity.count(); ++row) {
+                count += activity.data(activity.index(row), Activity::IdRole).toString().startsWith("notice:"_L1);
+            }
+            return count;
+        };
+        QTRY_COMPARE(notices(), 2);
+        const auto button = [&application]() -> QQuickItem * {
+            const QList<QQuickItem *> items = everythingIn(application.window()->contentItem());
+            const auto found = std::ranges::find_if(items, [](const QQuickItem *item) {
+                if (!item->isVisible() || item->objectName() != "dismiss"_L1) {
+                    return false;
+                }
+                const QQuickItem *row = item;
+                while (row && !row->property("eventId").isValid()) {
+                    row = row->parentItem();
+                }
+                return row && row->property("eventId").toString().startsWith("notice:"_L1);
+            });
+            return found == items.end() ? nullptr : *found;
+        };
+        QTRY_VERIFY(button());
+        QTest::qWait(300);
+        shot(application.window(), u"pending"_s);
+        QSignalSpy done(&activity, &Activity::alertsChanged);
+        QVERIFY(QMetaObject::invokeMethod(button(), "click"));
+        QCOMPARE(notices(), 1);
+        QTRY_COMPARE(done.size(), 1);
+
+        QVERIFY(state.open(QFile::ReadOnly));
+        int dismissed = 0;
+        const QJsonArray saved = QJsonDocument::fromJson(state.readAll()).array();
+        for (const QJsonValue &item : saved) {
+            dismissed += item["read"_L1].toBool();
+        }
+        QCOMPARE(saved.size(), 3);
+        QCOMPARE(dismissed, 1);
+        application.show(u"activity/history"_s);
+        QCOMPARE(notices(), 2);
+        QTest::qWait(300);
+        QVERIFY(QFile::remove(state.fileName()));
+    }
+
+    /** An alert that the monitor did not tell about is saved when it is dismissed, and clearing the history leaves the rest. */
+    void dismissed()
+    {
+        const QString folder = m_folder.filePath(u"dismissed"_s);
+        const QByteArray before = qgetenv("XDG_STATE_HOME");
+        qputenv("XDG_STATE_HOME", folder.toUtf8());
+        const auto restore = qScopeGuard([&before] {
+            before.isNull() ? qunsetenv("XDG_STATE_HOME") : qputenv("XDG_STATE_HOME", before);
+        });
+        const auto saved = [&folder] {
+            QFile file(folder + "/aegis/events.json"_L1);
+            return file.open(QFile::ReadOnly) ? QJsonDocument::fromJson(file.readAll()).array() : QJsonArray();
+        };
+        Activity activity;
+        QSignalSpy done(&activity, &Activity::alertsChanged);
+        activity.setEvents({{.id = u"alert:x"_s,
+                             .time = 5,
+                             .severity = Severity::Critical,
+                             .source = u"edr"_s,
+                             .title = u"Seen"_s,
+                             .page = u"edr"_s,
+                             .pending = true,
+                             .mark = u"x"_s,
+                             .alert = u"7"_s,
+                             .rule = u"R"_s}});
+        activity.dismiss(u"alert:x"_s);
+        QTRY_COMPARE(done.size(), 1);
+        QCOMPARE(saved().size(), 1);
+        QCOMPARE(saved()[0]["title"_L1].toString(), u"Seen"_s);
+        QCOMPARE(saved()[0]["read"_L1].toBool(), true);
+        QCOMPARE(saved()[0]["edr_ids"_L1].toArray(), QJsonArray{u"7"_s});
+        QVERIFY(readMarks().contains(u"x"_s));
+        activity.clearHistory();
+        QTRY_COMPARE(done.size(), 2);
+        QVERIFY(saved().isEmpty());
         QTest::qWait(100);
     }
 

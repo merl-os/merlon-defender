@@ -18,13 +18,17 @@ struct Event {
     QString page;
     /** What the services write all the time. */
     bool live = false;
-    bool unread = false;
+    /** Neither dismissed nor solved. The rest is the history. */
+    bool pending = false;
     /** When it was solved, or 0. */
     qint64 resolved = 0;
 
-    /** What marks it as read: the notice, and the key of the alert. */
+    /** What marks it as dismissed: the notice, and the key of the alert. */
     qint64 notice = 0;
     QString mark;
+    /** Of an alert without a notice: its id and its rule, to save it in the history. */
+    QString alert;
+    QString rule;
 
     /** The process, if it was running and can be ended or allowed. */
     QString process;
@@ -35,15 +39,15 @@ struct Event {
 };
 
 /** @param json as the engine gives it, with the most recent first in the result
- *  @param marks keys of the alerts that were read */
+ *  @param marks keys of the alerts that were dismissed */
 QList<Event> timelineFrom(const QJsonObject &json, const QSet<QString> &marks);
 
 struct EventFilter {
-    /** "relevant" (all but what the services write), "unread", "all", "alerts", or a source. */
+    /** What is no longer pending, instead of what is. */
+    bool history = false;
+    /** In the history: "relevant" (all but what the services write), "all", "alerts", or a source. */
     QString kind = QStringLiteral("relevant");
     QString words;
-    /** The one being read: it stays in the list although it is no longer unread. */
-    QString open;
 
     bool matches(const Event &event) const;
     /** Whether it can show what the services write. */

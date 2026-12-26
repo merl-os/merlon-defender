@@ -36,5 +36,5 @@ private:
 };
 
 /** Page for a name in the command line, which can be one of those that the older versions had. After a slash goes a part of
- * it: "activity/unread". */
+ * it: "activity/history". */
 QString pageFor(const QString &name);

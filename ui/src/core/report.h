@@ -56,6 +56,7 @@ struct Notice {
     QString details;
     bool critical = false;
     bool review = false;
+    /** Dismissed, so it is only in the history. */
     bool read = false;
     /** Microseconds since 1970, or 0 if it is not. */
     qint64 resolved = 0;
@@ -63,7 +64,8 @@ struct Notice {
     QStringList alerts;
 
     static Notice from(const QJsonObject &json);
-    bool unread() const;
+    /** Whether it waits for somebody: neither dismissed nor solved. */
+    bool pending() const;
     Severity severity() const;
 };
 
@@ -86,14 +88,14 @@ struct Alert {
     /** Seen in the programs that are running, so something can be done about the process. */
     bool running = false;
     Severity severity = Severity::Warning;
-    /** Tells it from the others in the list of those that were read. */
+    /** Tells it from the others in the list of those that were dismissed. */
     QString key;
 
     static Alert from(const QJsonObject &json);
 };
 
-/** An unread notice, or an alert that has no notice yet. */
-struct Unread {
+/** A pending notice, or an alert that has no notice yet. */
+struct PendingAlert {
     Severity severity = Severity::Warning;
     QString title;
     QString body;
@@ -112,9 +114,9 @@ struct Report {
     /** With the worst first; the sensors are one more. */
     QList<Area> areas;
     QList<Notice> notices;
-    QList<Unread> unread;
+    QList<PendingAlert> alerts;
 
-    /** @param marks keys of the alerts that were read */
+    /** @param marks keys of the alerts that were dismissed */
     static Report from(const QJsonObject &audit, const QJsonObject &sensors, const QJsonArray &notices, const QSet<QString> &marks);
 
     /** What needs review, with the worst first. */

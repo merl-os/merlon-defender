@@ -53,7 +53,7 @@ QHash<int, QByteArray> Activity::roleNames() const
         {TimeRole, "time"},
         {FullTimeRole, "fullTime"},
         {DayRole, "day"},
-        {UnreadRole, "unread"},
+        {PendingRole, "pending"},
         {ResolvedRole, "resolved"},
         {PageRole, "page"},
         {ProcessRole, "process"},
@@ -91,8 +91,8 @@ QVariant Activity::data(const QModelIndex &index, int role) const
         return QLocale().toString(dateTime(event.time), QLocale::LongFormat);
     case DayRole:
         return dayName(dateTime(event.time).date());
-    case UnreadRole:
-        return event.unread;
+    case PendingRole:
+        return event.pending;
     case ResolvedRole:
         return event.resolved > 0 ? shortTime(event.resolved) : QString();
     case PageRole:
@@ -103,6 +103,26 @@ QVariant Activity::data(const QModelIndex &index, int role) const
         return event.started.isEmpty() ? 0 : event.pid;
     }
     return {};
+}
+
+bool Activity::isHistory() const
+{
+    return m_filter.history;
+}
+
+void Activity::setHistory(bool history)
+{
+    if (history == m_filter.history) {
+        return;
+    }
+    m_filter.history = history;
+    setOpen({});
+    Q_EMIT filterChanged();
+    filter();
+    updateTimer();
+    if (m_filter.needsLive()) {
+        refresh();
+    }
 }
 
 QString Activity::kind() const
@@ -116,9 +136,6 @@ void Activity::setKind(const QString &kind)
         return;
     }
     m_filter.kind = kind;
-    if (kind == "unread"_L1) {
-        setOpen({}); // to begin with those that nobody has read
-    }
     Q_EMIT filterChanged();
     filter();
     updateTimer();
@@ -170,7 +187,7 @@ void Activity::setWatched(bool watched)
 
 QString Activity::open() const
 {
-    return m_filter.open;
+    return m_open;
 }
 
 int Activity::count() const
@@ -178,9 +195,9 @@ int Activity::count() const
     return int(m_shown.size());
 }
 
-int Activity::unread() const
+int Activity::pending() const
 {
-    return int(std::ranges::count(m_events, true, &Event::unread));
+    return int(std::ranges::count(m_events, true, &Event::pending));
 }
 
 bool Activity::isLoaded() const
@@ -195,7 +212,10 @@ void Activity::setEvents(const QList<Event> &events)
     filter();
     if (!m_wanted.isEmpty()) {
         const QString id = std::exchange(m_wanted, {});
-        if (id != m_filter.open) {
+        if (const Event *wanted = find(id)) {
+            setHistory(!wanted->pending);
+        }
+        if (id != m_open) {
             toggle(id);
         }
         const auto row = std::ranges::find(m_shown, id, &Event::id);
@@ -225,16 +245,7 @@ void Activity::refresh()
 
 void Activity::toggle(const QString &id)
 {
-    const bool closing = id == m_filter.open;
-    setOpen(closing ? QString() : id);
-    if (closing) {
-        filter(); // it may have been there only because it was open
-        return;
-    }
-    const auto event = std::ranges::find(m_events, id, &Event::id);
-    if (event != m_events.end() && event->unread) {
-        markRead({&*event});
-    }
+    setOpen(id == m_open ? QString() : id);
 }
 
 void Activity::showNotice(qint64 time)
@@ -247,22 +258,30 @@ void Activity::showNotice(qint64 time)
     refresh();
 }
 
-void Activity::markAllRead()
+void Activity::dismiss(const QString &id)
 {
-    QList<Event *> pending;
-    for (Event &event : m_events) {
-        if (event.unread) {
-            pending.append(&event);
-        }
+    const auto event = std::ranges::find(m_events, id, &Event::id);
+    if (event != m_events.end() && event->pending) {
+        dismiss(QList<Event *>{&*event});
     }
-    markRead(pending);
 }
 
-void Activity::clear()
+void Activity::dismissAll()
 {
-    Engine::request(u"clear-log"_s).then(this, [this](const Answer &answer) {
+    QList<Event *> events;
+    for (Event &event : m_events) {
+        if (event.pending) {
+            events.append(&event);
+        }
+    }
+    dismiss(events);
+}
+
+void Activity::clearHistory()
+{
+    Engine::request(u"clear-history"_s).then(this, [this](const Answer &answer) {
         const bool done = answer.error.isEmpty();
-        Q_EMIT message(done ? i18nc("@info", "The activity log is empty") : answer.error, !done);
+        Q_EMIT message(done ? i18nc("@info", "The history is empty") : answer.error, !done);
         setOpen({});
         refresh();
         Q_EMIT alertsChanged();
@@ -344,34 +363,50 @@ void Activity::filter()
 
 void Activity::setOpen(const QString &id)
 {
-    if (id != m_filter.open) {
-        m_filter.open = id;
+    if (id != m_open) {
+        m_open = id;
         Q_EMIT openChanged();
     }
 }
 
-void Activity::markRead(QList<Event *> events)
+void Activity::dismiss(const QList<Event *> &events)
 {
     if (events.isEmpty()) {
         return;
     }
     QJsonArray times;
+    QJsonArray alerts;
     QStringList marks;
-    for (Event *event : std::as_const(events)) {
-        event->unread = false;
+    for (Event *event : events) {
+        event->pending = false;
+        if (event->id == m_open) {
+            setOpen({});
+        }
         if (event->notice > 0) {
             times.append(event->notice);
+        } else {
+            alerts.append(QJsonObject{
+                {u"title"_s, event->title},
+                {u"body"_s, event->summary},
+                {u"details"_s, event->details},
+                {u"page"_s, event->page},
+                {u"critical"_s, event->severity == Severity::Critical},
+                {u"review"_s, true},
+                {u"time"_s, event->time},
+                {u"rules"_s, QJsonArray{event->rule}},
+                {u"edr_ids"_s, QJsonArray{event->alert}},
+            });
         }
         if (!event->mark.isEmpty()) {
             marks.append(event->mark);
         }
     }
     filter();
-    ++m_reading; // one that began before would bring them back as unread
-    QtConcurrent::run([times, marks] {
+    ++m_reading; // one that began before would bring them back
+    QtConcurrent::run([times, alerts, marks] {
         const bool marked = marks.isEmpty() || addReadMarks(marks);
-        const Answer answer = Engine::ask(u"mark-read"_s, {{u"times"_s, times}});
-        return marked ? answer.error : i18nc("@info", "The alerts could not be marked as read");
+        const Answer answer = Engine::ask(u"dismiss"_s, {{u"times"_s, times}, {u"alerts"_s, alerts}});
+        return marked ? answer.error : i18nc("@info", "The alerts could not be dismissed");
     }).then(this, [this](const QString &error) {
         if (!error.isEmpty()) {
             Q_EMIT message(error, true);

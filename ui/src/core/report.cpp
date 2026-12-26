@@ -194,11 +194,11 @@ qint64 microseconds(const QString &timestamp)
     return time.toMSecsSinceEpoch() * 1000;
 }
 
-QList<Unread> unreadFrom(const QList<Notice> &notices, const QList<Alert> &alerts, const QSet<QString> &marks)
+QList<PendingAlert> pendingAlerts(const QList<Notice> &notices, const QList<Alert> &alerts, const QSet<QString> &marks)
 {
-    QList<Unread> result;
+    QList<PendingAlert> result;
     for (const Notice &notice : notices) {
-        if (notice.unread()) {
+        if (notice.pending()) {
             result.append({.severity = notice.severity(),
                            .title = notice.title,
                            .body = notice.body == notice.title ? QString() : notice.body,
@@ -215,7 +215,7 @@ QList<Unread> unreadFrom(const QList<Notice> &notices, const QList<Alert> &alert
             result.append({.severity = alert.severity, .title = alert.title, .body = alert.body, .time = alert.time, .fromSensor = true});
         }
     }
-    std::ranges::stable_sort(result, std::greater(), &Unread::time);
+    std::ranges::stable_sort(result, std::greater(), &PendingAlert::time);
     worstFirst(result);
     return result;
 }
@@ -301,7 +301,7 @@ Alert Alert::from(const QJsonObject &json)
             .key = alertKey(json)};
 }
 
-bool Notice::unread() const
+bool Notice::pending() const
 {
     return review && !read && !resolved;
 }
@@ -468,7 +468,7 @@ Report Report::from(const QJsonObject &audit, const QJsonObject &sensors, const 
     for (const QJsonValue &alert : seen) {
         alerts.append(Alert::from(alert.toObject()));
     }
-    report.unread = unreadFrom(report.notices, alerts, marks);
+    report.alerts = pendingAlerts(report.notices, alerts, marks);
     return report;
 }
 
@@ -488,14 +488,14 @@ Severity Report::severity() const
     for (const Area &area : areas) {
         worst = std::min(worst, area.severity());
     }
-    return unread.isEmpty() ? worst : std::min(worst, unread.constFirst().severity);
+    return alerts.isEmpty() ? worst : std::min(worst, alerts.constFirst().severity);
 }
 
 QString Report::title() const
 {
     QStringList parts;
-    if (!unread.isEmpty()) {
-        parts.append(i18ncp("@info", "%1 unread alert", "%1 unread alerts", unread.size()));
+    if (!alerts.isEmpty()) {
+        parts.append(i18ncp("@info", "%1 pending alert", "%1 pending alerts", alerts.size()));
     }
     if (const auto count = pending().size(); count > 0) {
         parts.append(i18ncp("@info", "%1 item to review", "%1 items to review", count));

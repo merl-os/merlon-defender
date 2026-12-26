@@ -1,5 +1,5 @@
-#include "engine.h"
 #include "report.h"
+#include "engine.h"
 
 #include <QCryptographicHash>
 #include <QJsonArray>
@@ -69,10 +69,10 @@ private Q_SLOTS:
         sensors[u"recent_alerts"_s] = QJsonArray{alert(u"1"_s)};
         const Report report = Report::from({}, sensors, {}, {});
         QCOMPARE(report.severity(), Severity::Critical);
-        QCOMPARE(report.title(), u"1 unread alert · 1 item to review"_s);
+        QCOMPARE(report.title(), u"1 pending alert · 1 item to review"_s);
 
         const Report read = Report::from({}, sensors, {}, {alertKey(alert(u"1"_s))});
-        QVERIFY(read.unread.isEmpty());
+        QVERIFY(read.alerts.isEmpty());
         QCOMPARE(read.severity(), Severity::Warning);
     }
 
@@ -88,24 +88,24 @@ private Q_SLOTS:
                            {u"read"_s, true},
                            {u"time"_s, 1000},
                            {u"rules"_s, QJsonArray{u"TETRAGON:aegis-vault-edr"_s}}};
-        const auto unread = [&notice](const QString &details, const QString &id = u"other"_s) {
+        const auto pending = [&notice](const QString &details, const QString &id = u"other"_s) {
             notice[u"details"_s] = details;
             notice[u"edr_ids"_s] = QJsonArray{id};
             QJsonObject sensors = healthySensors();
             sensors[u"recent_alerts"_s] = QJsonArray{alert(u"1"_s)};
-            return Report::from({}, sensors, {notice}, {}).unread.size();
+            return Report::from({}, sensors, {notice}, {}).alerts.size();
         };
         const QString ssh = u"/home/u/.ssh/id"_s;
-        QCOMPARE(unread(event(u"cat"_s, ssh)), 0);
-        QCOMPARE(unread(event(u"find"_s, ssh)), 1); // another process
-        QCOMPARE(unread(event(u"find"_s, ssh), u"1"_s), 0); // it is said to be the same one
+        QCOMPARE(pending(event(u"cat"_s, ssh)), 0);
+        QCOMPARE(pending(event(u"find"_s, ssh)), 1); // another process
+        QCOMPARE(pending(event(u"find"_s, ssh), u"1"_s), 0); // it is said to be the same one
         // Both are there, but in different events.
-        QCOMPARE(unread(event(u"find"_s, ssh) + "\n\n"_L1 + event(u"cat"_s, u"/home/u/.aws/key"_s)), 1);
+        QCOMPARE(pending(event(u"find"_s, ssh) + "\n\n"_L1 + event(u"cat"_s, u"/home/u/.aws/key"_s)), 1);
 
         notice[u"read"_s] = false;
-        QCOMPARE(unread(event(u"cat"_s, ssh)), 1); // the notice, once
+        QCOMPARE(pending(event(u"cat"_s, ssh)), 1); // the notice, once
         notice[u"resolved_at"_s] = 2000;
-        QCOMPARE(unread(event(u"cat"_s, ssh)), 0);
+        QCOMPARE(pending(event(u"cat"_s, ssh)), 0);
     }
 
     void sensorsThatNeedSomething()
@@ -145,7 +145,11 @@ private Q_SLOTS:
     void keyOfAnAlert()
     {
         QCryptographicHash hash(QCryptographicHash::Sha256);
-        hash.addData(QByteArrayView("Tetragon eBPF\0TETRAGON:aegis-vault-edr\0" "1\0\0\0" "12:00:00\0", 52));
+        hash.addData(
+            QByteArrayView("Tetragon eBPF\0TETRAGON:aegis-vault-edr\0"
+                           "1\0\0\0"
+                           "12:00:00\0",
+                           52));
         QCOMPARE(alertKey(alert(u"1"_s)), QString::fromLatin1(hash.result().toHex()));
     }
 

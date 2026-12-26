@@ -10,10 +10,15 @@ ColumnLayout {
     /** Each one with its id and its text. */
     required property list<var> parts
     property string part: parts[0].id
+    /** That of the parts, without their scroll bar. */
+    property real contentWidth: width
     property alias actions: header.actions
     default property alias content: body.data
 
     function show(wanted: string) {
+        turnTo(wanted);
+    }
+    function turnTo(wanted: string) {
         const index = parts.findIndex(part => part.id === wanted);
         if (index >= 0) {
             bar.setCurrentIndex(index);
@@ -25,7 +30,7 @@ ColumnLayout {
     PageHeader {
         id: header
         Layout.fillWidth: true
-        Layout.maximumWidth: Math.min(1000, page.width - 64)
+        Layout.maximumWidth: Math.min(1000, page.contentWidth - 64)
         Layout.leftMargin: 32
         Layout.rightMargin: 32
         Layout.bottomMargin: 8

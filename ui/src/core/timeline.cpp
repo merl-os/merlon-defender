@@ -64,7 +64,7 @@ Event fromNotice(const Notice &notice)
             .summary = notice.body == notice.title ? QString() : notice.body,
             .details = details,
             .page = notice.page == "overview"_L1 ? QString() : notice.page,
-            .unread = notice.unread(),
+            .pending = notice.pending(),
             .resolved = recovery ? 0 : notice.resolved,
             .notice = notice.time};
 }
@@ -79,7 +79,9 @@ Event fromAlert(const Alert &alert, bool read)
                 .summary = alert.body,
                 .details = everythingAbout(alert),
                 .page = u"edr"_s,
-                .unread = !read};
+                .pending = !read,
+                .alert = alert.id,
+                .rule = alert.rule};
     addProcess(event, alert);
     return event;
 }
@@ -88,7 +90,8 @@ Event fromChange(const QJsonObject &json)
 {
     const qint64 time = json["time"_L1].toInteger();
     const bool done = json["success"_L1].toBool();
-    const QString from = json["window"_L1].toBool() ? i18nc("@info where a change was made", "From the window") : i18nc("@info where a change was made", "From the terminal");
+    const QString from =
+        json["window"_L1].toBool() ? i18nc("@info where a change was made", "From the window") : i18nc("@info where a change was made", "From the terminal");
     const QString result = done ? i18nc("@info result of a change", "Done") : i18nc("@info result of a change", "Failed");
     return {.id = u"change:%1"_s.arg(time),
             .time = time,
@@ -113,7 +116,9 @@ Event fromService(const QJsonObject &json)
                 : status == "warn"_L1 || status == "error"_L1 ? Severity::Warning
                 : status == "ok"_L1                           ? Severity::Ok
                                                               : Severity::None,
-            .source = name == "blocky"_L1 ? u"dns"_s : name == "opensnitch"_L1 ? u"firewall"_s : u"vaults"_s,
+            .source = name == "blocky"_L1 ? u"dns"_s
+                : name == "opensnitch"_L1 ? u"firewall"_s
+                                          : u"vaults"_s,
             .title = summary,
             .summary = detail,
             .details = raw.isEmpty() ? u"%1\n%2"_s.arg(summary, detail) : raw,
@@ -168,14 +173,12 @@ bool EventFilter::matches(const Event &event) const
     const auto isKind = [&] {
         if (kind == "relevant"_L1) {
             return !event.live;
-        } else if (kind == "unread"_L1) {
-            return event.unread || event.id == open;
         } else if (kind == "alerts"_L1) {
             return needsReview(event.severity) && !event.live;
         }
         return kind == "all"_L1 || kind == event.source;
     };
-    if (!isKind()) {
+    if (event.pending == history || (history && !isKind())) {
         return false;
     }
     const QString text = QStringList{event.title, event.summary, event.details, sourceName(event.source)}.join(u'\n');
@@ -187,7 +190,7 @@ bool EventFilter::matches(const Event &event) const
 bool EventFilter::needsLive() const
 {
     static const QStringList kinds{u"all"_s, u"dns"_s, u"firewall"_s, u"vaults"_s};
-    return kinds.contains(kind);
+    return history && kinds.contains(kind);
 }
 
 QString sourceName(const QString &source)
