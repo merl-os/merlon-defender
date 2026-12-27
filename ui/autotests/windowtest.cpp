@@ -223,6 +223,19 @@ private Q_SLOTS:
         activity.toggle(pending.id);
         QCOMPARE(activity.open(), pending.id);
         QCOMPARE(activity.pending(), 1);
+        // Its button leads to the page where it is managed.
+        const QString text = u"Open "_s + application.security().pageTitle(pending.page);
+        const auto button = [&application, &text]() -> QQuickItem * {
+            const QList<QQuickItem *> items = everythingIn(application.window()->contentItem());
+            const auto found = std::ranges::find_if(items, [&text](const QQuickItem *item) {
+                return item->isVisible() && item->inherits("QQuickAbstractButton") && item->property("text").toString() == text;
+            });
+            return found == items.end() ? nullptr : *found;
+        };
+        QTRY_VERIFY(button());
+        QVERIFY(QMetaObject::invokeMethod(button(), "click"));
+        QCOMPARE(application.window()->property("page").toString(), pending.page);
+        application.show(u"activity/pending"_s);
         activity.dismiss(pending.id);
         QVERIFY(activity.open().isEmpty());
         QCOMPARE(activity.pending(), 0);
