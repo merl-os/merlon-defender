@@ -2,6 +2,7 @@ use super::EventLogStatus;
 use super::bridge::{BRIDGE_SOCKET_PATH, client_token_path, fetch_via_bridge};
 use super::config::load_edr_config_with_env;
 use super::events::parse_tetragon_events_filtered;
+use super::readers::KnownReaders;
 use super::scan::scan_with_owners;
 use super::{AUDITD_RULES_PATH, EdrAlert, EdrStatus, TETRAGON_EVENTS_LOG, TETRAGON_POLICY_PATH};
 use crate::env::{RealEnv, SystemEnv};
@@ -32,7 +33,17 @@ pub fn collect_with_log_status(
                 .find_map(|line| line.strip_prefix("btime ")?.trim().parse::<i64>().ok())
         });
     let filter_tetragon = |text: &str| {
-        parse_tetragon_events_filtered(text, limit, Some(&cfg), Some(&owners), boot_time)
+        let mut known = KnownReaders::load(env);
+        let alerts = parse_tetragon_events_filtered(
+            text,
+            limit,
+            Some(&cfg),
+            Some(&owners),
+            boot_time,
+            &mut known,
+        );
+        known.save(env);
+        alerts
     };
     let path = Path::new(TETRAGON_EVENTS_LOG);
     let status = if env.is_live_desktop() {

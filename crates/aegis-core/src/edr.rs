@@ -11,6 +11,7 @@ mod message;
 pub use message::AlertMessage;
 pub(crate) use message::present_legacy;
 pub mod policy;
+mod readers;
 mod response;
 mod scan;
 pub mod self_test;
