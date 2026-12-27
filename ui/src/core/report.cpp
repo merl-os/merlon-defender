@@ -121,6 +121,14 @@ Area sensorsFrom(const QJsonObject &json)
     const auto is = [&json](QLatin1StringView name) {
         return json[name].toBool();
     };
+    /** What needs the administration package: if it cannot be used now, it says why instead of offering it. */
+    const auto addChange = [&add, reason = json["read_only"_L1].toString()](const QString &title, const QString &detail, const QString &fix, const QString &fixText) {
+        if (reason.isEmpty()) {
+            add(Severity::Warning, title, detail, fix, fixText);
+        } else {
+            add(Severity::Warning, title, reason);
+        }
+    };
 
     if (is("watchd_active"_L1)) {
         add(Severity::Ok, i18nc("@label sensor", "Background monitor"), i18nc("@info", "Watches the checks, the vaults and the programs all the time"));
@@ -135,12 +143,11 @@ Area sensorsFrom(const QJsonObject &json)
     if (is("tetragon_active"_L1)) {
         const QString log = json["tetragon_log"_L1].toString();
         if (!policy) {
-            add(Severity::Warning, i18nc("@label sensor", "Monitoring not set up"), i18nc("@info", "Apply the configuration to detect suspicious accesses."), u"apply-sensor"_s, i18nc("@action:button", "Apply"));
+            addChange(i18nc("@label sensor", "Monitoring not set up"), i18nc("@info", "Apply the configuration to detect suspicious accesses."), u"apply-sensor"_s, i18nc("@action:button", "Apply"));
         } else if (log != "readable"_L1) {
-            add(Severity::Warning,
-                i18nc("@label sensor", "Process events are missing"),
-                log == "missing"_L1 ? i18nc("@info", "The sensor is active, but it has not created its log yet.")
-                                    : i18nc("@info", "Security cannot read the events. Apply the sensor configuration again."), u"apply-sensor"_s, i18nc("@action:button", "Apply"));
+            addChange(i18nc("@label sensor", "Process events are missing"),
+                      log == "missing"_L1 ? i18nc("@info", "The sensor is active, but it has not created its log yet.")
+                                          : i18nc("@info", "Security cannot read the events. Apply the sensor configuration again."), u"apply-sensor"_s, i18nc("@action:button", "Apply"));
         } else {
             add(Severity::Ok,
                 i18nc("@label sensor", "Process monitoring (Tetragon)"),
@@ -159,7 +166,7 @@ Area sensorsFrom(const QJsonObject &json)
     } else if (is("auditd_rules_installed"_L1)) {
         add(Severity::Ok, audit, i18nc("@info", "With the rules of Security"));
     } else if (is("auditd_rules_verifiable"_L1)) {
-        add(Severity::Warning, i18nc("@label sensor", "Incomplete activity log"), i18nc("@info", "Install the Security rules to record the accesses."), u"install-audit-rules"_s, i18nc("@action:button", "Install"));
+        addChange(i18nc("@label sensor", "Incomplete activity log"), i18nc("@info", "Install the Security rules to record the accesses."), u"install-audit-rules"_s, i18nc("@action:button", "Install"));
     } else {
         add(Severity::Ok, audit, i18nc("@info", "Its rules can only be checked by an administrator"));
     }

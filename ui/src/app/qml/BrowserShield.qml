@@ -118,11 +118,12 @@ Expander {
         }
         SettingRow {
             nested: true
-            detail: shield.mode === "monitor" ? i18nc("@info", "Applying it restarts the sensor. It is kept after restarting the computer.")
+            detail: shield.state.read_only ? shield.state.read_only
+                : shield.mode === "monitor" ? i18nc("@info", "Applying it restarts the sensor. It is kept after restarting the computer.")
                 : i18nc("@info", "Write the exact paths of the programs, as they appear in the activity, separated by commas. The other browsers are only watched.")
 
             QQC2.Button {
-                enabled: shield.changed && !Security.acting
+                enabled: shield.changed && !shield.state.read_only && !Security.acting
                 text: i18nc("@action:button", "Apply…")
                 // First, whether it makes sense: the engine knows the rules.
                 onClicked: check.refresh()

@@ -67,10 +67,14 @@ pub fn action_id(operation: &str) -> String {
 }
 
 /// An element of the policy in English and in the other languages, which Polkit chooses from.
-fn texts(element: &str, build: impl Fn(&dyn Fn(&'static str) -> String) -> String) -> String {
+fn texts(
+    languages: &[(&str, impl Fn(&str) -> String)],
+    element: &str,
+    build: impl Fn(&dyn Fn(&str) -> String) -> String,
+) -> String {
     let mut xml = format!("    <{element}>{}</{element}>\n", build(&str::to_owned));
-    for code in crate::l10n::languages() {
-        let text = build(&|text| crate::l10n::translate(code, text));
+    for (code, translate) in languages {
+        let text = build(translate);
         xml.push_str(&format!(
             "    <{element} xml:lang=\"{code}\">{text}</{element}>\n"
         ));
@@ -84,6 +88,7 @@ pub fn policy_xml() -> String {
     let mut xml = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<policyconfig>\n  <vendor>Aegis</vendor>\n",
     );
+    let languages: Vec<_> = crate::l10n::translations().collect();
     for (key, description) in OPERATIONS {
         let id = action_id(key);
         let active = if RETAINED.contains(key) {
@@ -91,8 +96,8 @@ pub fn policy_xml() -> String {
         } else {
             "auth_admin"
         };
-        let descriptions = texts("description", |tr| tr(description));
-        let messages = texts("message", |tr| {
+        let descriptions = texts(&languages, "description", |tr| tr(description));
+        let messages = texts(&languages, "message", |tr| {
             format!("{} {}.", tr(REQUEST), tr(description))
         });
         xml.push_str(&format!(
