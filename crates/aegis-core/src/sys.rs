@@ -3,7 +3,7 @@ use anyhow::{Context, Result, bail};
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
 #[derive(Debug, Clone)]
@@ -47,6 +47,18 @@ pub fn run_cmd(program: &str, args: &[&str]) -> Result<CmdOutput> {
         stdout: String::from_utf8_lossy(&output.stdout).to_string(),
         stderr: String::from_utf8_lossy(&output.stderr).to_string(),
     })
+}
+
+/// Starts a program whose output is read while it runs. The caller has to wait for it.
+pub fn spawn_reading(program: &str, args: &[&str]) -> Result<Child> {
+    let _ = mark_inherited_fds_cloexec();
+    Command::new(program)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .with_context(|| format!("failed to spawn `{program}`"))
 }
 
 pub fn run_cmd_with_stdin(program: &str, args: &[&str], stdin_data: &str) -> Result<CmdOutput> {

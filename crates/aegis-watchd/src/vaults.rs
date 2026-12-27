@@ -3,11 +3,9 @@ use crate::state::WatchState;
 use crate::tray;
 use aegis_core::AegisEngine;
 use aegis_core::icons;
-use aegis_core::sys::run_cmd;
 use aegis_core::vault_manager;
 use aegis_core::{l10n::tr, trf};
 use std::collections::BTreeSet;
-use std::thread;
 
 /// 6. Suggest encrypting newly detected sensitive Flatpak apps (respecting permanent dismissals).
 pub(super) fn check_flatpak_vault_suggestions(
@@ -58,32 +56,17 @@ pub(super) fn check_flatpak_vault_suggestions(
         if delivered {
             continue;
         }
-        // Detached thread so interactive `notify-send -A ...` never blocks the 60s watchdog loop
-        thread::spawn(move || {
-            let Ok(out) = run_cmd(
-                "notify-send",
-                &[
-                    "-a",
-                    tr("Security"),
-                    "-u",
-                    "normal",
-                    "-i",
-                    "plasmavault",
-                    "-A",
-                    &format!("default={}", tr("See details")),
-                    "-A",
-                    &format!("encrypt={}", tr("Encrypt application")),
-                    "-A",
-                    &format!("dismiss={}", tr("Do not remind me again")),
-                    "--",
-                    &notice.title,
-                    &notice.body,
-                ],
-            ) else {
-                return;
-            };
-
-            match out.stdout.trim() {
+        crate::popups::ask(
+            "normal",
+            "plasmavault",
+            &notice.title,
+            &notice.body,
+            &[
+                ("default", tr("See details")),
+                ("encrypt", tr("Encrypt application")),
+                ("dismiss", tr("Do not remind me again")),
+            ],
+            move |button| match button {
                 "default" => {
                     tray::open_notice(notice.time, "vaults");
                 }
@@ -119,7 +102,7 @@ pub(super) fn check_flatpak_vault_suggestions(
                     }
                 }
                 _ => {}
-            }
-        });
+            },
+        );
     }
 }

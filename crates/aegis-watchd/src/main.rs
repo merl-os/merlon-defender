@@ -12,6 +12,7 @@ mod alerts;
 mod boot;
 mod network;
 mod notifications;
+mod popups;
 mod privacy_tasks;
 mod shields;
 mod startup;
