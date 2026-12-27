@@ -109,7 +109,7 @@ FocusScope {
                     implicitWidth: 20
                     implicitHeight: 20
                     opacity: 0.8
-                    name: "chevron_down"
+                    name: "go-down-symbolic"
                     rotation: root.unfolded ? 180 : 0
 
                     Behavior on rotation {
@@ -132,7 +132,7 @@ FocusScope {
                         implicitWidth: 18
                         implicitHeight: 18
                         opacity: 0.8
-                        name: "dismiss"
+                        name: "window-close-symbolic"
                     }
                     QQC2.ToolTip.text: i18nc("@info:tooltip", "Dismiss: it stays in the history")
                     QQC2.ToolTip.visible: dismissing.hovered

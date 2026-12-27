@@ -3,6 +3,7 @@
 #include <QClipboard>
 #include <QDir>
 #include <QJsonArray>
+#include <QIcon>
 #include <QJsonDocument>
 #include <QGuiApplication>
 #include <QQuickItem>
@@ -62,12 +63,31 @@ private Q_SLOTS:
     void pages()
     {
         QTest::failOnWarning(QRegularExpression(u"qrc:.*"_s));
+        // Breeze has all the names, so any other theme does: it is where KDE looks for what is missing.
+        QIcon::setThemeSearchPaths({u"/usr/share/icons"_s}); // without a desktop, Qt does not know where they are
+        QIcon::setThemeName(u"breeze"_s);
+        QVERIFY(QIcon::hasThemeIcon(u"folder"_s));
+        const auto missingIcons = [](Application &application) {
+            QStringList missing;
+            const QList<QQuickItem *> items = everythingIn(application.window()->contentItem());
+            for (const QQuickItem *item : items) {
+                if (!item->inherits("Icon") || item->property("name").toString().isEmpty()) {
+                    continue;
+                }
+                const QString name = item->property("name").toString();
+                if (!QIcon::hasThemeIcon(name) && !QIcon::hasThemeIcon(item->property("fallback").toString())) {
+                    missing.append(name);
+                }
+            }
+            return missing;
+        };
         Application application;
         QVERIFY(application.load());
         for (const QString &page : {u"home"_s, u"activity"_s, u"edr"_s, u"vaults"_s, u"connections"_s, u"dns"_s, u"vpn"_s, u"opensnitch"_s, u"system"_s}) {
             application.show(page);
             QCOMPARE(application.window()->property("page").toString(), page);
             QTest::qWait(150); // what the engine answers in here has nothing in it, but it has its shape
+            QCOMPARE(missingIcons(application), QStringList());
         }
         for (const QString &part : {u"system/services"_s, u"system/plan"_s, u"system/firmware"_s, u"vaults/apps"_s, u"vaults/wallet"_s, u"vaults/nothing"_s}) {
             application.show(part);
@@ -78,7 +98,7 @@ private Q_SLOTS:
         Report report{.computer = u"test"_s};
         report.areas = {{.id = u"vpn"_s,
                          .name = u"VPN"_s,
-                         .glyph = u"globe_shield"_s,
+                         .glyph = u"preferences-system-network-vpn"_s,
                          .pages = {u"vpn"_s},
                          .checks = {{.severity = Severity::Critical, .title = u"<b>Tunnel</b>"_s, .page = u"vpn"_s, .fix = u"x"_s, .fixText = u"Fix"_s}}}};
         report.alerts = QList<PendingAlert>(5, {.title = u"Alert"_s, .time = 1});
@@ -87,6 +107,7 @@ private Q_SLOTS:
         QCOMPARE(application.security().badges()[u"activity"_s].toMap()[u"count"_s].toInt(), 5);
         application.show(u"home"_s);
         QTest::qWait(50);
+        QCOMPARE(missingIcons(application), QStringList());
     }
 
     /** With made-up vaults, and a wallet that is made with the keyboard. */

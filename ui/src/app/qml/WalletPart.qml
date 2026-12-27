@@ -25,7 +25,7 @@ ScrollColumn {
         text: i18nc("@title:group", "Master key")
     }
     SettingRow {
-        glyph: "lock_closed"
+        icon: "preferences-desktop-cryptography"
         title: i18nc("@title", "Wallet")
         detail: !part.loaded ? i18nc("@info", "Reading…")
             : !part.made ? i18nc("@info", "It protects all your vaults with a single key.")

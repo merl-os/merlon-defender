@@ -12,15 +12,15 @@ QQC2.ScrollView {
     signal opened(string page)
 
     readonly property var pages: [
-        {id: "home", file: "HomePage", glyph: "home"},
-        {id: "activity", file: "ActivityPage", glyph: "alert"},
-        {id: "edr", file: "ProtectionPage", glyph: "shield_checkmark"},
-        {id: "vaults", file: "VaultsPage", glyph: "lock_closed"},
-        {id: "connections", file: "ConnectionsPage", glyph: "pulse"},
-        {id: "dns", file: "DnsPage", glyph: "globe_search"},
-        {id: "vpn", file: "VpnPage", glyph: "globe_shield"},
-        {id: "opensnitch", file: "FirewallPage", glyph: "shield_lock"},
-        {id: "system", file: "SystemPage", glyph: "laptop"},
+        {id: "home", file: "HomePage", glyph: "merlon-home"},
+        {id: "activity", file: "ActivityPage", glyph: "preferences-desktop-notification"},
+        {id: "edr", file: "ProtectionPage", glyph: "preferences-security"},
+        {id: "vaults", file: "VaultsPage", glyph: "preferences-desktop-cryptography"},
+        {id: "connections", file: "ConnectionsPage", glyph: "preferences-system-network-sharing"},
+        {id: "dns", file: "DnsPage", glyph: "preferences-system-network-server-dns"},
+        {id: "vpn", file: "VpnPage", glyph: "preferences-system-network-vpn"},
+        {id: "opensnitch", file: "FirewallPage", glyph: "preferences-security-firewall"},
+        {id: "system", file: "SystemPage", glyph: "merlon-computer"},
     ]
 
     implicitWidth: compact ? 64 : 292
