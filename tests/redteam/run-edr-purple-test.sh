@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The CLI and GTK run the same live checks in a disposable profile.
+# The CLI and the window run the same live checks in a disposable profile.
 set -euo pipefail
 # Older versions of aegisctl delegate back to this script.
 if [[ -n ${AEGIS_SELF_TEST_WRAPPER:-} ]]; then

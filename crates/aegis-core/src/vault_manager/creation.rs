@@ -5,6 +5,7 @@ use crate::env::RealEnv;
 use crate::model::ActionOutcome;
 use crate::sys::{command_exists, run_cmd};
 use crate::wallet;
+use crate::{l10n::tr, trf};
 use std::fs;
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -15,9 +16,9 @@ use std::os::unix::fs::DirBuilderExt;
 fn prepare_dirs(encrypted: &std::path::Path, mount: &std::path::Path) -> std::io::Result<()> {
     for parent in [encrypted.parent().unwrap(), mount.parent().unwrap()] {
         if parent.is_symlink() {
-            return Err(std::io::Error::other(
-                "La carpeta de bóvedas es un enlace simbólico.",
-            ));
+            return Err(std::io::Error::other(tr(
+                "The vaults folder is a symbolic link.",
+            )));
         }
         fs::DirBuilder::new()
             .recursive(true)
@@ -25,9 +26,9 @@ fn prepare_dirs(encrypted: &std::path::Path, mount: &std::path::Path) -> std::io
             .create(parent)?;
     }
     if mount.is_symlink() || (mount.try_exists()? && fs::read_dir(mount)?.next().is_some()) {
-        return Err(std::io::Error::other(
-            "El punto de montaje debe ser una carpeta vacía.",
-        ));
+        return Err(std::io::Error::other(tr(
+            "The mount point must be an empty folder.",
+        )));
     }
     fs::DirBuilder::new()
         .recursive(true)
@@ -64,7 +65,7 @@ pub fn create_vault(vault_name: &str, password_override: Option<String>) -> Acti
         return ActionOutcome {
             action_id: format!("vault-create-{vault_name}"),
             success: false,
-            message: "Falta instalar gocryptfs.".into(),
+            message: tr("gocryptfs is not installed.").into(),
         };
     }
 
@@ -78,9 +79,10 @@ pub fn create_vault(vault_name: &str, password_override: Option<String>) -> Acti
         return ActionOutcome {
             action_id: format!("vault-create-{vault_name}"),
             success: true,
-            message: format!(
-                "La bóveda «{vault_name}» ya existe en {}.",
-                enc_dir.display()
+            message: trf!(
+                "The vault “{name}” already exists in {path}.",
+                path = enc_dir.display(),
+                name = vault_name
             ),
         };
     }
@@ -90,15 +92,19 @@ pub fn create_vault(vault_name: &str, password_override: Option<String>) -> Acti
         Some(p) if !p.is_empty() => p,
         _ => {
             let title = if wallet_exists {
-                format!("Desbloquear la cartera para «{vault_name}»")
+                trf!("Unlock the wallet for “{name}”", name = vault_name)
             } else {
-                "Crear la cartera de Aegis".into()
+                tr("Create the wallet").into()
             };
             let prompt = if wallet_exists {
-                format!("Introduce la clave maestra para guardar la clave de «{vault_name}».")
+                trf!(
+                    "Enter the master key to save the key of “{name}”.",
+                    name = vault_name
+                )
             } else {
-                format!(
-                    "Elige una clave maestra para proteger «{vault_name}» y tus próximas bóvedas."
+                trf!(
+                    "Choose a master key to protect “{name}” and your next vaults.",
+                    name = vault_name
                 )
             };
             match prompt_password_with_env(&title, &prompt, !wallet_exists, &RealEnv) {
@@ -128,7 +134,10 @@ pub fn create_vault(vault_name: &str, password_override: Option<String>) -> Acti
             return ActionOutcome {
                 action_id: format!("vault-create-{vault_name}"),
                 success: false,
-                message: format!("No se pudo generar la clave de la bóveda. {e}"),
+                message: trf!(
+                    "The key of the vault could not be generated. {error}",
+                    error = e
+                ),
             };
         }
     };
@@ -137,7 +146,10 @@ pub fn create_vault(vault_name: &str, password_override: Option<String>) -> Acti
         return ActionOutcome {
             action_id: format!("vault-create-{vault_name}"),
             success: false,
-            message: format!("No se pudieron crear las carpetas de la bóveda. {e}"),
+            message: trf!(
+                "The folders of the vault could not be created. {error}",
+                error = e
+            ),
         };
     }
 
@@ -163,9 +175,9 @@ pub fn create_vault(vault_name: &str, password_override: Option<String>) -> Acti
             return ActionOutcome {
                 action_id: format!("vault-create-{vault_name}"),
                 success: false,
-                message: format!(
-                    "No se pudo inicializar gocryptfs. {}",
-                    String::from_utf8_lossy(&out.stderr).trim()
+                message: trf!(
+                    "gocryptfs could not be initialized. {error}",
+                    error = String::from_utf8_lossy(&out.stderr).trim()
                 ),
             };
         }
@@ -174,7 +186,7 @@ pub fn create_vault(vault_name: &str, password_override: Option<String>) -> Acti
             return ActionOutcome {
                 action_id: format!("vault-create-{vault_name}"),
                 success: false,
-                message: format!("No se pudo ejecutar gocryptfs. {e}"),
+                message: trf!("gocryptfs could not be run. {error}", error = e),
             };
         }
     }
@@ -190,7 +202,10 @@ pub fn create_vault(vault_name: &str, password_override: Option<String>) -> Acti
         return ActionOutcome {
             action_id: format!("vault-create-{vault_name}"),
             success: false,
-            message: format!("Error al guardar la clave en la cartera. {e}"),
+            message: trf!(
+                "The key could not be saved in the wallet. {error}",
+                error = e
+            ),
         };
     }
 
@@ -198,7 +213,10 @@ pub fn create_vault(vault_name: &str, password_override: Option<String>) -> Acti
         return ActionOutcome {
             action_id: format!("vault-create-{vault_name}"),
             success: false,
-            message: format!("Bóveda creada. Falló la actualización de plasmavaultrc. {e}"),
+            message: trf!(
+                "Vault created. The update of plasmavaultrc failed. {error}",
+                error = e
+            ),
         };
     }
 
@@ -207,7 +225,10 @@ pub fn create_vault(vault_name: &str, password_override: Option<String>) -> Acti
     ActionOutcome {
         action_id: format!("vault-create-{vault_name}"),
         success: true,
-        message: format!("Bóveda «{vault_name}» creada. Su clave se ha guardado en la cartera."),
+        message: trf!(
+            "Vault “{name}” created. Its key has been saved in the wallet.",
+            name = vault_name
+        ),
     }
 }
 
@@ -216,16 +237,16 @@ pub fn create_custom_vault_interactive() -> ActionOutcome {
         return ActionOutcome {
             action_id: "vault-create-custom".into(),
             success: false,
-            message: "Falta KDialog. Usa `aegisctl vault create <Nombre>`.".into(),
+            message: tr("KDialog is missing. Use `aegisctl vault create <Name>`.").into(),
         };
     }
     let out = match run_cmd(
         "kdialog",
         &[
             "--title",
-            "Nueva bóveda cifrada",
+            tr("New encrypted vault"),
             "--inputbox",
-            "Elige el nombre de la carpeta que se creará en ~/Vaults.",
+            tr("Choose the name of the folder that will be created in ~/Vaults."),
         ],
     ) {
         Ok(o) if o.success => o.stdout.trim().to_string(),
@@ -233,7 +254,7 @@ pub fn create_custom_vault_interactive() -> ActionOutcome {
             return ActionOutcome {
                 action_id: "vault-create-custom".into(),
                 success: false,
-                message: "Operación cancelada.".into(),
+                message: tr("Operation cancelled.").into(),
             };
         }
     };

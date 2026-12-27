@@ -16,6 +16,8 @@ mod system;
 mod uninstall;
 mod watchd;
 
+use crate::icons;
+use crate::l10n::{mark, tr};
 pub use install::{install_aegis, install_aegis_with_env, install_aegis_with_progress};
 pub use uninstall::{uninstall_aegis, uninstall_aegis_with_env, uninstall_aegis_with_progress};
 
@@ -23,11 +25,11 @@ use crate::model::DistroKind;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-pub const AEGIS_BINARIES: &[&str] = &["aegisctl", "aegis-run", "aegis-watchd", "aegis-gtk"];
+pub const AEGIS_BINARIES: &[&str] = &["aegisctl", "aegis-run", "aegis-watchd", "aegis-ui"];
 
-/// Retired binaries cleaned up automatically on install/upgrade.
+/// The windows of before `aegis-ui`, which are removed once it is installed.
 const LEGACY_BINARIES: &[&str] = &[
-    "aegis-ui",
+    "aegis-gtk",
     "aegis-dns",
     "aegis-vpn",
     "aegis-opensnitch",
@@ -38,6 +40,7 @@ const LEGACY_BINARIES: &[&str] = &[
 ];
 
 const LEGACY_DESKTOPS: &[&str] = &[
+    "aegis-gtk.desktop",
     "aegis-ui.desktop",
     "aegis-dns.desktop",
     "aegis-vpn.desktop",
@@ -59,14 +62,20 @@ struct DesktopAppSpec {
     wm_class: &'static str,
 }
 
+/// The translations of the interface; those of the rest are inside each program.
+const UI_CATALOG: &str = "LC_MESSAGES/aegis-ui.mo";
+
 const DESKTOP_APPS: &[DesktopAppSpec] = &[DesktopAppSpec {
-    bin: "aegis-gtk",
-    desktop_file: "aegis-gtk.desktop",
-    name: "Aegis Security Center",
-    generic_name: "Centro de Seguridad",
-    comment: "Panel nativo GTK4 + Libadwaita de seguridad, DNS, VPN, OpenSnitch, EDR, bóvedas y servicios",
-    icon: "security-high",
-    keywords: "security;gtk;libadwaita;firewall;dns;vpn;vault;edr;aegis;defender;",
+    bin: "aegis-ui",
+    // The identifier of the window: the desktop finds its icon and its name by it.
+    desktop_file: "io.aegis.ControlCenter.desktop",
+    name: mark("Security"),
+    generic_name: mark("Security Center"),
+    comment: mark(
+        "See how protected this computer is and manage its DNS, VPN, firewall, alerts, vaults and services",
+    ),
+    icon: icons::OK,
+    keywords: mark("security;firewall;dns;vpn;vault;edr;aegis;defender;"),
     wm_class: "io.aegis.ControlCenter",
 }];
 
@@ -93,9 +102,9 @@ impl InstallProfile {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::User => "user (sin root: apps, watchdog, Dolphin y privacidad)",
-            Self::Recommended => "recommended (user + hardening sysctl + MAC randomization)",
-            Self::Full => "full (recommended + bootstrap completo de la distribución)",
+            Self::User => tr("user (without root: apps, watchdog, Dolphin and privacy)"),
+            Self::Recommended => tr("recommended (user + sysctl hardening + MAC randomization)"),
+            Self::Full => tr("full (recommended + full bootstrap of the distribution)"),
         }
     }
 }

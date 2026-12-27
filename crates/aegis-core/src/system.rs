@@ -10,7 +10,11 @@ use crate::{
     sys::{self, CmdOutput},
     vpn_config::VpnCidrException,
 };
-use anyhow::{Context, Result, ensure};
+use crate::{
+    l10n::{mark, tr},
+    trf,
+};
+use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 pub(crate) use transaction::Plan;
@@ -20,7 +24,7 @@ const POLICY: &str = "/usr/share/polkit-1/actions/io.github.catunlock.aegis.poli
 const LIMIT: usize = 256 * 1024;
 
 macro_rules! operations {
-    ($($kind:ident $( { $($arg:ident : $ty:ty),+ } )? => $key:literal, $description:literal;)+) => {
+    ($($kind:ident $( { $($arg:ident : $ty:ty),+ } )? => $key:literal, $description:expr;)+) => {
         #[derive(Serialize,Deserialize)]
         #[serde(tag="operation",deny_unknown_fields)]
         pub(crate) enum Request {
@@ -35,21 +39,24 @@ macro_rules! operations {
     }
 }
 operations! {
-    Dns { settings:DnsSettings, scope:DnsApplyScope, dns:String, api:String } => "dns", "Cambiar la configuración DNS y recargar los servicios de red";
-    OpenSnitch { settings:OpenSnitchSettings } => "opensnitch", "Modificar la configuración del cortafuegos OpenSnitch";
-    DeleteRule { filename:String } => "delete-rule", "Eliminar una regla de OpenSnitch";
-    Cidr { entries:Vec<VpnCidrException>, interface:String } => "vpn-cidr", "Cambiar las redes que omiten la VPN y aplicar las reglas de nftables";
-    Sysctl => "sysctl", "Aplicar los parámetros de protección del kernel";
-    MacOn => "mac-on", "Activar la aleatorización de direcciones MAC en NetworkManager";
-    MacOff => "mac-off", "Desactivar la aleatorización de direcciones MAC en NetworkManager";
-    Harden => "harden", "Aplicar las protecciones del kernel y la aleatorización de direcciones MAC";
-    Unharden => "unharden", "Retirar las protecciones de Aegis del kernel y de NetworkManager";
-    Lsm => "lsm", "Activar BPF LSM y Landlock para el próximo arranque";
-    AuditOn => "audit-on", "Instalar las reglas de auditoría de Aegis y activar auditd";
-    AuditOff => "audit-off", "Retirar las reglas de auditoría de Aegis";
-    Tetragon { enforce:bool, block:Option<String>, token:String } => "tetragon", "Configurar Tetragon, el bloqueo de procesos y el puente de eventos de Aegis";
-    Bootstrap { skip_packages:bool } => "bootstrap", "Aprovisionar el sistema con paquetes, red, cortafuegos, servicios y ajustes de arranque de Aegis";
+    Dns { settings:DnsSettings, scope:DnsApplyScope, dns:String, api:String } => "dns", mark("Change the DNS configuration and reload the network services");
+    OpenSnitch { settings:OpenSnitchSettings } => "opensnitch", mark("Change the configuration of the OpenSnitch firewall");
+    DeleteRule { filename:String } => "delete-rule", mark("Delete an OpenSnitch rule");
+    Cidr { entries:Vec<VpnCidrException>, interface:String } => "vpn-cidr", mark("Change the networks that skip the VPN and apply the nftables rules");
+    Sysctl => "sysctl", mark("Apply the kernel protection parameters");
+    MacOn => "mac-on", mark("Turn on MAC address randomization in NetworkManager");
+    MacOff => "mac-off", mark("Turn off MAC address randomization in NetworkManager");
+    Harden => "harden", mark("Apply the kernel protections and MAC address randomization");
+    Unharden => "unharden", mark("Remove the kernel and NetworkManager protections");
+    Lsm => "lsm", mark("Turn on BPF LSM and Landlock for the next boot");
+    AuditOn => "audit-on", mark("Install the Security audit rules and turn on auditd");
+    AuditOff => "audit-off", mark("Remove the Security audit rules");
+    Tetragon { enforce:bool, block:Option<String>, token:String } => "tetragon", mark("Set up Tetragon, process blocking and the event bridge");
+    Bootstrap { skip_packages:bool } => "bootstrap", mark("Provision the system with packages, network, firewall, services and boot settings");
 }
+
+/// Shown by Polkit before the description of the operation.
+const REQUEST: &str = mark("Security asks for authorization for this operation.");
 
 /// Operations whose authorization lasts a few minutes, for the process that obtained it.
 /// They belong to settings that the user unlocks once and then changes one by one.
@@ -59,10 +66,29 @@ pub fn action_id(operation: &str) -> String {
     format!("io.github.catunlock.aegis.{operation}")
 }
 
+/// An element of the policy in English and in the other languages, which Polkit chooses from.
+fn texts(
+    languages: &[(&str, impl Fn(&str) -> String)],
+    element: &str,
+    build: impl Fn(&dyn Fn(&str) -> String) -> String,
+) -> String {
+    let mut xml = format!("    <{element}>{}</{element}>\n", build(&str::to_owned));
+    for (code, translate) in languages {
+        let text = build(translate);
+        xml.push_str(&format!(
+            "    <{element} xml:lang=\"{code}\">{text}</{element}>\n"
+        ));
+    }
+    xml
+}
+
+/// The policy does not depend on the language of whoever writes it: the installed file is
+/// compared with this one.
 pub fn policy_xml() -> String {
     let mut xml = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<policyconfig>\n  <vendor>Aegis</vendor>\n",
     );
+    let languages: Vec<_> = crate::l10n::translations().collect();
     for (key, description) in OPERATIONS {
         let id = action_id(key);
         let active = if RETAINED.contains(key) {
@@ -70,11 +96,13 @@ pub fn policy_xml() -> String {
         } else {
             "auth_admin"
         };
+        let descriptions = texts(&languages, "description", |tr| tr(description));
+        let messages = texts(&languages, "message", |tr| {
+            format!("{} {}.", tr(REQUEST), tr(description))
+        });
         xml.push_str(&format!(
             r#"  <action id="{id}">
-    <description>{description}</description>
-    <message>Aegis solicita autorización para esta operación. {description}.</message>
-    <defaults>
+{descriptions}{messages}    <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>
       <allow_active>{active}</allow_active>
@@ -98,18 +126,18 @@ pub(crate) struct Caller {
 
 impl Caller {
     fn lookup(uid: Option<u32>) -> Result<Self> {
-        let uid = uid
-            .filter(|n| *n != 0)
-            .context("Falta la identidad del usuario que solicitó el cambio")?;
+        let uid = uid.filter(|n| *n != 0).context(tr(
+            "The identity of the user who asked for the change is missing",
+        ))?;
         let out = sys::run_cmd("/usr/bin/getent", &["passwd", &uid.to_string()])?;
         ensure!(
             out.success && out.stdout.lines().count() == 1,
-            "Usuario no disponible"
+            tr("User not available")
         );
         let fields: Vec<_> = out.stdout.trim_end().split(':').collect();
         ensure!(
             fields.len() == 7 && fields[2].parse::<u32>()? == uid,
-            "Identidad de usuario incorrecta"
+            tr("Wrong user identity")
         );
         let home = PathBuf::from(fields[5]);
         ensure!(
@@ -119,7 +147,7 @@ impl Caller {
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b"/._-".contains(&b))
                 && !fields[5].contains(".."),
-            "Directorio personal no válido"
+            tr("Invalid home directory")
         );
         Ok(Self {
             uid,
@@ -135,15 +163,33 @@ pub fn unavailable_reason() -> Option<String> {
     preflight(true).err().map(|e| e.to_string())
 }
 
+/// Whether one of the systems that are installed beside this one already has this policy.
+fn in_some_deployment(systems: &Path, policy: &str) -> bool {
+    let inside = |dir: &Path| std::fs::read_dir(dir).into_iter().flatten().flatten();
+    inside(systems)
+        .flat_map(|system| inside(&system.path().join("deploy")))
+        .any(|deployment| {
+            let file = deployment.path().join(POLICY.trim_start_matches('/'));
+            std::fs::read_to_string(file).is_ok_and(|text| text == policy)
+        })
+}
+
 pub(crate) fn preflight(prefer_pkexec: bool) -> Result<()> {
-    sys::trusted_system_file(Path::new(HELPER), true)
-        .context("Instala el paquete de administración de Aegis desde una fuente de confianza")?;
+    sys::trusted_system_file(Path::new(HELPER), true).context(tr(
+        "Install the administration package of Security from a trusted source",
+    ))?;
     if prefer_pkexec || !Path::new("/usr/bin/sudo").exists() {
         sys::trusted_system_file(Path::new(POLICY), false)?;
-        ensure!(
-            std::fs::read_to_string(POLICY)? == policy_xml(),
-            "Actualiza la política de Polkit de Aegis"
-        );
+        let policy = policy_xml();
+        if std::fs::read_to_string(POLICY)? != policy {
+            let staged = Path::new(crate::memo::STAGED_DEPLOYMENT).exists()
+                && in_some_deployment(Path::new("/ostree/deploy"), &policy);
+            bail!(if staged {
+                tr("Restart the computer to finish updating Security")
+            } else {
+                tr("The administration package of Security is from another version. Update it.")
+            });
+        }
     }
     Ok(())
 }
@@ -167,10 +213,7 @@ impl Request {
         }
         preflight(prefer_pkexec)?;
         let body = serde_json::to_string(&self)?;
-        ensure!(
-            body.len() <= LIMIT,
-            "Solicitud de administración demasiado grande"
-        );
+        ensure!(body.len() <= LIMIT, tr("Administration request too large"));
         let key = self.key();
         if sys::current_uid() == 0 {
             sys::run_cmd_with_stdin(HELPER, &[key], &body)
@@ -187,7 +230,7 @@ impl Request {
 
     fn execute(self, env: &dyn SystemEnv, caller: Option<&Caller>) -> Result<String> {
         use Request::*;
-        let user = || caller.context("Esta acción requiere un usuario de escritorio identificado");
+        let user = || caller.context(tr("This action requires an identified desktop user"));
         match self {
             Dns {
                 settings,
@@ -218,7 +261,7 @@ impl Request {
                 let report = crate::config::AegisConfig::load_system_report(env);
                 ensure!(
                     report.diagnostics.is_empty(),
-                    "Revisa /etc/aegis/aegis.toml antes de continuar"
+                    tr("Check /etc/aegis/aegis.toml before continuing")
                 );
                 let cfg = report.config;
                 return Ok(serde_json::to_string(&AegisProvisioner::bootstrap(
@@ -231,16 +274,16 @@ impl Request {
 }
 
 fn decode(key: &str, input: &[u8]) -> Result<Request> {
-    ensure!(input.len() <= LIMIT, "Solicitud demasiado grande");
+    ensure!(input.len() <= LIMIT, "Request too large");
     let request: Request =
-        serde_json::from_slice(input).context("Solicitud de administración no válida")?;
+        serde_json::from_slice(input).context(tr("Invalid administration request"))?;
     ensure!(
         request.key() == key,
-        "La solicitud no coincide con la operación autorizada"
+        tr("The request does not match the authorized operation")
     );
     ensure!(
         serde_json::to_value(&request)? == serde_json::from_slice::<serde_json::Value>(input)?,
-        "La solicitud contiene campos no válidos"
+        tr("The request contains invalid fields")
     );
     Ok(request)
 }
@@ -250,7 +293,7 @@ pub fn administer(key: &str, uid: Option<u32>) -> Result<String> {
     use std::io::Read;
     ensure!(
         sys::current_uid() == 0,
-        "Se requieren permisos de administrador"
+        tr("Administrator permissions are required")
     );
     let mut buf = Vec::new();
     std::io::stdin()
@@ -267,7 +310,7 @@ pub fn administer(key: &str, uid: Option<u32>) -> Result<String> {
     };
     let lock = std::fs::File::open("/etc")?;
     lock.try_lock()
-        .context("Hay otro cambio de sistema en curso")?;
+        .context(tr("Another system change is in progress"))?;
     request.execute(&RealEnv, caller.as_ref())
 }
 
@@ -275,9 +318,12 @@ pub(crate) fn checked(env: &dyn SystemEnv, command: &str, args: &[&str]) -> Resu
     let output = env.run_cmd(command, args)?;
     ensure!(
         output.success,
-        "{command} falló con código {}. {}",
-        output.code,
-        output.stderr.trim()
+        trf!(
+            "{command} failed with code {code}. {error}",
+            code = output.code,
+            error = output.stderr.trim(),
+            command
+        )
     );
     Ok(())
 }
@@ -294,12 +340,34 @@ pub(crate) fn wait_for_blocky(env: &dyn SystemEnv, cfg: &crate::config::AegisCon
         }
         std::thread::sleep(std::time::Duration::from_millis(250));
     }
-    anyhow::bail!("La API de Blocky no respondió en {}", cfg.blocky_api_addr)
+    anyhow::bail!(trf!(
+        "The Blocky API did not answer in {address}",
+        address = cfg.blocky_api_addr
+    ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_policy_that_waits_for_the_next_boot_is_found() {
+        let dir = tempfile::tempdir().unwrap();
+        for (deployment, policy) in [("a.0", "old"), ("b.0", "new")] {
+            let file = dir
+                .path()
+                .join("fedora/deploy")
+                .join(deployment)
+                .join(&POLICY[1..]);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, policy).unwrap();
+        }
+        std::fs::write(dir.path().join("fedora/deploy/b.0.origin"), "new").unwrap();
+        assert!(in_some_deployment(dir.path(), "new"));
+        assert!(!in_some_deployment(dir.path(), "newer"));
+        assert!(!in_some_deployment(&dir.path().join("none"), "new"));
+    }
+
     #[test]
     fn only_the_authorized_operation_is_accepted() {
         let valid = br#"{"operation":"mac-on"}"#;

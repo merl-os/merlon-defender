@@ -2,6 +2,7 @@ use super::browser::ProfileOwners;
 use super::policy::is_benign_tetragon_event;
 use super::{EdrAlert, EdrConfig, EdrSource};
 use crate::model::Severity;
+use crate::trf;
 use chrono::Local;
 use serde_json::Value;
 use std::path::Path;
@@ -132,7 +133,11 @@ pub(super) fn parse_tetragon_events_filtered(
             Severity::Critical
         };
         let summary = if browser && !killed {
-            format!("Apertura de datos del navegador por {proc_name} (UID {uid_text})")
+            trf!(
+                "Browser data opened by {process} (UID {uid})",
+                process = proc_name,
+                uid = uid_text
+            )
         } else {
             format!(
                 "Tetragon eBPF ({policy}): `{proc_name}` triggered `{func}`{}",

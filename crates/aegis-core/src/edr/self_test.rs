@@ -2,6 +2,10 @@
 //! Only the user's detection settings are copied into that home.
 use super::{EdrAlert, EdrConfig, EdrSource, load_edr_config};
 use crate::model::ActionOutcome;
+use crate::{
+    l10n::{mark, tr},
+    trf,
+};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
@@ -26,53 +30,53 @@ pub struct Check {
 
 pub const CHECKS: [Check; 7] = [
     Check {
-        title: "Datos de otra aplicación",
-        description: "Un programa abre un archivo privado de otra aplicación.",
+        title: mark("Data of another application"),
+        description: mark("A program opens a private file of another application."),
         rule: "AEGIS-EDR-001",
         scenario: Scenario::File(".var/app/io.aegis.Test/data.txt"),
-        passed: "Aegis identificó qué programa abrió el archivo ajeno.",
+        passed: mark("Security identified which program opened the file."),
     },
     Check {
-        title: "Cartera de contraseñas",
-        description: "Un programa ajeno a Aegis abre una cartera ficticia.",
+        title: mark("Password wallet"),
+        description: mark("An outside program opens a made-up wallet."),
         rule: "AEGIS-EDR-002",
         scenario: Scenario::File(".local/share/aegis/keyrings/v1/test.keyring"),
-        passed: "Aegis avisó del acceso a la cartera de prueba.",
+        passed: mark("Security warned of the access to the test wallet."),
     },
     Check {
-        title: "Programa en memoria",
-        description: "Un programa se ejecuta desde la memoria compartida.",
+        title: mark("Program in memory"),
+        description: mark("A program runs from shared memory."),
         rule: "AEGIS-EDR-003",
         scenario: Scenario::Memory,
-        passed: "Aegis detectó desde dónde se ejecutó el programa.",
+        passed: mark("Security detected where the program ran from."),
     },
     Check {
-        title: "Inicio automático",
-        description: "Se crea una entrada de inicio sospechosa sin ejecutarla.",
+        title: mark("Automatic startup"),
+        description: mark("A suspicious startup entry is created, without running it."),
         rule: "AEGIS-EDR-005",
         scenario: Scenario::Autostart,
-        passed: "Aegis señaló la entrada de inicio que creamos.",
+        passed: mark("Security pointed out the startup entry that we created."),
     },
     Check {
-        title: "Datos SSH",
-        description: "Un programa abre una clave ficticia para acceder a servidores.",
+        title: mark("SSH data"),
+        description: mark("A program opens a made-up key to access servers."),
         rule: "AEGIS-EDR-006",
         scenario: Scenario::File(".ssh/test_key"),
-        passed: "Aegis identificó el acceso a la clave de prueba.",
+        passed: mark("Security identified the access to the test key."),
     },
     Check {
-        title: "Actividad y alertas",
-        description: "Se buscan los avisos de la prueba en Actividad.",
+        title: mark("Activity and alerts"),
+        description: mark("The alerts of the test are looked for in Activity."),
         rule: "",
         scenario: Scenario::Activity,
-        passed: "Todos los avisos detectados aparecen en Actividad.",
+        passed: mark("All the detected alerts appear in Activity."),
     },
     Check {
-        title: "Limpieza",
-        description: "Se cierran los programas y se borran los archivos de prueba.",
+        title: mark("Cleanup"),
+        description: mark("The programs are closed and the test files are deleted."),
         rule: "",
         scenario: Scenario::Cleanup,
-        passed: "Se borraron los archivos y los avisos dejaron de estar activos.",
+        passed: mark("The files were deleted and the alerts are no longer active."),
     },
 ];
 
@@ -116,24 +120,28 @@ struct Session {
 impl Session {
     fn new() -> Result<Self> {
         let cli = std::env::current_exe()
-            .map_err(|_| "No se pudo localizar Aegis.")?
+            .map_err(|_| tr("The program could not be found."))?
             .with_file_name("aegisctl");
         Self::prepare(cli, load_edr_config())
     }
 
     fn prepare(cli: PathBuf, config: EdrConfig) -> Result<Self> {
         if !cli.is_file() {
-            return Err("Falta aegisctl. Instálalo junto a la interfaz de Aegis.");
+            return Err(tr(
+                "aegisctl is missing. Install it next to the application.",
+            ));
         }
         let home = tempfile::Builder::new()
             .prefix("aegis-test-")
             .tempdir_in("/tmp")
-            .map_err(|_| "No se pudo crear el perfil temporal. Revisa el espacio disponible.")?;
+            .map_err(|_| {
+                tr("The temporary profile could not be created. Check the available space.")
+            })?;
         let path = home.path().join(".config/aegis");
-        let text = toml::to_string(&config).map_err(|_| "No se pudieron leer las reglas.")?;
+        let text = toml::to_string(&config).map_err(|_| tr("The rules could not be read."))?;
         fs::create_dir_all(&path)
             .and_then(|_| fs::write(path.join("edr.toml"), text))
-            .map_err(|_| "No se pudieron copiar las reglas al perfil temporal.")?;
+            .map_err(|_| tr("The rules could not be copied to the temporary profile."))?;
         Ok(Self {
             cli,
             config,
@@ -155,15 +163,15 @@ impl Session {
             .arg("--json")
             .env("HOME", self.home.path())
             .output()
-            .map_err(|_| "No se pudo iniciar la consulta de Aegis.")?;
+            .map_err(|_| tr("The check could not be started."))?;
         if out.status.code() == Some(124) {
-            return Err("Aegis tardó demasiado en responder. Vuelve a intentarlo.");
+            return Err(tr("The answer took too long. Try again."));
         }
         if !out.status.success() {
-            return Err("Falló la consulta a aegisctl. Comprueba la instalación.");
+            return Err(tr("The call to aegisctl failed. Check the installation."));
         }
         serde_json::from_slice(&out.stdout)
-            .map_err(|_| "Respuesta no válida. Comprueba que aegisctl esté actualizado.")
+            .map_err(|_| tr("Invalid answer. Check that aegisctl is up to date."))
     }
 
     fn alerts(&self) -> Result<Vec<EdrAlert>> {
@@ -177,10 +185,10 @@ impl Session {
                 let file = self.home.path().join(relative);
                 fs::create_dir_all(file.parent().unwrap())
                     .and_then(|_| fs::write(&file, "Aegis test"))
-                    .map_err(|_| "No se pudo crear el archivo de prueba.")?;
+                    .map_err(|_| tr("The test file could not be created."))?;
                 // Keep a harmless file descriptor open for the live process scan.
                 command.stdin(
-                    fs::File::open(&file).map_err(|_| "No se pudo abrir el archivo de prueba.")?,
+                    fs::File::open(&file).map_err(|_| tr("The test file could not be opened."))?,
                 );
                 file
             }
@@ -188,10 +196,10 @@ impl Session {
                 let dir = tempfile::Builder::new()
                     .prefix("aegis-test-")
                     .tempdir_in("/dev/shm")
-                    .map_err(|_| "La memoria compartida no está disponible.")?;
+                    .map_err(|_| tr("Shared memory is not available."))?;
                 let file = dir.path().join("sleep");
                 fs::copy("/usr/bin/sleep", &file)
-                    .map_err(|_| "No se pudo preparar el programa en memoria.")?;
+                    .map_err(|_| tr("The program in memory could not be prepared."))?;
                 self.memory = Some(dir);
                 command = Command::new(&file);
                 file
@@ -201,16 +209,16 @@ impl Session {
                 let file = dir.join("aegis-test.desktop");
                 fs::create_dir_all(dir).and_then(|_| fs::write(&file,
                     "[Desktop Entry]\nType=Application\nName=Aegis test\nHidden=true\nExec=/usr/bin/true /tmp/aegis-test\n"))
-                    .map_err(|_| "No se pudo crear la entrada de inicio de prueba.")?;
+                    .map_err(|_| tr("The test startup entry could not be created."))?;
                 return Ok((file, None));
             }
             _ => unreachable!(),
         };
         let child = command.arg("90").spawn().map_err(|_| match scenario {
             Scenario::Memory => {
-                "El sistema no permitió ejecutar el programa en memoria compartida."
+                tr("The system did not allow running the program in shared memory.")
             }
-            _ => "No se pudo iniciar el programa de prueba.",
+            _ => tr("The test program could not be started."),
         })?;
         let pid = child.id();
         self.children.push(child);
@@ -221,7 +229,7 @@ impl Session {
         match check.scenario {
             Scenario::Activity => {
                 if self.detected.is_empty() {
-                    return Ok(Progress::Skipped("No se generaron avisos que comprobar."));
+                    return Ok(Progress::Skipped(tr("There were no alerts to check.")));
                 }
                 let events: Vec<FeedItem> = self.query(&["activity", "--limit", "100"])?;
                 if !self
@@ -229,25 +237,25 @@ impl Session {
                     .iter()
                     .all(|(rule, path)| events.iter().any(|e| e.matches(rule, path)))
                 {
-                    return Err("Faltan avisos de esta prueba en Actividad. Revisa el historial.");
+                    return Err(tr(
+                        "Alerts of this test are missing in Activity. Check the history.",
+                    ));
                 }
             }
             Scenario::Cleanup => {
                 self.stop()?;
                 if let Some(dir) = self.memory.take() {
                     dir.close()
-                        .map_err(|_| "No se pudo borrar el programa de la memoria compartida.")?;
+                        .map_err(|_| tr("The program could not be deleted from shared memory."))?;
                 }
                 for path in &self.targets {
                     if path.starts_with(self.home.path()) {
                         fs::remove_file(path)
-                            .map_err(|_| "No se pudieron retirar los archivos de prueba.")?;
+                            .map_err(|_| tr("The test files could not be removed."))?;
                     }
                 }
                 if self.targets.is_empty() {
-                    return Ok(Progress::Skipped(
-                        "No se llegó a iniciar ninguna simulación.",
-                    ));
+                    return Ok(Progress::Skipped(tr("No simulation was started.")));
                 }
                 if self.alerts()?.iter().any(|a| {
                     a.source == EdrSource::LiveHeuristic
@@ -256,14 +264,16 @@ impl Session {
                             .iter()
                             .any(|path| Path::new(&a.target_path) == path)
                 }) {
-                    return Err("Aún hay alertas activas de esta prueba tras la limpieza.");
+                    return Err(tr(
+                        "There are still active alerts of this test after the cleanup.",
+                    ));
                 }
             }
             scenario => {
                 if !self.config.rule_enabled(check.rule) {
-                    return Ok(Progress::Skipped(
-                        "La detección está desactivada en «Qué vigila Aegis».",
-                    ));
+                    return Ok(Progress::Skipped(tr(
+                        "The detection is off in “What Security watches”.",
+                    )));
                 }
                 let process = if matches!(scenario, Scenario::Autostart) {
                     "aegis-test.desktop"
@@ -271,9 +281,9 @@ impl Session {
                     "sleep"
                 };
                 if self.config.is_process_ignored(process) {
-                    return Ok(Progress::Skipped(
-                        "El programa de prueba figura en «Excepciones».",
-                    ));
+                    return Ok(Progress::Skipped(tr(
+                        "The test program is in “Exceptions”.",
+                    )));
                 }
                 let (target, pid) = self.simulate(scenario)?;
                 self.targets.push(target.clone());
@@ -285,19 +295,19 @@ impl Session {
                 });
                 if !matched {
                     return Err(match scenario {
-                        Scenario::File(_) => {
-                            "Aegis no detectó el acceso al archivo. Revisa los permisos de lectura de procesos."
-                        }
-                        Scenario::Memory => {
-                            "El programa arrancó en memoria, pero no se registró el aviso esperado."
-                        }
-                        _ => "Aegis no señaló la entrada de inicio sospechosa.",
+                        Scenario::File(_) => tr(
+                            "Security did not detect the access to the file. Check the permissions to read processes.",
+                        ),
+                        Scenario::Memory => tr(
+                            "The program started in memory, but the expected alert was not recorded.",
+                        ),
+                        _ => tr("Security did not point out the suspicious startup entry."),
                     });
                 }
                 self.detected.push((check.rule, target));
             }
         }
-        Ok(Progress::Passed(check.passed))
+        Ok(Progress::Passed(tr(check.passed)))
     }
 
     fn stop(&mut self) -> Result<()> {
@@ -305,7 +315,7 @@ impl Session {
         for mut child in self.children.drain(..) {
             let _ = child.kill();
             if child.wait().is_err() {
-                result = Err("No se pudo confirmar el cierre del programa de prueba.");
+                result = Err(tr("The end of the test program could not be confirmed."));
             }
         }
         result
@@ -335,7 +345,7 @@ fn run_checks(
                 update(i, Progress::Running);
                 session.check(check).unwrap_or_else(Progress::Failed)
             }
-            Err(_) => Progress::Skipped("La prueba no pudo iniciarse."),
+            Err(_) => Progress::Skipped(tr("The test could not start.")),
         };
         match status {
             Progress::Passed(_) => passed += 1,
@@ -350,8 +360,13 @@ fn run_checks(
         success: passed == CHECKS.len(),
         message: match session {
             Err(why) => why.into(),
-            Ok(_) if passed == CHECKS.len() => format!("Se superaron las {passed} pruebas."),
-            Ok(_) => format!("Superadas {passed} · Fallidas {failed} · Omitidas {skipped}"),
+            Ok(_) if passed == CHECKS.len() => trf!("The {n} tests passed.", n = passed),
+            Ok(_) => trf!(
+                "Passed {passed} · Failed {failed} · Skipped {skipped}",
+                passed,
+                failed,
+                skipped
+            ),
         },
     }
 }
@@ -418,10 +433,10 @@ mod tests {
 
     #[test]
     fn missing_cli_has_an_actionable_summary_and_no_passes() {
-        let result = run_checks(Err("Falta aegisctl"), |_, status| {
+        let result = run_checks(Err("aegisctl is missing"), |_, status| {
             assert!(matches!(status, Progress::Skipped(_)));
         });
         assert!(!result.success);
-        assert_eq!(result.message, "Falta aegisctl");
+        assert_eq!(result.message, "aegisctl is missing");
     }
 }

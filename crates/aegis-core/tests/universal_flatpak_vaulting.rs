@@ -206,18 +206,18 @@ fn encrypt_refuses_running_app_and_locked_external_vault() {
     let running_res =
         encrypt_flatpak_app_with_env("org.signal.Signal", Some("Pass123!".into()), &env);
     assert!(!running_res.success);
-    assert!(running_res.message.contains("Cierra Signal"));
+    assert!(running_res.message.contains("Close Signal"));
 
-    // Firefox points into ~/Vaults/Privado which is NOT mounted
+    // Firefox points into ~/Vaults/Private which is NOT mounted
     let ff_dir = env.home.join(".var/app/org.mozilla.firefox/.mozilla");
     fs::create_dir_all(&ff_dir).unwrap();
-    let target = env.home.join("Vaults/Privado/perfiles/mozilla/firefox");
+    let target = env.home.join("Vaults/Private/profiles/mozilla/firefox");
     std::os::unix::fs::symlink(&target, ff_dir.join("firefox")).unwrap();
 
     let locked_res =
         encrypt_flatpak_app_with_env("org.mozilla.firefox", Some("Pass123!".into()), &env);
     assert!(!locked_res.success);
-    assert!(locked_res.message.contains("Abre la bóveda «Privado»"));
+    assert!(locked_res.message.contains("Open the vault “Private”"));
 }
 
 #[test]
@@ -225,9 +225,9 @@ fn encrypt_migrates_legacy_firefox_symlinks_and_cleans_overrides() {
     let env = MockVaultEnv::new("migrate-firefox");
     env.add_flatpak("org.mozilla.firefox", "Firefox", "162.0");
 
-    // Mount external legacy vault ~/Vaults/Privado with Firefox profile & cache
-    let priv_mp = env.simulate_mounted_vault("Privado");
-    let prof_src = priv_mp.join("perfiles/mozilla/firefox");
+    // Mount external legacy vault ~/Vaults/Private with Firefox profile & cache
+    let priv_mp = env.simulate_mounted_vault("Private");
+    let prof_src = priv_mp.join("profiles/mozilla/firefox");
     let cache_src = priv_mp.join("cache/mozilla");
     fs::create_dir_all(&prof_src).unwrap();
     fs::create_dir_all(&cache_src).unwrap();
@@ -241,7 +241,7 @@ fn encrypt_migrates_legacy_firefox_symlinks_and_cleans_overrides() {
     std::os::unix::fs::symlink(&prof_src, ff_app.join(".mozilla/firefox")).unwrap();
     std::os::unix::fs::symlink(&cache_src, ff_app.join("cache/mozilla")).unwrap();
 
-    // Seed Flatpak override with NVIDIA Wayland vars + old Vaults/Privado paths
+    // Seed Flatpak override with NVIDIA Wayland vars + old Vaults/Private paths
     let ov_dir = env.home.join(".local/share/flatpak/overrides");
     fs::create_dir_all(&ov_dir).unwrap();
     fs::write(
@@ -249,7 +249,7 @@ fn encrypt_migrates_legacy_firefox_symlinks_and_cleans_overrides() {
         format!(
             "[Context]\nsockets=!cups;!fallback-x11;!x11;\ndevices=!all;dri;\nfilesystems=!home;xdg-download;{};!host;{};\n\n[Environment]\nNVD_BACKEND=direct\nMOZ_ENABLE_WAYLAND=1\n",
             cache_src.display(),
-            priv_mp.join("perfiles/mozilla").display()
+            priv_mp.join("profiles/mozilla").display()
         ),
     )
     .unwrap();
@@ -260,10 +260,7 @@ fn encrypt_migrates_legacy_firefox_symlinks_and_cleans_overrides() {
         &env,
     );
     assert!(res.success, "firefox migration failed: {}", res.message);
-    assert!(
-        res.message
-            .contains("Enlaces importados de otras bóvedas · 2")
-    );
+    assert!(res.message.contains("Links imported from other vaults · 2"));
 
     let enc = env
         .home
@@ -324,10 +321,10 @@ fn encrypt_migrates_legacy_steam_and_rewrites_internal_symlinks() {
     std::os::unix::fs::symlink(&v_dot_steam, app_dir.join(".steam")).unwrap();
     std::os::unix::fs::symlink(".local/share", app_dir.join("data")).unwrap();
 
-    // Existing Steam override with ~/Juegos/SteamLibrary + legacy ~/Vaults/Steam
+    // Existing Steam override with ~/Games/SteamLibrary + legacy ~/Vaults/Steam
     let ov_dir = env.home.join(".local/share/flatpak/overrides");
     fs::create_dir_all(&ov_dir).unwrap();
-    let juegos_lib = env.home.join("Juegos/SteamLibrary");
+    let juegos_lib = env.home.join("Games/SteamLibrary");
     fs::write(
         ov_dir.join("com.valvesoftware.Steam"),
         format!(
@@ -368,7 +365,7 @@ fn encrypt_migrates_legacy_steam_and_rewrites_internal_symlinks() {
         PathBuf::from("../.local/share/Steam")
     );
 
-    // Override preserves ~/Juegos/SteamLibrary and removes ~/Vaults/Steam
+    // Override preserves ~/Games/SteamLibrary and removes ~/Vaults/Steam
     let ov_after = fs::read_to_string(ov_dir.join("com.valvesoftware.Steam")).unwrap();
     assert!(ov_after.contains(&juegos_lib.to_string_lossy().to_string()));
     assert!(!ov_after.contains("/Vaults/"));
@@ -388,7 +385,7 @@ fn encrypt_rollback_preserves_data_on_mount_failure() {
     let res =
         encrypt_flatpak_app_with_env("org.keepassxc.KeePassXC", Some("StrongPass!".into()), &env);
     assert!(!res.success);
-    assert!(res.message.contains("perfil original está intacto"));
+    assert!(res.message.contains("original profile is intact"));
 
     assert_eq!(
         fs::read_to_string(kp_dir.join("passwords.kdbx")).unwrap(),

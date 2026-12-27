@@ -1,8 +1,8 @@
 //! Native KDE Plasma / freedesktop System Tray icon (`org.kde.StatusNotifierItem` +
-//! `com.canonical.dbusmenu`) implemented directly in Rust over D-Bus (`zbus 5`).
+//! `com.canonical.dbusmenu`) implemented directly in Rust over D-Bus (`zbus`).
 //!
 //! Features:
-//! - Dynamic Breeze/Adwaita shield icon (`security-high` / `security-medium` / `security-low`).
+//! - Shield of the application, in amber or red when something needs attention.
 //! - Live tooltip showing pending checks, status, and active EDR alert count.
 //! - Left-click (`Activate`) opens `aegis-ui` directly on `edr` (if critical alerts) or `overview`.
 //! - Right-click native KDE menu with 1-click jumps to every Aegis section + privacy actions.
@@ -11,19 +11,21 @@
 mod connection;
 mod notifier;
 mod snapshot;
+use aegis_core::icons;
 use aegis_core::privacy;
 use aegis_core::vault_monitor;
+use aegis_core::{l10n::tr, trf, trn};
 pub use connection::spawn_tray;
 pub use snapshot::TraySnapshot;
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use zbus::interface;
 use zbus::object_server::SignalEmitter;
-use zbus::zvariant::{OwnedValue, Value};
+use zbus::{OwnedVariant, Variant};
 
 fn resolve_bin(name: &str) -> PathBuf {
     if let Ok(exe) = std::env::current_exe()
@@ -43,43 +45,50 @@ fn resolve_bin(name: &str) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// Resolves the default `aegis-gtk` UI binary next to `aegis-watchd`, then `~/.local/bin`, then `$PATH`.
+/// Resolves the default `aegis-ui` UI binary next to `aegis-watchd`, then `~/.local/bin`, then `$PATH`.
 pub fn resolve_aegis_ui_bin() -> PathBuf {
-    resolve_bin("aegis-gtk")
+    resolve_bin("aegis-ui")
+}
+
+/// Through the systemd of the user, like the menu of Plasma does. The monitor may have started before
+/// the desktop: its environment says neither that this is Plasma, so the window would not have the
+/// theme of the user, nor which display to use. It also gives the window its own unit, so that it
+/// stays open when the monitor restarts.
+fn systemd_run(bin: &Path, args: &[&str], activation_token: Option<&str>) -> Command {
+    static OPENED: AtomicU32 = AtomicU32::new(0);
+    let unit = format!(
+        "--unit=app-io.aegis.ControlCenter@{}_{}.service",
+        std::process::id(),
+        OPENED.fetch_add(1, Ordering::Relaxed)
+    );
+    let mut cmd = Command::new("systemd-run");
+    cmd.args(["--user", "--quiet", "--collect", "--slice=app.slice"])
+        .args(["--property=Type=exec", "--property=ExitType=cgroup"])
+        .arg(unit);
+    if let Some(token) = activation_token.filter(|token| !token.is_empty()) {
+        cmd.arg(format!("--setenv=XDG_ACTIVATION_TOKEN={token}"));
+    }
+    cmd.arg("--").arg(bin).args(args);
+    cmd
 }
 
 fn spawn_gui_bin(bin: PathBuf, args: &[&str], activation_token: Option<&str>) {
-    let mut cmd = Command::new(bin);
-    cmd.args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-
-    if let Some(tok) = activation_token
-        && !tok.is_empty()
-    {
-        cmd.env("XDG_ACTIVATION_TOKEN", tok);
+    let mut through_systemd = systemd_run(&bin, args, activation_token);
+    let mut direct = Command::new(bin);
+    direct.args(args);
+    if let Some(token) = activation_token.filter(|token| !token.is_empty()) {
+        direct.env("XDG_ACTIVATION_TOKEN", token);
     }
-
-    // Ensure WAYLAND_DISPLAY is present even if `aegis-watchd` started early in graphical-session boot
-    if std::env::var("WAYLAND_DISPLAY")
-        .unwrap_or_default()
-        .is_empty()
-        && let Ok(rt) = std::env::var("XDG_RUNTIME_DIR")
-    {
-        for cand in ["wayland-0", "wayland-1"] {
-            if PathBuf::from(&rt).join(cand).exists() {
-                cmd.env("WAYLAND_DISPLAY", cand);
+    thread::spawn(move || {
+        for cmd in [&mut through_systemd, &mut direct] {
+            cmd.stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null());
+            if cmd.status().is_ok_and(|status| status.success()) {
                 break;
             }
         }
-    }
-
-    if let Ok(mut child) = cmd.spawn() {
-        thread::spawn(move || {
-            let _ = child.wait();
-        });
-    }
+    });
 }
 
 pub fn open_summary(activation_token: Option<&str>) {
@@ -98,7 +107,7 @@ pub fn open_notice(time: i64, _page: &str) {
     );
 }
 
-/// Spawns `aegis-gtk --page <page>` detached in the background (reuses open window via D-Bus single-instance).
+/// Spawns `aegis-ui --page <page>` detached in the background (reuses open window via D-Bus single-instance).
 pub fn open_aegis_page(page: &str) {
     spawn_gui_bin(resolve_aegis_ui_bin(), &["--page", page], None);
 }
@@ -134,18 +143,18 @@ impl TrayHandle {
     }
 }
 
-type MenuItemTuple = (i32, HashMap<String, OwnedValue>, Vec<OwnedValue>);
+type MenuItemTuple = (i32, HashMap<String, OwnedVariant>, Vec<OwnedVariant>);
 
-fn str_val(s: &str) -> OwnedValue {
-    OwnedValue::try_from(Value::from(s)).expect("string to OwnedValue")
+fn str_val(s: &str) -> OwnedVariant {
+    OwnedVariant::try_from(Variant::from(s)).expect("string to OwnedVariant")
 }
 
-fn bool_val(b: bool) -> OwnedValue {
-    OwnedValue::from(b)
+fn bool_val(b: bool) -> OwnedVariant {
+    OwnedVariant::from(b)
 }
 
-fn menu_item(id: i32, label: &str, icon: Option<&str>, enabled: bool) -> OwnedValue {
-    let mut props: HashMap<String, OwnedValue> = HashMap::new();
+fn menu_item(id: i32, label: &str, icon: Option<&str>, enabled: bool) -> OwnedVariant {
+    let mut props: HashMap<String, OwnedVariant> = HashMap::new();
     props.insert("label".into(), str_val(label));
     props.insert("enabled".into(), bool_val(enabled));
     props.insert("visible".into(), bool_val(true));
@@ -153,15 +162,15 @@ fn menu_item(id: i32, label: &str, icon: Option<&str>, enabled: bool) -> OwnedVa
         props.insert("icon-name".into(), str_val(ic));
     }
     let tuple: MenuItemTuple = (id, props, Vec::new());
-    OwnedValue::try_from(Value::from(tuple)).expect("menu item to OwnedValue")
+    OwnedVariant::try_from(Variant::from(tuple)).expect("menu item to OwnedVariant")
 }
 
-fn menu_separator(id: i32) -> OwnedValue {
-    let mut props: HashMap<String, OwnedValue> = HashMap::new();
+fn menu_separator(id: i32) -> OwnedVariant {
+    let mut props: HashMap<String, OwnedVariant> = HashMap::new();
     props.insert("type".into(), str_val("separator"));
     props.insert("visible".into(), bool_val(true));
     let tuple: MenuItemTuple = (id, props, Vec::new());
-    OwnedValue::try_from(Value::from(tuple)).expect("separator to OwnedValue")
+    OwnedVariant::try_from(Variant::from(tuple)).expect("separator to OwnedVariant")
 }
 
 struct AegisDBusMenu {
@@ -174,56 +183,52 @@ impl AegisDBusMenu {
         let snap = self.state.lock().map(|s| s.clone()).unwrap_or_default();
 
         let clip_label = if snap.clipboard_autoclear_secs > 0 {
-            format!(
-                "Limpiar portapapeles ahora (auto {}s)",
-                snap.clipboard_autoclear_secs
+            trf!(
+                "Clear the clipboard now (auto {seconds}s)",
+                seconds = snap.clipboard_autoclear_secs
             )
         } else {
-            "Limpiar portapapeles ahora".into()
+            tr("Clear the clipboard now").into()
         };
 
         let vaults_label = if snap.open_vault_names.is_empty() {
-            "Bóvedas Cifradas (todas cerradas)".to_string()
+            tr("Encrypted vaults (all closed)").to_string()
         } else {
-            format!(
-                "Bóvedas Cifradas ({} abierta(s))",
-                snap.open_vault_names.len()
+            trn!(
+                snap.open_vault_names.len(),
+                "Encrypted vaults (1 open)",
+                "Encrypted vaults ({n} open)"
             )
         };
         let autolock_label = if snap.vault_autolock_enabled {
-            "Autocierre de bóvedas: Activado (pausar)"
+            tr("Automatic closing of vaults: on (pause)")
         } else {
-            "Autocierre de bóvedas: Pausado (activar)"
+            tr("Automatic closing of vaults: paused (turn on)")
         };
 
         let mut children = vec![
             menu_item(1, &snap.header_label(), Some(snap.icon_name()), false),
             menu_separator(2),
-            menu_item(
-                10,
-                "Abrir Aegis Security Center",
-                Some("security-high"),
-                true,
-            ),
-            menu_item(11, "Protección en tiempo real", Some("security-low"), true),
-            menu_item(12, "Actividad y alertas", Some("view-history"), true),
+            menu_item(10, tr("Open Security"), Some(icons::OK), true),
+            menu_item(11, tr("Real-time protection"), Some("security-high"), true),
+            menu_item(12, tr("Activity and alerts"), Some("view-history"), true),
             menu_separator(19),
-            menu_item(13, "DNS y filtrado", Some("network-server"), true),
-            menu_item(14, "VPN y excepciones", Some("network-vpn"), true),
+            menu_item(13, tr("DNS and filtering"), Some("network-server"), true),
+            menu_item(14, tr("VPN and exceptions"), Some("network-vpn"), true),
             menu_item(
                 15,
-                "Cortafuegos OpenSnitch",
+                tr("OpenSnitch firewall"),
                 Some("preferences-system-firewall"),
                 true,
             ),
             menu_item(16, &vaults_label, Some("folder-locked"), true),
             menu_item(
                 17,
-                "Sistema · Servicios",
+                tr("System · Services"),
                 Some("preferences-system-services"),
                 true,
             ),
-            menu_item(18, "Sistema · Firmware y BIOS", Some("computer"), true),
+            menu_item(18, tr("System · Firmware and BIOS"), Some("computer"), true),
             menu_separator(20),
             menu_item(24, autolock_label, Some("object-locked"), true),
         ];
@@ -231,7 +236,7 @@ impl AegisDBusMenu {
         if !snap.open_vault_names.is_empty() {
             children.push(menu_item(
                 25,
-                "Cerrar todas las bóvedas ahora",
+                tr("Close all vaults now"),
                 Some("system-lock-screen"),
                 true,
             ));
@@ -241,14 +246,14 @@ impl AegisDBusMenu {
 
         if snap.bluetooth_available {
             let bt_label = if snap.bluetooth_powered {
-                "Apagar Bluetooth"
+                tr("Turn Bluetooth off")
             } else {
-                "Encender Bluetooth"
+                tr("Turn Bluetooth on")
             };
             children.push(menu_item(22, bt_label, Some("network-bluetooth"), true));
         }
 
-        let mut root_props: HashMap<String, OwnedValue> = HashMap::new();
+        let mut root_props: HashMap<String, OwnedVariant> = HashMap::new();
         root_props.insert("children-display".into(), str_val("submenu"));
         (0, root_props, children)
     }
@@ -372,21 +377,21 @@ impl AegisDBusMenu {
         &self,
         ids: Vec<i32>,
         _property_names: Vec<String>,
-    ) -> Vec<(i32, HashMap<String, OwnedValue>)> {
+    ) -> Vec<(i32, HashMap<String, OwnedVariant>)> {
         ids.into_iter().map(|id| (id, HashMap::new())).collect()
     }
 
-    fn get_property(&self, _id: i32, _name: String) -> OwnedValue {
+    fn get_property(&self, _id: i32, _name: String) -> OwnedVariant {
         str_val("")
     }
 
-    fn event(&self, id: i32, event_id: String, _data: OwnedValue, _timestamp: u32) {
+    fn event(&self, id: i32, event_id: String, _data: OwnedVariant, _timestamp: u32) {
         if event_id == "clicked" {
             self.handle_click(id);
         }
     }
 
-    fn event_group(&self, events: Vec<(i32, String, OwnedValue, u32)>) -> Vec<i32> {
+    fn event_group(&self, events: Vec<(i32, String, OwnedVariant, u32)>) -> Vec<i32> {
         for (id, ev, data, ts) in events {
             self.event(id, ev, data, ts);
         }
@@ -417,20 +422,38 @@ mod tests {
     #[test]
     fn tray_snapshot_maps_severity_and_edr_alerts() {
         let mut snap = TraySnapshot::default();
-        assert_eq!(snap.icon_name(), "security-medium");
-        assert!(!snap.header_label().contains("Protegido"));
+        assert_eq!(snap.icon_name(), icons::WARNING);
+        assert!(!snap.header_label().contains("protected"));
         snap.status = Severity::Ok;
-        assert_eq!(snap.icon_name(), "security-high");
+        assert_eq!(snap.icon_name(), icons::OK);
         assert_eq!(snap.sni_status(), "Active");
 
         snap.status = Severity::Warn;
-        assert_eq!(snap.icon_name(), "security-medium");
+        assert_eq!(snap.icon_name(), icons::WARNING);
 
         snap.edr_alert_count = 2;
         snap.last_alert_summary = Some("[AEGIS-EDR-001] cross-vault".into());
-        assert_eq!(snap.icon_name(), "security-low");
+        assert_eq!(snap.icon_name(), icons::ALERT);
         assert_eq!(snap.sni_status(), "NeedsAttention");
-        assert!(snap.tooltip_subtitle().contains("2 alerta(s) EDR"));
+        assert!(snap.tooltip_subtitle().contains("2 active EDR alerts"));
+    }
+
+    #[test]
+    fn the_window_opens_with_the_environment_of_the_session() {
+        let line = |token| {
+            let cmd = systemd_run(Path::new("/opt/aegis-ui"), &["--page", "edr"], token);
+            assert_eq!(cmd.get_program(), "systemd-run");
+            assert_eq!(cmd.get_envs().count(), 0);
+            let args = cmd.get_args().map(|arg| arg.to_string_lossy());
+            args.collect::<Vec<_>>().join(" ")
+        };
+        let plain = line(None);
+        assert!(plain.starts_with("--user "), "{plain}");
+        assert!(plain.ends_with(" -- /opt/aegis-ui --page edr"), "{plain}");
+        assert!(!plain.contains("--setenv"));
+        assert!(!line(Some("")).contains("--setenv"));
+        assert!(line(Some("abc")).contains(" --setenv=XDG_ACTIVATION_TOKEN=abc -- "));
+        assert_ne!(plain, line(None)); // two windows need two units
     }
 
     #[test]

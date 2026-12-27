@@ -7,6 +7,8 @@
 //! - `.desktop` launchers: quick access to VPN split-tunnel and vaulting.
 
 use crate::env::{RealEnv, SystemEnv};
+use crate::icons;
+use crate::l10n::{desktop_key, mark};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -54,80 +56,95 @@ fn resolve_aegis_bin(bin: &str, env: &dyn SystemEnv) -> String {
 pub fn render_dolphin_menus(env: &dyn SystemEnv) -> Vec<(&'static str, String)> {
     let aegis_run = resolve_aegis_bin("aegis-run", env);
     let aegisctl = resolve_aegis_bin("aegisctl", env);
-    let aegis_gtk = resolve_aegis_bin("aegis-gtk", env);
+    let aegis_ui = resolve_aegis_bin("aegis-ui", env);
 
+    let icon = icons::OK;
+    let submenu = desktop_key("X-KDE-Submenu", mark("Security"));
+    let strict_terminal = desktop_key(
+        "Name",
+        mark("Run isolated in a terminal (no TCP or UDP, temporary space)"),
+    );
+    let strict_gui = desktop_key(
+        "Name",
+        mark("Run the application in a temporary space (no TCP or UDP)"),
+    );
+    let https_terminal = desktop_key("Name", mark("Run isolated in a terminal (only TCP 443)"));
     let run_sandbox = format!(
         r#"[Desktop Entry]
 Type=Service
 MimeType=application/x-executable;application/x-sharedlib;application/x-shellscript;application/vnd.appimage;application/x-pie-executable;
 Actions=RunStrictTerminal;RunStrictGui;RunHttpsTerminal;
-X-KDE-Submenu=Aegis Seguridad
-Icon=security-high
+{submenu}
+Icon={icon}
 
 [Desktop Action RunStrictTerminal]
-Name=Ejecutar aislado en terminal (sin TCP ni UDP, espacio temporal)
-Icon=security-high
+{strict_terminal}
+Icon={icon}
 Exec=konsole --hold -e {aegis_run} --profile strict --desktop --audit -- %f
 
 [Desktop Action RunStrictGui]
-Name=Ejecutar app en espacio temporal (sin TCP ni UDP)
-Icon=security-high
+{strict_gui}
+Icon={icon}
 Exec={aegis_run} --profile media --desktop -- %f
 
 [Desktop Action RunHttpsTerminal]
-Name=Ejecutar aislado en terminal (solo TCP 443)
+{https_terminal}
 Icon=network-wired
 Exec=konsole --hold -e {aegis_run} --profile strict --desktop --allow-tcp 443 --audit -- %f
 "#
     );
 
+    let isolated = desktop_key("Name", mark("Open in an isolated viewer (read only)"));
     let open_isolated = format!(
         r#"[Desktop Entry]
 Type=Service
 MimeType=application/pdf;image/png;image/jpeg;image/webp;image/gif;image/svg+xml;video/mp4;video/x-matroska;video/webm;text/plain;
 Actions=OpenIsolated;
-X-KDE-Submenu=Aegis Seguridad
-Icon=security-high
+{submenu}
+Icon={icon}
 
 [Desktop Action OpenIsolated]
-Name=Abrir en visor aislado (solo lectura)
+{isolated}
 Icon=view-preview
 Exec={aegisctl} open-isolated %f
 "#
     );
 
+    let vaults = desktop_key("Name", mark("Protect or manage in encrypted vaults"));
     let vault_folder = format!(
         r#"[Desktop Entry]
 Type=Service
 MimeType=inode/directory;
 Actions=OpenVaults;
-X-KDE-Submenu=Aegis Seguridad
+{submenu}
 Icon=folder-locked
 
 [Desktop Action OpenVaults]
-Name=Proteger / gestionar en bóvedas cifradas Aegis
+{vaults}
 Icon=folder-locked
-Exec={aegis_gtk} --page vaults
+Exec={aegis_ui} --page vaults
 "#
     );
 
+    let vpn_split = desktop_key("Name", mark("Set up a VPN exception in Security"));
+    let app_vaults = desktop_key("Name", mark("Encrypt application data in Security"));
     let desktop_app = format!(
         r#"[Desktop Entry]
 Type=Service
 MimeType=application/x-desktop;
 Actions=OpenVpnSplit;OpenVaults;
-X-KDE-Submenu=Aegis Seguridad
-Icon=security-high
+{submenu}
+Icon={icon}
 
 [Desktop Action OpenVpnSplit]
-Name=Configurar exclusión VPN (vpnbypass) en Aegis
+{vpn_split}
 Icon=network-vpn
-Exec={aegis_gtk} --page vpn
+Exec={aegis_ui} --page vpn
 
 [Desktop Action OpenVaults]
-Name=Cifrar datos de aplicaciones en Aegis
+{app_vaults}
 Icon=folder-locked
-Exec={aegis_gtk} --page vaults
+Exec={aegis_ui} --page vaults
 "#
     );
 

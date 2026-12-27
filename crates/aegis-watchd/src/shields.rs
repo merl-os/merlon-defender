@@ -1,10 +1,12 @@
 use crate::notifications::{notify_check, record_silent, resolve_check};
 use crate::state::WatchState;
 use aegis_core::AegisEngine;
+use aegis_core::icons;
 use aegis_core::model::{ReviewCounts, Severity};
 use aegis_core::presentation::{
-    area_label_es, check_detail_es, check_remediation_es, check_target_page, check_title_es,
+    area_label, check_detail, check_remediation, check_target_page, check_title,
 };
+use aegis_core::trf;
 use aegis_core::watch_guard;
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
@@ -13,7 +15,7 @@ use std::time::{Duration, Instant};
 /// - Boot warm-up suppression (while systemd is `starting`/`initializing` or uptime < 90s)
 /// - Suspend/resume & maintenance-window suppression (while network/services stabilize or Aegis applies changes)
 /// - Declarative per-check debouncing via `watch_guard::check_debounce_secs`
-/// - Accurate per-check routing (DNS vs VPN vs Sistema vs Cortafuegos vs Bóvedas)
+/// - Accurate per-check routing (DNS vs VPN vs System vs Firewall vs Vaults)
 pub(super) fn check_shield_transitions(
     engine: &AegisEngine,
     state: &mut WatchState,
@@ -84,8 +86,8 @@ pub(super) fn check_shield_transitions(
             );
 
             let target_page = check_target_page(&shield.id, &check.id);
-            let area = area_label_es(target_page);
-            let label = check_title_es(&check.id, &check.title);
+            let area = area_label(target_page);
+            let label = check_title(&check.id, &check.title);
 
             if is_degradation {
                 let debounce = Duration::from_secs(watch_guard::check_debounce_secs(check));
@@ -110,21 +112,27 @@ pub(super) fn check_shield_transitions(
                 pending_degradations.remove(&check.id);
                 next_checks.insert(check.id.clone(), check.status);
 
-                let summary = check_detail_es(check);
-                let mut full_body = format!("{summary}\n\nComprobación: {label} ({})", check.id);
+                let summary = check_detail(check);
+                let mut full_body = trf!(
+                    "{summary}\n\nCheck: {label} ({id})",
+                    id = check.id,
+                    summary,
+                    label
+                );
                 if check.detail != summary {
-                    full_body.push_str(&format!("\nDetalle técnico: {}", check.detail));
+                    full_body
+                        .push_str(&trf!("\nTechnical detail: {detail}", detail = check.detail));
                 }
-                if let Some(rem) = check_remediation_es(check) {
-                    full_body.push_str(&format!("\nSugerencia: {rem}"));
+                if let Some(rem) = check_remediation(check) {
+                    full_body.push_str(&trf!("\nSuggestion: {suggestion}", suggestion = rem));
                 }
 
                 match check.status {
                     Severity::Critical => {
                         notify_check(
                             "critical",
-                            "security-low",
-                            &format!("Riesgo crítico en {area} · {label}"),
+                            icons::ALERT,
+                            &trf!("Critical risk in {area} · {label}", area, label),
                             &full_body,
                             target_page,
                             interactive,
@@ -134,8 +142,8 @@ pub(super) fn check_shield_transitions(
                     Severity::Warn => {
                         notify_check(
                             "normal",
-                            "security-medium",
-                            &format!("Aviso en {area} · {label}"),
+                            icons::WARNING,
+                            &trf!("Warning in {area} · {label}", area, label),
                             &full_body,
                             target_page,
                             interactive,
@@ -152,10 +160,12 @@ pub(super) fn check_shield_transitions(
                 {
                     resolve_check(&check.id, target_page);
                     record_silent(
-                        &format!("Recuperado · {area} · {label}"),
-                        &format!(
-                            "La comprobación «{label}» volvió a OK.\n\nComprobación: {label} ({})\nEstado actual: {}",
-                            check.id, check.detail
+                        &trf!("Recovered · {area} · {label}", area, label),
+                        &trf!(
+                            "The check “{label}” is OK again.\n\nCheck: {label} ({id})\nCurrent status: {detail}",
+                            id = check.id,
+                            detail = check.detail,
+                            label
                         ),
                         target_page,
                         Some(&check.id),

@@ -1,0 +1,3086 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: aegis-ui\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+
+msgctxt "@action:button"
+msgid "Add"
+msgstr "Añadir"
+
+msgctxt "@action:button"
+msgid "Add…"
+msgstr "Añadir…"
+
+msgctxt "@action:button"
+msgid "Allow"
+msgstr "Permitir"
+
+msgctxt "@action:button"
+msgid "Apply"
+msgstr "Aplicar"
+
+msgctxt "@action:button"
+msgid "Apply…"
+msgstr "Aplicar…"
+
+msgctxt "@action:button"
+msgid "Change"
+msgstr "Cambiar"
+
+msgctxt "@action:button"
+msgid "Change key…"
+msgstr "Cambiar clave…"
+
+msgctxt "@action:button"
+msgid "Check"
+msgstr "Comprobar"
+
+msgctxt "@action:button"
+msgid "Check again"
+msgstr "Volver a comprobar"
+
+msgctxt "@action:button"
+msgid "Check now"
+msgstr "Buscar ahora"
+
+msgctxt "@action:button"
+msgid "Check…"
+msgstr "Comprobar…"
+
+msgctxt "@action:button"
+msgid "Clear"
+msgstr "Borrar"
+
+msgctxt "@action:button"
+msgid "Close"
+msgstr "Cerrar"
+
+msgctxt "@action:button"
+msgid "Close all"
+msgstr "Cerrar todas"
+
+msgctxt "@action:button"
+msgid "Close and change"
+msgstr "Cerrar y cambiar"
+
+msgctxt "@action:button"
+msgid "Compare"
+msgstr "Comparar"
+
+msgctxt "@action:button"
+msgid "Connect"
+msgstr "Conectar"
+
+msgctxt "@action:button"
+msgid "Copy"
+msgstr "Copiar"
+
+msgctxt "@action:button"
+msgid "Copy name"
+msgstr "Copiar nombre"
+
+msgctxt "@action:button"
+msgid "Create"
+msgstr "Crear"
+
+msgctxt "@action:button"
+msgid "Details"
+msgstr "Detalles"
+
+msgctxt "@action:button"
+msgid "Disconnect"
+msgstr "Desconectar"
+
+msgctxt "@action:button"
+msgid "Dismiss"
+msgstr "Descartar"
+
+msgctxt "@action:button"
+msgid "Do not start on its own"
+msgstr "No iniciar solo"
+
+msgctxt "@action:button"
+msgid "Encrypt"
+msgstr "Cifrar"
+
+msgctxt "@action:button"
+msgid "Encrypt…"
+msgstr "Cifrar…"
+
+msgctxt "@action:button"
+msgid "End process"
+msgstr "Finalizar proceso"
+
+msgctxt "@action:button"
+msgid "End process…"
+msgstr "Finalizar proceso…"
+
+msgctxt "@action:button"
+msgid "Finish…"
+msgstr "Terminar…"
+
+msgctxt "@action:button"
+msgid "Install"
+msgstr "Instalar"
+
+msgctxt "@action:button"
+msgid "Leave out"
+msgstr "Dejar fuera"
+
+msgctxt "@action:button"
+msgid "Link"
+msgstr "Vincular"
+
+msgctxt "@action:button"
+msgid "Link…"
+msgstr "Vincular…"
+
+msgctxt "@action:button"
+msgid "Make the copy"
+msgstr "Crear la copia"
+
+msgctxt "@action:button"
+msgid "Make…"
+msgstr "Crear…"
+
+msgctxt "@action:button"
+msgid "New vault…"
+msgstr "Nueva bóveda…"
+
+msgctxt "@action:button"
+msgid "Open"
+msgstr "Abrir"
+
+msgctxt "@action:button"
+msgid "Open folder"
+msgstr "Abrir carpeta"
+
+msgctxt "@action:button"
+msgid "Open in private"
+msgstr "Abrir en privado"
+
+msgctxt "@action:button"
+msgid "Open its window"
+msgstr "Abrir su ventana"
+
+msgctxt "@action:button"
+msgid "Pause"
+msgstr "Pausar"
+
+msgctxt "@action:button"
+msgid "Pause for 5 minutes"
+msgstr "Pausar 5 minutos"
+
+msgctxt "@action:button"
+msgid "Quit and change"
+msgstr "Salir y cambiar"
+
+msgctxt "@action:button"
+msgid "Quit and close"
+msgstr "Salir y cerrar"
+
+msgctxt "@action:button"
+msgid "Quit and close…"
+msgstr "Salir y cerrar…"
+
+msgctxt "@action:button"
+msgid "Recommend again"
+msgstr "Volver a recomendar"
+
+msgctxt "@action:button"
+msgid "Recover"
+msgstr "Recuperar"
+
+msgctxt "@action:button"
+msgid "Recover…"
+msgstr "Recuperar…"
+
+msgctxt "@action:button"
+msgid "Refresh"
+msgstr "Actualizar"
+
+msgctxt "@action:button"
+msgid "Remove"
+msgstr "Quitar"
+
+msgctxt "@action:button"
+msgid "Remove encryption"
+msgstr "Quitar el cifrado"
+
+msgctxt "@action:button"
+msgid "Remove encryption…"
+msgstr "Quitar el cifrado…"
+
+msgctxt "@action:button"
+msgid "Replace"
+msgstr "Sustituir"
+
+msgctxt "@action:button"
+msgid "Restart"
+msgstr "Reiniciar"
+
+msgctxt "@action:button"
+msgid "Restart…"
+msgstr "Reiniciar…"
+
+msgctxt "@action:button"
+msgid "Resume"
+msgstr "Reanudar"
+
+msgctxt "@action:button"
+msgid "Resume Blocky"
+msgstr "Reanudar Blocky"
+
+msgctxt "@action:button"
+msgid "Review…"
+msgstr "Revisar…"
+
+msgctxt "@action:button"
+msgid "Save"
+msgstr "Guardar"
+
+msgctxt "@action:button"
+msgid "Save report"
+msgstr "Guardar informe"
+
+msgctxt "@action:button"
+msgid "See"
+msgstr "Ver"
+
+msgctxt "@action:button"
+msgid "See alerts"
+msgstr "Ver alertas"
+
+msgctxt "@action:button"
+msgid "See DNS"
+msgstr "Ver DNS"
+
+msgctxt "@action:button"
+msgid "See keys"
+msgstr "Ver claves"
+
+msgctxt "@action:button"
+msgid "See more"
+msgstr "Ver más"
+
+msgctxt "@action:button"
+msgid "See the applications"
+msgstr "Ver las aplicaciones"
+
+msgctxt "@action:button"
+msgid "See the inventory"
+msgstr "Ver inventario"
+
+msgctxt "@action:button"
+msgid "See the monitor"
+msgstr "Ver el monitor"
+
+msgctxt "@action:button"
+msgid "See the VPN"
+msgstr "Ver la VPN"
+
+msgctxt "@action:button"
+msgid "Set up"
+msgstr "Configurar"
+
+msgctxt "@action:button"
+msgid "Set up…"
+msgstr "Configurar…"
+
+msgctxt "@action:button"
+msgid "Show all (%1)"
+msgstr "Mostrar todo (%1)"
+
+msgctxt "@action:button"
+msgid "Show fewer"
+msgstr "Mostrar menos"
+
+msgctxt "@action:button"
+msgid "Start"
+msgstr "Iniciar"
+
+msgctxt "@action:button"
+msgid "Start on its own"
+msgstr "Iniciar solo"
+
+msgctxt "@action:button"
+msgid "Stop"
+msgstr "Detener"
+
+msgctxt "@action:button"
+msgid "Test again"
+msgstr "Repetir"
+
+msgctxt "@action:button"
+msgid "Test the detection…"
+msgstr "Probar la detección…"
+
+msgctxt "@action:button"
+msgid "Turn off"
+msgstr "Desactivar"
+
+msgctxt "@action:button"
+msgid "Turn on"
+msgstr "Activar"
+
+msgctxt "@action:button"
+msgid "Turn on WARP"
+msgstr "Activar WARP"
+
+msgctxt "@action:button"
+msgid "Unlink"
+msgstr "Desvincular"
+
+msgctxt "@action:button"
+msgid "Update"
+msgstr "Actualizar"
+
+msgctxt "@action:button"
+msgid "Update now"
+msgstr "Actualizar ahora"
+
+msgctxt "@action:button"
+msgid "Use it"
+msgstr "Usarlo"
+
+msgctxt "@action:button %1 is a program"
+msgid "Always allow %1"
+msgstr "Permitir siempre %1"
+
+msgctxt "@action:button %1 is the title of a page"
+msgid "Open %1"
+msgstr "Abrir %1"
+
+msgctxt "@action:button of a notice"
+msgid "See details"
+msgstr "Ver detalles"
+
+msgctxt "@action:button of a service"
+msgid "Restart"
+msgstr "Reiniciar"
+
+msgctxt "@action:inmenu"
+msgid "For other programs (JSON)"
+msgstr "Para otros programas (JSON)"
+
+msgctxt "@action:inmenu"
+msgid "To read (Markdown)"
+msgstr "Para leer (Markdown)"
+
+msgctxt "@info"
+msgid "%1 address or network"
+msgid_plural "%1 addresses or networks"
+msgstr[0] "%1 dirección o red"
+msgstr[1] "%1 direcciones o redes"
+
+msgctxt "@info"
+msgid "%1 address without a name"
+msgid_plural "%1 addresses without a name"
+msgstr[0] "%1 dirección sin nombre"
+msgstr[1] "%1 direcciones sin nombre"
+
+msgctxt "@info"
+msgid "%1 application goes out without the VPN"
+msgid_plural "%1 applications go out without the VPN"
+msgstr[0] "%1 aplicación sale sin la VPN"
+msgstr[1] "%1 aplicaciones salen sin la VPN"
+
+msgctxt "@info"
+msgid "%1 certificate"
+msgid_plural "%1 certificates"
+msgstr[0] "%1 certificado"
+msgstr[1] "%1 certificados"
+
+msgctxt "@info"
+msgid "%1 check"
+msgid_plural "%1 checks"
+msgstr[0] "%1 comprobación"
+msgstr[1] "%1 comprobaciones"
+
+msgctxt "@info"
+msgid "%1 domain"
+msgid_plural "%1 domains"
+msgstr[0] "%1 dominio"
+msgstr[1] "%1 dominios"
+
+msgctxt "@info"
+msgid "%1 entry was not recognized"
+msgid_plural "%1 entries were not recognized"
+msgstr[0] "No se reconoció %1 entrada"
+msgstr[1] "No se reconocieron %1 entradas"
+
+msgctxt "@info"
+msgid "%1 file by its SHA-256"
+msgid_plural "%1 files by their SHA-256"
+msgstr[0] "%1 archivo por su SHA-256"
+msgstr[1] "%1 archivos por su SHA-256"
+
+msgctxt "@info"
+msgid "%1 item to review"
+msgid_plural "%1 items to review"
+msgstr[0] "%1 elemento por revisar"
+msgstr[1] "%1 elementos por revisar"
+
+msgctxt "@info"
+msgid "%1 list"
+msgid_plural "%1 lists"
+msgstr[0] "%1 lista"
+msgstr[1] "%1 listas"
+
+msgctxt "@info"
+msgid "%1 more domain"
+msgid_plural "%1 more domains"
+msgstr[0] "%1 dominio más"
+msgstr[1] "%1 dominios más"
+
+msgctxt "@info"
+msgid "%1 more pending alert"
+msgid_plural "%1 more pending alerts"
+msgstr[0] "%1 alerta más pendiente"
+msgstr[1] "%1 alertas más pendientes"
+
+msgctxt "@info"
+msgid "%1 open file"
+msgid_plural "%1 open files"
+msgstr[0] "%1 archivo abierto"
+msgstr[1] "%1 archivos abiertos"
+
+msgctxt "@info"
+msgid "%1 process"
+msgid_plural "%1 processes"
+msgstr[0] "%1 proceso"
+msgstr[1] "%1 procesos"
+
+msgctxt "@info"
+msgid "%1 program does not give alerts"
+msgid_plural "%1 programs do not give alerts"
+msgstr[0] "%1 programa no da avisos"
+msgstr[1] "%1 programas no dan avisos"
+
+msgctxt "@info"
+msgid "%1 query"
+msgid_plural "%1 queries"
+msgstr[0] "%1 consulta"
+msgstr[1] "%1 consultas"
+
+msgctxt "@info"
+msgid "%1 revocation"
+msgid_plural "%1 revocations"
+msgstr[0] "%1 revocación"
+msgstr[1] "%1 revocaciones"
+
+msgctxt "@info"
+msgid "%1 rule. Its conditions are changed in the window of the firewall"
+msgid_plural "%1 rules. Their conditions are changed in the window of the firewall"
+msgstr[0] "%1 regla. Sus condiciones se cambian en la ventana del cortafuegos"
+msgstr[1] "%1 reglas. Sus condiciones se cambian en la ventana del cortafuegos"
+
+msgctxt "@info"
+msgid "%1 service"
+msgid_plural "%1 services"
+msgstr[0] "%1 servicio"
+msgstr[1] "%1 servicios"
+
+msgctxt "@info"
+msgid "%1 step is missing"
+msgid_plural "%1 steps are missing"
+msgstr[0] "Falta %1 paso"
+msgstr[1] "Faltan %1 pasos"
+
+msgctxt "@info"
+msgid "%1 pending alert"
+msgid_plural "%1 pending alerts"
+msgstr[0] "%1 alerta pendiente"
+msgstr[1] "%1 alertas pendientes"
+
+msgctxt "@info"
+msgid "Add a program only if it gives alerts by mistake"
+msgstr "Añade un programa solo si da avisos por error"
+
+msgctxt "@info"
+msgid "Add one by the name of its launcher"
+msgstr "Añade una por el nombre de su lanzador"
+
+msgctxt "@info"
+msgid "Advertisements, trackers and dangerous sites. Your lists are kept if you turn it off"
+msgstr "Anuncios, rastreadores y sitios peligrosos. Tus listas se conservan si lo desactivas"
+
+msgctxt "@info"
+msgid "After an update, you will have to allow its programs again"
+msgstr "Tras una actualización, tendrás que volver a permitir sus programas"
+
+msgctxt "@info"
+msgid "All of them use the VPN"
+msgstr "Todas usan la VPN"
+
+msgctxt "@info"
+msgid "Another list, against dangerous sites (HaGeZi TIF). It works with any of the others, or alone"
+msgstr "Otra lista, contra sitios peligrosos (HaGeZi TIF). Funciona con cualquiera de las demás, o sola"
+
+msgctxt "@info"
+msgid "Any application can connect to anything"
+msgstr "Cualquier aplicación puede conectarse a donde quiera"
+
+msgctxt "@info"
+msgid "Any program can read the data. Security can warn you, but does not stop it."
+msgstr "Cualquier programa puede leer los datos. Seguridad puede avisarte, pero no lo impide."
+
+msgctxt "@info"
+msgid "Any program. It can only be limited if the key of the vault is in the wallet."
+msgstr "Cualquier programa. Solo se puede limitar si la clave de la bóveda está en la cartera."
+
+msgctxt "@info"
+msgid "Any program. It can only be limited in the vaults of applications."
+msgstr "Cualquier programa. Solo se puede limitar en las bóvedas de aplicaciones."
+
+msgctxt "@info"
+msgid "Apply it for the change to have an effect."
+msgstr "Aplícala para que el cambio tenga efecto."
+
+msgctxt "@info"
+msgid "Apply the configuration to detect suspicious accesses."
+msgstr "Aplica la configuración para detectar accesos sospechosos."
+
+msgctxt "@info"
+msgid "Applying it restarts the sensor. It is kept after restarting the computer."
+msgstr "Al aplicarlo se reinicia el sensor. Se conserva al reiniciar el equipo."
+
+msgctxt "@info"
+msgid "Asks also when it is not known which program is connecting"
+msgstr "Pregunta también cuando no se sabe qué programa se conecta"
+
+msgctxt "@info"
+msgid "Asks whether there is a new version for the board or the disks. It does not install anything."
+msgstr "Pregunta si hay una versión nueva para la placa o los discos. No instala nada."
+
+msgctxt "@info"
+msgid "Because of the kind of data that it keeps. You can dismiss this and bring it back later."
+msgstr "Por el tipo de datos que guarda. Puedes descartar este aviso y recuperarlo más tarde."
+
+msgctxt "@info"
+msgid "Both modules are loaded."
+msgstr "Los dos módulos están cargados."
+
+msgctxt "@info"
+msgid "Check the paths before going on. With a wrong one, the browser itself can be closed, and what you were doing in it is lost."
+msgstr "Comprueba las rutas antes de continuar. Con una equivocada puede cerrarse el propio navegador y perderse lo que estuvieras haciendo en él."
+
+msgctxt "@info"
+msgid "Checking your computer…"
+msgstr "Comprobando el equipo…"
+
+msgctxt "@info"
+msgid "Choose a file of this computer, or of a device that is connected to it."
+msgstr "Elige un archivo de este equipo o de un dispositivo conectado a él."
+
+msgctxt "@info"
+msgid "Choose a master key other than the password of the copy. The encrypted folders of the vaults are kept separately."
+msgstr "Elige una clave maestra distinta de la contraseña de la copia. Las carpetas cifradas de las bóvedas se guardan aparte."
+
+msgctxt "@info"
+msgid "Choose a master key to protect those of your vaults. If you forget it, nobody can recover it."
+msgstr "Elige una clave maestra para proteger las de tus bóvedas. Si la olvidas, nadie puede recuperarla."
+
+msgctxt "@info"
+msgid "Choose a password for the copy, other than the master key. Without it, the keys cannot be recovered."
+msgstr "Elige una contraseña para la copia, distinta de la clave maestra. Sin ella no se pueden recuperar las claves."
+
+msgctxt "@info"
+msgid "Close the application and its vault first."
+msgstr "Cierra antes la aplicación y su bóveda."
+
+msgctxt "@info"
+msgid "Close the application before going on. Its data goes back to its folder, where any program can read it."
+msgstr "Cierra la aplicación antes de continuar. Sus datos vuelven a su carpeta, donde cualquier programa puede leerlos."
+
+msgctxt "@info"
+msgid "Close the application before going on. Its data is moved to a vault with a key of its own, which is kept in your wallet."
+msgstr "Cierra la aplicación antes de continuar. Sus datos pasan a una bóveda con una clave propia, que se guarda en tu cartera."
+
+msgctxt "@info"
+msgid "Close the application before going on. Its data is moved to a vault with a key of its own. You do not have a wallet to keep it yet: choose its master key."
+msgstr "Cierra la aplicación antes de continuar. Sus datos pasan a una bóveda con una clave propia. Aún no tienes una cartera donde guardarla: elige su clave maestra."
+
+msgctxt "@info"
+msgid "Close the application to review the files that are outside the vault."
+msgstr "Cierra la aplicación para revisar los archivos que están fuera de la bóveda."
+
+msgctxt "@info"
+msgid "Copied"
+msgstr "Copiado"
+
+msgctxt "@info"
+msgid "Details copied"
+msgstr "Detalles copiados"
+
+msgctxt "@info"
+msgid "Details: %1"
+msgstr "Detalles: %1"
+
+msgctxt "@info"
+msgid "Each change restarts the firewall"
+msgstr "Cada cambio reinicia el cortafuegos"
+
+msgctxt "@info"
+msgid "Encrypted with another password. Keep it in another device."
+msgstr "Cifrada con otra contraseña. Guárdala en otro dispositivo."
+
+msgctxt "@info"
+msgid "Every key in it is tried."
+msgstr "Se prueban todas las claves que contiene."
+
+msgctxt "@info"
+msgid "For example, that of your bank or of a game server"
+msgstr "Por ejemplo, la de tu banco o la de un servidor de juegos"
+
+msgctxt "@info"
+msgid "How the vaults are is not known"
+msgstr "No se sabe cómo están las bóvedas"
+
+msgctxt "@info"
+msgid "If you turn it on, it also connects now"
+msgstr "Si lo activas, también se conecta ahora"
+
+msgctxt "@info"
+msgid "If you turn it on, the firewall also starts now"
+msgstr "Si lo activas, el cortafuegos también se inicia ahora"
+
+msgctxt "@info"
+msgid "incomplete information"
+msgstr "información incompleta"
+
+msgctxt "@info"
+msgid "Install it to know what the programs open while they run (Tetragon)"
+msgstr "Instálala para saber qué abren los programas mientras se ejecutan (Tetragon)"
+
+msgctxt "@info"
+msgid "Install the Security rules to record the accesses."
+msgstr "Instala las reglas de Seguridad para registrar los accesos."
+
+msgctxt "@info"
+msgid "It asks you about each application that connects to something new"
+msgstr "Te pregunta por cada aplicación que se conecta a algo nuevo"
+
+msgctxt "@info"
+msgid "It can close applications without saving their changes."
+msgstr "Puede cerrar aplicaciones sin guardar los cambios."
+
+msgctxt "@info"
+msgid "It closes at once, and what it had not saved is lost."
+msgstr "Se cierra al momento y se pierde lo que no haya guardado."
+
+msgctxt "@info"
+msgid "It connected without asking for a domain, as P2P programs do."
+msgstr "Se conectó sin preguntar por un dominio, como hacen los programas P2P."
+
+msgctxt "@info"
+msgid "It could not be done. Check the master key, and that the keyring of the desktop is unlocked."
+msgstr "No se ha podido hacer. Comprueba la clave maestra y que el llavero del escritorio esté desbloqueado."
+
+msgctxt "@info"
+msgid "It does not keep the key of any vault yet."
+msgstr "Aún no guarda la clave de ninguna bóveda."
+
+msgctxt "@info"
+msgid "It goes on in %1 minute. The DNS is still encrypted"
+msgid_plural "It goes on in %1 minutes. The DNS is still encrypted"
+msgstr[0] "Sigue en %1 minuto. El DNS continúa cifrado"
+msgstr[1] "Sigue en %1 minutos. El DNS continúa cifrado"
+
+msgctxt "@info"
+msgid "It has %1 key, which has been checked. Keep its password away from the copy."
+msgid_plural "It has %1 keys, which have been checked. Keep its password away from the copy."
+msgstr[0] "Tiene %1 clave, ya comprobada. Guarda su contraseña lejos de la copia."
+msgstr[1] "Tiene %1 claves, ya comprobadas. Guarda su contraseña lejos de la copia."
+
+msgctxt "@info"
+msgid "It has %1 key. If you had it linked to the desktop, link it again."
+msgid_plural "It has %1 keys. If you had it linked to the desktop, link it again."
+msgstr[0] "Tiene %1 clave. Si la tenías vinculada al escritorio, vuelve a vincularla."
+msgstr[1] "Tiene %1 claves. Si la tenías vinculada al escritorio, vuelve a vincularla."
+
+msgctxt "@info"
+msgid "It has %1 key. Your wallet has not been changed."
+msgid_plural "It has %1 keys. Your wallet has not been changed."
+msgstr[0] "Tiene %1 clave. Tu cartera no ha cambiado."
+msgstr[1] "Tiene %1 claves. Tu cartera no ha cambiado."
+
+msgctxt "@info"
+msgid "It is already in the list"
+msgstr "Ya está en la lista"
+
+msgctxt "@info"
+msgid "It is chosen in the settings, but its service (blocky) is not running"
+msgstr "Está elegido en los ajustes, pero su servicio (blocky) no está en marcha"
+
+msgctxt "@info"
+msgid "It is not mounted in the desktop, but the application is open and can still have access to the data."
+msgstr "No está montada en el escritorio, pero la aplicación está abierta y puede conservar el acceso a los datos."
+
+msgctxt "@info"
+msgid "It is on in UEFI, but the loader of Linux (shim) does not check anything."
+msgstr "Está activado en UEFI, pero el cargador de Linux (shim) no comprueba nada."
+
+msgctxt "@info"
+msgid "It is open now."
+msgstr "Está abierta ahora."
+
+msgctxt "@info"
+msgid "It keeps the key of %1 vault."
+msgid_plural "It keeps the keys of %1 vaults."
+msgstr[0] "Guarda la clave de %1 bóveda."
+msgstr[1] "Guarda las claves de %1 bóvedas."
+
+msgctxt "@info"
+msgid "It needs the process monitoring, which is stopped"
+msgstr "Necesita la vigilancia de procesos, que está detenida"
+
+msgctxt "@info"
+msgid "It protects all your vaults with a single key."
+msgstr "Protege todas tus bóvedas con una sola clave."
+
+msgctxt "@info"
+msgid "It was opened without the limit that you chose. Close it and open it again from here."
+msgstr "Se abrió sin el límite que elegiste. Ciérrala y vuelve a abrirla desde aquí."
+
+msgctxt "@info"
+msgid "It will be blocked, and what is inside it too."
+msgstr "Se bloqueará, y también sus subdominios."
+
+msgctxt "@info"
+msgid "It will never be blocked, nor what is inside it."
+msgstr "No se bloqueará nunca, ni sus subdominios."
+
+msgctxt "@info"
+msgid "Its folder is made in “Vaults”, in your personal folder. The master key of your wallet will open it."
+msgstr "Su carpeta se crea en «Vaults», dentro de tu carpeta personal. La abrirá la clave maestra de tu cartera."
+
+msgctxt "@info"
+msgid "Its folder is made in “Vaults”, in your personal folder. You do not have a wallet yet: choose the master key that will open it."
+msgstr "Su carpeta se crea en «Vaults», dentro de tu carpeta personal. Aún no tienes una cartera: elige la clave maestra que la abrirá."
+
+msgctxt "@info"
+msgid "Its network interface, %1, is not there yet"
+msgstr "Su interfaz de red, %1, todavía no está"
+
+msgctxt "@info"
+msgid "Its rules can only be checked by an administrator"
+msgstr "Solo un administrador puede comprobar sus reglas"
+
+msgctxt "@info"
+msgid "Its service is running, but it does not say whether it is filtering"
+msgstr "Su servicio está en marcha, pero no dice si está filtrando"
+
+msgctxt "@info"
+msgid "Its window is closed, so it does not ask: new connections get the default answer"
+msgstr "Su ventana está cerrada y no pregunta: las conexiones nuevas reciben la respuesta predeterminada"
+
+msgctxt "@info"
+msgid "Limits the files and services that each process can use."
+msgstr "Limita los archivos y servicios que puede usar cada proceso."
+
+msgctxt "@info"
+msgid "Limits which programs can read the memory of others."
+msgstr "Limita qué programas pueden leer la memoria de otros."
+
+msgctxt "@info"
+msgid "Looking at the connections…"
+msgstr "Comprobando las conexiones…"
+
+msgctxt "@info"
+msgid "Looking at the DNS…"
+msgstr "Comprobando el DNS…"
+
+msgctxt "@info"
+msgid "Looking at the firewall…"
+msgstr "Comprobando el cortafuegos…"
+
+msgctxt "@info"
+msgid "Looking at the sensors…"
+msgstr "Comprobando los sensores…"
+
+msgctxt "@info"
+msgid "Looking at the settings and the sensors of the system"
+msgstr "Revisando la configuración y los sensores del sistema"
+
+msgctxt "@info"
+msgid "Looking at the settings…"
+msgstr "Consultando los ajustes…"
+
+msgctxt "@info"
+msgid "Looking at the VPN…"
+msgstr "Comprobando la VPN…"
+
+msgctxt "@info"
+msgid "Looking for the applications…"
+msgstr "Buscando las aplicaciones…"
+
+msgctxt "@info"
+msgid "Make one for your files, or encrypt the data of an application."
+msgstr "Crea una para tus archivos o cifra los datos de una aplicación."
+
+msgctxt "@info"
+msgid "Makes the wallet again from a copy, with another master key."
+msgstr "Vuelve a crear la cartera a partir de una copia, con otra clave maestra."
+
+msgctxt "@info"
+msgid "Names that do not exist, or that have no address to connect to."
+msgstr "Nombres que no existen o que no tienen una dirección a la que conectarse."
+
+msgctxt "@info"
+msgid "NetworkManager can still use the server of each network."
+msgstr "NetworkManager todavía puede usar el servidor de cada red."
+
+msgctxt "@info"
+msgid "Never blocked, even if they are in a list"
+msgstr "No se bloquean nunca, aunque estén en una lista"
+
+msgctxt "@info"
+msgid "No application has connected to the internet"
+msgstr "Ninguna aplicación se ha conectado a internet"
+
+msgctxt "@info"
+msgid "no data yet"
+msgstr "aún sin datos"
+
+msgctxt "@info"
+msgid "No network uses its own server."
+msgstr "Ninguna red usa su propio servidor."
+
+msgctxt "@info"
+msgid "No service matches"
+msgstr "Ningún servicio coincide"
+
+msgctxt "@info"
+msgid "No steps are missing"
+msgstr "No falta ningún paso"
+
+msgctxt "@info"
+msgid "Nobody uses it"
+msgstr "Nadie la usa"
+
+msgctxt "@info"
+msgid "Nobody uses it: it is about to close"
+msgstr "Nadie la usa: está a punto de cerrarse"
+
+msgctxt "@info"
+msgid "Not active (optional)"
+msgstr "No activo (opcional)"
+
+msgctxt "@info"
+msgid "Not installed (optional)"
+msgstr "No instalado (opcional)"
+
+msgctxt "@info"
+msgid "Nothing has been blocked lately."
+msgstr "No se ha bloqueado nada últimamente."
+
+msgctxt "@info"
+msgid "Nothing has changed"
+msgstr "No ha cambiado nada"
+
+msgctxt "@info"
+msgid "Nothing has happened yet"
+msgstr "Todavía no ha pasado nada"
+
+msgctxt "@info"
+msgid "Nothing is blocked yet: choose a list or add your own"
+msgstr "Todavía no se bloquea nada: elige una lista o añade las tuyas"
+
+msgctxt "@info"
+msgid "Nothing left to recommend"
+msgstr "No queda nada que recomendar"
+
+msgctxt "@info"
+msgid "Nothing matches the search"
+msgstr "Nada coincide con la búsqueda"
+
+msgctxt "@info"
+msgid "Only the application can open its data."
+msgstr "Solo la aplicación puede abrir sus datos."
+
+msgctxt "@info"
+msgid "Only the data that each application saves in its vault is encrypted. It opens with the application and closes after it."
+msgstr "Solo se cifran los datos que cada aplicación guarda en su bóveda. Se abre con la aplicación y se cierra después."
+
+msgctxt "@info"
+msgid "Only this session sees the data. What it opens through the desktop can save files outside the vault."
+msgstr "Solo esta sesión ve los datos. Lo que abra a través del escritorio puede guardar archivos fuera de la bóveda."
+
+msgctxt "@info"
+msgid "Open now outside the VPN"
+msgstr "Abierta ahora fuera de la VPN"
+
+msgctxt "@info"
+msgid "Opens your vaults without writing the master key while your session is unlocked."
+msgstr "Abre tus bóvedas sin escribir la clave maestra mientras tu sesión está desbloqueada."
+
+msgctxt "@info"
+msgid "Other programs can read its data while it is open."
+msgstr "Otros programas pueden leer sus datos mientras está abierta."
+
+msgctxt "@info"
+msgid "Probable: it shares its address with another domain"
+msgstr "Probable: comparte su dirección con otro dominio"
+
+msgctxt "@info"
+msgid "Process: %1"
+msgstr "Proceso: %1"
+
+msgctxt "@info"
+msgid "Program: %1"
+msgstr "Programa: %1"
+
+msgctxt "@info"
+msgid "Protection with warnings"
+msgstr "Protección con avisos"
+
+msgctxt "@info"
+msgid "Queries from before the log, or connections too short to be seen."
+msgstr "Consultas anteriores al registro, o conexiones demasiado breves para verlas."
+
+msgctxt "@info"
+msgid "Reading the activity…"
+msgstr "Leyendo la actividad…"
+
+msgctxt "@info"
+msgid "Reading the services…"
+msgstr "Leyendo los servicios…"
+
+msgctxt "@info"
+msgid "Reading…"
+msgstr "Leyendo…"
+
+msgctxt "@info"
+msgid "Report saved in %1"
+msgstr "Informe guardado en %1"
+
+msgctxt "@info"
+msgid "Restarts the computer and opens them (UEFI)."
+msgstr "Reinicia el equipo y la abre (UEFI)."
+
+msgctxt "@info"
+msgid "Save first what you are doing in it. The application ends, the vault is closed, and the change is seen the next time that it is opened."
+msgstr "Guarda antes lo que estés haciendo en ella. La aplicación termina, la bóveda se cierra y el cambio se nota la próxima vez que se abra."
+
+msgctxt "@info"
+msgid "Save first what you are doing in it. The vault is closed when the application has ended."
+msgstr "Guarda antes lo que estés haciendo en ella. La bóveda se cierra cuando la aplicación termine."
+
+msgctxt "@info"
+msgid "Save one, if you trust the computer as it is now, to know later what has changed."
+msgstr "Guarda una, si confías en el equipo tal como está, para saber más adelante qué ha cambiado."
+
+msgctxt "@info"
+msgid "Save your work and restart the computer to turn on the access controls."
+msgstr "Guarda tu trabajo y reinicia el equipo para activar los controles de acceso."
+
+msgctxt "@info"
+msgid "Save your work before going on."
+msgstr "Guarda tu trabajo antes de continuar."
+
+msgctxt "@info"
+msgid "Security asks you when another program tries to open the data. The permission lasts 30 seconds."
+msgstr "Seguridad te pregunta cuando otro programa intenta abrir los datos. El permiso dura 30 segundos."
+
+msgctxt "@info"
+msgid "Security cannot read the events. Apply the sensor configuration again."
+msgstr "Seguridad no puede leer los eventos. Vuelve a aplicar la configuración del sensor."
+
+msgctxt "@info"
+msgid "Security tries its detections with your rules and made-up data, looks whether the alerts arrive, and cleans everything. Your real keys are not used."
+msgstr "Seguridad prueba sus detecciones con tus reglas y datos ficticios, comprueba que lleguen los avisos y lo limpia todo. No se usan tus claves reales."
+
+msgctxt "@info"
+msgid "Security warns you when it sees something suspicious"
+msgstr "Seguridad te avisa cuando ve algo sospechoso"
+
+msgctxt "@info"
+msgid "Security warns you, and blocks the most dangerous accesses"
+msgstr "Seguridad te avisa y bloquea los accesos más peligrosos"
+
+msgctxt "@info"
+msgid "Select the activity that you want to watch."
+msgstr "Selecciona la actividad que quieres vigilar."
+
+msgctxt "@info"
+msgid "So that the internet does not stop when there are too many connections. It is best left on"
+msgstr "Para que internet no se pare cuando hay demasiadas conexiones. Es mejor dejarlo activado"
+
+msgctxt "@info"
+msgid "Some checks could not be done"
+msgstr "No se han podido hacer algunas comprobaciones"
+
+msgctxt "@info"
+msgid "Some data is still not encrypted."
+msgstr "Quedan datos sin cifrar."
+
+msgctxt "@info"
+msgid "Some data is still not encrypted. Close the application to finish."
+msgstr "Quedan datos sin cifrar. Cierra la aplicación para terminar."
+
+msgctxt "@info"
+msgid "Some networks only let the web one through"
+msgstr "Algunas redes solo dejan pasar el de la web"
+
+msgctxt "@info"
+msgid "Some settings of Security could not be applied:"
+msgstr "No se han podido aplicar algunos ajustes de Seguridad:"
+
+msgctxt "@info"
+msgid "Start the monitor to receive alerts in the background."
+msgstr "Inicia el monitor para recibir alertas en segundo plano."
+
+msgctxt "@info"
+msgid "Start the sensor to receive events again."
+msgstr "Inicia el sensor para volver a recibir eventos."
+
+msgctxt "@info"
+msgid "Steam uses a portal of its own. Some functions of the desktop may be missing."
+msgstr "Steam usa un portal propio. Pueden faltar algunas funciones del escritorio."
+
+msgctxt "@info"
+msgid "Stops the programs that make a suspicious access"
+msgstr "Detiene los programas que hacen un acceso sospechoso"
+
+msgctxt "@info"
+msgid "Tells the programs why a name could not be looked up (RFC 8914)"
+msgstr "Dice a los programas por qué no se pudo consultar un nombre (RFC 8914)"
+
+msgctxt "@info"
+msgid "That process has already ended"
+msgstr "Ese proceso ya ha terminado"
+
+msgctxt "@info"
+msgid "The application is open"
+msgstr "La aplicación está abierta"
+
+msgctxt "@info"
+msgid "The background monitor (aegis-watchd) is what looks at them. Check that it is running."
+msgstr "Las vigila el monitor en segundo plano (aegis-watchd). Comprueba que está en marcha."
+
+msgctxt "@info"
+msgid "The background monitor also writes down those that have closed, and it is stopped."
+msgstr "El monitor en segundo plano anota también las que ya se han cerrado, y está detenido."
+
+msgctxt "@info"
+msgid "The board checks what can start the computer."
+msgstr "La placa comprueba qué puede arrancar el equipo."
+
+msgctxt "@info"
+msgid "The board lets anybody change the keys that it trusts."
+msgstr "La placa deja que cualquiera cambie las claves en las que confía."
+
+msgctxt "@info"
+msgid "The change is seen the next time that it is opened."
+msgstr "El cambio se nota la próxima vez que se abra."
+
+msgctxt "@info"
+msgid "The computer restarts now. Save your work before going on."
+msgstr "El equipo se reinicia ahora. Guarda tu trabajo antes de continuar."
+
+msgctxt "@info"
+msgid "The copy keeps the keys, not the files: copy the folders of the vaults too. Make another one when you add a vault or change its key."
+msgstr "La copia guarda las claves, no los archivos: copia también las carpetas de las bóvedas. Haz otra cuando añadas una bóveda o cambies su clave."
+
+msgctxt "@info"
+msgid "The detection is off"
+msgstr "La detección está desactivada"
+
+msgctxt "@info"
+msgid "The DNS filter is stopped"
+msgstr "El filtro de DNS está detenido"
+
+msgctxt "@info"
+msgid "The DNS is encrypted"
+msgstr "El DNS está cifrado"
+
+msgctxt "@info"
+msgid "The DNS is encrypted and filtered"
+msgstr "El DNS está cifrado y filtrado"
+
+msgctxt "@info"
+msgid "The DNS is still encrypted"
+msgstr "El DNS continúa cifrado"
+
+msgctxt "@info"
+msgid "The DNS is stopped"
+msgstr "El DNS está detenido"
+
+msgctxt "@info"
+msgid "The DNS is that of your network"
+msgstr "El DNS es el de tu red"
+
+msgctxt "@info"
+msgid "The filter already does it on its own from time to time"
+msgstr "El filtro ya lo hace solo cada cierto tiempo"
+
+msgctxt "@info"
+msgid "The filter did not give their address, so nobody could connect."
+msgstr "El filtro no dio su dirección, así que nadie pudo conectarse."
+
+msgctxt "@info"
+msgid "The filter does not answer"
+msgstr "El filtro no responde"
+
+msgctxt "@info"
+msgid "The filter is not running."
+msgstr "El filtro no está en marcha."
+
+msgctxt "@info"
+msgid "The filter is off."
+msgstr "El filtro está desactivado."
+
+msgctxt "@info"
+msgid "The filter is paused"
+msgstr "El filtro está en pausa"
+
+msgctxt "@info"
+msgid "The filter of this computer (Blocky) encrypts them, remembers them and can block the ones that you want"
+msgstr "El filtro de este equipo (Blocky) los cifra, los recuerda y puede bloquear los que quieras"
+
+msgctxt "@info"
+msgid "The firewall is off"
+msgstr "El cortafuegos está desactivado"
+
+msgctxt "@info"
+msgid "The firewall is on"
+msgstr "El cortafuegos está activado"
+
+msgctxt "@info"
+msgid "The firmware checks what software can start."
+msgstr "El firmware comprueba qué software puede arrancar."
+
+msgctxt "@info"
+msgid "The firmware does not check what starts. Look at the UEFI settings."
+msgstr "El firmware no comprueba lo que arranca. Revisa los ajustes de UEFI."
+
+msgctxt "@info"
+msgid "The firmware writes down what is not valid, but lets it start."
+msgstr "El firmware anota lo que no es válido, pero lo deja arrancar."
+
+msgctxt "@info"
+msgid "The five lists of keys are the same as in the reference."
+msgstr "Las cinco listas de claves coinciden con la referencia."
+
+msgctxt "@info"
+msgid "The key of each vault stays the same."
+msgstr "La clave de cada bóveda sigue siendo la misma."
+
+msgctxt "@info"
+msgid "The keyring of the desktop does not answer. Unlock it and refresh this page (F5)."
+msgstr "El llavero del escritorio no responde. Desbloquéalo y actualiza esta página (F5)."
+
+msgctxt "@info"
+msgid "The keyring of the desktop keeps the master key. If you change the key, link it again."
+msgstr "El llavero del escritorio guarda la clave maestra. Si cambias la clave, vuelve a vincularlo."
+
+msgctxt "@info"
+msgid "The keyring of the desktop will keep the master key. Other applications that can read the keyring could read it. Then you can choose which vaults to open when the session is unlocked."
+msgstr "El llavero del escritorio guardará la clave maestra. Otras aplicaciones con acceso al llavero podrían leerla. Después podrás elegir qué bóvedas abrir al desbloquear la sesión."
+
+msgctxt "@info"
+msgid "The master key is no longer in the keyring"
+msgstr "La clave maestra ya no está en el llavero"
+
+msgctxt "@info"
+msgid "The modules of the kernel could not be read."
+msgstr "No se pudieron leer los módulos del kernel."
+
+msgctxt "@info"
+msgid "The monitor of the vaults does not answer"
+msgstr "El monitor de las bóvedas no responde"
+
+msgctxt "@info"
+msgid "The name seems to carry encoded data"
+msgstr "El nombre parece llevar datos codificados"
+
+msgctxt "@info"
+msgid "The names are looked up in the server that the router gives."
+msgstr "Los nombres se consultan en el servidor que da el router."
+
+msgctxt "@info"
+msgid "The names come from the log of the DNS filter. Without it, only the addresses are known."
+msgstr "Los nombres salen del registro del filtro de DNS. Sin él, solo se conocen las direcciones."
+
+msgctxt "@info"
+msgid "The networks are set not to use their own server, but it could not be checked."
+msgstr "Las redes están configuradas para no usar su propio servidor, pero no se pudo comprobar."
+
+msgctxt "@info"
+msgid "The policy could not be checked. Somebody has changed its file."
+msgstr "No se pudo comprobar la política. Alguien ha cambiado su archivo."
+
+msgctxt "@info"
+msgid "The private session failed or was cancelled. The vault has not been opened in the desktop instead."
+msgstr "La sesión privada ha fallado o se ha cancelado. No se ha abierto la bóveda en el escritorio en su lugar."
+
+msgctxt "@info"
+msgid "The protection is on"
+msgstr "La protección está activada"
+
+msgctxt "@info"
+msgid "The reference could not be read. Look at its file and its permissions."
+msgstr "No se pudo leer la referencia. Revisa su archivo y sus permisos."
+
+msgctxt "@info"
+msgid "The report could not be saved: %1"
+msgstr "No se ha podido guardar el informe: %1"
+
+msgctxt "@info"
+msgid "The router or the provider can see every name that you look up, and nothing is filtered"
+msgstr "El router o el proveedor pueden ver todos los nombres que consultas, y no se filtra nada"
+
+msgctxt "@info"
+msgid "The rules of the system (/etc/opensnitchd/system-fw.json) do not seem to let the VPN out. If the firewall denies by default, the VPN may not connect."
+msgstr "Las reglas del sistema (/etc/opensnitchd/system-fw.json) no parecen dejar salir a la VPN. Si el cortafuegos bloquea de forma predeterminada, es posible que la VPN no se conecte."
+
+msgctxt "@info"
+msgid "The sensor is active, but it has not created its log yet."
+msgstr "El sensor está activo, pero aún no ha creado su registro."
+
+msgctxt "@info"
+msgid "The server of your network, without encryption. Useful for the sign-in pages of hotels and airports"
+msgstr "El servidor de tu red, sin cifrar. Útil para las páginas de acceso de hoteles y aeropuertos"
+
+msgctxt "@info"
+msgid "The service of the system that writes it is stopped (optional)"
+msgstr "El servicio del sistema que lo escribe está detenido (opcional)"
+
+msgctxt "@info"
+msgid "The service that looks up the names (systemd-resolved) is not running"
+msgstr "El servicio que consulta los nombres (systemd-resolved) no está en marcha"
+
+msgctxt "@info"
+msgid "The setting is damaged. Choose one."
+msgstr "El ajuste está dañado. Elige uno."
+
+msgctxt "@info"
+msgid "The settings that Security recommends for this computer, and for any other that you want to protect in the same way"
+msgstr "Los ajustes que Seguridad recomienda para este equipo, y para cualquier otro que quieras proteger igual"
+
+msgctxt "@info"
+msgid "The shield will not close any program."
+msgstr "El escudo no cerrará ningún programa."
+
+msgctxt "@info"
+msgid "The system encrypts them and sends them to the server that you choose. Nothing is blocked"
+msgstr "El sistema los cifra y los envía al servidor que elijas. No se bloquea nada"
+
+msgctxt "@info"
+msgid "The UEFI variables could not be read."
+msgstr "No se pudieron leer las variables de UEFI."
+
+msgctxt "@info"
+msgid "The vaults stay open until you close them"
+msgstr "Las bóvedas siguen abiertas hasta que las cierres"
+
+msgctxt "@info"
+msgid "The VPN is off"
+msgstr "La VPN está desactivada"
+
+msgctxt "@info"
+msgid "The VPN is on"
+msgstr "La VPN está activada"
+
+msgctxt "@info"
+msgid "The VPN is starting"
+msgstr "La VPN se está iniciando"
+
+msgctxt "@info"
+msgid "The wallet is linked to the desktop"
+msgstr "La cartera está vinculada al escritorio"
+
+msgctxt "@info"
+msgid "The wallet that you have is replaced, and its file is kept, encrypted. The data of the vaults is not touched. Choose a master key other than the password of the copy."
+msgstr "Se sustituye la cartera que tienes y se conserva su archivo, cifrado. Los datos de las bóvedas no se tocan. Elige una clave maestra distinta de la contraseña de la copia."
+
+msgctxt "@info"
+msgid "Then neither the last blocked ones nor the domains of each application are seen here"
+msgstr "Entonces no se ven aquí los últimos bloqueados ni los dominios de cada aplicación"
+
+msgctxt "@info"
+msgid "There are files outside the vault."
+msgstr "Hay archivos fuera de la bóveda."
+
+msgctxt "@info"
+msgid "There are no Flatpak applications"
+msgstr "No hay aplicaciones Flatpak"
+
+msgctxt "@info"
+msgid "There are none installed"
+msgstr "No hay ninguna instalada"
+
+msgctxt "@info"
+msgid "There are none yet"
+msgstr "Todavía no hay ninguna"
+
+msgctxt "@info"
+msgid "There is no data. fwupd is not installed, or it does not know this computer."
+msgstr "No hay datos. fwupd no está instalado o no conoce este equipo."
+
+msgctxt "@info"
+msgid "There is nothing in this list."
+msgstr "No hay nada en esta lista."
+
+msgctxt "@info"
+msgid "They are not seen because the names are hidden in the log."
+msgstr "No se ven porque los nombres están ocultos en el registro."
+
+msgctxt "@info"
+msgid "They are not the same."
+msgstr "No coinciden."
+
+msgctxt "@info"
+msgid "This is chosen in the settings of DNS, in the privacy of the log."
+msgstr "Se elige en los ajustes de DNS, en el apartado del registro."
+
+msgctxt "@info"
+msgid "This list could not be read."
+msgstr "No se pudo leer esta lista."
+
+msgctxt "@info"
+msgid "This only silences the alerts. What can read the browser data is chosen below, in its shield."
+msgstr "Esto solo silencia los avisos. Lo que puede leer los datos del navegador se elige más abajo, en su escudo."
+
+msgctxt "@info"
+msgid "Those that are open now"
+msgstr "Las que están abiertas ahora"
+
+msgctxt "@info"
+msgid "Those that you want to block, besides those of the lists"
+msgstr "Los que quieras bloquear, además de los de las listas"
+
+msgctxt "@info"
+msgid "Tries its password and its keys, without changing your wallet."
+msgstr "Prueba su contraseña y sus claves, sin cambiar tu cartera."
+
+msgctxt "@info"
+msgid "Turn it on in the settings of the board (UEFI)."
+msgstr "Actívalo en la configuración de la placa (UEFI)."
+
+msgctxt "@info"
+msgid "UEFI lets anybody change the keys. Look at the platform key."
+msgstr "UEFI deja que cualquiera cambie las claves. Revisa la clave de plataforma."
+
+msgctxt "@info"
+msgid "Unknown program"
+msgstr "Programa desconocido"
+
+msgctxt "@info"
+msgid "Up to ten, from the web"
+msgstr "Hasta diez, de la web"
+
+msgctxt "@info"
+msgid "Used when the main one fails or is slow"
+msgstr "Se usa cuando el principal falla o va lento"
+
+msgctxt "@info"
+msgid "Warns about suspicious accesses"
+msgstr "Avisa de los accesos sospechosos"
+
+msgctxt "@info"
+msgid "Watches the checks, the vaults and the programs all the time"
+msgstr "Vigila las comprobaciones, las bóvedas y los programas en todo momento"
+
+msgctxt "@info"
+msgid "What is done with a connection that has no rule when the window is closed or nobody answers"
+msgstr "Qué se hace con una conexión sin regla cuando la ventana está cerrada o nadie contesta"
+
+msgctxt "@info"
+msgid "What is left out connects directly, for example because it does not work with a VPN. The local network is always out. An application that is open has to be opened again."
+msgstr "Lo que dejas fuera se conecta directamente, por ejemplo porque no funciona con una VPN. La red local siempre está fuera. Si una aplicación está abierta, hay que volver a abrirla."
+
+msgctxt "@info"
+msgid "What the board and the processor do to protect themselves, as fwupd measures it."
+msgstr "Lo que hacen la placa y el procesador para protegerse, según lo mide fwupd."
+
+msgctxt "@info"
+msgid "What you do on the internet goes through it, except for what you leave out below"
+msgstr "Lo que haces en internet pasa por ella, salvo lo que dejas fuera más abajo"
+
+msgctxt "@info"
+msgid "With the application, when you start it; when the session is unlocked, if the keyring is linked; or only when you open it and write the key."
+msgstr "Con la aplicación, al iniciarla; al desbloquear la sesión, si el llavero está vinculado; o solo cuando tú la abras y escribas la clave."
+
+msgctxt "@info"
+msgid "With the rules of Security"
+msgstr "Con las reglas de Seguridad"
+
+msgctxt "@info"
+msgid "Without it, any program can read the data."
+msgstr "Sin él, cualquier programa puede leer los datos."
+
+msgctxt "@info"
+msgid "Write an IPv4 address, or a network such as 198.51.100.0/24."
+msgstr "Escribe una dirección IPv4, o una red como 198.51.100.0/24."
+
+msgctxt "@info"
+msgid "Write the address of a public list of domains, hosts or Adblock. It has to start with https."
+msgstr "Escribe la dirección de una lista pública de dominios, hosts o Adblock. Tiene que empezar por https."
+
+msgctxt "@info"
+msgid "Write the exact paths of the programs, as they appear in the activity, separated by commas. The other browsers are only watched."
+msgstr "Escribe las rutas exactas de los programas, tal como aparecen en la actividad, separadas por comas. Los demás navegadores solo se vigilan."
+
+msgctxt "@info"
+msgid "Write the name of its launcher, the file that the menu uses to open it."
+msgstr "Escribe el nombre de su lanzador, el archivo que usa el menú para abrirla."
+
+msgctxt "@info"
+msgid "Write the name of its process. Security will no longer give alerts about it."
+msgstr "Escribe el nombre de su proceso. Seguridad dejará de avisar sobre él."
+
+msgctxt "@info"
+msgid "You can leave it ready here. It starts to block when it is the one that looks up the names."
+msgstr "Puedes dejarlo preparado aquí. Empieza a bloquear cuando es el que consulta los nombres."
+
+msgctxt "@info"
+msgid "You have no vaults yet"
+msgstr "Aún no tienes bóvedas"
+
+msgctxt "@info"
+msgid "Your computer is protected"
+msgstr "El equipo está protegido"
+
+msgctxt "@info"
+msgid "Your connections go out directly through your network"
+msgstr "Tus conexiones salen directamente por tu red"
+
+msgctxt "@info"
+msgid "Your own"
+msgstr "El tuyo"
+
+msgctxt "@info %1 are lists of keys"
+msgid "%1 could not be compared."
+msgstr "No se pudo comparar %1."
+
+msgctxt "@info %1 are lists of keys"
+msgid "There are changes in %1. Check whether you expected them."
+msgstr "Hay cambios en %1. Comprueba si los esperabas."
+
+msgctxt "@info %1 are modules of the kernel"
+msgid "%1 is missing. Security can add it to the start options, which keep what they already have."
+msgstr "Falta %1. Seguridad puede añadirlo a las opciones de arranque, que conservan lo que ya tienen."
+
+msgctxt "@info %1 are modules of the kernel"
+msgid "%1 will be loaded when the computer restarts."
+msgstr "%1 se cargará al reiniciar el equipo."
+
+msgctxt "@info %1 is a date"
+msgid "Expired on %1"
+msgstr "Caducó el %1"
+
+msgctxt "@info %1 is a date"
+msgid "Valid until %1"
+msgstr "Válido hasta el %1"
+
+msgctxt "@info %1 is a DNS server"
+msgid "%1 · Nothing is filtered"
+msgstr "%1 · No se filtra nada"
+
+msgctxt "@info %1 is a file"
+msgid "Reference saved in %1"
+msgstr "Referencia guardada en %1"
+
+msgctxt "@info %1 is a file"
+msgid "The one that you had is still in %1"
+msgstr "La que tenías sigue en %1"
+
+msgctxt "@info %1 is a list of network interfaces"
+msgid "Some networks still use their own server: %1"
+msgstr "Algunas redes todavía usan su propio servidor: %1"
+
+msgctxt "@info %1 is a size"
+msgid "about %1"
+msgstr "unos %1"
+
+msgctxt "@info %1 is a size"
+msgid "Data of the application · %1"
+msgstr "Datos de la aplicación · %1"
+
+msgctxt "@info %1 is a time"
+msgid "last one at %1"
+msgstr "última: %1"
+
+msgctxt "@info %1 is a time"
+msgid "last query at %1"
+msgstr "última consulta: %1"
+
+msgctxt "@info %1 is a time"
+msgid "Since %1. It is deleted when the computer is turned off."
+msgstr "Desde %1. Se borra al apagar el equipo."
+
+msgctxt "@info %1 is a time"
+msgid "Solved: %1"
+msgstr "Resuelto: %1"
+
+msgctxt "@info %1 is a time"
+msgid "The last time, at %1. You have not left it out: look at its network settings, or leave it out if you want it that way."
+msgstr "La última vez, a las %1. No la has dejado fuera: revisa sus ajustes de red, o déjala fuera si lo prefieres así."
+
+msgctxt "@info %1 is a time, and the others how many vaults"
+msgid "Last time that the session was unlocked, at %1: %2 opened, %3 already open and %4 not opened."
+msgstr "La última vez que se desbloqueó la sesión, a las %1: %2 abiertas, %3 ya lo estaban y %4 sin abrir."
+
+msgctxt "@info %1 is a version and %2 a date"
+msgid "Firmware %1, of %2"
+msgstr "Firmware %1, del %2"
+
+msgctxt "@info %1 is how many there are"
+msgid "%2 of %1 application encrypted"
+msgid_plural "%2 of %1 applications encrypted"
+msgstr[0] "%2 de %1 aplicación cifrada"
+msgstr[1] "%2 de %1 aplicaciones cifradas"
+
+msgctxt "@info %2 is a sensor"
+msgid "Rule: %1 (%2)"
+msgstr "Regla: %1 (%2)"
+
+msgctxt "@info %2 is its number"
+msgid "Process: %1 (PID %2)"
+msgstr "Proceso: %1 (PID %2)"
+
+msgctxt "@info %2 is the computer and %3 its system"
+msgid "%2 · %3 · %1 check done"
+msgid_plural "%2 · %3 · %1 checks done"
+msgstr[0] "%2 · %3 · %1 comprobación realizada"
+msgstr[1] "%2 · %3 · %1 comprobaciones realizadas"
+
+msgctxt "@info both are times in seconds"
+msgid "%1 s after the last use, or %2 s if nobody gets to use them"
+msgstr "%1 s después del último uso, o %2 s si nadie llega a usarlas"
+
+msgctxt "@info detection"
+msgid "A command tries to get your administrator password."
+msgstr "Un comando intenta conseguir tu contraseña de administrador."
+
+msgctxt "@info detection"
+msgid "A program adds suspicious commands to the start of the session."
+msgstr "Un programa añade comandos sospechosos al inicio de sesión."
+
+msgctxt "@info detection"
+msgid "A program runs from memory or from a file that has been deleted."
+msgstr "Un programa se ejecuta desde la memoria o desde un archivo eliminado."
+
+msgctxt "@info detection"
+msgid "A program without permission reads the wallet of Security."
+msgstr "Un programa sin permiso lee la cartera de Seguridad."
+
+msgctxt "@info detection"
+msgid "An application tries to read the vault of another one."
+msgstr "Una aplicación intenta leer la bóveda de otra."
+
+msgctxt "@info detection"
+msgid "An unexpected process reads your keys for servers or cloud services."
+msgstr "Un proceso inesperado lee tus claves de servidores o de servicios en la nube."
+
+msgctxt "@info detection"
+msgid "The names that are looked up follow unusual patterns."
+msgstr "Los nombres que se consultan siguen patrones inusuales."
+
+msgctxt "@info kind of program"
+msgid "Application"
+msgstr "Aplicación"
+
+msgctxt "@info kind of program"
+msgid "Flatpak"
+msgstr "Flatpak"
+
+msgctxt "@info kind of program"
+msgid "From the terminal"
+msgstr "Desde la terminal"
+
+msgctxt "@info kind of program"
+msgid "Service of the system"
+msgstr "Servicio del sistema"
+
+msgctxt "@info kind of program"
+msgid "Service of the user"
+msgstr "Servicio del usuario"
+
+msgctxt "@info list of keys"
+msgid "Controls who can change the update keys."
+msgstr "Controla quién puede cambiar las claves de actualización."
+
+msgctxt "@info list of keys"
+msgid "The firmware blocks what is in this list."
+msgstr "El firmware bloquea lo que está en esta lista."
+
+msgctxt "@info list of keys"
+msgid "The software that the firmware can let start."
+msgstr "El software que el firmware puede dejar arrancar."
+
+msgctxt "@info list of keys"
+msgid "They can allow software of Linux, such as modules of the kernel."
+msgstr "Pueden autorizar software de Linux, como los módulos del kernel."
+
+msgctxt "@info list of keys"
+msgid "They can update the lists of allowed and revoked signatures."
+msgstr "Pueden actualizar las listas de firmas permitidas y revocadas."
+
+msgctxt "@info of a certificate"
+msgid "Holder: %1"
+msgstr "Titular: %1"
+
+msgctxt "@info of a certificate"
+msgid "Issuer: %1"
+msgstr "Emisor: %1"
+
+msgctxt "@info of a certificate"
+msgid "SHA-256: %1"
+msgstr "SHA-256: %1"
+
+msgctxt "@info of a certificate"
+msgid "Valid until: %1"
+msgstr "Válido hasta: %1"
+
+msgctxt "@info of a service"
+msgid "Starts on its own"
+msgstr "Se inicia solo"
+
+msgctxt "@info of a service"
+msgid "Yours"
+msgstr "Tuyo"
+
+msgctxt "@info of a vault"
+msgid "It asks before giving access"
+msgstr "Pregunta antes de dar acceso"
+
+msgctxt "@info of a vault"
+msgid "Strict access"
+msgstr "Acceso estricto"
+
+msgctxt "@info result of a change"
+msgid "Done"
+msgstr "Completado"
+
+msgctxt "@info result of a change"
+msgid "Failed"
+msgstr "Error"
+
+msgctxt "@info services"
+msgid "%1 failed"
+msgid_plural "%1 failed"
+msgstr[0] "%1 fallido"
+msgstr[1] "%1 fallidos"
+
+msgctxt "@info services"
+msgid "%1 running"
+msgid_plural "%1 running"
+msgstr[0] "%1 en marcha"
+msgstr[1] "%1 en marcha"
+
+msgctxt "@info shield"
+msgid "Closes the programs without permission that read them, also those of the administrator."
+msgstr "Cierra los programas sin permiso que los lean, también los del administrador."
+
+msgctxt "@info shield"
+msgid "Closes the programs without permission that read them. Those of the administrator are left alone."
+msgstr "Cierra los programas sin permiso que los lean. Los del administrador quedan exentos."
+
+msgctxt "@info shield"
+msgid "Writes down who opens them, without closing anything."
+msgstr "Anota quién los abre, sin cerrar nada."
+
+msgctxt "@info state of a protection"
+msgid "off"
+msgstr "no"
+
+msgctxt "@info state of a protection"
+msgid "on"
+msgstr "sí"
+
+msgctxt "@info status"
+msgid "Allowed now"
+msgstr "Ya permitido"
+
+msgctxt "@info status"
+msgid "Blocked"
+msgstr "Bloqueado"
+
+msgctxt "@info status"
+msgid "Changed"
+msgstr "Con cambios"
+
+msgctxt "@info status"
+msgid "Empty"
+msgstr "Vacía"
+
+msgctxt "@info status"
+msgid "It leaks"
+msgstr "Hay fugas"
+
+msgctxt "@info status"
+msgid "Left out of the VPN"
+msgstr "Excluida de la VPN"
+
+msgctxt "@info status"
+msgid "Not applicable"
+msgstr "No aplicable"
+
+msgctxt "@info status"
+msgid "Not encrypted"
+msgstr "Sin cifrar"
+
+msgctxt "@info status"
+msgid "Not verified"
+msgstr "Sin verificar"
+
+msgctxt "@info status"
+msgid "Off"
+msgstr "Desactivado"
+
+msgctxt "@info status"
+msgid "On"
+msgstr "Activado"
+
+msgctxt "@info status"
+msgid "Outside the VPN"
+msgstr "Fuera de la VPN"
+
+msgctxt "@info status"
+msgid "Protected"
+msgstr "Protegido"
+
+msgctxt "@info status"
+msgid "Right"
+msgstr "Correcto"
+
+msgctxt "@info status"
+msgid "Setup mode"
+msgstr "Modo de configuración"
+
+msgctxt "@info status"
+msgid "Through the VPN"
+msgstr "Por la VPN"
+
+msgctxt "@info status"
+msgid "To review"
+msgstr "Por revisar"
+
+msgctxt "@info status of a rule"
+msgid "Allows"
+msgstr "Permite"
+
+msgctxt "@info status of a rule"
+msgid "Blocks"
+msgstr "Bloquea"
+
+msgctxt "@info status of a rule"
+msgid "Of the system"
+msgstr "Del sistema"
+
+msgctxt "@info status of a sensor"
+msgid "Active"
+msgstr "Activo"
+
+msgctxt "@info status of a sensor"
+msgid "Level %1"
+msgstr "Nivel %1"
+
+msgctxt "@info status of a sensor"
+msgid "Not enforced"
+msgstr "Sin aplicar"
+
+msgctxt "@info status of a sensor"
+msgid "Not installed"
+msgstr "Sin instalar"
+
+msgctxt "@info status of a sensor"
+msgid "Not verified"
+msgstr "Sin verificar"
+
+msgctxt "@info status of a sensor"
+msgid "Off"
+msgstr "Desactivado"
+
+msgctxt "@info status of a sensor"
+msgid "Restart pending"
+msgstr "Reinicio pendiente"
+
+msgctxt "@info status of a sensor"
+msgid "Stopped"
+msgstr "Detenido"
+
+msgctxt "@info status of a service"
+msgid "Failed"
+msgstr "Fallido"
+
+msgctxt "@info status of a service"
+msgid "Running"
+msgstr "En marcha"
+
+msgctxt "@info status of a service"
+msgid "Starting…"
+msgstr "Iniciándose…"
+
+msgctxt "@info status of a service"
+msgid "Stopped"
+msgstr "Detenido"
+
+msgctxt "@info status of a service"
+msgid "Stopping…"
+msgstr "Deteniéndose…"
+
+msgctxt "@info status of a step"
+msgid "By hand"
+msgstr "A mano"
+
+msgctxt "@info status of a step"
+msgid "Done"
+msgstr "Hecho"
+
+msgctxt "@info status of a step"
+msgid "Missing"
+msgstr "Falta"
+
+msgctxt "@info status of a test"
+msgid "Failed"
+msgstr "Fallida"
+
+msgctxt "@info status of a test"
+msgid "In progress"
+msgstr "En curso"
+
+msgctxt "@info status of a test"
+msgid "Passed"
+msgstr "Superada"
+
+msgctxt "@info status of a test"
+msgid "Skipped"
+msgstr "Omitida"
+
+msgctxt "@info status of a vault"
+msgid "Access without a limit"
+msgstr "Acceso sin limitar"
+
+msgctxt "@info status of a vault"
+msgid "Application open"
+msgstr "Aplicación abierta"
+
+msgctxt "@info status of a vault"
+msgid "Closed"
+msgstr "Cerrada"
+
+msgctxt "@info status of a vault"
+msgid "In use"
+msgstr "En uso"
+
+msgctxt "@info status of a vault"
+msgid "Open"
+msgstr "Abierta"
+
+msgctxt "@info status of an application"
+msgid "Encrypted"
+msgstr "Cifrada"
+
+msgctxt "@info status of an application"
+msgid "Encrypted, open now"
+msgstr "Cifrada, abierta ahora"
+
+msgctxt "@info status of an application"
+msgid "Encrypting…"
+msgstr "Cifrando…"
+
+msgctxt "@info status of an application"
+msgid "Half encrypted"
+msgstr "Cifrada a medias"
+
+msgctxt "@info status of an application"
+msgid "Not encrypted"
+msgstr "Sin cifrar"
+
+msgctxt "@info status of an application"
+msgid "Recommended"
+msgstr "Recomendada"
+
+msgctxt "@info status of an area"
+msgid "%1 item not verified"
+msgid_plural "%1 items not verified"
+msgstr[0] "%1 elemento sin verificar"
+msgstr[1] "%1 elementos sin verificar"
+
+msgctxt "@info status of an area"
+msgid "%1 item to review"
+msgid_plural "%1 items to review"
+msgstr[0] "%1 elemento por revisar"
+msgstr[1] "%1 elementos por revisar"
+
+msgctxt "@info status of an area"
+msgid "No action needed"
+msgstr "No se requiere ninguna acción"
+
+msgctxt "@info status of an area"
+msgid "Not applicable"
+msgstr "No aplicable"
+
+msgctxt "@info status of Secure Boot"
+msgid "In audit mode"
+msgstr "En auditoría"
+
+msgctxt "@info status of Secure Boot"
+msgid "In setup mode"
+msgstr "En configuración"
+
+msgctxt "@info status of Secure Boot"
+msgid "Not verified"
+msgstr "Sin verificar"
+
+msgctxt "@info status of Secure Boot"
+msgid "Off"
+msgstr "Desactivado"
+
+msgctxt "@info status of Secure Boot"
+msgid "On"
+msgstr "Activado"
+
+msgctxt "@info status of Secure Boot"
+msgid "To review"
+msgstr "Por revisar"
+
+msgctxt "@info status of the wallet"
+msgid "Not set up"
+msgstr "Sin configurar"
+
+msgctxt "@info status of the wallet"
+msgid "Ready"
+msgstr "Lista"
+
+msgctxt "@info what it used"
+msgid "Target: %1"
+msgstr "Objetivo: %1"
+
+msgctxt "@info where a change was made"
+msgid "From the terminal"
+msgstr "Desde el terminal"
+
+msgctxt "@info where a change was made"
+msgid "From the window"
+msgstr "Desde la ventana"
+
+msgctxt "@info:placeholder"
+msgid "Address or network"
+msgstr "Dirección o red"
+
+msgctxt "@info:placeholder"
+msgid "Current master key"
+msgstr "Clave maestra actual"
+
+msgctxt "@info:placeholder"
+msgid "For example, backup-tool"
+msgstr "Por ejemplo, backup-tool"
+
+msgctxt "@info:placeholder"
+msgid "For example, example.com"
+msgstr "Por ejemplo, ejemplo.com"
+
+msgctxt "@info:placeholder"
+msgid "For example, org.kde.falkon.desktop"
+msgstr "Por ejemplo, org.kde.falkon.desktop"
+
+msgctxt "@info:placeholder"
+msgid "Master key"
+msgstr "Clave maestra"
+
+msgctxt "@info:placeholder"
+msgid "Name of the vault"
+msgstr "Nombre de la bóveda"
+
+msgctxt "@info:placeholder"
+msgid "New master key"
+msgstr "Nueva clave maestra"
+
+msgctxt "@info:placeholder"
+msgid "Password of the copy"
+msgstr "Contraseña de la copia"
+
+msgctxt "@info:placeholder"
+msgid "Password of the vault"
+msgstr "Contraseña de la bóveda"
+
+msgctxt "@info:placeholder"
+msgid "Repeat it"
+msgstr "Repítela"
+
+msgctxt "@info:placeholder"
+msgid "Search by text, domain or program"
+msgstr "Buscar por texto, dominio o programa"
+
+msgctxt "@info:placeholder"
+msgid "Search for a service"
+msgstr "Buscar un servicio"
+
+msgctxt "@info:placeholder"
+msgid "Search for an application"
+msgstr "Buscar una aplicación"
+
+msgctxt "@info:placeholder"
+msgid "Search for an application or a domain"
+msgstr "Buscar una aplicación o un dominio"
+
+msgctxt "@info:placeholder"
+msgid "What it is (optional)"
+msgstr "Qué es (opcional)"
+
+msgctxt "@info:shell"
+msgid "Minimize the window if it is the active one"
+msgstr "Minimizar la ventana si es la activa"
+
+msgctxt "@info:shell"
+msgid "Notice to show, by its time in microseconds"
+msgstr "Aviso que mostrar, por su hora en microsegundos"
+
+msgctxt "@info:shell"
+msgid "Page to open: home, activity, edr, vaults, connections, dns, vpn, opensnitch, system, services, firmware or plan"
+msgstr "Página que abrir: home, activity, edr, vaults, connections, dns, vpn, opensnitch, system, services, firmware o plan"
+
+msgctxt "@info:shell"
+msgid "Save a picture of the window to a file and quit"
+msgstr "Guardar una imagen de la ventana en un archivo y salir"
+
+msgctxt "@info:shell"
+msgid "Size of the window in the picture"
+msgstr "Tamaño de la ventana en la imagen"
+
+msgctxt "@info:tooltip"
+msgid "Brings back the recommendations that you dismissed"
+msgstr "Recupera las recomendaciones que descartaste"
+
+msgctxt "@info:tooltip"
+msgid "This list is updated every few seconds"
+msgstr "Esta lista se actualiza cada pocos segundos"
+
+msgctxt "@info:tooltip"
+msgid "Those of the applications that are open stay open"
+msgstr "Las de las aplicaciones que están abiertas siguen abiertas"
+
+msgctxt "@info:tooltip severity"
+msgid "Correct"
+msgstr "Correcto"
+
+msgctxt "@info:tooltip severity"
+msgid "Critical"
+msgstr "Crítico"
+
+msgctxt "@info:tooltip severity"
+msgid "Information"
+msgstr "Información"
+
+msgctxt "@info:tooltip severity"
+msgid "Not applicable"
+msgstr "No aplicable"
+
+msgctxt "@info:tooltip severity"
+msgid "Not verified"
+msgstr "Sin verificar"
+
+msgctxt "@info:tooltip severity"
+msgid "To review"
+msgstr "Por revisar"
+
+msgctxt "@item:inlistbox"
+msgid "Allow it"
+msgstr "Permitirla"
+
+msgctxt "@item:inlistbox"
+msgid "Always"
+msgstr "Siempre"
+
+msgctxt "@item:inlistbox"
+msgid "Another one…"
+msgstr "Otro…"
+
+msgctxt "@item:inlistbox"
+msgid "Audit of Linux"
+msgstr "Auditoría de Linux"
+
+msgctxt "@item:inlistbox"
+msgid "Block it"
+msgstr "Bloquearla"
+
+msgctxt "@item:inlistbox"
+msgid "Block it and tell the program"
+msgstr "Bloquearla y avisar al programa"
+
+msgctxt "@item:inlistbox"
+msgid "eBPF (recommended)"
+msgstr "eBPF (recomendado)"
+
+msgctxt "@item:inlistbox"
+msgid "Everything"
+msgstr "Todo"
+
+msgctxt "@item:inlistbox"
+msgid "Information"
+msgstr "Información"
+
+msgctxt "@item:inlistbox"
+msgid "iptables"
+msgstr "iptables"
+
+msgctxt "@item:inlistbox"
+msgid "nftables (recommended)"
+msgstr "nftables (recomendado)"
+
+msgctxt "@item:inlistbox"
+msgid "Only errors"
+msgstr "Solo errores"
+
+msgctxt "@item:inlistbox"
+msgid "Only that time"
+msgstr "Solo esa vez"
+
+msgctxt "@item:inlistbox"
+msgid "Only TLS (DoT, port 853)"
+msgstr "Solo TLS (DoT, puerto 853)"
+
+msgctxt "@item:inlistbox"
+msgid "Only web (DoH, port 443)"
+msgstr "Solo web (DoH, puerto 443)"
+
+msgctxt "@item:inlistbox"
+msgid "Reading /proc"
+msgstr "Lectura de /proc"
+
+msgctxt "@item:inlistbox"
+msgid "The fastest of both"
+msgstr "El más rápido de los dos"
+
+msgctxt "@item:inlistbox"
+msgid "The filter of this computer"
+msgstr "El filtro de este equipo"
+
+msgctxt "@item:inlistbox"
+msgid "The system, encrypted"
+msgstr "El sistema, cifrado"
+
+msgctxt "@item:inlistbox"
+msgid "Until it restarts"
+msgstr "Hasta que se reinicie"
+
+msgctxt "@item:inlistbox"
+msgid "Warnings"
+msgstr "Avisos"
+
+msgctxt "@item:inlistbox"
+msgid "What is important"
+msgstr "Lo importante"
+
+msgctxt "@item:inlistbox"
+msgid "Your network"
+msgstr "Tu red"
+
+msgctxt "@item:inlistbox a server"
+msgid "None"
+msgstr "Ninguno"
+
+msgctxt "@item:inlistbox access to a vault"
+msgid "Any program"
+msgstr "Cualquier programa"
+
+msgctxt "@item:inlistbox access to a vault"
+msgid "Ask"
+msgstr "Preguntar"
+
+msgctxt "@item:inlistbox access to a vault"
+msgid "Only its application"
+msgstr "Solo su aplicación"
+
+msgctxt "@item:inlistbox kind of file"
+msgid "All files (%1)"
+msgstr "Todos los archivos (%1)"
+
+msgctxt "@item:inlistbox kind of file"
+msgid "Copies of the wallet (%1)"
+msgstr "Copias de la cartera (%1)"
+
+msgctxt "@item:inlistbox shield"
+msgid "Protect"
+msgstr "Proteger"
+
+msgctxt "@item:inlistbox shield"
+msgid "Strict"
+msgstr "Estricto"
+
+msgctxt "@item:inlistbox shield"
+msgid "Watch"
+msgstr "Vigilar"
+
+msgctxt "@item:inlistbox when a vault is opened"
+msgid "Only by hand"
+msgstr "Solo a mano"
+
+msgctxt "@item:inlistbox when a vault is opened"
+msgid "Paused, without a keyring"
+msgstr "En pausa, sin llavero"
+
+msgctxt "@item:inlistbox when a vault is opened"
+msgid "When the session is unlocked"
+msgstr "Al desbloquear la sesión"
+
+msgctxt "@item:inlistbox when a vault is opened"
+msgid "With the application"
+msgstr "Con la aplicación"
+
+msgctxt "@item:inlistbox which applications"
+msgid "All"
+msgstr "Todas"
+
+msgctxt "@item:inlistbox which applications"
+msgid "Encrypted"
+msgstr "Cifradas"
+
+msgctxt "@item:inlistbox which applications"
+msgid "Not encrypted"
+msgstr "Sin cifrar"
+
+msgctxt "@item:inlistbox which applications"
+msgid "Recommended"
+msgstr "Recomendadas"
+
+msgctxt "@item:inlistbox which events"
+msgid "Alerts"
+msgstr "Alertas"
+
+msgctxt "@item:inlistbox which events"
+msgid "Changes"
+msgstr "Cambios"
+
+msgctxt "@item:inlistbox which events"
+msgid "DNS"
+msgstr "DNS"
+
+msgctxt "@item:inlistbox which events"
+msgid "Everything"
+msgstr "Todo"
+
+msgctxt "@item:inlistbox which events"
+msgid "Important"
+msgstr "Relevante"
+
+msgctxt "@item:inlistbox which services"
+msgid "All"
+msgstr "Todos"
+
+msgctxt "@item:inlistbox which services"
+msgid "Failed"
+msgstr "Fallidos"
+
+msgctxt "@item:inlistbox which services"
+msgid "Of security"
+msgstr "De seguridad"
+
+msgctxt "@item:inlistbox which services"
+msgid "Running"
+msgstr "En marcha"
+
+msgctxt "@item:inlistbox which services"
+msgid "Start on their own"
+msgstr "Se inician solos"
+
+msgctxt "@item:inlistbox whose services"
+msgid "Of everybody"
+msgstr "De todos"
+
+msgctxt "@item:inlistbox whose services"
+msgid "Of the system"
+msgstr "Del sistema"
+
+msgctxt "@item:inlistbox whose services"
+msgid "Yours"
+msgstr "Tuyos"
+
+msgctxt "@label"
+msgid "Configuration of the sensor"
+msgstr "Configuración del sensor"
+
+msgctxt "@label"
+msgid "Service"
+msgstr "Servicio"
+
+msgctxt "@label sensor"
+msgid "Background monitor"
+msgstr "Monitor en segundo plano"
+
+msgctxt "@label sensor"
+msgid "Detections off"
+msgstr "Detecciones desactivadas"
+
+msgctxt "@label sensor"
+msgid "Incomplete activity log"
+msgstr "Registro de actividad incompleto"
+
+msgctxt "@label sensor"
+msgid "Kernel audit (auditd)"
+msgstr "Auditoría del kernel (auditd)"
+
+msgctxt "@label sensor"
+msgid "Kernel security"
+msgstr "Seguridad del kernel"
+
+msgctxt "@label sensor"
+msgid "Monitor stopped"
+msgstr "Monitor detenido"
+
+msgctxt "@label sensor"
+msgid "Monitoring not set up"
+msgstr "Vigilancia sin configurar"
+
+msgctxt "@label sensor"
+msgid "Process events are missing"
+msgstr "Faltan los eventos de procesos"
+
+msgctxt "@label sensor"
+msgid "Process monitoring (Tetragon)"
+msgstr "Vigilancia de procesos (Tetragon)"
+
+msgctxt "@label sensor"
+msgid "Process monitoring stopped"
+msgstr "Vigilancia de procesos detenida"
+
+msgctxt "@label sensor"
+msgid "Restart pending"
+msgstr "Reinicio pendiente"
+
+msgctxt "@label where an event comes from"
+msgid "Changes"
+msgstr "Cambios"
+
+msgctxt "@label:listbox"
+msgid "Applications to show"
+msgstr "Aplicaciones que mostrar"
+
+msgctxt "@label:listbox"
+msgid "Encryption"
+msgstr "Cifrado"
+
+msgctxt "@label:listbox"
+msgid "Events to show"
+msgstr "Eventos que se muestran"
+
+msgctxt "@label:listbox"
+msgid "How it finds out which program connects"
+msgstr "Cómo averigua qué programa se conecta"
+
+msgctxt "@label:listbox"
+msgid "How much it blocks"
+msgstr "Cuánto bloquea"
+
+msgctxt "@label:listbox"
+msgid "If you do not answer"
+msgstr "Si no contestas"
+
+msgctxt "@label:listbox"
+msgid "List"
+msgstr "Lista"
+
+msgctxt "@label:listbox"
+msgid "Main server"
+msgstr "Servidor principal"
+
+msgctxt "@label:listbox"
+msgid "Mode"
+msgstr "Modo"
+
+msgctxt "@label:listbox"
+msgid "Packet filter"
+msgstr "Filtro de paquetes"
+
+msgctxt "@label:listbox"
+msgid "Remember that answer"
+msgstr "Recordar esa respuesta"
+
+msgctxt "@label:listbox"
+msgid "Second server"
+msgstr "Segundo servidor"
+
+msgctxt "@label:listbox"
+msgid "Services to show"
+msgstr "Servicios que mostrar"
+
+msgctxt "@label:listbox"
+msgid "What it writes in the log"
+msgstr "Qué anota en el registro"
+
+msgctxt "@label:listbox"
+msgid "Who can read it while it is open"
+msgstr "Quién puede leerla mientras está abierta"
+
+msgctxt "@label:listbox"
+msgid "Who looks them up"
+msgstr "Quién los consulta"
+
+msgctxt "@label:listbox"
+msgid "Whose services to show"
+msgstr "De quién mostrar los servicios"
+
+msgctxt "@label:textbox"
+msgid "Its IPv4 addresses, one or two"
+msgstr "Sus direcciones IPv4, una o dos"
+
+msgctxt "@label:textbox"
+msgid "Name of the server (DoT)"
+msgstr "Nombre del servidor (DoT)"
+
+msgctxt "@label:textbox"
+msgid "Repeat the new password"
+msgstr "Repite la contraseña nueva"
+
+msgctxt "@label:textbox"
+msgid "Web address (DoH)"
+msgstr "Dirección web (DoH)"
+
+msgctxt "@label:textbox %1 is a browser"
+msgid "Programs that can read the data of %1"
+msgstr "Programas que pueden leer los datos de %1"
+
+msgctxt "@option:check"
+msgid "Block domains"
+msgstr "Bloquear dominios"
+
+msgctxt "@option:check"
+msgid "Block the accesses to the keyring, SSH and AWS"
+msgstr "Bloquear los accesos al llavero, SSH y AWS"
+
+msgctxt "@option:check"
+msgid "Check that programs have not changed"
+msgstr "Comprobar que los programas no han cambiado"
+
+msgctxt "@option:check"
+msgid "Close them on their own"
+msgstr "Cerrarlas solas"
+
+msgctxt "@option:check"
+msgid "Connect when the computer starts"
+msgstr "Conectar al iniciar el equipo"
+
+msgctxt "@option:check"
+msgid "Explain the errors"
+msgstr "Explicar los errores"
+
+msgctxt "@option:check"
+msgid "Hide the names in the log"
+msgstr "Ocultar los nombres en el registro"
+
+msgctxt "@option:check"
+msgid "Let through what it has no time to look at"
+msgstr "Dejar pasar lo que no da tiempo a mirar"
+
+msgctxt "@option:check"
+msgid "Look at the open connections when it starts"
+msgstr "Revisar las conexiones abiertas al iniciarse"
+
+msgctxt "@option:check"
+msgid "Malware and fraud"
+msgstr "Malware y fraudes"
+
+msgctxt "@option:check"
+msgid "Turn on when the computer starts"
+msgstr "Activar al iniciar el equipo"
+
+msgctxt "@option:check"
+msgid "Unknown programs too"
+msgstr "También los programas desconocidos"
+
+msgctxt "@option:check detection"
+msgid "Automatic start"
+msgstr "Inicio automático"
+
+msgctxt "@option:check detection"
+msgid "Changes in the terminal"
+msgstr "Cambios en la terminal"
+
+msgctxt "@option:check detection"
+msgid "Data of other applications"
+msgstr "Datos de otras aplicaciones"
+
+msgctxt "@option:check detection"
+msgid "Hidden programs"
+msgstr "Programas ocultos"
+
+msgctxt "@option:check detection"
+msgid "Hidden sending of data"
+msgstr "Envío oculto de datos"
+
+msgctxt "@option:check detection"
+msgid "Keys and credentials"
+msgstr "Claves y credenciales"
+
+msgctxt "@option:check detection"
+msgid "Password wallet"
+msgstr "Cartera de contraseñas"
+
+msgctxt "@title"
+msgid "Activity log (auditd)"
+msgstr "Registro de actividad (auditd)"
+
+msgctxt "@title"
+msgid "Addresses"
+msgstr "Direcciones"
+
+msgctxt "@title"
+msgid "Allowed domains"
+msgstr "Dominios permitidos"
+
+msgctxt "@title"
+msgid "Allowed programs"
+msgstr "Programas permitidos"
+
+msgctxt "@title"
+msgid "Blocked domains"
+msgstr "Dominios bloqueados"
+
+msgctxt "@title"
+msgid "Check a copy"
+msgstr "Comprobar una copia"
+
+msgctxt "@title"
+msgid "Cookies, passwords and sessions"
+msgstr "Cookies, contraseñas y sesiones"
+
+msgctxt "@title"
+msgid "Data of the application"
+msgstr "Datos de la aplicación"
+
+msgctxt "@title"
+msgid "Encrypting it is recommended"
+msgstr "Se recomienda cifrarla"
+
+msgctxt "@title"
+msgid "Encryption"
+msgstr "Cifrado"
+
+msgctxt "@title"
+msgid "Firmware updates"
+msgstr "Actualizaciones de firmware"
+
+msgctxt "@title"
+msgid "Flatpak applications"
+msgstr "Aplicaciones Flatpak"
+
+msgctxt "@title"
+msgid "Here you can only look"
+msgstr "Aquí solo puedes mirar"
+
+msgctxt "@title"
+msgid "How it works"
+msgstr "Funcionamiento"
+
+msgctxt "@title"
+msgid "It has connected outside the VPN"
+msgstr "Se ha conectado fuera de la VPN"
+
+msgctxt "@title"
+msgid "Keys and revocations"
+msgstr "Claves y revocaciones"
+
+msgctxt "@title"
+msgid "Leaks"
+msgstr "Fugas"
+
+msgctxt "@title"
+msgid "Level of security (HSI)"
+msgstr "Nivel de seguridad (HSI)"
+
+msgctxt "@title"
+msgid "Make a copy"
+msgstr "Crear una copia"
+
+msgctxt "@title"
+msgid "Only the connections that are open now are seen"
+msgstr "Solo se ven las conexiones que están abiertas ahora"
+
+msgctxt "@title"
+msgid "Open now outside the VPN"
+msgstr "Abiertas ahora fuera de la VPN"
+
+msgctxt "@title"
+msgid "Other applications"
+msgstr "Otras aplicaciones"
+
+msgctxt "@title"
+msgid "Place"
+msgstr "Ubicación"
+
+msgctxt "@title"
+msgid "Private session (experimental)"
+msgstr "Sesión privada (experimental)"
+
+msgctxt "@title"
+msgid "Process monitoring"
+msgstr "Vigilancia de procesos"
+
+msgctxt "@title"
+msgid "Recover the keys"
+msgstr "Recuperar las claves"
+
+msgctxt "@title"
+msgid "Reference of this computer"
+msgstr "Referencia de este equipo"
+
+msgctxt "@title"
+msgid "Rules"
+msgstr "Reglas"
+
+msgctxt "@title"
+msgid "Secure Boot"
+msgstr "Arranque seguro (Secure Boot)"
+
+msgctxt "@title"
+msgid "Server"
+msgstr "Servidor"
+
+msgctxt "@title"
+msgid "Settings of the board"
+msgstr "Configuración de la placa"
+
+msgctxt "@title"
+msgid "The filter of this computer is not in use"
+msgstr "El filtro de este equipo no está en uso"
+
+msgctxt "@title"
+msgid "The names of the domains are hidden"
+msgstr "Los nombres de los dominios están ocultos"
+
+msgctxt "@title"
+msgid "The VPN can be blocked"
+msgstr "La VPN puede quedar bloqueada"
+
+msgctxt "@title"
+msgid "There are no DNS queries in the log"
+msgstr "No hay consultas DNS en el registro"
+
+msgctxt "@title"
+msgid "Unlock it with the desktop"
+msgstr "Desbloquearla con el escritorio"
+
+msgctxt "@title"
+msgid "Update the lists"
+msgstr "Actualizar las listas"
+
+msgctxt "@title"
+msgid "Wallet"
+msgstr "Cartera"
+
+msgctxt "@title"
+msgid "What is right"
+msgstr "Lo que está bien"
+
+msgctxt "@title"
+msgid "Your own lists"
+msgstr "Tus propias listas"
+
+msgctxt "@title application name"
+msgid "Security"
+msgstr "Seguridad"
+
+msgctxt "@title area"
+msgid "Application isolation"
+msgstr "Aislamiento de aplicaciones"
+
+msgctxt "@title area"
+msgid "Firewall"
+msgstr "Cortafuegos"
+
+msgctxt "@title area"
+msgid "Hardware and firmware"
+msgstr "Hardware y firmware"
+
+msgctxt "@title area"
+msgid "Network, DNS and VPN"
+msgstr "Red, DNS y VPN"
+
+msgctxt "@title area"
+msgid "System and updates"
+msgstr "Sistema y actualizaciones"
+
+msgctxt "@title area"
+msgid "Vaults and data"
+msgstr "Bóvedas y datos"
+
+msgctxt "@title in a report"
+msgid "Because of the update of the system"
+msgstr "Por la actualización del sistema"
+
+msgctxt "@title in a report"
+msgid "To review"
+msgstr "Por revisar"
+
+msgctxt "@title list of keys"
+msgid "Allowed signatures (db)"
+msgstr "Firmas permitidas (db)"
+
+msgctxt "@title list of keys"
+msgid "Keys of Linux (MOK)"
+msgstr "Claves de Linux (MOK)"
+
+msgctxt "@title list of keys"
+msgid "Platform key (PK)"
+msgstr "Clave de plataforma (PK)"
+
+msgctxt "@title list of keys"
+msgid "Revocations (dbx)"
+msgstr "Revocaciones (dbx)"
+
+msgctxt "@title list of keys"
+msgid "Update keys (KEK)"
+msgstr "Claves de actualización (KEK)"
+
+msgctxt "@title page"
+msgid "Activity and alerts"
+msgstr "Actividad y alertas"
+
+msgctxt "@title page"
+msgid "Connections"
+msgstr "Conexiones"
+
+msgctxt "@title page"
+msgid "DNS and filtering"
+msgstr "DNS y filtrado"
+
+msgctxt "@title page"
+msgid "Firewall"
+msgstr "Cortafuegos"
+
+msgctxt "@title page"
+msgid "Firmware and BIOS"
+msgstr "Firmware y BIOS"
+
+msgctxt "@title page"
+msgid "Hardening plan"
+msgstr "Plan de endurecimiento"
+
+msgctxt "@title page"
+msgid "Home"
+msgstr "Inicio"
+
+msgctxt "@title page"
+msgid "Real-time protection"
+msgstr "Protección en tiempo real"
+
+msgctxt "@title page"
+msgid "Services"
+msgstr "Servicios"
+
+msgctxt "@title page"
+msgid "System"
+msgstr "Sistema"
+
+msgctxt "@title page"
+msgid "Vaults"
+msgstr "Bóvedas"
+
+msgctxt "@title page"
+msgid "VPN"
+msgstr "VPN"
+
+msgctxt "@title queries"
+msgid "Blocked"
+msgstr "Bloqueados"
+
+msgctxt "@title queries"
+msgid "Without a known connection"
+msgstr "Sin conexión conocida"
+
+msgctxt "@title queries"
+msgid "Without an address"
+msgstr "Sin dirección"
+
+msgctxt "@title:group"
+msgid "Advanced"
+msgstr "Avanzado"
+
+msgctxt "@title:group"
+msgid "Applications"
+msgstr "Aplicaciones"
+
+msgctxt "@title:group"
+msgid "Board"
+msgstr "Placa base"
+
+msgctxt "@title:group"
+msgid "Browser data"
+msgstr "Datos del navegador"
+
+msgctxt "@title:group"
+msgid "Copy of the keys"
+msgstr "Copia de las claves"
+
+msgctxt "@title:group"
+msgid "Filter"
+msgstr "Filtro"
+
+msgctxt "@title:group"
+msgid "Last blocked"
+msgstr "Últimos bloqueados"
+
+msgctxt "@title:group"
+msgid "Log"
+msgstr "Registro"
+
+msgctxt "@title:group"
+msgid "Looking up names"
+msgstr "Consulta de nombres"
+
+msgctxt "@title:group"
+msgid "Master key"
+msgstr "Clave maestra"
+
+msgctxt "@title:group"
+msgid "Needs your attention"
+msgstr "Requiere tu atención"
+
+msgctxt "@title:group"
+msgid "New connections"
+msgstr "Conexiones nuevas"
+
+msgctxt "@title:group"
+msgid "Outside the VPN"
+msgstr "Fuera de la VPN"
+
+msgctxt "@title:group"
+msgid "Queries without an application"
+msgstr "Consultas sin aplicación"
+
+msgctxt "@title:group"
+msgid "Recent activity"
+msgstr "Actividad reciente"
+
+msgctxt "@title:group"
+msgid "Saved rules"
+msgstr "Reglas guardadas"
+
+msgctxt "@title:group"
+msgid "Security of the hardware"
+msgstr "Seguridad del hardware"
+
+msgctxt "@title:group"
+msgid "Sensors of the system"
+msgstr "Sensores del sistema"
+
+msgctxt "@title:group"
+msgid "Startup integrity"
+msgstr "Integridad del arranque"
+
+msgctxt "@title:group"
+msgid "Vaults"
+msgstr "Bóvedas"
+
+msgctxt "@title:group"
+msgid "What Security watches"
+msgstr "Qué vigila Seguridad"
+
+msgctxt "@title:group"
+msgid "When each vault is opened"
+msgstr "Cuándo se abre cada bóveda"
+
+msgctxt "@title:group %2 is how many are open"
+msgid "%1 vault · %2 open"
+msgid_plural "%1 vaults · %2 open"
+msgstr[0] "%1 bóveda · %2 abiertas"
+msgstr[1] "%1 bóvedas · %2 abiertas"
+
+msgctxt "@title:group day"
+msgid "Today"
+msgstr "Hoy"
+
+msgctxt "@title:group day"
+msgid "Yesterday"
+msgstr "Ayer"
+
+msgctxt "@title:tab"
+msgid "Applications"
+msgstr "Aplicaciones"
+
+msgctxt "@title:tab"
+msgid "Computer"
+msgstr "Equipo"
+
+msgctxt "@title:tab"
+msgid "Hardening"
+msgstr "Endurecimiento"
+
+msgctxt "@title:tab"
+msgid "My vaults"
+msgstr "Mis bóvedas"
+
+msgctxt "@title:tab"
+msgid "Services"
+msgstr "Servicios"
+
+msgctxt "@title:tab"
+msgid "Wallet and access"
+msgstr "Cartera y acceso"
+
+msgctxt "@title:window"
+msgid "Add a list"
+msgstr "Añadir una lista"
+
+msgctxt "@title:window"
+msgid "Allow a domain"
+msgstr "Permitir un dominio"
+
+msgctxt "@title:window"
+msgid "Allow a program"
+msgstr "Permitir un programa"
+
+msgctxt "@title:window"
+msgid "Block a domain"
+msgstr "Bloquear un dominio"
+
+msgctxt "@title:window"
+msgid "Change the master key"
+msgstr "Cambiar la clave maestra"
+
+msgctxt "@title:window"
+msgid "Changes since the reference"
+msgstr "Cambios desde la referencia"
+
+msgctxt "@title:window"
+msgid "Check the copy"
+msgstr "Comprobar la copia"
+
+msgctxt "@title:window"
+msgid "Choose the copy"
+msgstr "Elegir la copia"
+
+msgctxt "@title:window"
+msgid "Close the vault to change who can read it?"
+msgstr "¿Cerrar la bóveda para cambiar quién puede leerla?"
+
+msgctxt "@title:window"
+msgid "Leave an address out of the VPN"
+msgstr "Dejar una dirección fuera de la VPN"
+
+msgctxt "@title:window"
+msgid "Leave an application out of the VPN"
+msgstr "Dejar una aplicación fuera de la VPN"
+
+msgctxt "@title:window"
+msgid "Link the wallet to the desktop"
+msgstr "Vincular la cartera al escritorio"
+
+msgctxt "@title:window"
+msgid "Make a copy of the keys"
+msgstr "Crear una copia de las claves"
+
+msgctxt "@title:window"
+msgid "New vault"
+msgstr "Nueva bóveda"
+
+msgctxt "@title:window"
+msgid "Recover the wallet"
+msgstr "Recuperar la cartera"
+
+msgctxt "@title:window"
+msgid "Replace the wallet?"
+msgstr "¿Sustituir la cartera?"
+
+msgctxt "@title:window"
+msgid "Restart in the settings of the board?"
+msgstr "¿Reiniciar en la configuración de la placa?"
+
+msgctxt "@title:window"
+msgid "Restart the computer?"
+msgstr "¿Reiniciar el equipo?"
+
+msgctxt "@title:window"
+msgid "Security"
+msgstr "Seguridad"
+
+msgctxt "@title:window"
+msgid "Set up the wallet"
+msgstr "Configurar la cartera"
+
+msgctxt "@title:window"
+msgid "Startup, keys, modules and services"
+msgstr "Arranque, claves, módulos y servicios"
+
+msgctxt "@title:window"
+msgid "Test the detection"
+msgstr "Probar la detección"
+
+msgctxt "@title:window"
+msgid "The copy is right"
+msgstr "La copia es correcta"
+
+msgctxt "@title:window"
+msgid "The copy is saved"
+msgstr "La copia está guardada"
+
+msgctxt "@title:window"
+msgid "The wallet is recovered"
+msgstr "La cartera está recuperada"
+
+msgctxt "@title:window %1 is a mode of the shield"
+msgid "Apply “%1”?"
+msgstr "¿Aplicar «%1»?"
+
+msgctxt "@title:window %1 is a program"
+msgid "End %1?"
+msgstr "¿Finalizar %1?"
+
+msgctxt "@title:window %1 is an application"
+msgid "Encrypt %1"
+msgstr "Cifrar %1"
+
+msgctxt "@title:window %1 is an application"
+msgid "Quit %1 and close its vault?"
+msgstr "¿Salir de %1 y cerrar su bóveda?"
+
+msgctxt "@title:window %1 is an application"
+msgid "Quit %1 to change who can read it?"
+msgstr "¿Salir de %1 para cambiar quién puede leerla?"
+
+msgctxt "@title:window %1 is an application"
+msgid "Remove the encryption of %1?"
+msgstr "¿Quitar el cifrado de %1?"
+
+msgctxt "@action:button"
+msgid "Clear history…"
+msgstr "Borrar historial…"
+
+msgctxt "@action:button"
+msgid "Dismiss all"
+msgstr "Descartar todas"
+
+msgctxt "@action:button %1 is an alert"
+msgid "Dismiss %1"
+msgstr "Descartar %1"
+
+msgctxt "@info"
+msgid "Nothing pending. What you dismiss stays in the history."
+msgstr "No hay nada pendiente. Lo que descartas queda en el historial."
+
+msgctxt "@info"
+msgid "The alerts could not be dismissed"
+msgstr "No se pudieron descartar las alertas"
+
+msgctxt "@info"
+msgid "The alerts that you dismissed, the notices and the changes will be deleted. What is pending stays. What the DNS filter and the firewall write is read from the system and stays."
+msgstr "Se borrarán las alertas descartadas, los avisos y los cambios. Lo pendiente se conserva. Lo que escriben el filtro de DNS y el cortafuegos se lee del sistema y no se borra."
+
+msgctxt "@info"
+msgid "The history is empty"
+msgstr "El historial está vacío"
+
+msgctxt "@info:tooltip"
+msgid "Dismiss: it stays in the history"
+msgstr "Descartar: queda en el historial"
+
+msgctxt "@title:tab"
+msgid "History"
+msgstr "Historial"
+
+msgctxt "@title:tab alerts"
+msgid "Pending"
+msgstr "Pendientes"
+
+msgctxt "@title:window"
+msgid "Clear the history?"
+msgstr "¿Borrar el historial?"

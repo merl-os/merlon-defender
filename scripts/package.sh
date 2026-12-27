@@ -23,7 +23,7 @@ mkdir -p "$top/SPECS" "$stage"/usr/{libexec,share/polkit-1/actions,lib/systemd/u
 target/release/aegisctl install --quiet --profile recommended --container-mode \
     --root "$stage" --bin-dir /usr/bin --from-dir target/release
 # Paths of a single account -> paths shared by every account.
-mv "$home/.local/share/applications" "$home/.local/share/kio" "$stage/usr/share/"
+mv "$home/.local/share/applications" "$home/.local/share/kio" "$home/.local/share/icons" "$home/.local/share/locale" "$stage/usr/share/"
 mv "$home"/.config/systemd/user/*.service "$stage/usr/lib/systemd/user/"
 mv "$home/.config/aegis" "$stage/etc/skel/.config/"
 rmdir "$home/.config/systemd/user"
@@ -39,6 +39,8 @@ target/release/aegis-admin --print-policy >"$stage/usr/share/polkit-1/actions/io
 for package in aegis aegis-admin aegis-defaults; do
     install -Dm 644 LICENSE "$stage/usr/share/licenses/$package/LICENSE"
 done
+# The licence of the icons of the interface asks for it to go with every copy.
+install -m 644 ui/src/app/icons/LICENSE "$stage/usr/share/licenses/aegis/fluentui-system-icons.txt"
 chmod -R u=rwX,go=rX "$stage"
 
 cp packaging/aegis.spec "$top/SPECS/"

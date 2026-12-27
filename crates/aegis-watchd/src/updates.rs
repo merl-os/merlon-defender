@@ -1,8 +1,10 @@
 use crate::notifications::notify_page;
 use crate::state::WatchState;
 use aegis_core::env::RealEnv;
+use aegis_core::icons;
 use aegis_core::sys::{read_file_trimmed, run_cmd};
 use aegis_core::{journal, memo};
+use aegis_core::{l10n::tr, trf};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -52,9 +54,10 @@ pub(super) fn check_ostree_staged(state: &mut WatchState, interactive: bool) {
                 notify_page(
                     "normal",
                     "system-software-update",
-                    "Actualización del sistema lista para aplicar",
-                    &format!(
-                        "Fedora Atomic dejó preparada la versión {version}. Reinicia cuando quieras para aplicarla."
+                    tr("System update ready to apply"),
+                    &trf!(
+                        "Fedora Atomic has prepared version {version}. Restart whenever you want to apply it.",
+                        version
                     ),
                     "overview",
                     interactive,
@@ -113,19 +116,19 @@ pub(super) fn check_flatpak_updates(state: &mut WatchState, interactive: bool) {
                 .map(|s| s.split('/').next().unwrap_or(s).to_string())
                 .collect();
             let extra = if changed.len() > 4 {
-                format!(" (+{} más)", changed.len() - 4)
+                trf!(" (+{more} more)", more = changed.len() - 4)
             } else {
                 String::new()
             };
             let hint = if nvidia_gl_updated {
-                "Reinicia tus aplicaciones para usar el nuevo controlador NVIDIA."
+                tr("Restart your applications to use the new NVIDIA driver.")
             } else {
-                "Reinicia las aplicaciones abiertas para usar la nueva versión."
+                tr("Restart the open applications to use the new version.")
             };
             notify_page(
                 "normal",
                 "system-software-update",
-                "Aplicaciones Flatpak actualizadas",
+                tr("Flatpak applications updated"),
                 &format!("{}{extra}.\n{hint}", shown.join(", ")),
                 "overview",
                 interactive,
@@ -159,9 +162,10 @@ pub(super) fn check_nvidia_flatpak_sync(state: &mut WatchState, interactive: boo
             notify_page(
                 "normal",
                 "video-display",
-                "Controlador NVIDIA actualizado",
-                &format!(
-                    "Reinicia tus aplicaciones Flatpak para activar la aceleración gráfica.\n{expected_rt}"
+                tr("NVIDIA driver updated"),
+                &trf!(
+                    "Restart your Flatpak applications to turn graphics acceleration on.\n{runtime}",
+                    runtime = expected_rt
                 ),
                 "overview",
                 interactive,
@@ -172,9 +176,11 @@ pub(super) fn check_nvidia_flatpak_sync(state: &mut WatchState, interactive: boo
         notify_page(
             "critical",
             "dialog-warning",
-            "El controlador NVIDIA de Flatpak no coincide",
-            &format!(
-                "Aegis intentará actualizar el controlador de Flatpak en segundo plano.\nSistema: {host_ver} · Falta {expected_rt}"
+            tr("The NVIDIA driver of Flatpak does not match"),
+            &trf!(
+                "Security will try to update the Flatpak driver in the background.\nSystem: {version} · Missing {runtime}",
+                version = host_ver,
+                runtime = expected_rt
             ),
             "overview",
             interactive,
@@ -225,9 +231,9 @@ pub(super) fn check_blocky_container_update(state: &mut WatchState, interactive:
         if state.initialized && state.last_blocky_image_id.as_deref() != Some(key.as_str()) {
             notify_page(
                 "normal",
-                "security-high",
-                "Blocky se ha actualizado",
-                "Podman actualizó el servicio de filtrado DNS.",
+                icons::OK,
+                tr("Blocky has been updated"),
+                tr("Podman updated the DNS filtering service."),
                 "dns",
                 interactive,
             );

@@ -1,5 +1,6 @@
 use aegis_core::config::AegisConfig;
 use aegis_core::env::RealEnv;
+use aegis_core::{l10n::tr, trf};
 use clap::Subcommand;
 use std::process::ExitCode;
 
@@ -20,22 +21,25 @@ pub(super) fn run(action: ConfigCommands) -> ExitCode {
         match serde_json::to_string_pretty(&report) {
             Ok(text) => println!("{text}"),
             Err(err) => {
-                eprintln!("No se pudo generar el informe: {err}");
+                eprintln!(
+                    "{}",
+                    trf!("The report could not be generated: {error}", error = err)
+                );
                 return ExitCode::FAILURE;
             }
         }
     } else {
         if report.applied.is_empty() {
-            println!("Se usan los valores predeterminados.");
+            println!("{}", tr("The default values are used."));
         }
         for path in &report.applied {
-            println!("Aplicado: {}", path.display());
+            println!("{}", trf!("Applied: {path}", path = path.display()));
         }
         for issue in &report.diagnostics {
             eprintln!("{issue}");
         }
         if report.diagnostics.is_empty() {
-            println!("Configuración válida.");
+            println!("{}", tr("Valid configuration."));
         }
     }
     if report.diagnostics.is_empty() {

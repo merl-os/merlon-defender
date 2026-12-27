@@ -1,4 +1,4 @@
-use crate::output::{BOLD, DIM, RESET};
+use crate::output::{BOLD, DIM, RESET, field};
 use aegis_core::AegisEngine;
 use aegis_core::dns_config::{
     self, BlockyStatus, CuratedBlocklist, CuratedDnsProvider, CustomUpstream, DnsApplyScope,
@@ -7,6 +7,7 @@ use aegis_core::dns_config::{
     render_resolved_dropin, validate_dns_settings, validate_domain_entry,
     validate_public_https_url,
 };
+use aegis_core::{l10n::tr, trf};
 use clap::Subcommand;
 use std::process::ExitCode;
 
@@ -148,51 +149,53 @@ fn cmd_status(engine: &AegisEngine, json: bool) -> ExitCode {
         return ExitCode::SUCCESS;
     }
     let blk_badge = match st.blocky_status() {
-        BlockyStatus::Filtering => "\x1b[32mACTIVO · FILTRANDO\x1b[0m",
-        BlockyStatus::Disabled => "\x1b[32mACTIVO · SOLO CIFRADO\x1b[0m",
-        BlockyStatus::Paused => "\x1b[33mACTIVO · EN PAUSA\x1b[0m",
-        BlockyStatus::ActiveUnknown => "\x1b[33mACTIVO · API SIN RESPUESTA\x1b[0m",
-        BlockyStatus::Stopped => "\x1b[90mDETENIDO\x1b[0m",
+        BlockyStatus::Filtering => format!("\x1b[32m{}\x1b[0m", tr("ON · FILTERING")),
+        BlockyStatus::Disabled => format!("\x1b[32m{}\x1b[0m", tr("ON · ENCRYPTED ONLY")),
+        BlockyStatus::Paused => format!("\x1b[33m{}\x1b[0m", tr("ON · PAUSED")),
+        BlockyStatus::ActiveUnknown => {
+            format!("\x1b[33m{}\x1b[0m", tr("ON · THE API DOES NOT ANSWER"))
+        }
+        BlockyStatus::Stopped => format!("\x1b[90m{}\x1b[0m", tr("STOPPED")),
     };
     let res = &st.settings.resolution;
     let flt = &st.settings.filtering;
     let leaks = if res.mode == DnsMode::SystemDhcp {
-        "Modo DHCP (sin cifrar)".to_string()
+        tr("DHCP mode (not encrypted)").to_string()
     } else if !st.resolved_runtime.leaked_links.is_empty() {
-        format!(
-            "Fuga detectada: {}",
-            st.resolved_runtime.leaked_links.join(", ")
+        trf!(
+            "Leak detected: {interfaces}",
+            interfaces = st.resolved_runtime.leaked_links.join(", ")
         )
     } else if st.resolved_runtime.nm_leak_protection {
-        "Protegido (sin DNS por interfaz)".to_string()
+        tr("Protected (without DNS per interface)").to_string()
     } else {
-        "Revisar NetworkManager".to_string()
+        tr("Check NetworkManager").to_string()
     };
 
-    println!("{BOLD}Aegis DNS y Filtrado:{RESET}");
-    println!("  {DIM}Modo:{RESET}            {}", res.mode.label());
-    println!("  {DIM}Blocky:{RESET}          [{blk_badge}]");
-    println!("  {DIM}Protocolo:{RESET}       {}", res.protocol.label());
-    println!(
-        "  {DIM}Proveedor:{RESET}       {}",
-        res.upstream.summary_label()
-    );
-    println!("  {DIM}Resolved DNS:{RESET}    {}", st.active_resolved_dns);
-    println!("  {DIM}Fugas DNS:{RESET}       {leaks}");
-    println!(
-        "  {DIM}Log privacy:{RESET}     {}",
+    println!("{BOLD}{}{RESET}", tr("DNS and filtering:"));
+    field(tr("Mode"), res.mode.label());
+    field("Blocky", format!("[{blk_badge}]"));
+    field(tr("Protocol"), res.protocol.label());
+    field(tr("Provider"), res.upstream.summary_label());
+    field("Resolved DNS", &st.active_resolved_dns);
+    field(tr("DNS leaks"), leaks);
+    field(
+        tr("Log privacy"),
         if res.log_privacy {
-            "oculto (privacy: true)"
+            tr("hidden (privacy: true)")
         } else {
-            "visible (privacy: false)"
-        }
+            tr("shown (privacy: false)")
+        },
     );
-    println!("  {DIM}Filtrado local:{RESET}  {}", flt.summary_label());
-    println!(
-        "  {DIM}Excepciones:{RESET}     {} permitidos · {} bloqueos manuales · {} listas HTTPS",
-        flt.allowlist.len(),
-        flt.manual_denylist.len(),
-        flt.custom_lists.len()
+    field(tr("Local filtering"), flt.summary_label());
+    field(
+        tr("Exceptions"),
+        trf!(
+            "{allowed} allowed · {blocked} blocked by hand · {lists} HTTPS lists",
+            allowed = flt.allowlist.len(),
+            blocked = flt.manual_denylist.len(),
+            lists = flt.custom_lists.len()
+        ),
     );
     ExitCode::SUCCESS
 }
@@ -226,7 +229,11 @@ fn cmd_blocky(engine: &AegisEngine, action: &str) -> ExitCode {
         }
         other => {
             eprintln!(
-                "\x1b[31m[ERR]\x1b[0m Acción desconocida '{other}' (válidas: on, off, pause, pause-15m, resume, refresh)."
+                "\x1b[31m[ERR]\x1b[0m {}",
+                trf!(
+                    "Unknown action '{action}' (valid: on, off, pause, pause-15m, resume, refresh).",
+                    action = other
+                )
             );
             ExitCode::from(1)
         }
@@ -257,7 +264,13 @@ fn cmd_set(engine: &AegisEngine, args: SetArgs) -> ExitCode {
 
     if let Some(m) = args.mode {
         let Some(parsed) = DnsMode::parse(&m) else {
-            eprintln!("\x1b[31m[ERR]\x1b[0m --mode no válido '{m}' (blocky, direct-dot, dhcp).");
+            eprintln!(
+                "\x1b[31m[ERR]\x1b[0m {}",
+                trf!(
+                    "Invalid --mode '{value}' (blocky, direct-dot, dhcp).",
+                    value = m
+                )
+            );
             return ExitCode::from(1);
         };
         settings.resolution.mode = parsed;
@@ -265,7 +278,13 @@ fn cmd_set(engine: &AegisEngine, args: SetArgs) -> ExitCode {
     }
     if let Some(p) = args.protocol {
         let Some(parsed) = DnsProtocol::parse(&p) else {
-            eprintln!("\x1b[31m[ERR]\x1b[0m --protocol no válido '{p}' (doh-dot, doh, dot).");
+            eprintln!(
+                "\x1b[31m[ERR]\x1b[0m {}",
+                trf!(
+                    "Invalid --protocol '{value}' (doh-dot, doh, dot).",
+                    value = p
+                )
+            );
             return ExitCode::from(1);
         };
         settings.resolution.protocol = parsed;
@@ -273,7 +292,10 @@ fn cmd_set(engine: &AegisEngine, args: SetArgs) -> ExitCode {
     }
     if let Some(pr) = args.provider {
         let Some(parsed) = DnsUpstream::parse_preset(&pr) else {
-            eprintln!("\x1b[31m[ERR]\x1b[0m --provider no válido '{pr}'.");
+            eprintln!(
+                "\x1b[31m[ERR]\x1b[0m {}",
+                trf!("Invalid --provider '{value}'.", value = pr)
+            );
             return ExitCode::from(1);
         };
         settings.resolution.upstream = parsed;
@@ -285,7 +307,10 @@ fn cmd_set(engine: &AegisEngine, args: SetArgs) -> ExitCode {
             None
         } else {
             let Some(p) = CuratedDnsProvider::parse(&lower) else {
-                eprintln!("\x1b[31m[ERR]\x1b[0m --secondary-provider no válido '{sec}'.");
+                eprintln!(
+                    "\x1b[31m[ERR]\x1b[0m {}",
+                    trf!("Invalid --secondary-provider '{value}'.", value = sec)
+                );
                 return ExitCode::from(1);
             };
             Some(p)
@@ -294,7 +319,8 @@ fn cmd_set(engine: &AegisEngine, args: SetArgs) -> ExitCode {
             DnsUpstream::Curated { secondary, .. } => *secondary = next_sec,
             DnsUpstream::Custom(_) => {
                 eprintln!(
-                    "\x1b[31m[ERR]\x1b[0m --secondary-provider solo aplica a proveedores del catálogo."
+                    "\x1b[31m[ERR]\x1b[0m {}",
+                    tr("--secondary-provider only applies to the providers of the catalog.")
                 );
                 return ExitCode::from(1);
             }
@@ -334,7 +360,11 @@ fn cmd_set(engine: &AegisEngine, args: SetArgs) -> ExitCode {
     if let Some(fp) = args.filter_provider {
         let Some(prov) = FilterProvider::parse(&fp) else {
             eprintln!(
-                "\x1b[31m[ERR]\x1b[0m --filter-provider no válido '{fp}' (none, hagezi, oisd, 1hosts, stevenblack, adguard)."
+                "\x1b[31m[ERR]\x1b[0m {}",
+                trf!(
+                    "Invalid --filter-provider '{value}' (none, hagezi, oisd, 1hosts, stevenblack, adguard).",
+                    value = fp
+                )
             );
             return ExitCode::from(1);
         };
@@ -349,7 +379,10 @@ fn cmd_set(engine: &AegisEngine, args: SetArgs) -> ExitCode {
                 settings.filtering.threat_intel = true;
             }
         } else if !settings.filtering.apply_legacy_preset(&f) {
-            eprintln!("\x1b[31m[ERR]\x1b[0m --filter no válido '{f}'.");
+            eprintln!(
+                "\x1b[31m[ERR]\x1b[0m {}",
+                trf!("Invalid --filter '{value}'.", value = f)
+            );
             return ExitCode::from(1);
         }
         touched_flt = true;
@@ -376,7 +409,10 @@ fn cmd_set(engine: &AegisEngine, args: SetArgs) -> ExitCode {
         println!("{BOLD}--- Preview /etc/systemd/resolved.conf.d/10-blocky.conf ---{RESET}");
         match render_resolved_dropin(&settings, &engine.config) {
             Some(txt) => println!("{txt}"),
-            None => println!("{DIM}(eliminado — se restaura DHCP del sistema){RESET}"),
+            None => println!(
+                "{DIM}{}{RESET}",
+                tr("(deleted — the DHCP of the system is restored)")
+            ),
         }
         return ExitCode::SUCCESS;
     }
@@ -402,9 +438,9 @@ fn cmd_domain_list(
 ) -> ExitCode {
     let mut flt = engine.dns_state().settings.filtering;
     let label = if is_allow {
-        "Dominios permitidos (allowlist)"
+        tr("Allowed domains (allowlist)")
     } else {
-        "Dominios bloqueados manualmente (denylist)"
+        tr("Domains blocked by hand (denylist)")
     };
     match action.to_lowercase().as_str() {
         "list" => {
@@ -421,7 +457,7 @@ fn cmd_domain_list(
         }
         "add" => {
             let Some(raw) = domain else {
-                eprintln!("\x1b[31m[ERR]\x1b[0m Indica un dominio.");
+                eprintln!("\x1b[31m[ERR]\x1b[0m {}", tr("Give a domain."));
                 return ExitCode::from(1);
             };
             if is_allow {
@@ -441,7 +477,7 @@ fn cmd_domain_list(
         }
         "remove" | "rm" | "del" => {
             let Some(raw) = domain else {
-                eprintln!("\x1b[31m[ERR]\x1b[0m Indica el dominio a eliminar.");
+                eprintln!("\x1b[31m[ERR]\x1b[0m {}", tr("Give the domain to remove."));
                 return ExitCode::from(1);
             };
             let target = raw.trim().trim_end_matches('.').to_ascii_lowercase();
@@ -453,7 +489,13 @@ fn cmd_domain_list(
             let before = list.len();
             list.retain(|d| d != &target);
             if list.len() == before {
-                eprintln!("\x1b[31m[ERR]\x1b[0m El dominio «{target}» no estaba en la lista.");
+                eprintln!(
+                    "\x1b[31m[ERR]\x1b[0m {}",
+                    trf!(
+                        "The domain “{domain}” was not in the list.",
+                        domain = target
+                    )
+                );
                 return ExitCode::from(1);
             }
             let scope = if is_allow {
@@ -471,7 +513,13 @@ fn cmd_domain_list(
             ))
         }
         other => {
-            eprintln!("\x1b[31m[ERR]\x1b[0m Acción no válida '{other}' (list | add | remove).");
+            eprintln!(
+                "\x1b[31m[ERR]\x1b[0m {}",
+                trf!(
+                    "Invalid action '{action}' (list | add | remove).",
+                    action = other
+                )
+            );
             ExitCode::from(1)
         }
     }
@@ -482,8 +530,8 @@ fn cmd_custom_lists(engine: &AegisEngine, action: &str, url: Option<&str>) -> Ex
     match action.to_lowercase().as_str() {
         "list" => {
             println!(
-                "{BOLD}Listas HTTPS personalizadas ({}):{RESET}",
-                flt.custom_lists.len()
+                "{BOLD}{}{RESET}",
+                trf!("Custom HTTPS lists ({n}):", n = flt.custom_lists.len())
             );
             for u in &flt.custom_lists {
                 println!("  - {u}");
@@ -492,7 +540,7 @@ fn cmd_custom_lists(engine: &AegisEngine, action: &str, url: Option<&str>) -> Ex
         }
         "add" => {
             let Some(raw) = url else {
-                eprintln!("\x1b[31m[ERR]\x1b[0m Indica una URL HTTPS pública.");
+                eprintln!("\x1b[31m[ERR]\x1b[0m {}", tr("Give a public HTTPS URL."));
                 return ExitCode::from(1);
             };
             let norm = match validate_public_https_url(raw) {
@@ -509,20 +557,29 @@ fn cmd_custom_lists(engine: &AegisEngine, action: &str, url: Option<&str>) -> Ex
         }
         "remove" | "rm" | "del" => {
             let Some(raw) = url else {
-                eprintln!("\x1b[31m[ERR]\x1b[0m Indica la URL a eliminar.");
+                eprintln!("\x1b[31m[ERR]\x1b[0m {}", tr("Give the URL to remove."));
                 return ExitCode::from(1);
             };
             let target = raw.trim();
             let before = flt.custom_lists.len();
             flt.custom_lists.retain(|u| u != target);
             if flt.custom_lists.len() == before {
-                eprintln!("\x1b[31m[ERR]\x1b[0m La lista «{target}» no estaba configurada.");
+                eprintln!(
+                    "\x1b[31m[ERR]\x1b[0m {}",
+                    trf!("The list “{url}” was not configured.", url = target)
+                );
                 return ExitCode::from(1);
             }
             finish_outcome(apply_dns_filtering(&flt, &engine.config, false))
         }
         other => {
-            eprintln!("\x1b[31m[ERR]\x1b[0m Acción no válida '{other}' (list | add | remove).");
+            eprintln!(
+                "\x1b[31m[ERR]\x1b[0m {}",
+                trf!(
+                    "Invalid action '{action}' (list | add | remove).",
+                    action = other
+                )
+            );
             ExitCode::from(1)
         }
     }

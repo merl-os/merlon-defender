@@ -1,5 +1,11 @@
-use super::{AEGIS_BINARIES, InstallEvent, InstallOptions, InstallStepResult, LEGACY_BINARIES};
+use super::{
+    AEGIS_BINARIES, InstallEvent, InstallOptions, InstallStepResult, LEGACY_BINARIES, UI_CATALOG,
+};
 use crate::env::SystemEnv;
+use crate::{
+    l10n::{languages, tr},
+    trf, trn,
+};
 use anyhow::{Context, Result};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -34,19 +40,19 @@ pub(super) fn install_binaries_step(
     on_event: &mut dyn FnMut(InstallEvent),
 ) -> Result<InstallStepResult> {
     let Some(ref from_dir) = opts.from_dir else {
-        on_event(InstallEvent::Verbose(format!(
-            "Sin --from-dir; se omite la copia de binarios a {}",
-            bin_dir.display()
+        on_event(InstallEvent::Verbose(trf!(
+            "No --from-dir; binaries are not copied to {path}",
+            path = bin_dir.display()
         )));
         return Ok(InstallStepResult {
             id: "binaries".into(),
-            title: "Instalar binarios de Aegis".into(),
+            title: tr("Install the Aegis binaries").into(),
             success: true,
             changed: false,
             skipped: true,
-            detail: format!(
-                "Sin `--from-dir`; se asumirá que los binarios ya están en {}",
-                bin_dir.display()
+            detail: trf!(
+                "No `--from-dir`; the binaries are assumed to be in {path} already",
+                path = bin_dir.display()
             ),
         });
     };
@@ -57,9 +63,9 @@ pub(super) fn install_binaries_step(
     for &bin in AEGIS_BINARIES {
         let src = from_dir.join(bin);
         if !src.is_file() {
-            on_event(InstallEvent::Verbose(format!(
-                "Omitiendo binario opcional no encontrado: {}",
-                src.display()
+            on_event(InstallEvent::Verbose(trf!(
+                "Skipping optional binary not found: {path}",
+                path = src.display()
             )));
             missing.push(bin);
             continue;
@@ -72,40 +78,51 @@ pub(super) fn install_binaries_step(
             _ => false,
         };
         if same_file {
-            on_event(InstallEvent::Verbose(format!(
-                "Sin cambios (mismo archivo): {}",
-                dest_logical.display()
+            on_event(InstallEvent::Verbose(trf!(
+                "No changes (same file): {path}",
+                path = dest_logical.display()
             )));
         } else if opts.dry_run {
-            on_event(InstallEvent::Verbose(format!(
-                "[plan] copiar atómicamente {} -> {} (modo 0755)",
-                src.display(),
-                dest_logical.display()
+            on_event(InstallEvent::Verbose(trf!(
+                "[plan] copy atomically {src} -> {dest} (mode 0755)",
+                src = src.display(),
+                dest = dest_logical.display()
             )));
         } else {
-            on_event(InstallEvent::Verbose(format!(
-                "Instalando {} -> {} (0755)",
-                src.display(),
-                dest_logical.display()
+            on_event(InstallEvent::Verbose(trf!(
+                "Installing {src} -> {dest} (0755)",
+                src = src.display(),
+                dest = dest_logical.display()
             )));
             atomic_install_file(&src, &dest_real, 0o755)?;
         }
         installed.push(bin);
     }
 
-    // Clean up retired binaries if upgrading from an older Aegis install
-    for &legacy in LEGACY_BINARIES {
+    let interface = installed.contains(&"aegis-ui");
+    if interface && !opts.dry_run {
+        for code in languages() {
+            let file = Path::new("locale").join(code).join(UI_CATALOG);
+            let src = from_dir.join(&file);
+            if src.is_file() {
+                let dest = env.home_dir().join(".local/share").join(file);
+                atomic_install_file(&src, &env.resolve_path(&dest), 0o644)?;
+            }
+        }
+    }
+
+    // Without the new window, the old ones stay.
+    for &legacy in LEGACY_BINARIES.iter().filter(|_| interface) {
         let p = bin_dir.join(legacy);
         if env.path_exists(&p) {
-            on_event(InstallEvent::Verbose(format!(
-                "{} binario obsoleto {}",
-                if opts.dry_run {
-                    "[plan] retirar"
-                } else {
-                    "Retirando"
-                },
-                p.display()
-            )));
+            on_event(InstallEvent::Verbose(if opts.dry_run {
+                trf!(
+                    "[plan] remove the obsolete binary {path}",
+                    path = p.display()
+                )
+            } else {
+                trf!("Removing the obsolete binary {path}", path = p.display())
+            }));
             if !opts.dry_run {
                 let _ = env.remove_path(&p);
             }
@@ -128,15 +145,15 @@ pub(super) fn install_binaries_step(
             let dest_logical = bin_dir.join("r-quick-share");
             let dest_real = env.resolve_path(&dest_logical);
             if opts.dry_run {
-                on_event(InstallEvent::Verbose(format!(
-                    "[plan] instalar wrapper RQuickShare (bwrap+OSTree) {} -> {} (0755)",
-                    wrapper_src.display(),
-                    dest_logical.display()
+                on_event(InstallEvent::Verbose(trf!(
+                    "[plan] install the RQuickShare wrapper (bwrap+OSTree) {src} -> {dest} (0755)",
+                    src = wrapper_src.display(),
+                    dest = dest_logical.display()
                 )));
             } else {
-                on_event(InstallEvent::Verbose(format!(
-                    "Instalando wrapper RQuickShare (bwrap+OSTree) -> {}",
-                    dest_logical.display()
+                on_event(InstallEvent::Verbose(trf!(
+                    "Installing the RQuickShare wrapper (bwrap+OSTree) -> {dest}",
+                    dest = dest_logical.display()
                 )));
                 atomic_install_file(&wrapper_src, &dest_real, 0o755)?;
             }
@@ -147,45 +164,43 @@ pub(super) fn install_binaries_step(
     if installed.is_empty() {
         return Ok(InstallStepResult {
             id: "binaries".into(),
-            title: "Instalar binarios de Aegis".into(),
+            title: tr("Install the Aegis binaries").into(),
             success: false,
             changed: false,
             skipped: false,
-            detail: format!(
-                "No se encontraron binarios compilados en {}. Compila primero con `./scripts/dev-container.sh release` o `cargo build --release`.",
-                from_dir.display()
+            detail: trf!(
+                "No compiled binaries were found in {path}. Compile first with `./scripts/dev-container.sh release` or `cargo build --release`.",
+                path = from_dir.display()
             ),
         });
     }
 
-    let detail = if missing.is_empty() {
-        format!(
-            "{} {} binarios en {}",
-            if opts.dry_run {
-                "Se instalarían"
-            } else {
-                "Instalados"
-            },
+    let path = bin_dir.display();
+    let mut detail = if opts.dry_run {
+        trn!(
             installed.len(),
-            bin_dir.display()
+            "1 binary would be installed in {path}",
+            "{n} binaries would be installed in {path}",
+            path
         )
     } else {
-        format!(
-            "{} {} binarios en {} (opcionales no presentes: {})",
-            if opts.dry_run {
-                "Se instalarían"
-            } else {
-                "Instalados"
-            },
+        trn!(
             installed.len(),
-            bin_dir.display(),
-            missing.join(", ")
+            "1 binary installed in {path}",
+            "{n} binaries installed in {path}",
+            path
         )
     };
+    if !missing.is_empty() {
+        detail.push_str(&trf!(
+            " (optional ones not present: {names})",
+            names = missing.join(", ")
+        ));
+    }
 
     Ok(InstallStepResult {
         id: "binaries".into(),
-        title: "Instalar binarios de Aegis".into(),
+        title: tr("Install the Aegis binaries").into(),
         success: true,
         changed: !opts.dry_run,
         skipped: false,

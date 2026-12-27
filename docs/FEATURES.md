@@ -1,7 +1,7 @@
 # Features
 
-What works today in Merlon Defender: `aegis-core`, `aegisctl`, `aegis-run`, `aegis-watchd` and the native `aegis-gtk` interface (GTK4 and
-Libadwaita). The interface is in Spanish for now.
+What works today in Security: `aegis-core`, `aegisctl`, `aegis-run`, `aegis-watchd` and the `aegis-ui` interface (Qt 6 and
+Kirigami). The interface is in English and Spanish.
 
 ## 1. Core engine and multi-distribution audit (`aegis-core`)
 
@@ -70,7 +70,7 @@ options applied with commands, Flatpak permissions and the state of services hav
 ### Connections by app (`app_network.rs`, `aegis-watchd`, Connections page)
 
 - **Which domains each app uses, without root.** The Blocky log does not say who is asking, because queries go through `systemd-resolved`.
-  Merlon Defender crosses the addresses returned by each query with the open sockets of each app. If several domains share an address, the
+  Security crosses the addresses returned by each query with the open sockets of each app. If several domains share an address, the
   result is marked as likely.
 - **The route of each app:** through the VPN, excluded by the user, or outside the VPN without being excluded, which is the only one that
   asks for a review.
@@ -125,7 +125,7 @@ options applied with commands, Flatpak permissions and the state of services hav
   support: its `SteamLibrary` stays outside FUSE for full performance.
 - Encrypted apps that start with the session (`~/.config/autostart`) open their vault first. Their entry is adjusted when they are encrypted,
   `aegis-watchd` checks it in case the app writes it again, and the original command is restored when they are decrypted.
-- **Vault monitor and auto-lock**, native in `aegis-watchd`, `aegis-gtk` and the tray icon: detects which apps are using a vault through `/proc`
+- **Vault monitor and auto-lock**, native in `aegis-watchd`, `aegis-ui` and the tray icon: detects which apps are using a vault through `/proc`
   and the Flatpak cgroups, shows a countdown, and can pause the auto-lock or close all of them in one click.
 - An experimental [private opening](PRIVATE_VAULTS.md) and an experimental [access control](../integrations/gocryptfs/README.md).
 
@@ -190,8 +190,9 @@ offers to encrypt them or never ask again (`~/.config/aegis/vault-suggestions.js
     only opens recent journal files (`journal.rs`), because `journalctl` reads them all, which is over 1 GB of disk at sign-in.
   - Watches `rpm-ostree`/`bootc` and Flatpak updates, NVIDIA mismatches between host and Flatpak, Blocky, degraded shields, vault suggestions and
     critical EDR alerts, and takes care of the clipboard and Bluetooth timers.
-- **Default interface** (`aegis-gtk`, GTK4 and Libadwaita): a single-instance app (`io.aegis.ControlCenter`) that follows the light or dark theme
-  through the XDG portal, with `--page <section>` navigation and `--toggle` to minimise and restore. `aegis-core` is separate, so that other
-  interfaces, such as a Qt one, can be added without duplicating logic.
+- **Interface** (`aegis-ui`, C++20, Qt 6 and Kirigami): a single-instance app (`io.aegis.ControlCenter`) with the layout of Windows 11. Its controls,
+  colours and fonts are those of the global theme of Plasma. "Activity and alerts" shows what nobody has dismissed yet; what is dismissed, or solved
+  by itself, goes to its history. It has `--page <section>` navigation and `--toggle` to minimise and restore. It reaches `aegis-core` through a small
+  C library (`crates/aegis-capi`), so that no logic is duplicated.
 - **Isolated development container** (`.devcontainer/` and `scripts/dev-container.sh`): mounts **only the repository** in `/workspace`, without
   `$HOME`, vaults or D-Bus, with `--cap-drop=ALL`, `no-new-privileges` and an `--offline` mode.

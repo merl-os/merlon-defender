@@ -6,6 +6,7 @@ use super::watchd::install_watchd_service_step;
 use super::{InstallEvent, InstallOptions, InstallProfile, InstallReport};
 use crate::env::{RealEnv, SystemEnv};
 use crate::platform::detect_platform_with_env;
+use crate::{l10n::tr, trf};
 use anyhow::Result;
 
 pub fn install_aegis(opts: &InstallOptions) -> Result<InstallReport> {
@@ -25,7 +26,7 @@ pub fn install_aegis_with_progress(
         !crate::provisioner::privileged()
             || opts.dry_run
             || env.root() != std::path::Path::new("/"),
-        "Ejecuta la instalación desde tu cuenta de usuario. Solo se eleva la fase de sistema."
+        tr("Run the installation from your user account. Only the system phase is elevated.")
     );
     if opts.profile != InstallProfile::User
         && !opts.dry_run
@@ -68,23 +69,23 @@ pub fn install_aegis_with_progress(
     }
 
     run_step!(
-        "Instalar binarios de Aegis",
+        tr("Install the Aegis binaries"),
         install_binaries_step(opts, &bin_dir, env, on_event)
     );
     run_step!(
-        "Instalar lanzadores del menú de aplicaciones",
+        tr("Install the launchers of the application menu"),
         install_desktop_launchers_step(opts, &bin_dir, env, on_event)
     );
     run_step!(
-        "Configurar servicio de usuario aegis-watchd",
+        tr("Set up the aegis-watchd user service"),
         install_watchd_service_step(opts, &bin_dir, env, on_event)
     );
     run_step!(
-        "Menús contextuales KDE Dolphin",
+        tr("KDE Dolphin context menus"),
         install_dolphin_menus_step(opts, env, on_event)
     );
     run_step!(
-        "Privacidad (portapapeles y Bluetooth)",
+        tr("Privacy (clipboard and Bluetooth)"),
         configure_privacy_step(opts, env, on_event)
     );
 
@@ -93,20 +94,20 @@ pub fn install_aegis_with_progress(
         InstallProfile::Recommended | InstallProfile::Full
     ) {
         let elev_hint = if opts.dry_run {
-            "Hardening sysctl del kernel + MAC randomization Wi-Fi"
+            tr("Kernel sysctl hardening + Wi-Fi MAC randomization")
         } else if opts.prefer_pkexec {
-            "Hardening sysctl del kernel + MAC randomization Wi-Fi (puede solicitar Polkit)"
+            tr("Kernel sysctl hardening + Wi-Fi MAC randomization (may ask through Polkit)")
         } else {
-            "Hardening sysctl del kernel + MAC randomization Wi-Fi (puede solicitar contraseña sudo)"
+            tr("Kernel sysctl hardening + Wi-Fi MAC randomization (may ask for the sudo password)")
         };
         run_step!(elev_hint, apply_system_hardening_step(opts, env, on_event));
     }
 
     if opts.profile == InstallProfile::Full {
         run_step!(
-            format!(
-                "Aprovisionamiento completo de distro ({})",
-                platform.distro_kind.label()
+            trf!(
+                "Full provisioning of the distribution ({distro})",
+                distro = platform.distro_kind.label()
             ),
             full_distro_bootstrap_step(opts, env, on_event)
         );

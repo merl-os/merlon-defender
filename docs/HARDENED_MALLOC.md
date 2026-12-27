@@ -1,10 +1,10 @@
 # Optional build with hardened_malloc
 
-On x86_64 Linux with glibc, this build links aegisctl, aegis-gtk and aegis-watchd directly with
+On x86_64 Linux with glibc, this build links aegisctl, aegis-ui and aegis-watchd directly with
 [hardened_malloc](https://github.com/GrapheneOS/hardened_malloc). aegis-run is left out. It changes neither LD_PRELOAD nor the
 system loader, so games launched as separate executables do not inherit it.
 
-From the root of the project, with the development dependencies of the project and GTK, Rust, GCC, Make, Git with SSH signatures,
+From the root of the project, with the development dependencies of the project and the interface, Rust, GCC, Make, Git with SSH signatures,
 OpenSSH, tar and binutils available:
 
 ```bash

@@ -24,11 +24,14 @@ fn unique_temp_dir(prefix: &str) -> PathBuf {
 fn create_mock_release_dir(base: &std::path::Path) -> PathBuf {
     let rel = base.join("mock-release");
     fs::create_dir_all(&rel).unwrap();
-    for bin in ["aegisctl", "aegis-run", "aegis-watchd", "aegis-gtk"] {
+    for bin in ["aegisctl", "aegis-run", "aegis-watchd", "aegis-ui"] {
         let p = rel.join(bin);
         fs::write(&p, "#!/bin/sh\necho ok\n").unwrap();
         fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
     }
+    let catalog = rel.join("locale/es/LC_MESSAGES/aegis-ui.mo");
+    fs::create_dir_all(catalog.parent().unwrap()).unwrap();
+    fs::write(catalog, [0xde, 0x12, 0x04, 0x95]).unwrap();
     rel
 }
 
@@ -68,11 +71,22 @@ fn installer_dry_run_recommended_idempotency_and_safe_uninstall() {
     assert!(root.join("home/tester/.local/bin/aegisctl").is_file());
     assert!(root.join("home/tester/.local/bin/aegis-run").is_file());
     assert!(root.join("home/tester/.local/bin/aegis-watchd").is_file());
-    assert!(root.join("home/tester/.local/bin/aegis-gtk").is_file());
-    assert!(
-        root.join("home/tester/.local/share/applications/aegis-gtk.desktop")
-            .is_file()
-    );
+    assert!(root.join("home/tester/.local/bin/aegis-ui").is_file());
+    let launcher = fs::read_to_string(
+        root.join("home/tester/.local/share/applications/io.aegis.ControlCenter.desktop"),
+    )
+    .unwrap();
+    assert!(launcher.contains("\nName=Security\nName[es]=Seguridad\n"));
+    let icon = launcher
+        .lines()
+        .find_map(|line| line.strip_prefix("Icon="))
+        .unwrap();
+    let icon = root.join(format!(
+        "home/tester/.local/share/icons/hicolor/scalable/apps/{icon}.svg"
+    ));
+    assert!(icon.is_file());
+    let catalog = root.join("home/tester/.local/share/locale/es/LC_MESSAGES/aegis-ui.mo");
+    assert!(catalog.is_file());
     assert!(
         root.join("home/tester/.config/systemd/user/aegis-watchd.service")
             .is_file()
@@ -116,10 +130,12 @@ fn installer_dry_run_recommended_idempotency_and_safe_uninstall() {
     let un_report = uninstall_aegis_with_env(&un_opts, &env).unwrap();
     assert!(un_report.success);
     assert!(!root.join("home/tester/.local/bin/aegisctl").exists());
-    assert!(!root.join("home/tester/.local/bin/aegis-gtk").exists());
+    assert!(!root.join("home/tester/.local/bin/aegis-ui").exists());
+    assert!(!icon.exists());
+    assert!(!catalog.exists());
     assert!(
         !root
-            .join("home/tester/.local/share/applications/aegis-gtk.desktop")
+            .join("home/tester/.local/share/applications/io.aegis.ControlCenter.desktop")
             .exists()
     );
     assert!(
@@ -139,5 +155,36 @@ fn installer_dry_run_recommended_idempotency_and_safe_uninstall() {
         "UNINSTALL MUST NEVER DELETE ENCRYPTED OO7 KEYRINGS!"
     );
 
+    let _ = fs::remove_dir_all(&base);
+}
+
+#[test]
+fn the_old_window_goes_only_when_the_new_one_arrives() {
+    let base = unique_temp_dir("aegis-installer-old");
+    let root = base.join("sysroot");
+    let release_dir = create_mock_release_dir(&base);
+    let env = ChrootFsEnv::new(root.clone(), true, Some("tester"));
+    let old = [
+        root.join("home/tester/.local/bin/aegis-gtk"),
+        root.join("home/tester/.local/share/applications/aegis-gtk.desktop"),
+    ];
+    for file in &old {
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, "old").unwrap();
+    }
+    let opts = InstallOptions {
+        profile: InstallProfile::User,
+        from_dir: Some(release_dir.clone()),
+        ..Default::default()
+    };
+
+    let new = release_dir.join("aegis-ui");
+    fs::rename(&new, base.join("aegis-ui")).unwrap();
+    assert!(install_aegis_with_env(&opts, &env).unwrap().success);
+    assert!(old.iter().all(|file| file.exists()));
+
+    fs::rename(base.join("aegis-ui"), &new).unwrap();
+    assert!(install_aegis_with_env(&opts, &env).unwrap().success);
+    assert!(!old.iter().any(|file| file.exists()));
     let _ = fs::remove_dir_all(&base);
 }

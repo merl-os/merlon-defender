@@ -1,16 +1,16 @@
-# Merlon Defender
+# Merlon Security
 
 [![CI](https://github.com/merl-os/merlon-defender/actions/workflows/ci.yml/badge.svg)](https://github.com/merl-os/merlon-defender/actions/workflows/ci.yml)
 
 The security centre of [MerlOS](https://github.com/merl-os/merlon-os), which also works on other Linux distributions. It checks
-how the computer is protected, isolates programs, encrypts the data of each app and watches for threats. Written in Rust, with a
-native GTK4 and Libadwaita interface.
+how the computer is protected, isolates programs, encrypts the data of each app and watches for threats. The engine is
+written in Rust, and the interface in C++ with Qt and Kirigami, so that it follows the global theme of Plasma.
 
 ![The overview page](docs/screenshot.png)
 
 > **Good to know**
-> - It was born as *Aegis*, and still uses that name in the app, the commands and the packages.
-> - The app is in Spanish for now, and the output of the commands mixes English and Spanish. A full translation is pending.
+> - It was born as *Aegis*, and still uses that name in the commands, the packages and its configuration files.
+> - It is in English and Spanish, following the language of the session. Some technical details of the checks are only in English.
 > - It is under active development. Changes to the network, the firewall and the kernel are real: try `--dry-run` first.
 
 ## What it does
@@ -37,7 +37,8 @@ The [full list of features](docs/FEATURES.md) has the details and the limits of 
 
 ## Install
 
-MerlOS already includes it. On other distributions you need Podman, or Rust and the GTK4 and Libadwaita headers.
+MerlOS already includes it. On other distributions you need Podman, or Rust, CMake and the development files of Qt 6 and KDE
+Frameworks 6 (6.18 or later).
 
 ```sh
 git clone https://github.com/merl-os/merlon-defender.git && cd merlon-defender
@@ -61,7 +62,7 @@ For a distribution, `./scripts/dev-container.sh rpm` builds the `aegis`, `aegis-
 ## Use
 
 ```sh
-aegis-gtk                            # the security centre
+aegis-ui                             # the security centre
 aegisctl status                      # summary of the shields
 aegisctl audit --markdown --output report.md
 aegisctl plan                        # what is left to fix, and how
@@ -79,7 +80,8 @@ Settings are read from `/etc/aegis/aegis.toml` and then `~/.config/aegis/aegis.t
 | `crates/aegisctl` | The command line tool |
 | `crates/aegis-run` | The Landlock sandbox |
 | `crates/aegis-watchd` | The user watchdog and its tray icon |
-| `crates/aegis-gtk` | The interface |
+| `crates/aegis-capi` | The engine as a C library, for the interface |
+| `ui` | The interface, in C++20 and QML: see [its guide](ui/README.md) |
 | `integrations` | Experimental changes to [Flatpak](integrations/flatpak/README.md) and [gocryptfs](integrations/gocryptfs/README.md) |
 | `packaging` | The RPM packages |
 | `tests` | Container matrix, vault round trip, and red and purple team tests |
@@ -91,6 +93,10 @@ Everything is built in a container that only sees this repository: no `$HOME`, v
 ./scripts/dev-container.sh release --offline
 tests/containers/run-distro-container-test.sh --matrix   # installs and rolls back on the five profiles
 ```
+
+The visible text is written in English in the code, and translated by hand in `po/<language>/aegis.po` and, for the interface,
+`ui/po/<language>/aegis-ui.po`. A test fails if any
+translation is missing or left over. To add a language, write its file and add a line to `CATALOGS`, in `crates/aegis-core/src/l10n.rs`.
 
 CI runs the same checks on every push: see [Continuous integration](docs/CI.md).
 

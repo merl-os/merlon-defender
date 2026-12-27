@@ -5,7 +5,7 @@ helpers may write data outside the vault. Avoid opening other apps in private if
 portal.
 
 This experimental option applies to a single run of an installed app with a direct vault. Close the app and its desktop vault. In
-**Bóvedas → Aplicaciones Flatpak** (Vaults → Flatpak apps) press **Abrir en privado** (Open in private), or run this command with the
+**Vaults → Flatpak applications** press **Open privately**, or run this command with the
 identifier of your app.
 
 ```sh
@@ -22,9 +22,9 @@ keyring.
   user. Before running Flatpak, the original user and group numbers are recovered in a second user namespace.
 - The vault key reaches gocryptfs through a pipe. The private propagation and the mount are checked before the app starts. If that
   fails, the launch is cancelled. When the supervisor of the process namespace exits, its remaining processes end.
-- Cooperative locking prevents Merlon Defender from opening the vault twice while the command is active. Plasma Vault and other
+- Cooperative locking prevents Security from opening the vault twice while the command is active. Plasma Vault and other
   external programs may ignore that lock. Avoid opening the same vault in other ways.
-- Ordinary launchers, and opening vaults when the session is unlocked, still use the shared mount. Choose **Bajo demanda** (On demand)
+- Ordinary launchers, and opening vaults when the session is unlocked, still use the shared mount. Choose **On demand**
   or **Manual**, and use the private button every time. A Flatpak without the integration may write to the empty folder if it is
   started directly.
 - Isolation keeps the mount out of the normal view of the desktop. It does not guarantee confidentiality against code with your own

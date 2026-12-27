@@ -4,6 +4,7 @@ use super::{
 };
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;
+use crate::{l10n::tr, trf};
 
 /// Interactive helper for GUI/CLI to initialize the `oo7` Master Wallet.
 pub fn init_wallet_interactive(password_override: Option<String>) -> ActionOutcome {
@@ -17,8 +18,8 @@ pub fn init_wallet_interactive_with_env(
     let pw = match password_override {
         Some(p) if !p.is_empty() => p,
         _ => match prompt_password_with_env(
-            "Crear la cartera de Aegis",
-            "Elige una clave maestra para proteger las claves individuales de tus bóvedas.",
+            tr("Create the wallet"),
+            tr("Choose a master key to protect the individual keys of your vaults."),
             true,
             env,
         ) {
@@ -37,9 +38,9 @@ pub fn init_wallet_interactive_with_env(
         Ok(()) => ActionOutcome {
             action_id: "wallet-init".into(),
             success: true,
-            message: format!(
-                "Cartera configurada en {}.",
-                keyring_file_path_with_env(env).display()
+            message: trf!(
+                "Wallet set up in {path}.",
+                path = keyring_file_path_with_env(env).display()
             ),
         },
         Err(e) => ActionOutcome {
@@ -67,15 +68,15 @@ pub fn change_master_password_interactive_with_env(
         return ActionOutcome {
             action_id: "wallet-change-password".into(),
             success: false,
-            message: "Primero configura la cartera de Aegis.".into(),
+            message: tr("Set up the wallet first.").into(),
         };
     }
 
     let old_pw = match old_override {
         Some(p) if !p.is_empty() => p,
         _ => match prompt_password_with_env(
-            "Clave maestra actual",
-            "Introduce tu clave maestra actual.",
+            tr("Current master key"),
+            tr("Enter your current master key."),
             false,
             env,
         ) {
@@ -101,8 +102,8 @@ pub fn change_master_password_interactive_with_env(
     let new_pw = match new_override {
         Some(p) if !p.is_empty() => p,
         _ => match prompt_password_with_env(
-            "Nueva clave maestra",
-            "Elige una nueva clave maestra para proteger tus bóvedas.",
+            tr("New master key"),
+            tr("Choose a new master key to protect your vaults."),
             true,
             env,
         ) {
@@ -121,7 +122,7 @@ pub fn change_master_password_interactive_with_env(
         Ok(()) => ActionOutcome {
             action_id: "wallet-change-password".into(),
             success: true,
-            message: "Clave maestra actualizada para todas las bóvedas vinculadas.".into(),
+            message: tr("Master key updated for all the linked vaults.").into(),
         },
         Err(e) => ActionOutcome {
             action_id: "wallet-change-password".into(),
@@ -151,14 +152,14 @@ pub fn enroll_vault_interactive_with_env(
         _ => {
             let is_new = !wallet_exists_with_env(env);
             let title = if is_new {
-                "Crear la cartera de Aegis"
+                tr("Create the wallet")
             } else {
-                "Desbloquear la cartera de Aegis"
+                tr("Unlock the wallet")
             };
             let prompt = if is_new {
-                "Elige una clave maestra para la cartera."
+                tr("Choose a master key for the wallet.")
             } else {
-                "Introduce la clave maestra de Aegis."
+                tr("Enter the master key.")
             };
             match prompt_password_with_env(title, prompt, is_new, env) {
                 Ok(p) => p,
@@ -176,9 +177,10 @@ pub fn enroll_vault_interactive_with_env(
     let vault_pw = match vault_pw_override {
         Some(p) if !p.is_empty() => p,
         _ => match prompt_password_with_env(
-            &format!("Vincular la bóveda «{vault_id}»"),
-            &format!(
-                "Introduce la contraseña de gocryptfs de «{vault_id}» para guardarla en la cartera."
+            &trf!("Link the vault “{name}”", name = vault_id),
+            &trf!(
+                "Enter the gocryptfs password of “{name}” to save it in the wallet.",
+                name = vault_id
             ),
             false,
             env,
@@ -204,8 +206,9 @@ pub fn enroll_vault_interactive_with_env(
         Ok(()) => ActionOutcome {
             action_id: format!("wallet-enroll-{vault_id}"),
             success: true,
-            message: format!(
-                "Bóveda «{vault_id}» vinculada a la cartera. Ya puedes abrirla con la clave maestra."
+            message: trf!(
+                "Vault “{name}” linked to the wallet. You can now open it with the master key.",
+                name = vault_id
             ),
         },
         Err(e) => ActionOutcome {
@@ -225,13 +228,13 @@ pub fn prompt_password_with_env(
     let get = |command: &str, args: &[&str]| {
         let out = env
             .run_cmd(command, args)
-            .map_err(|e| format!("Error de {command}. {e}"))?;
+            .map_err(|e| trf!("{command} failed. {error}", command, error = e))?;
         if !out.success {
-            return Err("Operación cancelada.".to_string());
+            return Err(tr("Operation cancelled.").to_string());
         }
         let pw = out.stdout.trim_end_matches(['\r', '\n']).to_string();
         if pw.is_empty() {
-            return Err("La contraseña no puede estar vacía.".to_string());
+            return Err(tr("The password cannot be empty.").to_string());
         }
         Ok(pw)
     };
@@ -246,14 +249,14 @@ pub fn prompt_password_with_env(
     if env.command_exists("zenity") {
         return confirmed_prompt(new_password, |repeat| {
             let label = if repeat {
-                format!("Repite la contraseña · {title}")
+                trf!("Repeat the password · {title}", title)
             } else {
                 title.to_string()
             };
             get("zenity", &["--password", "--title", &label])
         });
     }
-    Err("Falta KDialog o Zenity. Usa --password-stdin si el comando lo admite.".into())
+    Err(tr("KDialog or Zenity is missing. Use --password-stdin if the command accepts it.").into())
 }
 
 fn confirmed_prompt(
@@ -262,7 +265,7 @@ fn confirmed_prompt(
 ) -> Result<String, String> {
     let password = ask(false)?;
     if new && password != ask(true)? {
-        return Err("Las contraseñas no coinciden.".into());
+        return Err(tr("The passwords do not match.").into());
     }
     Ok(password)
 }

@@ -1,6 +1,6 @@
 # Configuration
 
-Merlon Defender starts with its default values and then applies `/etc/aegis/aegis.toml` and `~/.config/aegis/aegis.toml`, in that
+Security starts with its default values and then applies `/etc/aegis/aegis.toml` and `~/.config/aegis/aegis.toml`, in that
 order. Both are optional. Each key replaces the value of the previous layer. Lists are replaced whole, and an empty list
 removes the inherited items.
 
@@ -33,5 +33,5 @@ values of the settings are left out.
   with `[[vault_mount_ignore_rules]]` blocks (`app_ids`, `relative_path`, `content_markers`, and `max_bytes` between 1 and
   1048576). If there is any unrecognised file or a symbolic link, the recovery dialog is kept and nothing is deleted.
 
-The check validates the local files. It does not check that services or the given resources are available. The GTK app
+The check validates the local files. It does not check that services or the given resources are available. The app
 shows a notice when its window opens if there is anything wrong. Restart the app after fixing it.

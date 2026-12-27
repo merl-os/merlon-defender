@@ -77,6 +77,9 @@ pub(super) fn scan_with_owners(env: &dyn SystemEnv, owners: &ProfileOwners) -> V
                     for fd_path in fds {
                         if let Ok(target) = env.read_link(&fd_path) {
                             let target_str = target.to_string_lossy();
+                            if !target_str.starts_with(&home_str) {
+                                continue;
+                            }
                             let caller = if target.starts_with(&app_dir) {
                                 owner
                                     .get_or_init(|| {

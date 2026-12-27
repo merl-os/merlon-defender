@@ -3,6 +3,7 @@
 use super::journal::{self, Journal};
 use super::{VaultSymlinkRef, filesystem, format_bytes, recovery, runtime};
 use crate::env::SystemEnv;
+use crate::{l10n::tr, trf};
 use anyhow::{Context, Result, bail, ensure};
 use rustix::fs::{CWD, RenameFlags, renameat_with};
 use serde::{Deserialize, Serialize};
@@ -60,12 +61,12 @@ pub(super) fn snapshot(root: &Path) -> Result<Snapshot> {
                     && after.dev() == meta.dev()
                     && after.ctime() == meta.ctime()
                     && after.ctime_nsec() == meta.ctime_nsec(),
-                "Un archivo cambió durante la comprobación"
+                tr("A file changed during the check")
             );
         } else {
-            bail!(
-                "No se puede verificar un archivo especial del perfil. Cierra la aplicación antes de continuar."
-            );
+            bail!(tr(
+                "A special file of the profile cannot be verified. Close the application before continuing."
+            ));
         }
     }
     Ok(Snapshot(digest.finalize().into()))
@@ -73,7 +74,7 @@ pub(super) fn snapshot(root: &Path) -> Result<Snapshot> {
 
 pub(super) fn check_stopped(env: &dyn SystemEnv, id: &str) -> Result<()> {
     runtime::require_stopped(env, id, || {
-        "La aplicación se abrió durante la migración. Ciérrala antes de volver a intentarlo.".into()
+        tr("The application was opened during the migration. Close it before trying again.").into()
     })
     .map_err(anyhow::Error::msg)
 }
@@ -81,14 +82,14 @@ pub(super) fn check_stopped(env: &dyn SystemEnv, id: &str) -> Result<()> {
 pub(super) fn verify(path: &Path, original: Snapshot) -> Result<()> {
     ensure!(
         snapshot(path)? == original,
-        "El contenido del perfil cambió o la copia está incompleta"
+        tr("The contents of the profile changed or the copy is incomplete")
     );
     Ok(())
 }
 
 pub(super) fn exchange(left: &Path, right: &Path) -> Result<()> {
     renameat_with(CWD, left, CWD, right, RenameFlags::EXCHANGE)
-        .context("No se pudieron intercambiar las carpetas de forma atómica")
+        .context(tr("The folders could not be exchanged atomically"))
 }
 
 pub(super) fn private_dir(parent: &Path, prefix: &str) -> Result<PathBuf> {
@@ -113,14 +114,16 @@ fn copy(src: &Path, dst: &Path, env: &dyn SystemEnv) -> Result<()> {
         "cp",
         &[
             "-a",
-            from.to_str().context("Ruta de origen no válida")?,
-            dst.to_str().context("Ruta de destino no válida")?,
+            from.to_str().context(tr("Invalid source path"))?,
+            dst.to_str().context(tr("Invalid destination path"))?,
         ],
     )?;
     ensure!(
         out.success,
-        "No se pudo copiar el perfil. {}",
-        out.stderr.trim()
+        trf!(
+            "The profile could not be copied. {error}",
+            error = out.stderr.trim()
+        )
     );
     Ok(())
 }
@@ -152,7 +155,7 @@ impl Migration {
             let contents = snapshot(&from)?;
             ensure!(
                 fs::read_link(&dest)? == link.target,
-                "El destino del enlace ha cambiado"
+                tr("The target of the link has changed")
             );
             fs::remove_file(&dest)?;
             if from.is_dir() {
@@ -184,7 +187,7 @@ impl Migration {
     pub fn check_source(&self, source: &Path, id: &str, env: &dyn SystemEnv) -> Result<()> {
         ensure!(
             !recovery::mounted_below_path(source),
-            "Hay un montaje activo dentro del perfil"
+            tr("There is an active mount inside the profile")
         );
         verify(source, self.source)?;
         if let Some((library, expected)) = &self.games {
@@ -248,9 +251,11 @@ pub(super) fn require_space(
     let free = env.free_space(destination)?;
     ensure!(
         free >= needed,
-        "No hay espacio para cifrar sin tocar el original. Hacen falta {} libres y quedan {}.",
-        format_bytes(needed),
-        format_bytes(free)
+        trf!(
+            "There is no space to encrypt without touching the original. {needed} free are needed and {free} are left.",
+            needed = format_bytes(needed),
+            free = format_bytes(free)
+        )
     );
     Ok(())
 }
@@ -278,7 +283,7 @@ fn tree_size(root: &Path) -> Result<u64> {
 
 /// Makes the copy durable, so that a power cut cannot lose it after the original is removed.
 pub(super) fn sync(path: &Path) -> Result<()> {
-    rustix::fs::syncfs(fs::File::open(path)?).context("No se pudo guardar la copia en el disco")
+    rustix::fs::syncfs(fs::File::open(path)?).context(tr("The copy could not be saved to the disk"))
 }
 
 fn externalize_games(
@@ -298,7 +303,7 @@ fn externalize_games(
     }
     copy(&games, &dest, env)?;
     verify(&real_dest, contents)
-        .with_context(|| format!("Revisa la carpeta {}", real_dest.display()))?;
+        .with_context(|| trf!("Check the folder {path}", path = real_dest.display()))?;
     fs::remove_dir_all(&real_games)?;
     symlink(&dest, &real_games)?;
     let result = env.run_cmd(
@@ -310,10 +315,7 @@ fn externalize_games(
             "com.valvesoftware.Steam",
         ],
     )?;
-    ensure!(
-        result.success,
-        "No se pudo configurar la biblioteca de Steam"
-    );
+    ensure!(result.success, tr("The Steam library could not be set up"));
     sync(&real_dest)?;
     Ok((real_dest, contents))
 }

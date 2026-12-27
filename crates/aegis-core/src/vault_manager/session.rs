@@ -3,6 +3,7 @@
 use super::access::Keeper;
 use super::{PlasmaVaultRecord, is_path_mounted_with_env, parse_plasmavaultrc, registration};
 use crate::env::{RealEnv, SystemEnv};
+use crate::{l10n::tr, trf};
 use crate::{vault_monitor, wallet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -244,8 +245,8 @@ pub(super) fn direct_key(id: &str) -> Result<String, String> {
         Some(k) => k,
         None => {
             let password = super::creation::prompt_password_with_env(
-                "Aegis",
-                &format!("Clave maestra para abrir {id}"),
+                tr("Security"),
+                &trf!("Master key to open {id}", id),
                 false,
                 &RealEnv,
             )?;

@@ -8,6 +8,7 @@ use super::runtime::stopped;
 use super::{PlasmaVaultRecord, parse_plasmavaultrc, resolve_vault_device_with_env};
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;
+use crate::{l10n::tr, trf};
 use std::path::Path;
 
 fn quit_path(id: &str) -> String {
@@ -48,8 +49,9 @@ fn ensure_stopped(env: &dyn SystemEnv, id: &str, request_exit: bool) -> Result<(
             }
         }
     }
-    Err(format!(
-        "{id} sigue en ejecución. Usa Salir en la aplicación y vuelve a intentarlo."
+    Err(trf!(
+        "{id} is still running. Use Quit in the application and try again.",
+        id
     ))
 }
 
@@ -76,7 +78,7 @@ fn close(device: &str, env: &dyn SystemEnv, confirmed: Option<&str>) -> ActionOu
         action_id: "vault-closeVault".into(),
         success: result.is_ok(),
         message: match result {
-            Ok(name) => format!("Bóveda cerrada · {name}"),
+            Ok(name) => trf!("Vault closed · {name}", name),
             Err(msg) => msg,
         },
     }
@@ -85,13 +87,13 @@ fn close(device: &str, env: &dyn SystemEnv, confirmed: Option<&str>) -> ActionOu
 fn registered_device(device: &str, env: &dyn SystemEnv) -> Result<PlasmaVaultRecord, String> {
     let text = env
         .read_file(&env.home_dir().join(".config/plasmavaultrc"))
-        .map_err(|_| "No se pudo leer el registro de bóvedas.")?;
+        .map_err(|_| tr("The vault registry could not be read."))?;
     let mut records = parse_plasmavaultrc(&text)
         .into_iter()
         .filter(|r| r.device == device);
-    let mut record = records.next().ok_or("Bóveda sin registrar.")?;
+    let mut record = records.next().ok_or(tr("Unregistered vault."))?;
     if records.next().is_some() {
-        return Err("Registro de bóveda duplicado.".into());
+        return Err(tr("Repeated vault registry entry.").into());
     }
     record.mount_point = expand_tilde_path(&record.mount_point, &env.home_dir())
         .to_string_lossy()
@@ -104,7 +106,7 @@ fn try_close(device: &str, env: &dyn SystemEnv, confirmed: Option<&str>) -> Resu
     let id = super::runtime::app_id(&env.home_dir(), &record);
     if let Some(expected) = confirmed {
         if Some(expected) != id {
-            return Err("La aplicación asociada ha cambiado.".into());
+            return Err(tr("The associated application has changed.").into());
         }
         // A private launch owns the device lock until the application exits.
         ensure_stopped(env, expected, true)?;
@@ -134,9 +136,9 @@ fn unmount(record: &PlasmaVaultRecord, env: &dyn SystemEnv) -> Result<(), String
         }
     }
     if mounted_in_table(&mp, env)? || is_path_mounted_with_env(&mp, env) {
-        return Err(format!(
-            "No se pudo confirmar el cierre de {}. Comprueba si hay archivos en uso.",
-            record.name
+        return Err(trf!(
+            "The closing of {name} could not be confirmed. Check whether there are files in use.",
+            name = record.name
         ));
     }
     Ok(())
@@ -174,7 +176,7 @@ fn tilde_mount_point_does_not_report_false_close_while_mounted() {
     .unwrap();
 
     // Since /proc/mounts still lists the expanded mount path and unmount does not remove it,
-    // close must fail rather than falsely reporting "Bóveda cerrada".
+    // close must fail rather than falsely reporting "Vault closed".
     let out = close_vault_by_device_with_env("/enc/secret", &env);
     assert!(
         !out.success,

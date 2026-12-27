@@ -1,6 +1,7 @@
 use super::{OpenSnitchSettings, detect_opensnitch_unit, validate_rule_filename};
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;
+use crate::{l10n::tr, trf};
 
 /// Immediately starts, stops, or restarts the OpenSnitch daemon.
 pub fn control_opensnitch_service(verb: &str, prefer_pkexec: bool) -> ActionOutcome {
@@ -14,7 +15,7 @@ pub fn control_opensnitch_service_with_env(
 ) -> ActionOutcome {
     crate::watch_guard::begin_maintenance_window_with_env(
         25,
-        &format!("Control de OpenSnitch ({verb})"),
+        &trf!("OpenSnitch control ({action})", action = verb),
         env,
     );
     let unit = detect_opensnitch_unit(env);
@@ -39,24 +40,30 @@ pub fn control_opensnitch_service_with_env(
         Ok(o) if o.success => ActionOutcome {
             action_id,
             success: true,
-            message: format!("OpenSnitch ({unit}) · Se completó «{}».", args.join(" ")),
+            message: trf!(
+                "OpenSnitch ({unit}) · “{command}” completed.",
+                command = args.join(" "),
+                unit
+            ),
         },
         Ok(o) => ActionOutcome {
             action_id,
             success: false,
-            message: format!(
-                "Falló «{verb}» en {unit}. {}",
-                if o.stderr.trim().is_empty() {
-                    format!("código de salida {}", o.code)
+            message: trf!(
+                "“{action}” failed on {unit}. {detail}",
+                detail = if o.stderr.trim().is_empty() {
+                    trf!("exit code {code}", code = o.code)
                 } else {
                     o.stderr.trim().to_string()
-                }
+                },
+                action = verb,
+                unit
             ),
         },
         Err(e) => ActionOutcome {
             action_id,
             success: false,
-            message: format!("No se pudo autorizar el cambio. {e}"),
+            message: trf!("The change could not be authorized. {error}", error = e),
         },
     }
 }
@@ -77,7 +84,7 @@ pub fn apply_opensnitch_settings_with_env(
 ) -> ActionOutcome {
     crate::watch_guard::begin_maintenance_window_with_env(
         25,
-        "Aplicando configuración de OpenSnitch",
+        tr("Applying the OpenSnitch configuration"),
         env,
     );
     let action_id = "opensnitch-apply-settings".to_string();
@@ -89,21 +96,21 @@ pub fn apply_opensnitch_settings_with_env(
         Ok(o) if o.success => ActionOutcome {
             action_id,
             success: true,
-            message: format!(
-                "OpenSnitch actualizado · Acción {} · Duración {} · Monitor {} · Motor {}.",
-                settings.default_action.config_value(),
-                settings.default_duration.config_value(),
-                settings.proc_monitor_method.config_value(),
-                settings.firewall_backend.config_value(),
+            message: trf!(
+                "OpenSnitch updated · Action {action} · Duration {duration} · Monitor {monitor} · Engine {engine}.",
+                action = settings.default_action.config_value(),
+                duration = settings.default_duration.config_value(),
+                monitor = settings.proc_monitor_method.config_value(),
+                engine = settings.firewall_backend.config_value(),
             ),
         },
         Ok(o) => ActionOutcome {
             action_id,
             success: false,
-            message: format!(
-                "Error al actualizar OpenSnitch. {}",
-                if o.stderr.trim().is_empty() {
-                    format!("código de salida {}", o.code)
+            message: trf!(
+                "OpenSnitch could not be updated. {error}",
+                error = if o.stderr.trim().is_empty() {
+                    trf!("exit code {code}", code = o.code)
                 } else {
                     o.stderr.trim().to_string()
                 }
@@ -112,7 +119,7 @@ pub fn apply_opensnitch_settings_with_env(
         Err(e) => ActionOutcome {
             action_id,
             success: false,
-            message: format!("No se pudo autorizar el cambio. {e}"),
+            message: trf!("The change could not be authorized. {error}", error = e),
         },
     }
 }
@@ -147,24 +154,25 @@ pub fn delete_opensnitch_rule_with_env(
         Ok(o) if o.success => ActionOutcome {
             action_id,
             success: true,
-            message: format!("Regla de OpenSnitch «{clean}» eliminada."),
+            message: trf!("OpenSnitch rule “{name}” deleted.", name = clean),
         },
         Ok(o) => ActionOutcome {
             action_id,
             success: false,
-            message: format!(
-                "Error al eliminar «{clean}». {}",
-                if o.stderr.trim().is_empty() {
-                    format!("código de salida {}", o.code)
+            message: trf!(
+                "“{name}” could not be deleted. {error}",
+                error = if o.stderr.trim().is_empty() {
+                    trf!("exit code {code}", code = o.code)
                 } else {
                     o.stderr.trim().to_string()
-                }
+                },
+                name = clean
             ),
         },
         Err(e) => ActionOutcome {
             action_id,
             success: false,
-            message: format!("No se pudo autorizar el cambio. {e}"),
+            message: trf!("The change could not be authorized. {error}", error = e),
         },
     }
 }
@@ -181,12 +189,12 @@ pub fn launch_opensnitch_ui() -> ActionOutcome {
         Ok(_) => ActionOutcome {
             action_id,
             success: true,
-            message: "Interfaz de OpenSnitch iniciada en segundo plano.".into(),
+            message: tr("OpenSnitch window started in the background.").into(),
         },
         Err(e) => ActionOutcome {
             action_id,
             success: false,
-            message: format!("Error al abrir OpenSnitch. {e}"),
+            message: trf!("OpenSnitch could not be opened. {error}", error = e),
         },
     }
 }

@@ -1,6 +1,7 @@
 //! Makes the menu and login entries of an encrypted Flatpak open its vault first.
 use super::{parse_plasmavaultrc, validate_flatpak_id};
 use crate::env::{RealEnv, SystemEnv};
+use crate::{l10n::tr, trf};
 use std::path::{Path, PathBuf};
 
 const WRAPPER: &str = ".local/bin/lanzar-con-boveda";
@@ -74,7 +75,14 @@ fn edit_autostart(env: &dyn SystemEnv, edit: impl Fn(&str) -> Option<String>) ->
         // Replaces a link instead of writing to the file that the application exports.
         match crate::local_file::replace(&env.resolve_path(&path), out.as_bytes()) {
             Ok(()) => changed.push(path),
-            Err(e) => eprintln!("Aegis: no se pudo actualizar {}: {e}", path.display()),
+            Err(e) => eprintln!(
+                "{}",
+                trf!(
+                    "Aegis: {path} could not be updated: {error}",
+                    path = path.display(),
+                    error = e
+                )
+            ),
         }
     }
     changed
@@ -159,9 +167,9 @@ pub(super) fn configure_launch(
     {
         " Native Flatpak vault integration detected."
     } else if wrap_flatpak_launcher_with_env(app_id, enc_dir, mount_dir, env) {
-        "El lanzador abrirá la bóveda automáticamente."
+        tr("The launcher will open the vault automatically.")
     } else {
-        "No se pudo configurar la apertura automática. Comprueba ~/.local/bin/lanzar-con-boveda."
+        tr("Automatic opening could not be set up. Check ~/.local/bin/lanzar-con-boveda.")
     }
 }
 

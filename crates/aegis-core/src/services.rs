@@ -1,10 +1,12 @@
 mod filter;
+use crate::trf;
 pub use filter::StateFilter;
 
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -174,7 +176,63 @@ fn compute_starts_on_boot(unit_file_state: &str, active_state: &str) -> bool {
         || (unit_file_state == "generated" && active_state == "active")
 }
 
-fn collect_scope_with_env(scope: ServiceScope, env: &dyn SystemEnv) -> Vec<ServiceInfo> {
+/// Folders with the unit files. What they hold only changes together with one of their dates.
+fn unit_folders(scope: ServiceScope, env: &dyn SystemEnv) -> Vec<PathBuf> {
+    let home = env.home_dir();
+    let places = match scope {
+        ServiceScope::System => [
+            "/etc/systemd",
+            "/run/systemd",
+            "/usr/local/lib/systemd",
+            "/usr/lib/systemd",
+        ]
+        .map(PathBuf::from)
+        .to_vec(),
+        ServiceScope::User => vec![
+            home.join(".config/systemd"),
+            home.join(".local/share/systemd"),
+            PathBuf::from(format!("/run/user/{}/systemd", env.uid())),
+            "/etc/systemd".into(),
+            "/run/systemd".into(),
+            "/usr/local/lib/systemd".into(),
+            "/usr/lib/systemd".into(),
+        ],
+    };
+    let folders_in = |dir: &Path| -> Vec<PathBuf> {
+        let entries = std::fs::read_dir(dir).into_iter().flatten().flatten();
+        entries
+            .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+            .map(|entry| entry.path())
+            .collect()
+    };
+    let mut folders = Vec::new();
+    for place in places {
+        for kind in folders_in(&place) {
+            let name = kind.file_name().unwrap_or_default().to_string_lossy();
+            let wanted = match scope {
+                ServiceScope::System => name.starts_with("system") || name.starts_with("generator"),
+                ServiceScope::User => {
+                    name.starts_with("user") || name.starts_with("generator") || name == "transient"
+                }
+            };
+            if wanted || name == "transient" {
+                folders.extend(folders_in(&kind));
+                folders.push(kind);
+            }
+        }
+    }
+    // The order in which a folder is read may vary.
+    folders.sort();
+    folders
+}
+
+/// The services that systemd has loaded, and with `installed` also the other ones and what each
+/// one does at startup. For the latter systemd reads every unit file, which takes seconds.
+fn collect_scope_with_env(
+    scope: ServiceScope,
+    installed: bool,
+    env: &dyn SystemEnv,
+) -> Vec<ServiceInfo> {
     let base_args: &[&str] = match scope {
         ServiceScope::System => &[],
         ServiceScope::User => &["--user"],
@@ -190,7 +248,8 @@ fn collect_scope_with_env(scope: ServiceScope, env: &dyn SystemEnv) -> Vec<Servi
         "--no-legend",
         "--plain",
     ]);
-    if let Ok(out) = env.run_cmd("systemctl", &uf_args)
+    if installed
+        && let Ok(out) = crate::memo::unit_files(env, &uf_args, &unit_folders(scope, env))
         && out.success
     {
         for line in out.stdout.lines() {
@@ -264,7 +323,9 @@ fn collect_scope_with_env(scope: ServiceScope, env: &dyn SystemEnv) -> Vec<Servi
                     })
                 })
                 .unwrap_or_else(|| {
-                    if u_name.ends_with("@autostart.service") {
+                    if !installed {
+                        "unknown".into()
+                    } else if u_name.ends_with("@autostart.service") {
                         "generated".into()
                     } else {
                         "static".into()
@@ -331,8 +392,22 @@ pub fn collect_services() -> ServicesReport {
 }
 
 pub fn collect_services_with_env(env: &dyn SystemEnv) -> ServicesReport {
-    let mut services = collect_scope_with_env(ServiceScope::System, env);
-    services.extend(collect_scope_with_env(ServiceScope::User, env));
+    collect(true, env)
+}
+
+/// Only what is loaded, without what starts at boot. It takes a moment instead of seconds.
+pub fn collect_loaded_services() -> ServicesReport {
+    collect(false, &RealEnv)
+}
+
+fn collect(installed: bool, env: &dyn SystemEnv) -> ServicesReport {
+    // Each one has its own systemd, so neither waits for the other.
+    let mut services = std::thread::scope(|scope| {
+        let user = scope.spawn(|| collect_scope_with_env(ServiceScope::User, installed, env));
+        let mut services = collect_scope_with_env(ServiceScope::System, installed, env);
+        services.extend(user.join().unwrap_or_default());
+        services
+    });
 
     // Sort like Windows Services: Failed -> Active (Running first) -> Boot-Enabled -> Others; then alphabetical
     services.sort_by(|a, b| {
@@ -398,7 +473,7 @@ pub fn control_service_with_env(
 ) -> ActionOutcome {
     crate::watch_guard::begin_maintenance_window_with_env(
         20,
-        &format!("Control de servicio {unit}"),
+        &trf!("Service control {unit}", unit),
         env,
     );
     let action_id = format!(
@@ -476,6 +551,6 @@ pub fn service_status_detail(unit: &str, scope: ServiceScope) -> String {
             };
             crate::activity::strip_ansi(text.trim())
         }
-        Err(err) => format!("No se pudo consultar systemctl status: {err}"),
+        Err(err) => trf!("systemctl status could not be read: {error}", error = err),
     }
 }

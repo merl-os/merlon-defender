@@ -1,5 +1,6 @@
 use super::{InstallEvent, InstallOptions, InstallStepResult};
 use crate::env::SystemEnv;
+use crate::{l10n::tr, trf};
 use anyhow::Result;
 use std::path::Path;
 
@@ -32,34 +33,34 @@ pub(super) fn install_watchd_service_step(
     let content = render_watchd_unit(bin_dir);
 
     if opts.dry_run {
-        on_event(InstallEvent::Verbose(format!(
-            "[plan] escribir {} (ExecStart={})",
-            unit_path.display(),
-            bin_dir.join("aegis-watchd").display()
+        on_event(InstallEvent::Verbose(trf!(
+            "[plan] write {path} (ExecStart={bin})",
+            path = unit_path.display(),
+            bin = bin_dir.join("aegis-watchd").display()
         )));
         on_event(InstallEvent::Verbose(
             "[plan] $ systemctl --user daemon-reload && systemctl --user enable --now aegis-watchd.service".into(),
         ));
         return Ok(InstallStepResult {
             id: "watchd-service".into(),
-            title: "Configurar servicio de usuario aegis-watchd".into(),
+            title: tr("Set up the aegis-watchd user service").into(),
             success: true,
             changed: false,
             skipped: false,
-            detail: format!(
-                "Se escribiría {} y se activaría con `systemctl --user enable --now aegis-watchd.service`",
-                unit_path.display()
+            detail: trf!(
+                "{path} would be written and turned on with `systemctl --user enable --now aegis-watchd.service`",
+                path = unit_path.display()
             ),
         });
     }
 
-    on_event(InstallEvent::Verbose(format!(
-        "Escribiendo unidad systemd {}",
-        unit_path.display()
+    on_event(InstallEvent::Verbose(trf!(
+        "Writing the systemd unit {path}",
+        path = unit_path.display()
     )));
     env.write_file(&unit_path, &content, 0o644)?;
 
-    let mut note = format!("Unidad escrita en {}", unit_path.display());
+    let mut note = trf!("Unit written to {path}", path = unit_path.display());
     if !env.is_container_mode() && env.command_exists("systemctl") {
         on_event(InstallEvent::Verbose(
             "$ systemctl --user daemon-reload".into(),
@@ -78,18 +79,18 @@ pub(super) fn install_watchd_service_step(
         let rs = env.run_cmd("systemctl", &["--user", "restart", "aegis-watchd.service"]);
         match (en, rs) {
             (Ok(e), Ok(r)) if e.success && r.success => {
-                note.push_str(" y servicio activado/reiniciado en vivo.");
+                note.push_str(tr(" and service turned on/restarted live."));
             }
             _ => {
-                note.push_str(" (unidad lista; activa con `systemctl --user enable --now aegis-watchd.service` en tu sesión gráfica).");
+                note.push_str(tr(" (unit ready; turn it on with `systemctl --user enable --now aegis-watchd.service` in your graphical session)."));
             }
         }
     } else {
-        note.push_str(" (modo contenedor/offline).");
+        note.push_str(tr(" (container/offline mode)."));
     }
 
     // Retire legacy standalone KDE Vault Monitor widget and Python vault-autolockd daemon
-    // (now natively integrated inside aegis-watchd + aegis-ui / aegis-gtk).
+    // (now natively integrated inside aegis-watchd and aegis-ui).
     let legacy_unit = env
         .home_dir()
         .join(".config/systemd/user/vault-autolockd.service");
@@ -105,22 +106,21 @@ pub(super) fn install_watchd_service_step(
         }
         let _ = env.remove_path(&legacy_unit);
         on_event(InstallEvent::Verbose(
-            "Retirado servicio legacy vault-autolockd.service (integrado ahora en aegis-watchd)."
-                .into(),
+            tr("Legacy service vault-autolockd.service removed (now part of aegis-watchd).").into(),
         ));
     }
     if env.path_exists(&legacy_plasmoid) {
         let _ = env.remove_path(&legacy_plasmoid);
         on_event(InstallEvent::Verbose(
-            "Retirado widget KDE externo org.alberto.vaultmonitor (integrado ahora en aegis-ui y el icono de bandeja)."
+            tr("External KDE widget org.alberto.vaultmonitor removed (now part of the application and the tray icon).")
                 .into(),
         ));
-        note.push_str(" Widget legacy de bóvedas retirado.");
+        note.push_str(tr(" Legacy vault widget removed."));
     }
 
     Ok(InstallStepResult {
         id: "watchd-service".into(),
-        title: "Configurar servicio de usuario aegis-watchd".into(),
+        title: tr("Set up the aegis-watchd user service").into(),
         success: true,
         changed: true,
         skipped: false,

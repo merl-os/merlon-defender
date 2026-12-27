@@ -158,6 +158,18 @@ pub trait SystemEnv: Send + Sync {
     ) -> Result<CmdOutput>;
     fn service_is_active(&self, unit: &str, user: bool) -> bool;
     fn http_request(&self, addr: &str, method: &str, path: &str) -> Result<(u16, String)>;
+
+    /// Whether some process has `text` in its command line.
+    fn process_runs(&self, text: &str) -> bool {
+        self.run_cmd("pgrep", &["-f", text])
+            .is_ok_and(|out| out.success)
+    }
+
+    /// What `mokutil --sb-state` says.
+    fn secure_boot_state(&self) -> Result<String> {
+        self.run_cmd("mokutil", &["--sb-state"])
+            .map(|out| out.stdout)
+    }
 }
 
 /// Live host environment delegating directly to `/` and OS tools.
@@ -217,6 +229,20 @@ impl SystemEnv for RealEnv {
 
     fn http_request(&self, addr: &str, method: &str, path: &str) -> Result<(u16, String)> {
         sys::http_local_request(addr, method, path)
+    }
+
+    fn process_runs(&self, text: &str) -> bool {
+        sys::process_runs(text)
+    }
+
+    /// `mokutil` walks through every variable of the firmware, and the kernel makes who reads many
+    /// of them wait. The usual answers only need two. The others are left to it.
+    fn secure_boot_state(&self) -> Result<String> {
+        match crate::boot_trust::usual_secure_boot() {
+            Some(true) => Ok("SecureBoot enabled\n".into()),
+            Some(false) => Ok("SecureBoot disabled\n".into()),
+            None => Ok(self.run_cmd("mokutil", &["--sb-state"])?.stdout),
+        }
     }
 }
 

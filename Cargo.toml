@@ -5,7 +5,7 @@ members = [
     "crates/aegisctl",
     "crates/aegis-run",
     "crates/aegis-watchd",
-    "crates/aegis-gtk",
+    "crates/aegis-capi",
 ]
 
 [workspace.package]

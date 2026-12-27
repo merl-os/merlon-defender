@@ -4,6 +4,10 @@ use crate::{
     env::{RealEnv, SystemEnv},
     model::ActionOutcome,
 };
+use crate::{
+    l10n::{mark, tr},
+    trf,
+};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, path::Path};
 
@@ -63,9 +67,9 @@ pub enum Mode {
 impl Mode {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Monitor => "Monitorizar",
-            Self::Protect => "Proteger",
-            Self::Strict => "Estricto",
+            Self::Monitor => tr("Monitor"),
+            Self::Protect => tr("Protect"),
+            Self::Strict => tr("Strict"),
         }
     }
 }
@@ -133,19 +137,20 @@ impl Shield {
             return if self.readers.is_empty() {
                 Ok(())
             } else {
-                Err("Monitorizar no requiere excepciones".into())
+                Err(tr("Monitoring requires no exceptions").into())
             };
         }
         if self.readers.is_empty() {
-            return Err("Indica al menos un navegador y su ejecutable autorizado".into());
+            return Err(tr("Give at least one browser and its authorized executable").into());
         }
         for (id, paths) in &self.readers {
             if !BROWSERS.iter().any(|b| b.id == id) {
-                return Err("Navegador desconocido".into());
+                return Err(tr("Unknown browser").into());
             }
             if paths.is_empty() || paths.len() > 8 || paths.iter().any(|p| !valid_path(p)) {
-                return Err(format!(
-                    "{id} · indica de 1 a 8 rutas absolutas sin espacios ni comodines"
+                return Err(trf!(
+                    "{id} · give 1 to 8 absolute paths without spaces or wildcards",
+                    id
                 ));
             }
         }
@@ -161,7 +166,7 @@ impl Shield {
         let h = home
             .to_str()
             .filter(|s| valid_path(s))
-            .ok_or("Ruta personal no válida")?;
+            .ok_or(tr("Invalid personal path"))?;
         let mut probes = serde_json::json!({
             "call":"security_file_open", "syscall":false,
             "args":[{"index":0,"type":"file"}]
@@ -225,10 +230,13 @@ impl Shield {
     }
 
     pub fn installed() -> Result<Self, String> {
-        match std::fs::read_to_string(POLICY){
-            Ok(raw)=>Self::parse(&raw,&RealEnv.home_dir()).ok_or_else(||"Política personalizada o de otro usuario. Revisa el archivo antes de modificarlo.".into()),
-            Err(e) if e.kind()==std::io::ErrorKind::NotFound=>Ok(Self::default()),
-            Err(e)=>Err(e.to_string()),
+        match std::fs::read_to_string(POLICY) {
+            Ok(raw) => Self::parse(&raw, &RealEnv.home_dir()).ok_or_else(|| {
+                tr("Custom policy, or one of another user. Review the file before changing it.")
+                    .into()
+            }),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(e) => Err(e.to_string()),
         }
     }
 
@@ -250,14 +258,14 @@ impl Shield {
             )
             .map_err(|e| e.to_string())?;
             if !out.success {
-                return Err(format!(
-                    "No se pudo aplicar el escudo. {}",
-                    out.stderr.trim().chars().take(350).collect::<String>()
+                return Err(trf!(
+                    "The shield could not be applied. {error}",
+                    error = translated(&out.stderr)
                 ));
             }
-            Ok(format!(
-                "Escudo de credenciales · {}. Sensor verificado.",
-                self.mode.label()
+            Ok(trf!(
+                "Credential shield · {mode}. Sensor verified.",
+                mode = self.mode.label()
             ))
         })();
         ActionOutcome {
@@ -266,6 +274,28 @@ impl Shield {
             message: result.unwrap_or_else(|e| e),
         }
     }
+}
+
+/// What `browser_apply.sh` can say.
+const MESSAGES: [&str; 6] = [
+    mark("Another change is in progress."),
+    mark("The policy changed. Open Security again."),
+    mark("Start the Security sensor first."),
+    mark("This version of Tetragon has not been validated."),
+    mark("The previous policy was restored."),
+    mark("The recovery could not be verified. Check aegis-tetragon."),
+];
+
+fn translated(stderr: &str) -> String {
+    let lines: Vec<_> = stderr
+        .trim()
+        .lines()
+        .map(|line| match MESSAGES.iter().find(|text| **text == line) {
+            Some(text) => tr(text),
+            None => line,
+        })
+        .collect();
+    lines.join("\n").chars().take(350).collect()
 }
 
 #[cfg(test)]
@@ -285,6 +315,14 @@ mod tests {
             vec!["/app/chromium/chrome".into(), "/opt/reader".into()],
         );
         cfg
+    }
+    #[test]
+    fn every_message_of_the_script_is_known() {
+        let script = include_str!("browser_apply.sh");
+        assert_eq!(script.matches("echo '").count(), MESSAGES.len());
+        for text in MESSAGES {
+            assert!(script.contains(&format!("echo '{text}' >&2")), "{text}");
+        }
     }
     #[test]
     fn separate_lists_and_effective_uid() {

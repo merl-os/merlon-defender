@@ -37,7 +37,7 @@ pub use plasma::{
     resolve_vault_device_with_env, vault_exists,
 };
 pub use suggestions::{
-    dismiss_flatpak_suggestion, dismiss_flatpak_suggestion_with_env,
+    complete_suggestions, dismiss_flatpak_suggestion, dismiss_flatpak_suggestion_with_env,
     load_dismissed_vault_suggestions, load_dismissed_vault_suggestions_with_env,
     pending_vault_suggestions, pending_vault_suggestions_with_env, reset_flatpak_suggestion,
     reset_flatpak_suggestion_with_env,

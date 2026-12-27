@@ -1,3 +1,4 @@
+use crate::env::{RealEnv, SystemEnv};
 use crate::model::{BiosReport, FirmwareAttribute, HsiItem, Severity};
 use crate::sys::{read_file_trimmed, run_cmd};
 use std::fs;
@@ -17,10 +18,10 @@ pub fn inspect_bios() -> BiosReport {
     let bios_date =
         read_file_trimmed("/sys/class/dmi/id/bios_date").unwrap_or_else(|| "Unknown".into());
 
-    let sb_out = run_cmd("mokutil", &["--sb-state"])
-        .ok()
-        .map(|o| o.stdout.to_lowercase())
-        .unwrap_or_default();
+    let sb_out = RealEnv
+        .secure_boot_state()
+        .unwrap_or_default()
+        .to_lowercase();
     let secure_boot_enabled = sb_out.contains("secureboot enabled");
     let setup_mode = sb_out.contains("setup mode");
 

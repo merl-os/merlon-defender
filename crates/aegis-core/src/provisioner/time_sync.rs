@@ -2,6 +2,7 @@ use super::files::write_managed;
 use super::{ExecutedStep, ProvisionOptions};
 use crate::distro::DistroProfile;
 use crate::env::SystemEnv;
+use crate::l10n::tr;
 use anyhow::Result;
 use std::path::Path;
 
@@ -16,7 +17,7 @@ pub(super) fn step_chrony_nts(
         if !super::privileged() {
             crate::watch_guard::begin_maintenance_window_with_env(
                 60,
-                "Configurando sincronización horaria (Chrony NTS)",
+                tr("Setting up time synchronization (Chrony NTS)"),
                 env,
             );
         }

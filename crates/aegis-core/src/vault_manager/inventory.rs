@@ -8,7 +8,7 @@ use crate::config::AegisConfig;
 use crate::env::{RealEnv, SystemEnv};
 use crate::wallet;
 use std::collections::HashSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Discovers all installed Flatpak applications and inspects their Universal Flatpak Vaulting state.
 pub fn list_flatpak_apps() -> Vec<FlatpakAppVaultInfo> {
@@ -29,6 +29,45 @@ pub fn list_flatpak_apps_for_config_with_env(
     cfg: &AegisConfig,
     env: &dyn SystemEnv,
 ) -> Vec<FlatpakAppVaultInfo> {
+    let mut apps = list_briefly(cfg, env);
+    complete(&mut apps, env);
+    apps
+}
+
+/// Fills in what [`list_briefly`] leaves out. It walks thousands of files, so only for who shows it.
+pub(super) fn complete(apps: &mut [FlatpakAppVaultInfo], env: &dyn SystemEnv) {
+    if let Ok(running) = super::runtime::RunningApps::query(env) {
+        for app in &mut *apps {
+            app.running = running.contains(&app.app_id);
+        }
+    }
+    let workers = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
+    let share = apps.len().div_ceil(workers).max(1);
+    std::thread::scope(|scope| {
+        for part in apps.chunks_mut(share) {
+            scope.spawn(move || {
+                for app in part {
+                    app.data_size_bytes = dir_size_bounded(&data_path(app, env), 4000);
+                }
+            });
+        }
+    });
+}
+
+/// Where the data of an application can be measured. Aegis may not look into an open vault that
+/// only its application can read.
+fn data_path(app: &FlatpakAppVaultInfo, env: &dyn SystemEnv) -> PathBuf {
+    let readable = app.vault_open
+        && (!env.is_live_desktop()
+            || super::access::mode(&app.app_id) == Ok(super::access::Mode::Monitor));
+    match &app.vault_device {
+        Some(device) if !readable => env.resolve_path(Path::new(device)),
+        _ => env.resolve_path(Path::new(&app.mount_point)),
+    }
+}
+
+/// The same list without how much each application keeps and whether it runs.
+pub(super) fn list_briefly(cfg: &AegisConfig, env: &dyn SystemEnv) -> Vec<FlatpakAppVaultInfo> {
     let Ok(out) = crate::memo::flatpak_list(
         env,
         &["--app", "--columns=application,name,version,installation"],
@@ -44,7 +83,6 @@ pub fn list_flatpak_apps_for_config_with_env(
         .read_file(&home.join(".config/plasmavaultrc"))
         .unwrap_or_default();
     let vault_records = parse_plasmavaultrc(&rc_content);
-    let running_apps = super::runtime::RunningApps::query(env);
     let recommended_set: HashSet<&str> = cfg
         .recommended_vault_flatpaks
         .iter()
@@ -100,56 +138,25 @@ pub fn list_flatpak_apps_for_config_with_env(
             status => status,
         };
 
-        let (mode, vault_device, vault_name, vault_open, data_size_bytes) =
-            if let Some(rec) = direct_rec {
-                let open = is_path_mounted_with_env(&mount_dir, env);
-                let size_path = if open
-                    && (!env.is_live_desktop()
-                        || super::access::mode(app_id) == Ok(super::access::Mode::Monitor))
-                {
-                    env.resolve_path(&mount_dir)
-                } else {
-                    env.resolve_path(Path::new(&rec.device))
-                };
-                (
-                    FlatpakVaultMode::DirectVault,
-                    Some(rec.device.clone()),
-                    Some(rec.name.clone()),
-                    open,
-                    dir_size_bounded(&size_path, 4000),
-                )
-            } else if vault_exists && migration == MigrationStatus::None {
-                let open = is_path_mounted_with_env(&mount_dir, env);
-                let size_path = if open
-                    && (!env.is_live_desktop()
-                        || super::access::mode(app_id) == Ok(super::access::Mode::Monitor))
-                {
-                    env.resolve_path(&mount_dir)
-                } else {
-                    env.resolve_path(&default_enc)
-                };
-                (
-                    FlatpakVaultMode::DirectVault,
-                    Some(default_enc.to_string_lossy().to_string()),
-                    Some(format!("Flatpak: {name}")),
-                    open,
-                    dir_size_bounded(&size_path, 4000),
-                )
-            } else {
-                let size_path = env.resolve_path(&mount_dir);
-                (
-                    FlatpakVaultMode::Unprotected,
-                    None,
-                    None,
-                    false,
-                    dir_size_bounded(&size_path, 4000),
-                )
-            };
+        let (mode, vault_device, vault_name) = if let Some(rec) = direct_rec {
+            (
+                FlatpakVaultMode::DirectVault,
+                Some(rec.device.clone()),
+                Some(rec.name.clone()),
+            )
+        } else if vault_exists && migration == MigrationStatus::None {
+            (
+                FlatpakVaultMode::DirectVault,
+                Some(default_enc.to_string_lossy().to_string()),
+                Some(format!("Flatpak: {name}")),
+            )
+        } else {
+            (FlatpakVaultMode::Unprotected, None, None)
+        };
+        let vault_open =
+            mode == FlatpakVaultMode::DirectVault && is_path_mounted_with_env(&mount_dir, env);
 
         let launcher_wrapped = is_launcher_wrapped_with_env(app_id, env);
-        let running = running_apps
-            .as_ref()
-            .is_ok_and(|apps| apps.contains(app_id));
         let recommended_to_encrypt = recommended_set.contains(app_id);
         let suggestion_dismissed = dismissed_set.contains(app_id);
 
@@ -172,8 +179,8 @@ pub fn list_flatpak_apps_for_config_with_env(
             mount_point: mount_dir_str,
             vault_open,
             launcher_wrapped,
-            data_size_bytes,
-            running,
+            data_size_bytes: 0,
+            running: false,
             recommended_to_encrypt,
             suggestion_dismissed,
             managed_by_wallet,

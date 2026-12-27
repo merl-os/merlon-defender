@@ -1,6 +1,7 @@
 use crate::dns_config::{
     DnsSettings, NM_BLOCKY_DNS_CONF, render_blocky_config, render_resolved_dropin,
 };
+use crate::{l10n::tr, trf};
 const BLOCKY_IMAGE: &str = "ghcr.io/0xerr0r/blocky@sha256:04a5467be7b950b04e0070a50bf6d5e8b701f60ca58dc5753f514390dc884092";
 
 use super::files::{write_if_missing, write_managed};
@@ -20,8 +21,7 @@ pub(super) fn step_blocky(
 ) -> Result<ExecutedStep> {
     let defaults = DnsSettings::default();
     let config = render_blocky_config(&defaults, cfg);
-    let resolved =
-        render_resolved_dropin(&defaults, cfg).expect("Blocky usa un archivo de resolved");
+    let resolved = render_resolved_dropin(&defaults, cfg).expect("Blocky uses a resolved file");
     let dns: std::net::SocketAddrV4 = cfg.blocky_dns_server.parse()?;
     let api: std::net::SocketAddrV4 = cfg.blocky_api_addr.parse()?;
     anyhow::ensure!(
@@ -30,7 +30,7 @@ pub(super) fn step_blocky(
             && dns.port() != 0
             && api.port() != 0
             && dns.port() != api.port(),
-        "Direcciones de Blocky no válidas"
+        tr("Invalid Blocky addresses")
     );
     let mut changed = false;
     let yaml = Path::new("/etc/blocky/config.yml");
@@ -71,8 +71,11 @@ pub(super) fn step_blocky(
             let out = env.run_privileged(command, args, false)?;
             anyhow::ensure!(
                 out.success,
-                "Error al preparar Blocky con {command}. {}",
-                out.stderr.trim()
+                trf!(
+                    "Blocky could not be prepared with {command}. {error}",
+                    error = out.stderr.trim(),
+                    command
+                )
             );
         }
         if !opts.container_mode && !env.is_container_mode() {
@@ -117,13 +120,13 @@ pub(super) fn step_blocky(
     Ok(ExecutedStep {
         id: "blocky".into(),
         module: "network-dns".into(),
-        description: "Configurar Blocky y la resolución local de DNS".into(),
+        description: tr("Set up Blocky and local DNS resolution").into(),
         changed: changed || opts.dry_run,
         skipped: false,
         note: if profile.uses_selinux_volume_label() {
-            Some("Volúmenes de solo lectura con etiquetado SELinux".into())
+            Some(tr("Read-only volumes with SELinux labels").into())
         } else {
-            Some("Volúmenes montados en modo de solo lectura".into())
+            Some(tr("Volumes mounted read-only").into())
         },
     })
 }
@@ -132,10 +135,12 @@ fn preserved(changed: bool) -> ExecutedStep {
     ExecutedStep {
         id: "blocky".into(),
         module: "network-dns".into(),
-        description: "Conservar la configuración DNS existente".into(),
+        description: tr("Keep the existing DNS configuration").into(),
         changed,
         skipped: !changed,
-        note: Some("Para modificar el modo DNS, usa la sección de red de Aegis.".into()),
+        note: Some(
+            tr("To change the DNS mode, use the network section of the application.").into(),
+        ),
     }
 }
 

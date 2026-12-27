@@ -3,6 +3,7 @@ use super::{VPN_BYPASS_FWMARK, VPN_CIDRS_CONF_PATH, VPN_CIDRS_NFT_PATH, VpnCidrE
 use crate::config::AegisConfig;
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;
+use crate::trf;
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -118,10 +119,10 @@ fn apply_cidr_list_with_env(
         Ok(o) => ActionOutcome {
             action_id,
             success: false,
-            message: format!(
-                "Falló la actualización de las excepciones CIDR. {}",
-                if o.stderr.trim().is_empty() {
-                    format!("código de salida {}", o.code)
+            message: trf!(
+                "The update of the CIDR exceptions failed. {error}",
+                error = if o.stderr.trim().is_empty() {
+                    trf!("exit code {code}", code = o.code)
                 } else {
                     o.stderr.trim().to_string()
                 }
@@ -130,7 +131,7 @@ fn apply_cidr_list_with_env(
         Err(e) => ActionOutcome {
             action_id,
             success: false,
-            message: format!("No se pudo autorizar el cambio. {e}"),
+            message: trf!("The change could not be authorized. {error}", error = e),
         },
     }
 }

@@ -3,6 +3,8 @@ mod seen;
 use crate::notifications::notify_full;
 use crate::state::WatchState;
 use aegis_core::edr;
+use aegis_core::icons;
+use aegis_core::{l10n::tr, trf};
 use seen::{LIVE_WINDOW, prioritize, take_new};
 use std::collections::BTreeMap;
 use std::fs;
@@ -19,8 +21,10 @@ pub(super) fn check_edr_alerts(
         notify_full(
             "normal",
             "dialog-warning",
-            "Aegis · Registro de Tetragon",
-            "Aegis no puede leer los eventos de Tetragon. Revisa el servicio y los permisos del registro.",
+            tr("Security · Tetragon log"),
+            tr(
+                "Security cannot read the Tetragon events. Check the service and the permissions of the log.",
+            ),
             "edr",
             interactive,
             Vec::new(),
@@ -60,9 +64,9 @@ pub(super) fn check_edr_alerts(
             .iter()
             .any(|a| a.severity == aegis_core::model::Severity::Critical);
         let (urgency, icon) = if is_critical {
-            ("critical", "security-low")
+            ("critical", icons::ALERT)
         } else {
-            ("normal", "security-medium")
+            ("normal", icons::WARNING)
         };
         let rules = all.iter().map(|a| a.rule_id.clone()).collect();
         let edr_ids = all.iter().map(|a| a.id.clone()).collect();
@@ -81,9 +85,9 @@ pub(super) fn check_edr_alerts(
             ));
             if entry.rule_id.starts_with("TETRAGON:") {
                 body.push_str(if entry.tetragon_killed() {
-                    "\nTetragon indicó que terminó el proceso."
+                    tr("\nTetragon reported that it ended the process.")
                 } else {
-                    "\nEvento registrado por Tetragon."
+                    tr("\nEvent recorded by Tetragon.")
                 });
             }
         }
@@ -164,7 +168,7 @@ pub(super) fn check_persistence_fim(state: &mut WatchState, interactive: bool) {
                 .filter_map(|p| std::path::Path::new(p).file_name().and_then(|s| s.to_str()))
                 .take(4)
                 .collect();
-            details.push(format!("Nuevos: {}", names.join(", ")));
+            details.push(trf!("New: {names}", names = names.join(", ")));
         }
         if !modified.is_empty() {
             let names: Vec<&str> = modified
@@ -172,12 +176,12 @@ pub(super) fn check_persistence_fim(state: &mut WatchState, interactive: bool) {
                 .filter_map(|p| std::path::Path::new(p).file_name().and_then(|s| s.to_str()))
                 .take(4)
                 .collect();
-            details.push(format!("Modificados: {}", names.join(", ")));
+            details.push(trf!("Changed: {names}", names = names.join(", ")));
         }
         notify_full(
             "normal",
             "dialog-warning",
-            "Cambios en archivos de inicio o ejecutables",
+            tr("Changes in startup files or executables"),
             &details.join(" · "),
             "edr",
             interactive,
@@ -232,7 +236,7 @@ mod tests {
         )
         .unwrap();
         let body = alert.message().body;
-        assert_eq!(body, "helper abrió datos de org.example.App.");
+        assert_eq!(body, "helper opened data of org.example.App.");
     }
     #[test]
     fn report_log_loss_once_and_rearm_on_recovery() {

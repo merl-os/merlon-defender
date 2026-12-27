@@ -6,12 +6,12 @@ use std::path::Path;
 /// Evaluates whether a process executable path indicates suspicious fileless, `/dev/shm`,
 /// or unlinked dropper `(deleted)` execution from writable user/temp paths (`AEGIS-EDR-003`).
 pub fn evaluate_exec_path(pid: u32, comm: &str, exe: &str) -> Option<EdrAlert> {
-    let now = Local::now().format("%H:%M:%S").to_string();
+    let now = || Local::now().format("%H:%M:%S").to_string();
 
     if exe.starts_with("/memfd:") || exe.starts_with("memfd:") || exe.starts_with("/dev/shm/") {
         return Some(EdrAlert {
             id: format!("edr-fileless-{pid}-{comm}"),
-            timestamp: now,
+            timestamp: now(),
             severity: Severity::Critical,
             source: EdrSource::LiveHeuristic,
             rule_id: "AEGIS-EDR-003".into(),
@@ -33,7 +33,7 @@ pub fn evaluate_exec_path(pid: u32, comm: &str, exe: &str) -> Option<EdrAlert> {
     {
         return Some(EdrAlert {
             id: format!("edr-deleted-{pid}-{comm}"),
-            timestamp: now,
+            timestamp: now(),
             severity: Severity::Critical,
             source: EdrSource::LiveHeuristic,
             rule_id: "AEGIS-EDR-003".into(),

@@ -2,7 +2,7 @@
 
 In **Bóvedas → Mis bóvedas** (Vaults → My vaults), expand a direct vault managed by the wallet and choose its mode in **Acceso a los datos**
 (Data access). The change needs the app and the vault to be closed; if they are open, you are asked to confirm before they are closed. The
-choice is stored in `~/.config/aegis/vault-access/ID.mode` and applies to the next mount started by Merlon Defender.
+choice is stored in `~/.config/aegis/vault-access/ID.mode` and applies to the next mount started by Security.
 
 | Mode | Effect |
 |---|---|

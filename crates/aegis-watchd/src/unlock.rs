@@ -1,6 +1,7 @@
 //! Listen for actual lock-to-unlock transitions without polling the desktop.
 use crate::notifications::notify_page;
 use aegis_core::vault_manager::session;
+use aegis_core::{l10n::tr, trf};
 use futures_lite::{StreamExt, future::block_on};
 use std::{thread, time::Duration};
 
@@ -36,9 +37,11 @@ fn open_vaults() {
         notify_page(
             "normal",
             "changes-prevent",
-            "Aegis · Bóvedas",
-            &format!(
-                "Abiertas: {opened}. Pendientes: {skipped}. Revisa la vinculación y el punto de montaje."
+            tr("Security · Vaults"),
+            &trf!(
+                "Opened: {opened}. Pending: {skipped}. Check the link and the mount point.",
+                opened,
+                skipped
             ),
             "vaults",
             true,
@@ -83,11 +86,8 @@ mod tests {
         let (ready, rx) = mpsc::channel();
         let bus = block_on(
             zbus::connection::Builder::session()
-                .unwrap()
                 .name(NAME)
-                .unwrap()
                 .serve_at("/ScreenSaver", Screen(ready))
-                .unwrap()
                 .build(),
         )
         .unwrap();

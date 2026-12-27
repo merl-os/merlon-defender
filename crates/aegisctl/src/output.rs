@@ -14,6 +14,11 @@ pub(crate) const RESET: &str = "\x1b[0m";
 pub(crate) const BOLD: &str = "\x1b[1m";
 pub(crate) const DIM: &str = "\x1b[2m";
 
+/// Prints a line with the name of a setting and its value, aligned with the others.
+pub(crate) fn field(label: &str, value: impl std::fmt::Display) {
+    println!("  {DIM}{:<17}{RESET} {value}", format!("{label}:"));
+}
+
 pub(crate) fn exit_code_for(sev: Severity) -> ExitCode {
     match sev {
         Severity::Critical => ExitCode::from(2),

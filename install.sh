@@ -3,7 +3,7 @@
 # Works on Fedora Kinoite/Silverblue, Fedora Workstation, Ubuntu, CachyOS and Bluefin Dakota.
 #
 # Quick usage:
-#   ./install.sh                           # Asistente interactivo
+#   ./install.sh                           # Interactive assistant
 #   ./install.sh --profile recommended -y  # Recommended installation, without asking
 #   ./install.sh --profile full -y         # Installation and full hardening of the distribution
 #   ./install.sh --profile user -y         # User space only (no root)
@@ -164,7 +164,7 @@ fi
 DESKTOP="${XDG_CURRENT_DESKTOP:-unknown}"
 KERNEL_VER="$(uname -r)"
 LANDLOCK_ACTIVE="no"
-if [[ -x "${SCRIPT_DIR}/target/release/aegis-run" ]] && "${SCRIPT_DIR}/target/release/aegis-run" --info 2>/dev/null | grep -q "activo"; then
+if [[ -x "${SCRIPT_DIR}/target/release/aegis-run" ]] && "${SCRIPT_DIR}/target/release/aegis-run" --info 2>/dev/null | grep -qE "activ[eo]"; then
   LL_VER="$("${SCRIPT_DIR}/target/release/aegis-run" --info 2>/dev/null | awk '/Kernel Landlock ABI/ {print $5}')"
   LANDLOCK_ACTIVE="yes (ABI ${LL_VER:-active})"
 elif [[ -r /sys/kernel/security/lsm ]] && grep -qw landlock /sys/kernel/security/lsm; then
@@ -196,7 +196,7 @@ fi
 build_aegis() {
   echo -e "    Building Aegis Security Center in release mode (this may take a while)..."
   if [[ -x "${SCRIPT_DIR}/scripts/dev-container.sh" ]] && command -v podman >/dev/null 2>&1; then
-    if podman image exists localhost/aegis-devcontainer:f45 2>/dev/null; then
+    if podman image exists localhost/aegis-devcontainer:f45-qt 2>/dev/null; then
       echo -e "    ${DIM}Using the isolated Podman dev container (without access to \$HOME)...${RESET}"
       log_verbose "\$ ${SCRIPT_DIR}/scripts/dev-container.sh release --offline"
       if "${SCRIPT_DIR}/scripts/dev-container.sh" release --offline; then
@@ -214,6 +214,9 @@ build_aegis() {
     echo -e "    ${DIM}Building with the local cargo...${RESET}"
     log_verbose "\$ cargo build --release --workspace"
     (cd "${SCRIPT_DIR}" && cargo build --release --workspace)
+    if command -v cmake >/dev/null 2>&1; then
+      "${SCRIPT_DIR}/ui/scripts/build.sh"
+    fi
     SOURCE_BIN_DIR="${SCRIPT_DIR}/target/release"
     return 0
   fi
@@ -228,6 +231,10 @@ if [[ "${UNINSTALL}" -eq 0 && -z "${SOURCE_BIN_DIR}" ]]; then
 elif [[ "${UNINSTALL}" -eq 0 && "${QUIET}" -eq 0 ]]; then
   echo -e "    ${GREEN}[OK]${RESET} Using the binaries built in ${DIM}${SOURCE_BIN_DIR}${RESET}"
 fi
+if [[ "${UNINSTALL}" -eq 0 && ! -x "${SOURCE_BIN_DIR}/aegis-ui" ]]; then
+  echo -e "    ${YELLOW}The window of Security is not built, so it will not be installed.${RESET}"
+  echo "    Build it with ./scripts/dev-container.sh release, which has everything it needs."
+fi
 echo
 
 # Interactive menu when neither a profile nor --uninstall was given
@@ -241,7 +248,7 @@ if [[ "${UNINSTALL}" -eq 0 && -z "${PROFILE}" ]]; then
     echo -e "     ${DIM}All of the above + Blocky DoH/DoT, Chrony NTS, WARP, drop/deny firewall, OpenSnitch and Flatpak.${RESET}"
     echo -e "  ${BOLD}3)${RESET} User only ${DIM}(no administrator password; does not touch /etc)${RESET}"
     echo -e "  ${BOLD}4)${RESET} Preview (--dry-run of the Recommended profile, without changing anything)"
-    echo -e "  ${BOLD}5)${RESET} Desinstalar Aegis"
+    echo -e "  ${BOLD}5)${RESET} Uninstall Aegis"
     echo
     read -r -p "Choice [1]: " CHOICE
     CHOICE="${CHOICE:-1}"

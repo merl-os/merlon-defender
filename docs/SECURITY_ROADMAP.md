@@ -9,7 +9,7 @@ Two principles guide the plan:
 
 ## 1. Where it stands
 
-| Capability | **Merlon Defender on Kinoite** | **secureblue** | **Qubes OS** | **Spectrum OS** | **Kicksecure** |
+| Capability | **Security on Kinoite** | **secureblue** | **Qubes OS** | **Spectrum OS** | **Kicksecure** |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Immutable or atomic OS** | Yes (OSTree / bootc) | Yes (OCI signed with `cosign`) | Through VM templates | Yes (Nix + squashfs) | No (Debian) |
 | **App isolation** | Flatpak + Bubblewrap + SELinux | Hardened Flatpak + SELinux | Full Xen VMs | KVM MicroVMs + Wayland | AppArmor / users |
@@ -19,13 +19,13 @@ Two principles guide the plan:
 | **Layered EDR + file integrity + Tetragon** | **Yes (7 rules + `auditd` + Tetragon)** | No | No | No | No |
 | **Memory and SUID hardening** | Standard (`glibc` + `sudo`) | **`hardened_malloc` + `run0` (no SUID)** | Depends on the VM | Standard | Partial |
 | **NVIDIA and gaming (Steam + Proton)** | **Native** | Requires relaxing defences | Very limited | Experimental | Limited |
-| **Modular graphical control centre** | **Yes (GTK4/Libadwaita + CLI)** | CLI only (`ujust`) | Qube Manager | Minimal | None |
+| **Modular graphical control centre** | **Yes (Qt/Kirigami + CLI)** | CLI only (`ujust`) | Qube Manager | Minimal | None |
 
 This is our own reading of other projects, which change over time. Corrections are welcome.
 
 ## 2. What is left to upstream and what we add
 
-| Layer or problem | Upstream tool | What Merlon Defender adds |
+| Layer or problem | Upstream tool | What Security adds |
 | :--- | :--- | :--- |
 | **Encrypting `$HOME` and wiping the key on suspend** | **`homectl` (`systemd-homed`)** and **`systemd-cryptenroll`** | Clean integration with SELinux in the `bootc` distribution, and visual management of TPM2 + PIN, FIDO2 and recovery keys. |
 | **Protecting the master key with TPM2 + PIN** | **`systemd-creds`** (`--with-key=tpm2`) and **`oo7`** | `aegis-vaultd` guards the keyring in `/var/lib/aegis/` (`root:root 0600`), unlocks it with **TPM2 + PIN** (and optional biometrics) and keeps a temporary `mlock` cache in memory. |
@@ -39,7 +39,7 @@ This is our own reading of other projects, which change over time. Corrections a
 | **Memory and a signed immutable OS** | **`hardened_malloc`**, **`bootc`/OCI**, **`cosign`** and **`fwupd`** | A signed image of our own, automatic exclusion of `hardened_malloc` for games and Proton, and a firmware panel. |
 
 `homectl` protects the whole `$HOME` when the computer is **off, locked or suspended**: it wipes the LUKS key from memory on suspend and supports
-TPM2 and FIDO2. Merlon Defender adds [optional private mounts](PRIVATE_VAULTS.md) for Flatpak apps, isolation with Landlock, and monitoring. The
+TPM2 and FIDO2. Security adds [optional private mounts](PRIVATE_VAULTS.md) for Flatpak apps, isolation with Landlock, and monitoring. The
 privileged service that guards the keys is still pending. Both layers are **complementary**. On Fedora Atomic, `systemd-homed` needs
 `authselect enable-feature with-systemd-homed` and an explicit SELinux context (`defcontext=system_u:object_r:user_home_dir_t:s0`), which the
 `bootc` image will bring already set.
@@ -102,7 +102,7 @@ order of implementation.
 - [x] **Private mounts on demand** for Flatpak, from the interface and the CLI.
 - [ ] **Full integration of private mounts** with launchers, links, D-Bus activation and instance management.
 - [ ] **USBGuard:** interactive notifications against BadUSB and a view of trusted devices.
-- [x] **Native control centre in GTK4 and Libadwaita**, with `aegis-gtk` as the official interface.
+- [x] **Native control centre in Qt and Kirigami** (`aegis-ui`), with the look of the global theme.
 
 ### Phase 3: an immutable distribution of our own
 

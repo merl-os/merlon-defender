@@ -1,13 +1,27 @@
 use super::{
     AEGIS_BINARIES, DESKTOP_APPS, InstallEvent, InstallProfile, InstallReport, InstallStepResult,
-    UninstallOptions,
+    UI_CATALOG, UninstallOptions,
 };
 use crate::desktop_menus;
 use crate::env::{RealEnv, SystemEnv};
 use crate::hardening;
+use crate::icons;
 use crate::platform::detect_platform_with_env;
+use crate::{
+    l10n::{languages, tr},
+    trf, trn,
+};
 use anyhow::Result;
 use std::path::Path;
+
+fn removing(opts: &UninstallOptions, path: &Path) -> String {
+    let path = path.display();
+    if opts.dry_run {
+        trf!("[plan] delete {path}", path)
+    } else {
+        trf!("Deleting {path}", path)
+    }
+}
 
 pub fn uninstall_aegis(opts: &UninstallOptions) -> Result<InstallReport> {
     uninstall_aegis_with_env(opts, &RealEnv)
@@ -39,7 +53,7 @@ pub fn uninstall_aegis_with_progress(
     on_event(InstallEvent::StepStart {
         index: idx,
         total,
-        title: "Desactivar y retirar aegis-watchd.service".into(),
+        title: tr("Turn off and remove aegis-watchd.service").into(),
     });
     let unit_path = env
         .home_dir()
@@ -54,10 +68,7 @@ pub fn uninstall_aegis_with_progress(
                 &["--user", "disable", "--now", "aegis-watchd.service"],
             );
         }
-        on_event(InstallEvent::Verbose(format!(
-            "Eliminando {}",
-            unit_path.display()
-        )));
+        on_event(InstallEvent::Verbose(removing(opts, &unit_path)));
         let _ = env.remove_path(&unit_path);
         if !env.is_container_mode() && env.command_exists("systemctl") {
             let _ = env.run_cmd("systemctl", &["--user", "daemon-reload"]);
@@ -65,11 +76,11 @@ pub fn uninstall_aegis_with_progress(
     }
     let res1 = InstallStepResult {
         id: "remove-watchd".into(),
-        title: "Desactivar y retirar aegis-watchd.service".into(),
+        title: tr("Turn off and remove aegis-watchd.service").into(),
         success: true,
         changed: !opts.dry_run,
         skipped: false,
-        detail: format!("Unidad {}", unit_path.display()),
+        detail: trf!("Unit {path}", path = unit_path.display()),
     };
     on_event(InstallEvent::StepDone {
         index: idx,
@@ -83,7 +94,7 @@ pub fn uninstall_aegis_with_progress(
     on_event(InstallEvent::StepStart {
         index: idx,
         total,
-        title: "Retirar menús contextuales KDE Dolphin".into(),
+        title: tr("Remove the KDE Dolphin context menus").into(),
     });
     let removed_menus = if opts.dry_run {
         desktop_menus::MENU_FILES.len()
@@ -92,18 +103,23 @@ pub fn uninstall_aegis_with_progress(
     };
     let res2 = InstallStepResult {
         id: "remove-dolphin-menus".into(),
-        title: "Retirar menús contextuales KDE Dolphin".into(),
+        title: tr("Remove the KDE Dolphin context menus").into(),
         success: true,
         changed: !opts.dry_run && removed_menus > 0,
         skipped: false,
-        detail: format!(
-            "{} {removed_menus} ServiceMenus.",
-            if opts.dry_run {
-                "Se retirarían"
-            } else {
-                "Retirados"
-            }
-        ),
+        detail: if opts.dry_run {
+            trn!(
+                removed_menus,
+                "1 ServiceMenu would be removed.",
+                "{n} ServiceMenus would be removed."
+            )
+        } else {
+            trn!(
+                removed_menus,
+                "1 ServiceMenu removed.",
+                "{n} ServiceMenus removed."
+            )
+        },
     };
     on_event(InstallEvent::StepDone {
         index: idx,
@@ -117,42 +133,48 @@ pub fn uninstall_aegis_with_progress(
     on_event(InstallEvent::StepStart {
         index: idx,
         total,
-        title: "Retirar lanzadores de aplicaciones".into(),
+        title: tr("Remove the application launchers").into(),
     });
     let apps_dir = env.home_dir().join(".local/share/applications");
     let mut removed_apps = 0usize;
     for spec in DESKTOP_APPS {
         let p = apps_dir.join(spec.desktop_file);
         if env.path_exists(&p) {
-            on_event(InstallEvent::Verbose(format!(
-                "{} {}",
-                if opts.dry_run {
-                    "[plan] eliminar"
-                } else {
-                    "Eliminando"
-                },
-                p.display()
-            )));
+            on_event(InstallEvent::Verbose(removing(opts, &p)));
             if !opts.dry_run {
                 let _ = env.remove_path(&p);
             }
             removed_apps += 1;
         }
     }
+    if !opts.dry_run {
+        for (path, _) in icons::user_files(env) {
+            let _ = env.remove_path(&path);
+        }
+        let locale = env.home_dir().join(".local/share/locale");
+        for code in languages() {
+            let _ = env.remove_path(&locale.join(code).join(UI_CATALOG));
+        }
+    }
     let res3 = InstallStepResult {
         id: "remove-launchers".into(),
-        title: "Retirar lanzadores de aplicaciones".into(),
+        title: tr("Remove the application launchers").into(),
         success: true,
         changed: !opts.dry_run && removed_apps > 0,
         skipped: false,
-        detail: format!(
-            "{} {removed_apps} lanzadores `.desktop`.",
-            if opts.dry_run {
-                "Se retirarían"
-            } else {
-                "Retirados"
-            }
-        ),
+        detail: if opts.dry_run {
+            trn!(
+                removed_apps,
+                "1 `.desktop` launcher would be removed.",
+                "{n} `.desktop` launchers would be removed."
+            )
+        } else {
+            trn!(
+                removed_apps,
+                "1 `.desktop` launcher removed.",
+                "{n} `.desktop` launchers removed."
+            )
+        },
     };
     on_event(InstallEvent::StepDone {
         index: idx,
@@ -166,21 +188,13 @@ pub fn uninstall_aegis_with_progress(
     on_event(InstallEvent::StepStart {
         index: idx,
         total,
-        title: "Retirar binarios de Aegis".into(),
+        title: tr("Remove the Aegis binaries").into(),
     });
     let mut removed_bins = 0usize;
     for &bin in AEGIS_BINARIES {
         let p = bin_dir.join(bin);
         if env.path_exists(&p) {
-            on_event(InstallEvent::Verbose(format!(
-                "{} {}",
-                if opts.dry_run {
-                    "[plan] eliminar"
-                } else {
-                    "Eliminando"
-                },
-                p.display()
-            )));
+            on_event(InstallEvent::Verbose(removing(opts, &p)));
             if !opts.dry_run {
                 let _ = env.remove_path(&p);
             }
@@ -189,19 +203,25 @@ pub fn uninstall_aegis_with_progress(
     }
     let res4 = InstallStepResult {
         id: "remove-binaries".into(),
-        title: "Retirar binarios de Aegis".into(),
+        title: tr("Remove the Aegis binaries").into(),
         success: true,
         changed: !opts.dry_run && removed_bins > 0,
         skipped: false,
-        detail: format!(
-            "{} {removed_bins} binarios de {}.",
-            if opts.dry_run {
-                "Se retirarían"
-            } else {
-                "Retirados"
-            },
-            bin_dir.display()
-        ),
+        detail: if opts.dry_run {
+            trn!(
+                removed_bins,
+                "1 binary would be removed from {path}.",
+                "{n} binaries would be removed from {path}.",
+                path = bin_dir.display()
+            )
+        } else {
+            trn!(
+                removed_bins,
+                "1 binary removed from {path}.",
+                "{n} binaries removed from {path}.",
+                path = bin_dir.display()
+            )
+        },
     };
     on_event(InstallEvent::StepDone {
         index: idx,
@@ -216,28 +236,20 @@ pub fn uninstall_aegis_with_progress(
         on_event(InstallEvent::StepStart {
             index: idx,
             total,
-            title: "Limpiar ~/.config/aegis (conserva bóvedas y cartera oo7)".into(),
+            title: tr("Clean ~/.config/aegis (keeps the vaults and the oo7 wallet)").into(),
         });
         let cfg_dir = env.home_dir().join(".config/aegis");
-        on_event(InstallEvent::Verbose(format!(
-            "{} {}",
-            if opts.dry_run {
-                "[plan] eliminar"
-            } else {
-                "Eliminando"
-            },
-            cfg_dir.display()
-        )));
+        on_event(InstallEvent::Verbose(removing(opts, &cfg_dir)));
         if !opts.dry_run {
             let _ = env.remove_path(&cfg_dir);
         }
         let res5 = InstallStepResult {
             id: "purge-config".into(),
-            title: "Limpiar ~/.config/aegis (conserva bóvedas y cartera oo7)".into(),
+            title: tr("Clean ~/.config/aegis (keeps the vaults and the oo7 wallet)").into(),
             success: true,
             changed: !opts.dry_run,
             skipped: false,
-            detail: format!("Directorio {}", cfg_dir.display()),
+            detail: trf!("Directory {path}", path = cfg_dir.display()),
         };
         on_event(InstallEvent::StepDone {
             index: idx,
@@ -253,19 +265,19 @@ pub fn uninstall_aegis_with_progress(
         on_event(InstallEvent::StepStart {
             index: idx,
             total,
-            title: "Retirar hardening sysctl y MAC randomization".into(),
+            title: tr("Remove the sysctl hardening and MAC randomization").into(),
         });
         let res6 = if opts.dry_run {
             InstallStepResult {
                 id: "remove-system-hardening".into(),
-                title: "Retirar hardening sysctl y MAC randomization".into(),
+                title: tr("Remove the sysctl hardening and MAC randomization").into(),
                 success: true,
                 changed: false,
                 skipped: false,
-                detail: format!(
-                    "Se retirarían {} y {}",
-                    hardening::HARDENING_SYSCTL_PATH,
-                    hardening::NM_MAC_RAND_PATH
+                detail: trf!(
+                    "{first} and {second} would be removed",
+                    first = hardening::HARDENING_SYSCTL_PATH,
+                    second = hardening::NM_MAC_RAND_PATH
                 ),
             }
         } else if env.is_container_mode() {
@@ -273,24 +285,27 @@ pub fn uninstall_aegis_with_progress(
             let _ = env.remove_path(Path::new(hardening::NM_MAC_RAND_PATH));
             InstallStepResult {
                 id: "remove-system-hardening".into(),
-                title: "Retirar hardening sysctl y MAC randomization".into(),
+                title: tr("Remove the sysctl hardening and MAC randomization").into(),
                 success: true,
                 changed: true,
                 skipped: false,
-                detail: "Retirados en modo contenedor.".into(),
+                detail: tr("Removed in container mode.").into(),
             }
         } else {
             let out = crate::system::Request::Unharden.submit(opts.prefer_pkexec, env)?;
             InstallStepResult {
                 id: "remove-system-hardening".into(),
-                title: "Retirar hardening sysctl y MAC randomization".into(),
+                title: tr("Remove the sysctl hardening and MAC randomization").into(),
                 success: out.success,
                 changed: out.success,
                 skipped: false,
                 detail: if out.success {
-                    "Retirados sysctl y MAC randomization de Aegis.".into()
+                    tr("The sysctl and MAC randomization settings were removed.").into()
                 } else {
-                    format!("Error retirando config de sistema: {}", out.stderr.trim())
+                    trf!(
+                        "The system configuration could not be removed: {error}",
+                        error = out.stderr.trim()
+                    )
                 },
             }
         };

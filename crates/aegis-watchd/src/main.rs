@@ -42,6 +42,7 @@ use aegis_core::model::Severity;
 use aegis_core::privacy;
 use aegis_core::shields::vaults::load_vault_state;
 use aegis_core::watch_guard;
+use aegis_core::{l10n::tr, trf};
 use std::collections::BTreeMap;
 use std::thread;
 use std::time::Duration;
@@ -65,19 +66,19 @@ fn run_once(
     let suppress_shield_alerts = boot.booting || maint.is_some();
 
     let transient_status = if let Some(ref m) = maint {
-        if m.reason.starts_with("Estabilizando") {
+        if m.reason == tr(watch_guard::RESUMING) {
             Some(format!("{}…", m.reason))
         } else {
-            Some(format!("Aplicando cambio: {}…", m.reason))
+            Some(trf!("Applying a change: {reason}…", reason = m.reason))
         }
     } else if boot.booting {
         if boot.grace_remaining_secs > 0 {
-            Some(format!(
-                "Iniciando sistema ({}s)…",
-                boot.grace_remaining_secs
+            Some(trf!(
+                "Starting the system ({seconds}s)…",
+                seconds = boot.grace_remaining_secs
             ))
         } else {
-            Some("Iniciando servicios del sistema…".into())
+            Some(tr("Starting the system services…").into())
         }
     } else {
         None
@@ -145,7 +146,32 @@ fn run_once(
     }
 }
 
+#[cfg(target_env = "gnu")]
+unsafe extern "C" {
+    fn mallopt(option: i32, value: i32) -> i32;
+    fn malloc_trim(keep: usize) -> i32;
+}
+
+/// This is always running. Without it, each of its threads would keep for itself the memory that
+/// it needed once.
+fn share_memory_between_threads() {
+    #[cfg(target_env = "gnu")]
+    unsafe {
+        const M_ARENA_MAX: i32 = -8;
+        mallopt(M_ARENA_MAX, 2);
+    }
+}
+
+/// Gives back to the system what the last round has left free.
+fn give_memory_back() {
+    #[cfg(target_env = "gnu")]
+    unsafe {
+        malloc_trim(0);
+    }
+}
+
 fn main() {
+    share_memory_between_threads();
     let args: Vec<String> = std::env::args().collect();
     let once = args.iter().any(|a| a == "--once");
 
@@ -199,6 +225,7 @@ fn main() {
             Some(&tray),
             true,
         );
+        give_memory_back();
         thread::sleep(next_sleep);
     }
 }

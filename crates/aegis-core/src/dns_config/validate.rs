@@ -1,4 +1,5 @@
 use super::{DnsMode, DnsProtocol, DnsSettings, DnsUpstream};
+use crate::{l10n::tr, trf};
 use std::collections::BTreeSet;
 use std::net::Ipv4Addr;
 
@@ -25,9 +26,12 @@ const LOCAL_SUFFIXES: &[&str] = &[
 /// Validates a public IPv4 address suitable for external DNS-over-TLS / bootstrap servers.
 pub fn validate_public_ipv4(raw: &str) -> Result<String, String> {
     let trimmed = raw.trim();
-    let ip: Ipv4Addr = trimmed
-        .parse()
-        .map_err(|_| format!("«{trimmed}» no es una dirección IPv4 válida."))?;
+    let ip: Ipv4Addr = trimmed.parse().map_err(|_| {
+        trf!(
+            "“{address}” is not a valid IPv4 address.",
+            address = trimmed
+        )
+    })?;
     let octets = ip.octets();
     let is_cgnat = octets[0] == 100 && (octets[1] & 0xc0) == 64;
     let is_benchmark = octets[0] == 198 && (octets[1] == 18 || octets[1] == 19);
@@ -45,8 +49,9 @@ pub fn validate_public_ipv4(raw: &str) -> Result<String, String> {
         || is_benchmark
         || is_ietf
     {
-        return Err(format!(
-            "La IP {ip} es local o reservada; solo se permiten direcciones IPv4 públicas."
+        return Err(trf!(
+            "The IP address {ip} is local or reserved; only public IPv4 addresses are allowed.",
+            ip
         ));
     }
     Ok(ip.to_string())
@@ -56,17 +61,18 @@ pub fn validate_public_ipv4(raw: &str) -> Result<String, String> {
 pub fn validate_tls_hostname(raw: &str) -> Result<String, String> {
     let host = raw.trim().to_ascii_lowercase();
     if host.len() < 3 || host.len() > MAX_DOMAIN_LEN {
-        return Err("El nombre de host TLS debe tener entre 3 y 253 caracteres.".into());
+        return Err(tr("The TLS hostname must have between 3 and 253 characters.").into());
     }
     if host.parse::<Ipv4Addr>().is_ok() || host.contains(':') {
-        return Err("Introduce un nombre de host TLS, no una dirección IP literal.".into());
+        return Err(tr("Enter a TLS hostname, not a literal IP address.").into());
     }
     if !host.contains('.') || host.starts_with('.') || host.ends_with('.') || host.contains("..") {
-        return Err(format!("«{host}» no es un nombre de host TLS válido."));
+        return Err(trf!("“{host}” is not a valid TLS hostname.", host));
     }
     if host == "localhost" || LOCAL_SUFFIXES.iter().any(|suf| host.ends_with(suf)) {
-        return Err(format!(
-            "El host «{host}» es local o interno; solo se permiten servidores públicos."
+        return Err(trf!(
+            "The host “{host}” is local or internal; only public servers are allowed.",
+            host
         ));
     }
     let labels: Vec<&str> = host.split('.').collect();
@@ -79,14 +85,15 @@ pub fn validate_tls_hostname(raw: &str) -> Result<String, String> {
                 .bytes()
                 .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
         {
-            return Err(format!(
-                "El host TLS «{host}» contiene caracteres no válidos."
+            return Err(trf!(
+                "The TLS host “{host}” contains invalid characters.",
+                host
             ));
         }
     }
     let tld = labels.last().copied().unwrap_or_default();
     if tld.len() < 2 || !tld.bytes().all(|b| b.is_ascii_lowercase()) {
-        return Err(format!("El TLD de «{host}» no es válido."));
+        return Err(trf!("The TLD of “{host}” is not valid.", host));
     }
     Ok(host)
 }
@@ -95,11 +102,12 @@ pub fn validate_tls_hostname(raw: &str) -> Result<String, String> {
 pub fn validate_public_https_url(raw: &str) -> Result<String, String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
-        return Err("La URL no puede estar vacía.".into());
+        return Err(tr("The URL cannot be empty.").into());
     }
     if trimmed.len() > MAX_URL_LEN {
-        return Err(format!(
-            "La URL supera el límite máximo de {MAX_URL_LEN} caracteres."
+        return Err(trf!(
+            "The URL exceeds the maximum of {max} characters.",
+            max = MAX_URL_LEN
         ));
     }
     if !trimmed.is_ascii()
@@ -107,27 +115,27 @@ pub fn validate_public_https_url(raw: &str) -> Result<String, String> {
         || trimmed.chars().any(|c| FORBIDDEN_URL_CHARS.contains(&c))
     {
         return Err(
-            "La URL contiene espacios o caracteres no permitidos para la configuración.".into(),
+            tr("The URL contains spaces or characters not allowed in the configuration.").into(),
         );
     }
     let Some(rest) = trimmed.strip_prefix("https://") else {
-        return Err("Solo se permiten URLs seguras que empiecen por https://.".into());
+        return Err(tr("Only secure URLs that start with https:// are allowed.").into());
     };
     let (authority, tail) = match rest.find(['/', '?']) {
         Some(idx) => (&rest[..idx], &rest[idx..]),
         None => (rest, ""),
     };
     if authority.contains('@') {
-        return Err("La URL no puede incluir credenciales de acceso.".into());
+        return Err(tr("The URL cannot include credentials.").into());
     }
     if authority.contains(':') {
         return Err(
-            "No se permiten puertos personalizados ni IPs literales en la URL HTTPS.".into(),
+            tr("Custom ports and literal IP addresses are not allowed in the HTTPS URL.").into(),
         );
     }
     let host = validate_tls_hostname(authority)?;
     if tail.starts_with('?') {
-        return Err("Incluye una ruta válida después del dominio (ej. /lista.txt).".into());
+        return Err(tr("Include a valid path after the domain (e.g. /list.txt).").into());
     }
     Ok(format!("https://{host}{tail}"))
 }
@@ -136,7 +144,7 @@ pub fn validate_public_https_url(raw: &str) -> Result<String, String> {
 pub fn validate_domain_entry(raw: &str) -> Result<String, String> {
     let domain = raw.trim().trim_end_matches('.').to_ascii_lowercase();
     if domain.len() < 3 || domain.len() > MAX_DOMAIN_LEN {
-        return Err("El dominio debe tener entre 3 y 253 caracteres.".into());
+        return Err(tr("The domain must have between 3 and 253 characters.").into());
     }
     if !domain.is_ascii()
         || domain
@@ -145,13 +153,16 @@ pub fn validate_domain_entry(raw: &str) -> Result<String, String> {
         || domain.contains('/')
         || domain.contains(':')
     {
-        return Err(format!("«{domain}» contiene caracteres no permitidos."));
+        return Err(trf!(
+            "“{domain}” contains characters that are not allowed.",
+            domain
+        ));
     }
     if domain.parse::<Ipv4Addr>().is_ok() {
-        return Err("Introduce un nombre de dominio, no una dirección IP.".into());
+        return Err(tr("Enter a domain name, not an IP address.").into());
     }
     if !domain.contains('.') || domain.starts_with('.') || domain.contains("..") {
-        return Err(format!("«{domain}» no es un nombre de dominio válido."));
+        return Err(trf!("“{domain}” is not a valid domain name.", domain));
     }
     let labels: Vec<&str> = domain.split('.').collect();
     for label in &labels {
@@ -163,12 +174,15 @@ pub fn validate_domain_entry(raw: &str) -> Result<String, String> {
                 .bytes()
                 .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
         {
-            return Err(format!("El dominio «{domain}» no es válido."));
+            return Err(trf!("The domain “{domain}” is not valid.", domain));
         }
     }
     let tld = labels.last().copied().unwrap_or_default();
     if tld.len() < 2 || !tld.bytes().all(|b| b.is_ascii_lowercase()) {
-        return Err(format!("El TLD del dominio «{domain}» no es válido."));
+        return Err(trf!(
+            "The TLD of the domain “{domain}” is not valid.",
+            domain
+        ));
     }
     Ok(domain)
 }
@@ -179,7 +193,7 @@ pub fn validate_dns_settings(settings: &DnsSettings) -> Result<(), String> {
         DnsUpstream::Curated { primary, secondary } => {
             if secondary == &Some(*primary) {
                 return Err(
-                    "El proveedor DNS secundario no puede ser el mismo que el principal.".into(),
+                    tr("The second DNS provider cannot be the same as the main one.").into(),
                 );
             }
         }
@@ -191,15 +205,13 @@ pub fn validate_dns_settings(settings: &DnsSettings) -> Result<(), String> {
                 validate_tls_hostname(host)?;
             }
             if custom.ipv4_addrs.len() > 2 {
-                return Err("Indica como máximo 2 direcciones IPv4 públicas.".into());
+                return Err(tr("Give at most 2 public IPv4 addresses.").into());
             }
             let mut seen_ips = BTreeSet::new();
             for ip in &custom.ipv4_addrs {
                 let norm = validate_public_ipv4(ip)?;
                 if !seen_ips.insert(norm) {
-                    return Err(
-                        "Las direcciones IPv4 del servidor personalizado están repetidas.".into(),
-                    );
+                    return Err(tr("The IPv4 addresses of the custom server are repeated.").into());
                 }
             }
             let has_doh = custom.doh_url.is_some();
@@ -208,7 +220,7 @@ pub fn validate_dns_settings(settings: &DnsSettings) -> Result<(), String> {
                 (DnsMode::DirectDot, _) => {
                     if !has_dot {
                         return Err(
-                            "El modo DoT directo con servidor personalizado requiere hostname TLS y al menos una IPv4 pública."
+                            tr("Direct DoT mode with a custom server requires a TLS hostname and at least one public IPv4 address.")
                                 .into(),
                         );
                     }
@@ -216,7 +228,7 @@ pub fn validate_dns_settings(settings: &DnsSettings) -> Result<(), String> {
                 (DnsMode::Blocky, DnsProtocol::DohAndDot) => {
                     if !has_doh || !has_dot {
                         return Err(
-                            "Con DoH + DoT y servidor personalizado debes indicar URL DoH HTTPS, hostname TLS y al menos una IPv4 pública."
+                            tr("With DoH + DoT and a custom server you must give an HTTPS DoH URL, a TLS hostname and at least one public IPv4 address.")
                                 .into(),
                         );
                     }
@@ -224,7 +236,7 @@ pub fn validate_dns_settings(settings: &DnsSettings) -> Result<(), String> {
                 (DnsMode::Blocky, DnsProtocol::DohOnly) => {
                     if !has_doh {
                         return Err(
-                            "Con Solo DoH y servidor personalizado debes indicar una URL DoH HTTPS pública."
+                            tr("With DoH only and a custom server you must give a public HTTPS DoH URL.")
                                 .into(),
                         );
                     }
@@ -232,7 +244,7 @@ pub fn validate_dns_settings(settings: &DnsSettings) -> Result<(), String> {
                 (DnsMode::Blocky, DnsProtocol::DotOnly) => {
                     if !has_dot {
                         return Err(
-                            "Con Solo DoT y servidor personalizado debes indicar hostname TLS y al menos una IPv4 pública."
+                            tr("With DoT only and a custom server you must give a TLS hostname and at least one public IPv4 address.")
                                 .into(),
                         );
                     }
@@ -243,41 +255,50 @@ pub fn validate_dns_settings(settings: &DnsSettings) -> Result<(), String> {
     }
 
     if settings.filtering.custom_lists.len() > MAX_CUSTOM_LISTS {
-        return Err(format!(
-            "Puedes configurar como máximo {MAX_CUSTOM_LISTS} listas HTTPS personalizadas."
+        return Err(trf!(
+            "You can set up at most {max} custom HTTPS lists.",
+            max = MAX_CUSTOM_LISTS
         ));
     }
     let mut seen_urls = BTreeSet::new();
     for url in &settings.filtering.custom_lists {
         let norm = validate_public_https_url(url)?;
         if !seen_urls.insert(norm) {
-            return Err(format!("La lista personalizada «{url}» está duplicada."));
+            return Err(trf!("The custom list “{url}” is repeated.", url));
         }
     }
 
     if settings.filtering.allowlist.len() > MAX_DOMAIN_ENTRIES {
-        return Err(format!(
-            "La lista de dominios permitidos no puede superar {MAX_DOMAIN_ENTRIES} entradas."
+        return Err(trf!(
+            "The list of allowed domains cannot exceed {max} entries.",
+            max = MAX_DOMAIN_ENTRIES
         ));
     }
     let mut seen_allow = BTreeSet::new();
     for dom in &settings.filtering.allowlist {
         let norm = validate_domain_entry(dom)?;
         if !seen_allow.insert(norm) {
-            return Err(format!("El dominio permitido «{dom}» está duplicado."));
+            return Err(trf!(
+                "The allowed domain “{domain}” is repeated.",
+                domain = dom
+            ));
         }
     }
 
     if settings.filtering.manual_denylist.len() > MAX_DOMAIN_ENTRIES {
-        return Err(format!(
-            "La lista de bloqueos manuales no puede superar {MAX_DOMAIN_ENTRIES} entradas."
+        return Err(trf!(
+            "The list of manual blocks cannot exceed {max} entries.",
+            max = MAX_DOMAIN_ENTRIES
         ));
     }
     let mut seen_deny = BTreeSet::new();
     for dom in &settings.filtering.manual_denylist {
         let norm = validate_domain_entry(dom)?;
         if !seen_deny.insert(norm) {
-            return Err(format!("El dominio bloqueado «{dom}» está duplicado."));
+            return Err(trf!(
+                "The blocked domain “{domain}” is repeated.",
+                domain = dom
+            ));
         }
     }
 

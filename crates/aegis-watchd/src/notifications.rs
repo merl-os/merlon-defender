@@ -1,4 +1,6 @@
 use crate::tray;
+use aegis_core::icons;
+use aegis_core::l10n::tr;
 use aegis_core::notices::{self, Notice};
 use aegis_core::sys::run_cmd;
 use std::os::unix::net::UnixDatagram;
@@ -40,11 +42,7 @@ fn record_with_meta(
 ) -> (Notice, bool) {
     let time = chrono::Local::now().timestamp_micros();
     let critical = urgency == "critical";
-    let review = critical
-        || matches!(
-            icon,
-            "security-medium" | "dialog-warning" | "changes-prevent"
-        );
+    let review = critical || matches!(icon, icons::WARNING | "dialog-warning" | "changes-prevent");
     let notice = Notice {
         title: notices::brief(title, 72),
         body: notices::brief(body.lines().next().unwrap_or_default(), 140),
@@ -204,7 +202,7 @@ pub(super) fn notify_full(
             "notify-send",
             &[
                 "-a",
-                "Aegis Watchdog",
+                tr("Security"),
                 "-u",
                 urgency,
                 "-i",
@@ -225,15 +223,15 @@ pub(super) fn notify_full(
             "notify-send",
             &[
                 "-a",
-                "Aegis Watchdog",
+                tr("Security"),
                 "-u",
                 &urgency,
                 "-i",
                 &icon,
                 "-A",
-                "default=Abrir en Aegis",
+                &format!("default={}", tr("Open Security")),
                 "-A",
-                "open=Ver detalles",
+                &format!("open={}", tr("See details")),
                 "--",
                 &title,
                 &body,

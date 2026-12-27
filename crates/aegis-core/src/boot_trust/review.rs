@@ -1,4 +1,5 @@
-use super::{Inventory, OPTIONS, UNKNOWN};
+use super::{Inventory, OPTIONS, UNKNOWN, shown};
+use crate::{l10n::tr, trf, trn};
 use std::collections::BTreeSet;
 
 /// Differences with the reference, split by whether a system update explains them.
@@ -20,13 +21,13 @@ const VERSION: &[&str] = &[
 
 fn label(key: &str) -> &str {
     match key {
-        "cmdline SHA256" => "línea de arranque",
-        "requested-packages" | "requested-local-packages" => "paquetes instalados",
-        "requested-base-removals" => "paquetes retirados",
-        "Taint" => "estado del kernel",
-        "origin" | "container-image-reference" | "bootc" => "origen del sistema",
-        "gpg-enabled" => "verificación de firmas",
-        _ => key.trim_end_matches(" SHA256"),
+        "cmdline SHA256" => tr("boot command line"),
+        "requested-packages" | "requested-local-packages" => tr("installed packages"),
+        "requested-base-removals" => tr("removed packages"),
+        "Taint" => tr("state of the kernel"),
+        "origin" | "container-image-reference" | "bootc" => tr("origin of the system"),
+        "gpg-enabled" => tr("signature verification"),
+        _ => shown(Some(key)).trim_end_matches(" SHA256"),
     }
 }
 
@@ -38,16 +39,12 @@ fn signer(value: &str) -> Option<(&str, &str)> {
 impl Inventory {
     pub fn review(&self, old: &Self) -> Review {
         let mut review = Review::default();
-        let field = |inventory: &Self, key: &str| {
-            inventory
-                .fields
-                .get(key)
-                .cloned()
-                .unwrap_or_else(|| "ausente".into())
-        };
+        fn field<'a>(inventory: &'a Inventory, key: &str) -> Option<&'a str> {
+            inventory.fields.get(key).map(String::as_str)
+        }
         let kernel_updated = field(old, "Kernel") != field(self, "Kernel");
         let same_options = old.fields.contains_key(OPTIONS)
-            && field(old, OPTIONS) != UNKNOWN
+            && field(old, OPTIONS) != Some(UNKNOWN)
             && field(old, OPTIONS) == field(self, OPTIONS);
 
         let keys: BTreeSet<_> = old.fields.keys().chain(self.fields.keys()).collect();
@@ -57,8 +54,9 @@ impl Inventory {
             if before == after || (key == OPTIONS && !old.fields.contains_key(OPTIONS)) {
                 continue;
             }
-            let text = format!("{key} · {before} → {after}");
-            let explained = after != UNKNOWN
+            let name = shown(Some(key));
+            let text = format!("{name} · {} → {}", shown(before), shown(after));
+            let explained = after != Some(UNKNOWN)
                 && (VERSION.contains(&key.as_str()) || (key == "cmdline SHA256" && same_options));
             if explained {
                 review.update.push(text);
@@ -81,10 +79,15 @@ impl Inventory {
             if trusted {
                 explained += 1;
             } else {
-                let before = old.modules.get(name).map_or("ausente", String::as_str);
+                let before = shown(old.modules.get(name).map(String::as_str));
                 review.pending.push((
-                    format!("módulo {name}"),
-                    format!("Módulo {name} · {before} → {value}"),
+                    trf!("module {name}", name),
+                    trf!(
+                        "Module {name} · {before} → {after}",
+                        name,
+                        before,
+                        after = shown(Some(value))
+                    ),
                 ));
             }
         }
@@ -94,16 +97,19 @@ impl Inventory {
             .keys()
             .filter(|name| !self.modules.contains_key(*name))
             .count();
-        for (count, text) in [
-            (
+        if explained > 0 {
+            review.update.push(trn!(
                 explained,
-                "módulos nuevos o renovados de un firmante conocido",
-            ),
-            (unloaded, "módulos de la referencia sin cargar"),
-        ] {
-            if count > 0 {
-                review.update.push(format!("{count} {text}"));
-            }
+                "1 new or renewed module from a known signer",
+                "{n} new or renewed modules from a known signer"
+            ));
+        }
+        if unloaded > 0 {
+            review.update.push(trn!(
+                unloaded,
+                "1 module of the reference not loaded",
+                "{n} modules of the reference not loaded"
+            ));
         }
         review
     }
@@ -112,6 +118,7 @@ impl Inventory {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::boot_trust::UNSIGNED;
 
     const FEDORA: &str = "Fedora kernel signing key";
 
@@ -147,7 +154,12 @@ mod tests {
         let review = new.review(&old);
         assert_eq!(review.pending, []);
         assert!(review.update.iter().any(|t| t == "Kernel · 7.3.9 → 7.3.10"));
-        assert!(review.update.iter().any(|t| t.starts_with("2 módulos")));
+        assert!(
+            review
+                .update
+                .iter()
+                .any(|t| t.starts_with("2 new or renewed modules"))
+        );
         assert_eq!(old.review(&old), Review::default());
     }
 
@@ -158,17 +170,16 @@ mod tests {
         new.fields.insert("db SHA256".into(), "bb".into());
         new.fields
             .insert(OPTIONS.into(), "slab_nomerge init=/bin/sh".into());
-        new.modules
-            .insert("rootkit".into(), "sin firmante declarado".into());
+        new.modules.insert("rootkit".into(), UNSIGNED.into());
         new.modules.insert("other".into(), "stranger [07]".into());
         assert_eq!(
             pending(&new, &old),
             [
-                OPTIONS,
-                "línea de arranque",
+                "Boot options",
+                "boot command line",
                 "db",
-                "módulo other",
-                "módulo rootkit"
+                "module other",
+                "module rootkit"
             ]
         );
     }
@@ -176,7 +187,7 @@ mod tests {
     #[test]
     fn a_new_signing_key_needs_a_new_kernel() {
         let old = inventory("7.3.9", "01");
-        assert_eq!(pending(&inventory("7.3.9", "02"), &old), ["módulo ext4"]);
+        assert_eq!(pending(&inventory("7.3.9", "02"), &old), ["module ext4"]);
     }
 
     #[test]
@@ -185,7 +196,7 @@ mod tests {
         old.fields.remove(OPTIONS);
         assert_eq!(
             pending(&inventory("7.3.10", "02"), &old),
-            ["línea de arranque"]
+            ["boot command line"]
         );
         // The field that they lack is not a change by itself.
         let same = inventory("7.3.9", "01");

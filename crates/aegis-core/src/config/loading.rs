@@ -1,5 +1,6 @@
 use super::{AegisConfig, MAX_MOUNT_ARTIFACT_MAX_BYTES, VaultMountIgnoreRule};
 use crate::env::SystemEnv;
+use crate::{l10n::tr, trf};
 use serde::Serialize;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -47,7 +48,7 @@ impl AegisConfig {
                     }
                     report.issue(
                         &path,
-                        "No se pudo leer el archivo. Se conserva la configuración anterior.",
+                        tr("The file could not be read. The previous configuration is kept."),
                     );
                 }
             }
@@ -57,53 +58,53 @@ impl AegisConfig {
 
     fn validate(&self) -> Result<(), &'static str> {
         if self.refresh_interval_secs == 0 {
-            return Err("refresh_interval_secs debe ser mayor que cero");
+            return Err(tr("refresh_interval_secs must be greater than zero"));
         }
         if self.warp_endpoint_port == 0 {
-            return Err("warp_endpoint_port debe estar entre 1 y 65535");
+            return Err(tr("warp_endpoint_port must be between 1 and 65535"));
         }
         if self.distro_name.trim().is_empty() || self.distro_name.chars().any(|c| c.is_control()) {
-            return Err("distro_name no es válido");
+            return Err(tr("distro_name is not valid"));
         }
         if self
             .blocky_api_addr
             .parse::<std::net::SocketAddr>()
             .is_err()
         {
-            return Err("blocky_api_addr debe tener formato IP:puerto válido");
+            return Err(tr("blocky_api_addr must have a valid IP:port format"));
         }
         if self
             .blocky_dns_server
             .parse::<std::net::SocketAddr>()
             .is_err()
         {
-            return Err("blocky_dns_server debe tener formato IP:puerto válido");
+            return Err(tr("blocky_dns_server must have a valid IP:port format"));
         }
         if self.warp_endpoint_ip.parse::<std::net::IpAddr>().is_err() {
-            return Err("warp_endpoint_ip debe ser una dirección IP válida");
+            return Err(tr("warp_endpoint_ip must be a valid IP address"));
         }
         if !is_valid_ifname(&self.warp_interface) {
-            return Err(
-                "warp_interface debe ser un nombre de interfaz válido (1-15 caracteres ASCII)",
-            );
+            return Err(tr(
+                "warp_interface must be a valid interface name (1-15 ASCII characters)",
+            ));
         }
         if !is_valid_slice_name(&self.bypass_slice) {
-            return Err("bypass_slice debe ser un nombre de unidad .slice válido");
+            return Err(tr("bypass_slice must be a valid .slice unit name"));
         }
         if !is_valid_token(&self.expected_firewall_zone) {
-            return Err("expected_firewall_zone no es válido");
+            return Err(tr("expected_firewall_zone is not valid"));
         }
         if !matches!(self.expected_opensnitch_default.as_str(), "deny" | "allow") {
-            return Err("expected_opensnitch_default debe ser 'deny' o 'allow'");
+            return Err(tr("expected_opensnitch_default must be 'deny' or 'allow'"));
         }
         if self
             .vault_monitor_json
             .as_deref()
             .is_some_and(|s| s.trim().is_empty() || s.chars().any(|c| c.is_control()))
         {
-            return Err(
-                "vault_monitor_json no puede estar vacío ni contener caracteres de control",
-            );
+            return Err(tr(
+                "vault_monitor_json cannot be empty or contain control characters",
+            ));
         }
         for rule in &self.vault_mount_ignore_rules {
             validate_mount_ignore_rule(rule)?;
@@ -114,18 +115,22 @@ impl AegisConfig {
 
 fn validate_mount_ignore_rule(rule: &VaultMountIgnoreRule) -> Result<(), &'static str> {
     if rule.name.len() > 64 || rule.name.chars().any(char::is_control) {
-        return Err("vault_mount_ignore_rules.name no es válido");
+        return Err(tr("vault_mount_ignore_rules.name is not valid"));
     }
     if rule.app_ids.is_empty() {
-        return Err("vault_mount_ignore_rules.app_ids no puede estar vacío");
+        return Err(tr("vault_mount_ignore_rules.app_ids cannot be empty"));
     }
     for id in &rule.app_ids {
         if id != "*" && crate::vault_manager::validate_flatpak_id(id).is_err() {
-            return Err("vault_mount_ignore_rules.app_ids contiene un ID de Flatpak no válido");
+            return Err(tr(
+                "vault_mount_ignore_rules.app_ids contains a Flatpak ID that is not valid",
+            ));
         }
     }
     if !is_valid_relative_file_path(&rule.relative_path) {
-        return Err("vault_mount_ignore_rules.relative_path debe ser una ruta relativa segura");
+        return Err(tr(
+            "vault_mount_ignore_rules.relative_path must be a safe relative path",
+        ));
     }
     if rule.content_markers.len() > 16
         || rule
@@ -133,10 +138,12 @@ fn validate_mount_ignore_rule(rule: &VaultMountIgnoreRule) -> Result<(), &'stati
             .iter()
             .any(|m| m.is_empty() || m.len() > 256 || m.chars().any(char::is_control))
     {
-        return Err("vault_mount_ignore_rules.content_markers no es válido");
+        return Err(tr("vault_mount_ignore_rules.content_markers is not valid"));
     }
     if rule.max_bytes == 0 || rule.max_bytes > MAX_MOUNT_ARTIFACT_MAX_BYTES {
-        return Err("vault_mount_ignore_rules.max_bytes debe estar entre 1 y 1048576");
+        return Err(tr(
+            "vault_mount_ignore_rules.max_bytes must be between 1 and 1048576",
+        ));
     }
     Ok(())
 }
@@ -206,12 +213,12 @@ impl ConfigReport {
                             .filter(|&&b| b == b'\n')
                             .count()
                             + 1;
-                        format!(" en la línea {line}")
+                        trf!(" on line {line}", line)
                     })
                     .unwrap_or_default();
                 self.issue(
                     path,
-                    format!("TOML inválido{location}. Se omite el archivo."),
+                    trf!("Invalid TOML{location}. The file is skipped.", location),
                 );
                 return;
             }
@@ -221,7 +228,7 @@ impl ConfigReport {
         let mut merged = match toml::Table::try_from(&self.config) {
             Ok(table) => table,
             Err(_) => {
-                self.issue(path, "No se pudo combinar la configuración.");
+                self.issue(path, tr("The configuration could not be combined."));
                 return;
             }
         };
@@ -230,7 +237,10 @@ impl ConfigReport {
             if !merged.contains_key(&key) && key != "vault_monitor_json" {
                 self.issue(
                     path,
-                    format!("Clave desconocida {key:?}. Se ignora la clave."),
+                    trf!(
+                        "Unknown key {key}. The key is ignored.",
+                        key = format_args!("{key:?}")
+                    ),
                 );
                 continue;
             }
@@ -247,17 +257,17 @@ impl ConfigReport {
                     if parsed.is_err() {
                         self.issue(
                             path,
-                            format!("Tipo o rango incorrecto para {key}. Se omite el archivo."),
+                            trf!("Wrong type or range for {key}. The file is skipped.", key),
                         );
                         return;
                     }
                 }
-                self.issue(path, "No se pudo interpretar la configuración.");
+                self.issue(path, tr("The configuration could not be read."));
                 return;
             }
         };
         if let Err(message) = candidate.validate() {
-            self.issue(path, format!("{message}. Se omite el archivo."));
+            self.issue(path, trf!("{message}. The file is skipped.", message));
             return;
         }
         self.config = candidate;

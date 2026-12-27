@@ -5,7 +5,6 @@ FROM registry.fedoraproject.org/fedora:45
 RUN dnf install -y \
     rust cargo rustfmt clippy \
     gcc gcc-c++ make pkgconf-pkg-config git \
-    gtk4-devel libadwaita-devel \
     openssl-devel libxkbcommon-devel libxkbcommon-x11-devel \
     wayland-devel libxcb-devel vulkan-loader-devel \
     gocryptfs fuse3 \
@@ -14,6 +13,15 @@ RUN dnf install -y \
 # System packages (scripts/package.sh)
 RUN dnf install -y --setopt=install_weak_deps=False \
     rpm-build rpmlint desktop-file-utils systemd-rpm-macros \
+    && dnf clean all
+
+# The Qt interface (ui/): the same as in ../merlon-taskmanager
+RUN dnf install -y --setopt=install_weak_deps=False \
+    cmake ninja-build extra-cmake-modules gettext clang-tools-extra dbus-daemon \
+    qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtsvg \
+    kf6-kcoreaddons-devel kf6-kconfig-devel kf6-ki18n-devel kf6-kirigami-devel \
+    kf6-kdbusaddons-devel kf6-kiconthemes-devel kf6-kcrash-devel kf6-kwindowsystem-devel \
+    kf6-qqc2-desktop-style breeze-icon-theme google-noto-sans-fonts \
     && dnf clean all
 
 # Dedicated cargo cache inside container volume (separate from host ~/.cargo)

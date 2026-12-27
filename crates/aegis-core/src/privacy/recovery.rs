@@ -1,5 +1,6 @@
 //! Single-step undo for the user's privacy timers.
 use super::PrivacyConfig;
+use crate::l10n::tr;
 use crate::local_file::replace;
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -24,7 +25,7 @@ pub fn apply(change: Change) -> Result<()> {
     let home = std::env::var_os("HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
-        .context("HOME no disponible")?;
+        .context(tr("HOME not available"))?;
     apply_in(&home.join(".config/aegis"), change)
 }
 
@@ -39,7 +40,7 @@ fn apply_in(dir: &Path, change: Change) -> Result<()> {
     let backup = dir.join("privacy.undo.json");
     ensure!(
         !path.is_symlink() && !backup.is_symlink(),
-        "Se requiere un archivo local normal"
+        tr("A normal local file is required")
     );
     let previous = match fs::read_to_string(&path) {
         Ok(text) => Some(text),
@@ -48,11 +49,11 @@ fn apply_in(dir: &Path, change: Change) -> Result<()> {
     };
 
     if matches!(change, Change::Undo) {
-        let data = fs::read(&backup).context("No se encontró una copia de privacidad")?;
+        let data = fs::read(&backup).context(tr("No privacy copy was found"))?;
         let saved: Backup = serde_json::from_slice(&data)?;
         ensure!(
             previous.as_ref() == Some(&saved.applied),
-            "Las preferencias cambiaron después de la operación. Se conservan los cambios actuales."
+            tr("The preferences changed after the operation. The current changes are kept.")
         );
         if let Some(text) = saved.previous {
             toml::from_str::<PrivacyConfig>(&text)?;

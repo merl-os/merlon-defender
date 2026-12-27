@@ -1,5 +1,6 @@
 use crate::config::AegisConfig;
 use crate::env::SystemEnv;
+use crate::l10n::tr;
 use crate::model::{
     ActionOutcome, ActionSpec, CheckResult, DistroKind, InboundFirewall, PlatformInfo, ShieldReport,
 };
@@ -246,10 +247,7 @@ impl Shield for FirewallsShield {
 
         // 2. OpenSnitch daemon + UI
         let os_daemon = env.service_is_active("opensnitch.service", false);
-        let os_ui = env
-            .run_cmd("pgrep", &["-f", "opensnitch-ui"])
-            .map(|o| o.success)
-            .unwrap_or(false);
+        let os_ui = env.process_runs("opensnitch-ui");
         let rules_count = env
             .list_dir(Path::new("/etc/opensnitchd/rules"))
             .map(|v| v.len())
@@ -354,7 +352,7 @@ impl Shield for FirewallsShield {
                         "WARP outer UDP ({}:{}/udp) is NOT excluded in system-fw.json — deny mode will drop WARP handshakes",
                         cfg.warp_endpoint_ip, cfg.warp_endpoint_port
                     ),
-                    "Revisa la exclusión del tráfico UDP de WARP en system-fw.json con el administrador del sistema.",
+                    tr("Check with the system administrator that system-fw.json excludes the UDP traffic of WARP."),
                     20,
                 ));
             }

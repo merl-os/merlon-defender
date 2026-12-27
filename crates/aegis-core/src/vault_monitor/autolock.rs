@@ -1,5 +1,6 @@
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;
+use crate::{l10n::tr, trf};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -136,15 +137,18 @@ pub fn toggle_autolock_with_env(env: &dyn SystemEnv) -> ActionOutcome {
             action_id: "vault-toggle-autolock".into(),
             success: true,
             message: if cfg.autolock_enabled {
-                "Autocierre de bóvedas ACTIVADO.".into()
+                tr("Automatic closing of vaults turned ON.").into()
             } else {
-                "Autocierre de bóvedas PAUSADO.".into()
+                tr("Automatic closing of vaults PAUSED.").into()
             },
         },
         Err(e) => ActionOutcome {
             action_id: "vault-toggle-autolock".into(),
             success: false,
-            message: format!("Error guardando configuración de autocierre: {e}"),
+            message: trf!(
+                "The configuration of automatic closing could not be saved: {error}",
+                error = e
+            ),
         },
     }
 }

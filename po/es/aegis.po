@@ -1,0 +1,3189 @@
+# Spanish translation of Security.
+msgid ""
+msgstr ""
+"Language: es\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Firewall"
+msgstr "Cortafuegos"
+
+msgid "DNS and filtering"
+msgstr "DNS y filtrado"
+
+msgid "Vaults"
+msgstr "Bóvedas"
+
+msgid "Real-time protection"
+msgstr "Protección en tiempo real"
+
+msgid "System"
+msgstr "Sistema"
+
+msgid "Services"
+msgstr "Servicios"
+
+msgid "Activity and alerts"
+msgstr "Actividad y alertas"
+
+msgid "Security"
+msgstr "Seguridad"
+
+msgid "See details"
+msgstr "Ver detalles"
+
+msgid "Cancel"
+msgstr "Cancelar"
+
+msgid "Allowed domains (allowlist)"
+msgstr "Dominios permitidos (allowlist)"
+
+msgid "Protection against DNS leaks"
+msgstr "Protección contra fugas DNS"
+
+msgid "Off"
+msgstr "Desactivado"
+
+msgid "Mode"
+msgstr "Modo"
+
+msgid "Exceptions"
+msgstr "Excepciones"
+
+msgid "Password wallet"
+msgstr "Cartera de contraseñas"
+
+msgid "Automatic startup"
+msgstr "Inicio automático"
+
+msgid "Hardware security (fwupd HSI)"
+msgstr "Seguridad de hardware (fwupd HSI)"
+
+msgid "OpenSnitch firewall"
+msgstr "Cortafuegos OpenSnitch"
+
+msgid "Strict"
+msgstr "Estricto"
+
+msgid "Keys restored · {n}. If you used the desktop keyring, link it again."
+msgstr "Claves restauradas · {n}. Si usabas el llavero del escritorio, vuelve a vincularlo."
+
+msgid "Current master key"
+msgstr "Clave maestra actual"
+
+msgid "Recovery password"
+msgstr "Contraseña de recuperación"
+
+msgid "New master key"
+msgstr "Nueva clave maestra"
+
+msgid "Master key"
+msgstr "Clave maestra"
+
+msgid "Encrypt application"
+msgstr "Cifrar aplicación"
+
+msgid "Set up"
+msgstr "Configurada"
+
+msgid "Choose a master key to protect the individual keys of your vaults."
+msgstr "Elige una clave maestra para proteger las claves individuales de tus bóvedas."
+
+msgid "Enter the master key."
+msgstr "Introduce la clave maestra."
+
+msgid "VPN and exceptions"
+msgstr "VPN y excepciones"
+
+msgid "Incomplete evaluation"
+msgstr "Evaluación incompleta"
+
+msgid "Security · Tetragon log"
+msgstr "Seguridad · Registro de Tetragon"
+
+msgid "Security cannot read the Tetragon events. Check the service and the permissions of the log."
+msgstr "Seguridad no puede leer los eventos de Tetragon. Revisa el servicio y los permisos del registro."
+
+msgid "\nTetragon reported that it ended the process."
+msgstr "\nTetragon indicó que terminó el proceso."
+
+msgid "\nEvent recorded by Tetragon."
+msgstr "\nEvento registrado por Tetragon."
+
+msgid "New: {names}"
+msgstr "Nuevos: {names}"
+
+msgid "Changed: {names}"
+msgstr "Modificados: {names}"
+
+msgid "Changes in startup files or executables"
+msgstr "Cambios en archivos de inicio o ejecutables"
+
+msgid "Security · Boot integrity"
+msgstr "Seguridad · Integridad del arranque"
+
+msgid "The local reference cannot be read."
+msgstr "No se puede leer la referencia local."
+
+msgid "Check whether you expected these changes: {names}"
+msgstr "Revisa si esperabas estos cambios: {names}"
+
+msgid " and {more} more"
+msgstr " y {more} más"
+
+msgid ".\n\nTo review"
+msgstr ".\n\nPor revisar"
+
+msgid "\n\nFrom the system update"
+msgstr "\n\nPor la actualización del sistema"
+
+msgid "Applying a change: {reason}…"
+msgstr "Aplicando cambio: {reason}…"
+
+msgid "Starting the system ({seconds}s)…"
+msgstr "Iniciando sistema ({seconds}s)…"
+
+msgid "Starting the system services…"
+msgstr "Iniciando servicios del sistema…"
+
+msgid "Bluetooth turned off automatically"
+msgstr "Bluetooth apagado automáticamente"
+
+msgid "No connected devices for {minutes} min. Turn it on when you need it."
+msgstr "Sin dispositivos conectados durante {minutes} min. Enciéndelo bajo demanda cuando lo necesites."
+
+msgid "Vault “{name}” closed automatically"
+msgstr "Bóveda «{name}» cerrada automáticamente"
+
+msgid "All the applications that used the vault were closed."
+msgstr "Se cerraron todas las aplicaciones que accedían a la bóveda."
+
+msgid "{summary}\n\nCheck: {label} ({id})"
+msgstr "{summary}\n\nComprobación: {label} ({id})"
+
+msgid "\nTechnical detail: {detail}"
+msgstr "\nDetalle técnico: {detail}"
+
+msgid "\nSuggestion: {suggestion}"
+msgstr "\nSugerencia: {suggestion}"
+
+msgid "Critical risk in {area} · {label}"
+msgstr "Riesgo crítico en {area} · {label}"
+
+msgid "Warning in {area} · {label}"
+msgstr "Aviso en {area} · {label}"
+
+msgid "Recovered · {area} · {label}"
+msgstr "Recuperado · {area} · {label}"
+
+msgid "The check “{label}” is OK again.\n\nCheck: {label} ({id})\nCurrent status: {detail}"
+msgstr "La comprobación «{label}» volvió a OK.\n\nComprobación: {label} ({id})\nEstado actual: {detail}"
+
+msgid "Not fully checked"
+msgstr "Sin evaluación completa"
+
+msgid "Security · {label} · Not verified: {incomplete}"
+msgstr "Seguridad · {label} · Sin verificar: {incomplete}"
+
+msgid "Security · {label}"
+msgstr "Seguridad · {label}"
+
+msgid "Vaults closed"
+msgstr "Bóvedas cerradas"
+
+msgid "Critical attention required · {vaults}"
+msgstr "Atención crítica requerida · {vaults}"
+
+msgid "Pending warnings · {vaults}"
+msgstr "Avisos pendientes · {vaults}"
+
+msgid "Incomplete audit · {vaults}"
+msgstr "Auditoría incompleta · {vaults}"
+
+msgid "System protected · {vaults}"
+msgstr "Sistema protegido · {vaults}"
+
+msgid "{title} · EDR alerts: {alerts}"
+msgstr "{title} · Alertas EDR: {alerts}"
+
+msgid "Security · {status}"
+msgstr "Seguridad · {status}"
+
+msgid "Clear the clipboard now (auto {seconds}s)"
+msgstr "Limpiar portapapeles ahora (auto {seconds}s)"
+
+msgid "Clear the clipboard now"
+msgstr "Limpiar portapapeles ahora"
+
+msgid "Encrypted vaults (all closed)"
+msgstr "Bóvedas cifradas (todas cerradas)"
+
+msgid "Automatic closing of vaults: on (pause)"
+msgstr "Cierre automático de bóvedas: activado (pausar)"
+
+msgid "Automatic closing of vaults: paused (turn on)"
+msgstr "Cierre automático de bóvedas: pausado (activar)"
+
+msgid "Open Security"
+msgstr "Abrir Seguridad"
+
+msgid "System · Services"
+msgstr "Sistema · Servicios"
+
+msgid "System · Firmware and BIOS"
+msgstr "Sistema · Firmware y BIOS"
+
+msgid "Close all vaults now"
+msgstr "Cerrar todas las bóvedas ahora"
+
+msgid "Turn Bluetooth off"
+msgstr "Apagar Bluetooth"
+
+msgid "Turn Bluetooth on"
+msgstr "Encender Bluetooth"
+
+msgid "Security · Vaults"
+msgstr "Seguridad · Bóvedas"
+
+msgid "Opened: {opened}. Pending: {skipped}. Check the link and the mount point."
+msgstr "Abiertas: {opened}. Pendientes: {skipped}. Revisa la vinculación y el punto de montaje."
+
+msgid "System update ready to apply"
+msgstr "Actualización del sistema lista para aplicar"
+
+msgid "Fedora Atomic has prepared version {version}. Restart whenever you want to apply it."
+msgstr "Fedora Atomic dejó preparada la versión {version}. Reinicia cuando quieras para aplicarla."
+
+msgid " (+{more} more)"
+msgstr " (+{more} más)"
+
+msgid "Restart your applications to use the new NVIDIA driver."
+msgstr "Reinicia tus aplicaciones para usar el nuevo controlador NVIDIA."
+
+msgid "Restart the open applications to use the new version."
+msgstr "Reinicia las aplicaciones abiertas para usar la nueva versión."
+
+msgid "Flatpak applications updated"
+msgstr "Aplicaciones Flatpak actualizadas"
+
+msgid "NVIDIA driver updated"
+msgstr "Controlador NVIDIA actualizado"
+
+msgid "Restart your Flatpak applications to turn graphics acceleration on.\n{runtime}"
+msgstr "Reinicia tus aplicaciones Flatpak para activar la aceleración gráfica.\n{runtime}"
+
+msgid "The NVIDIA driver of Flatpak does not match"
+msgstr "El controlador NVIDIA de Flatpak no coincide"
+
+msgid "Security will try to update the Flatpak driver in the background.\nSystem: {version} · Missing {runtime}"
+msgstr "Seguridad intentará actualizar el controlador de Flatpak en segundo plano.\nSistema: {version} · Falta {runtime}"
+
+msgid "Blocky has been updated"
+msgstr "Blocky se ha actualizado"
+
+msgid "Podman updated the DNS filtering service."
+msgstr "Podman actualizó el servicio de filtrado DNS."
+
+msgid "Protect {app}?"
+msgstr "¿Proteger {app}?"
+
+msgid "{app} keeps its data unencrypted. You can create a vault.\n{id}"
+msgstr "{app} guarda sus datos sin cifrar. Puedes crear una bóveda.\n{id}"
+
+msgid "Vault created"
+msgstr "Bóveda creada"
+
+msgid "The vault could not be created"
+msgstr "No se pudo crear la bóveda"
+
+msgid "Reminder turned off"
+msgstr "Recordatorio desactivado"
+
+msgid "We will not suggest encrypting {app} again."
+msgstr "No volveremos a sugerir el cifrado de {app}."
+
+msgid "Encrypted vaults (1 open)"
+msgid_plural "Encrypted vaults ({n} open)"
+msgstr[0] "Bóvedas cifradas (1 abierta)"
+msgstr[1] "Bóvedas cifradas ({n} abiertas)"
+
+msgid "1 open vault: {names}"
+msgid_plural "{n} open vaults: {names}"
+msgstr[0] "1 bóveda abierta: {names}"
+msgstr[1] "{n} bóvedas abiertas: {names}"
+
+msgid "⚠ 1 active EDR alert"
+msgid_plural "⚠ {n} active EDR alerts"
+msgstr[0] "⚠ 1 alerta EDR activa"
+msgstr[1] "⚠ {n} alertas EDR activas"
+
+msgid "Do not remind me again"
+msgstr "No volver a recordar"
+
+msgid "No active applications · automatic closing in {s}s"
+msgstr "Sin aplicaciones activas · cierre automático en {s}s"
+
+msgid "No active applications · automatic closing paused"
+msgstr "Sin aplicaciones activas · autocierre en pausa"
+
+msgid "Vault “{name}” open (inactive)"
+msgstr "Bóveda «{name}» abierta (inactiva)"
+
+msgid "Vault “{name}”: {app} using files"
+msgstr "Bóveda «{name}»: {app} usando archivos"
+
+msgid "Error in the Blocky DNS proxy"
+msgstr "Error en el proxy DNS Blocky"
+
+msgid "Warning from the Blocky DNS proxy"
+msgstr "Aviso del proxy DNS Blocky"
+
+msgid "Blocked by list: {list}"
+msgstr "Bloqueado por lista: {list}"
+
+msgid "Blocked by the DNS filter"
+msgstr "Bloqueado por filtro DNS"
+
+msgid "Queued alerts sent: {n}"
+msgstr "Alertas en cola enviadas: {n}"
+
+msgid "The OpenSnitch window connected to the service"
+msgstr "La ventana de OpenSnitch se conectó al servicio"
+
+msgid "OpenSnitch window connected"
+msgstr "Ventana de OpenSnitch conectada"
+
+msgid "unnamed rule"
+msgstr "regla sin nombre"
+
+msgid "Rule “{name}” without a creation date"
+msgstr "Regla «{name}» sin fecha de creación"
+
+msgid "OpenSnitch used the current time when loading this rule (harmless internal warning)"
+msgstr "OpenSnitch usó la hora actual al cargar esta regla (aviso interno inofensivo)"
+
+msgid "Rule date adjusted automatically"
+msgstr "Fecha de regla ajustada automáticamente"
+
+msgid "OpenSnitch replaced an empty date with the current time (internal warning)"
+msgstr "OpenSnitch sustituyó una fecha vacía por la hora actual (aviso interno)"
+
+msgid "Error in the OpenSnitch firewall"
+msgstr "Error del cortafuegos OpenSnitch"
+
+msgid "Warning from the OpenSnitch firewall"
+msgstr "Aviso del cortafuegos OpenSnitch"
+
+msgid "Firewall rule"
+msgstr "Regla de cortafuegos"
+
+msgid "Condition recorded by OpenSnitch"
+msgstr "Condición registrada por OpenSnitch"
+
+msgid "Give a single operation"
+msgstr "Indica una sola operación"
+
+msgid "boot command line"
+msgstr "línea de arranque"
+
+msgid "state of the kernel"
+msgstr "estado del kernel"
+
+msgid "origin of the system"
+msgstr "origen del sistema"
+
+msgid "signature verification"
+msgstr "verificación de firmas"
+
+msgid "module {name}"
+msgstr "módulo {name}"
+
+msgid "Module {name} · {before} → {after}"
+msgstr "Módulo {name} · {before} → {after}"
+
+msgid "Boot options"
+msgstr "Opciones de arranque"
+
+msgid "no declared signer"
+msgstr "sin firmante declarado"
+
+msgid "The file could not be read. The previous configuration is kept."
+msgstr "No se pudo leer el archivo. Se conserva la configuración anterior."
+
+msgid "refresh_interval_secs must be greater than zero"
+msgstr "refresh_interval_secs debe ser mayor que cero"
+
+msgid "warp_endpoint_port must be between 1 and 65535"
+msgstr "warp_endpoint_port debe estar entre 1 y 65535"
+
+msgid "distro_name is not valid"
+msgstr "distro_name no es válido"
+
+msgid "blocky_api_addr must have a valid IP:port format"
+msgstr "blocky_api_addr debe tener formato IP:puerto válido"
+
+msgid "blocky_dns_server must have a valid IP:port format"
+msgstr "blocky_dns_server debe tener formato IP:puerto válido"
+
+msgid "warp_endpoint_ip must be a valid IP address"
+msgstr "warp_endpoint_ip debe ser una dirección IP válida"
+
+msgid "warp_interface must be a valid interface name (1-15 ASCII characters)"
+msgstr "warp_interface debe ser un nombre de interfaz válido (1-15 caracteres ASCII)"
+
+msgid "bypass_slice must be a valid .slice unit name"
+msgstr "bypass_slice debe ser un nombre de unidad .slice válido"
+
+msgid "expected_firewall_zone is not valid"
+msgstr "expected_firewall_zone no es válido"
+
+msgid "expected_opensnitch_default must be 'deny' or 'allow'"
+msgstr "expected_opensnitch_default debe ser 'deny' o 'allow'"
+
+msgid "vault_monitor_json cannot be empty or contain control characters"
+msgstr "vault_monitor_json no puede estar vacío ni contener caracteres de control"
+
+msgid "vault_mount_ignore_rules.name is not valid"
+msgstr "vault_mount_ignore_rules.name no es válido"
+
+msgid "vault_mount_ignore_rules.app_ids cannot be empty"
+msgstr "vault_mount_ignore_rules.app_ids no puede estar vacío"
+
+msgid "vault_mount_ignore_rules.app_ids contains a Flatpak ID that is not valid"
+msgstr "vault_mount_ignore_rules.app_ids contiene un ID de Flatpak no válido"
+
+msgid "vault_mount_ignore_rules.relative_path must be a safe relative path"
+msgstr "vault_mount_ignore_rules.relative_path debe ser una ruta relativa segura"
+
+msgid "vault_mount_ignore_rules.content_markers is not valid"
+msgstr "vault_mount_ignore_rules.content_markers no es válido"
+
+msgid "vault_mount_ignore_rules.max_bytes must be between 1 and 1048576"
+msgstr "vault_mount_ignore_rules.max_bytes debe estar entre 1 y 1048576"
+
+msgid " on line {line}"
+msgstr " en la línea {line}"
+
+msgid "Invalid TOML{location}. The file is skipped."
+msgstr "TOML inválido{location}. Se omite el archivo."
+
+msgid "The configuration could not be combined."
+msgstr "No se pudo combinar la configuración."
+
+msgid "Unknown key {key}. The key is ignored."
+msgstr "Clave desconocida {key}. Se ignora la clave."
+
+msgid "Wrong type or range for {key}. The file is skipped."
+msgstr "Tipo o rango incorrecto para {key}. Se omite el archivo."
+
+msgid "The configuration could not be read."
+msgstr "No se pudo interpretar la configuración."
+
+msgid "{message}. The file is skipped."
+msgstr "{message}. Se omite el archivo."
+
+msgid "The domain “{domain}” was already in the allowlist."
+msgstr "El dominio «{domain}» ya estaba en la lista de permitidos."
+
+msgid "Domain “{domain}” added to the allowed ones, and lists reloaded."
+msgstr "Dominio «{domain}» añadido a permitidos y listas recargadas."
+
+msgid "Applying the DNS filtering in Blocky"
+msgstr "Aplicando filtrado DNS en Blocky"
+
+msgid "Updating the list of allowed domains"
+msgstr "Actualizando lista de dominios permitidos"
+
+msgid "Applying the DNS configuration ({mode})"
+msgstr "Aplicando configuración DNS ({mode})"
+
+msgid "List of allowed domains updated."
+msgstr "Lista de dominios permitidos actualizada."
+
+msgid "DNS resolution updated · {mode} · {provider} · {protocol}."
+msgstr "Resolución DNS actualizada · {mode} · {provider} · {protocol}."
+
+msgid "Change cancelled. The previous configuration is kept."
+msgstr "Cambio cancelado. Se mantiene la configuración anterior."
+
+msgid "The DNS update failed. {detail}"
+msgstr "Falló la actualización del DNS. {detail}"
+
+msgid "exit code {code}"
+msgstr "código de salida {code}"
+
+msgid "The change could not be authorized. {error}"
+msgstr "No se pudo autorizar el cambio. {error}"
+
+msgid "None (no curated list)"
+msgstr "Ninguno (sin lista curada)"
+
+msgid "Uses no curated ad lists; you can combine it with malware protection or lists of your own"
+msgstr "No usa listas curadas de anuncios; puedes combinarlo con antimalware o listas propias"
+
+msgid "Well-maintained modular lists against ads, trackers and telemetry"
+msgstr "Listas modulares muy mantenidas contra anuncios, rastreadores y telemetría"
+
+msgid "Aims for minimal false positives, for daily use without breaking websites"
+msgstr "Enfoque de mínimos falsos positivos pensado para uso diario sin romper webs"
+
+msgid "Blocks by domain, from balanced (Lite) to very aggressive (Xtra)"
+msgstr "Bloqueo por dominios desde equilibrado (Lite) hasta muy agresivo (Xtra)"
+
+msgid "Classic unified list in hosts format against adware and malware"
+msgstr "Lista clásica unificada en formato hosts contra adware y malware"
+
+msgid "Official DNS filter of AdGuard against ads, trackers and telemetry"
+msgstr "Filtro DNS oficial de AdGuard contra anuncios, rastreadores y telemetría"
+
+msgid "Maximum (Ultimate)"
+msgstr "Máximo (Ultimate)"
+
+msgid "Small (basic ads)"
+msgstr "Small (anuncios básicos)"
+
+msgid "Big (full protection)"
+msgstr "Big (protección completa)"
+
+msgid "Basic ads and trackers without affecting websites"
+msgstr "Anuncios y rastreadores básicos sin afectar a webs"
+
+msgid "Recommended balance for daily use: ads, trackers and telemetry"
+msgstr "Equilibrio recomendado para uso diario: anuncios, rastreadores y telemetría"
+
+msgid "Strong privacy against ads, trackers and system telemetry"
+msgstr "Privacidad fuerte contra anuncios, rastreadores y telemetría del sistema"
+
+msgid "Aggressive privacy blocking with very few false positives"
+msgstr "Bloqueo agresivo de privacidad con muy pocos falsos positivos"
+
+msgid "Extreme blocking; you may have to add domains to the allowlist"
+msgstr "Bloqueo extremo; puede requerir añadir dominios a la lista de permitidos"
+
+msgid "Light list focused on the main ads"
+msgstr "Lista ligera centrada en anuncios principales"
+
+msgid "Ads, trackers, telemetry and phishing with minimal false positives"
+msgstr "Anuncios, rastreadores, telemetría y phishing con mínimos falsos positivos"
+
+msgid "Balanced blocking of ads and trackers, ready to use"
+msgstr "Bloqueo equilibrado de anuncios y rastreadores listo para usar"
+
+msgid "Classic consolidated hosts list against adware and malware"
+msgstr "Lista hosts clásica consolidada contra adware y malware"
+
+msgid "Simplified official AdGuard list against ads and trackers"
+msgstr "Lista oficial simplificada de AdGuard contra anuncios y rastreadores"
+
+msgid "On without sources"
+msgstr "Activado sin fuentes"
+
+msgid "DHCP / Automatic"
+msgstr "DHCP / Automático"
+
+msgid "Cloudflare Standard (1.1.1.1)"
+msgstr "Cloudflare Estándar (1.1.1.1)"
+
+msgid "Malware protection"
+msgstr "Antimalware"
+
+msgid "No filtering"
+msgstr "Sin filtrado"
+
+msgid "No filtering · Switzerland"
+msgstr "Sin filtrado · Suiza"
+
+msgid "Swiss foundation without logs · DNSSEC and blocking of malware/phishing"
+msgstr "Fundación suiza sin registros · DNSSEC y bloqueo de malware/phishing"
+
+msgid "European resolver that complies with the GDPR · Protection against malware and phishing"
+msgstr "Resolvedor europeo compatible con RGPD · Protección contra malware y phishing"
+
+msgid "Low latency worldwide · Blocks malware and phishing at the source"
+msgstr "Baja latencia global · Bloquea malware y phishing en origen"
+
+msgid "Low latency worldwide · No filtering at the source (ideal with local lists)"
+msgstr "Baja latencia global · Sin filtrado en origen (ideal con listas locales)"
+
+msgid "Swiss privacy NGO · No logs or filtering at the source · DNSSEC"
+msgstr "ONG suiza de privacidad · Sin registros ni filtrado en origen · DNSSEC"
+
+msgid "Built-in remote filtering against ads, trackers and malware"
+msgstr "Filtrado remoto integrado contra anuncios, rastreadores y malware"
+
+msgid "Free public resolver without filtering at the source"
+msgstr "Resolvedor público gratuito sin filtrado en origen"
+
+msgid "Free public resolver that blocks malware at the source"
+msgstr "Resolvedor público gratuito con bloqueo de malware en origen"
+
+msgid "Free public resolver that blocks ads, trackers and malware"
+msgstr "Resolvedor público gratuito con bloqueo de anuncios, rastreadores y malware"
+
+msgid "“{address}” is not a valid IPv4 address."
+msgstr "«{address}» no es una dirección IPv4 válida."
+
+msgid "The IP address {ip} is local or reserved; only public IPv4 addresses are allowed."
+msgstr "La IP {ip} es local o reservada; solo se permiten direcciones IPv4 públicas."
+
+msgid "The TLS hostname must have between 3 and 253 characters."
+msgstr "El nombre de host TLS debe tener entre 3 y 253 caracteres."
+
+msgid "Enter a TLS hostname, not a literal IP address."
+msgstr "Introduce un nombre de host TLS, no una dirección IP literal."
+
+msgid "“{host}” is not a valid TLS hostname."
+msgstr "«{host}» no es un nombre de host TLS válido."
+
+msgid "The host “{host}” is local or internal; only public servers are allowed."
+msgstr "El host «{host}» es local o interno; solo se permiten servidores públicos."
+
+msgid "The TLS host “{host}” contains invalid characters."
+msgstr "El host TLS «{host}» contiene caracteres no válidos."
+
+msgid "The TLD of “{host}” is not valid."
+msgstr "El TLD de «{host}» no es válido."
+
+msgid "The URL cannot be empty."
+msgstr "La URL no puede estar vacía."
+
+msgid "The URL exceeds the maximum of {max} characters."
+msgstr "La URL supera el límite máximo de {max} caracteres."
+
+msgid "The URL contains spaces or characters not allowed in the configuration."
+msgstr "La URL contiene espacios o caracteres no permitidos para la configuración."
+
+msgid "Only secure URLs that start with https:// are allowed."
+msgstr "Solo se permiten URLs seguras que empiecen por https://."
+
+msgid "The URL cannot include credentials."
+msgstr "La URL no puede incluir credenciales de acceso."
+
+msgid "Custom ports and literal IP addresses are not allowed in the HTTPS URL."
+msgstr "No se permiten puertos personalizados ni IPs literales en la URL HTTPS."
+
+msgid "Include a valid path after the domain (e.g. /list.txt)."
+msgstr "Incluye una ruta válida después del dominio (ej. /lista.txt)."
+
+msgid "The domain must have between 3 and 253 characters."
+msgstr "El dominio debe tener entre 3 y 253 caracteres."
+
+msgid "“{domain}” contains characters that are not allowed."
+msgstr "«{domain}» contiene caracteres no permitidos."
+
+msgid "Enter a domain name, not an IP address."
+msgstr "Introduce un nombre de dominio, no una dirección IP."
+
+msgid "“{domain}” is not a valid domain name."
+msgstr "«{domain}» no es un nombre de dominio válido."
+
+msgid "The domain “{domain}” is not valid."
+msgstr "El dominio «{domain}» no es válido."
+
+msgid "The TLD of the domain “{domain}” is not valid."
+msgstr "El TLD del dominio «{domain}» no es válido."
+
+msgid "The second DNS provider cannot be the same as the main one."
+msgstr "El proveedor DNS secundario no puede ser el mismo que el principal."
+
+msgid "Give at most 2 public IPv4 addresses."
+msgstr "Indica como máximo 2 direcciones IPv4 públicas."
+
+msgid "The IPv4 addresses of the custom server are repeated."
+msgstr "Las direcciones IPv4 del servidor personalizado están repetidas."
+
+msgid "Direct DoT mode with a custom server requires a TLS hostname and at least one public IPv4 address."
+msgstr "El modo DoT directo con servidor personalizado requiere hostname TLS y al menos una IPv4 pública."
+
+msgid "With DoH + DoT and a custom server you must give an HTTPS DoH URL, a TLS hostname and at least one public IPv4 address."
+msgstr "Con DoH + DoT y servidor personalizado debes indicar URL DoH HTTPS, hostname TLS y al menos una IPv4 pública."
+
+msgid "With DoH only and a custom server you must give a public HTTPS DoH URL."
+msgstr "Con Solo DoH y servidor personalizado debes indicar una URL DoH HTTPS pública."
+
+msgid "With DoT only and a custom server you must give a TLS hostname and at least one public IPv4 address."
+msgstr "Con Solo DoT y servidor personalizado debes indicar hostname TLS y al menos una IPv4 pública."
+
+msgid "You can set up at most {max} custom HTTPS lists."
+msgstr "Puedes configurar como máximo {max} listas HTTPS personalizadas."
+
+msgid "The custom list “{url}” is repeated."
+msgstr "La lista personalizada «{url}» está duplicada."
+
+msgid "The list of allowed domains cannot exceed {max} entries."
+msgstr "La lista de dominios permitidos no puede superar {max} entradas."
+
+msgid "The allowed domain “{domain}” is repeated."
+msgstr "El dominio permitido «{domain}» está duplicado."
+
+msgid "The list of manual blocks cannot exceed {max} entries."
+msgstr "La lista de bloqueos manuales no puede superar {max} entradas."
+
+msgid "The blocked domain “{domain}” is repeated."
+msgstr "El dominio bloqueado «{domain}» está duplicado."
+
+msgid "Direct DoT with systemd-resolved"
+msgstr "DoT directo con systemd-resolved"
+
+msgid "DHCP of the router / ISP (not encrypted)"
+msgstr "DHCP del router / ISP (sin cifrar)"
+
+msgid "Encrypted DNS (DoH/DoT), local cache and optional domain filtering without depending on the router"
+msgstr "DNS cifrado (DoH/DoT), caché local y filtrado opcional de dominios sin depender del router"
+
+msgid "Turns Blocky off safely and encrypts your lookups with TLS (port 853) from systemd-resolved"
+msgstr "Desactiva Blocky de forma segura y cifra tus consultas por TLS (puerto 853) desde systemd-resolved"
+
+msgid "Turns Blocky off and uses the automatic DNS of the local network (useful for captive portals or diagnosis)"
+msgstr "Desactiva Blocky y usa el DNS automático de la red local (útil para portales cautivos o diagnóstico)"
+
+msgid "DoH + DoT (the fastest in parallel)"
+msgstr "DoH + DoT (el más rápido en paralelo)"
+
+msgid "Monitor"
+msgstr "Monitorizar"
+
+msgid "Protect"
+msgstr "Proteger"
+
+msgid "Monitoring requires no exceptions"
+msgstr "Monitorizar no requiere excepciones"
+
+msgid "Give at least one browser and its authorized executable"
+msgstr "Indica al menos un navegador y su ejecutable autorizado"
+
+msgid "{id} · give 1 to 8 absolute paths without spaces or wildcards"
+msgstr "{id} · indica de 1 a 8 rutas absolutas sin espacios ni comodines"
+
+msgid "Invalid personal path"
+msgstr "Ruta personal no válida"
+
+msgid "Custom policy, or one of another user. Review the file before changing it."
+msgstr "Política personalizada o de otro usuario. Revisa el archivo antes de modificarlo."
+
+msgid "The shield could not be applied. {error}"
+msgstr "No se pudo aplicar el escudo. {error}"
+
+msgid "Credential shield · {mode}. Sensor verified."
+msgstr "Escudo de credenciales · {mode}. Sensor verificado."
+
+msgid "Browser data opened by {process} (UID {uid})"
+msgstr "Apertura de datos del navegador por {process} (UID {uid})"
+
+msgid "auditd rules installed and reloaded."
+msgstr "Reglas de auditd instaladas y recargadas."
+
+msgid "The auditd rules could not be installed. {error}"
+msgstr "No se pudieron instalar las reglas de auditd. {error}"
+
+msgid "Security rules removed from auditd."
+msgstr "Reglas de Seguridad retiradas de auditd."
+
+msgid "The auditd rules could not be removed. {error}"
+msgstr "No se pudieron retirar las reglas de auditd. {error}"
+
+msgid "The pairing secret of the EDR bridge is empty."
+msgstr "El secreto de vinculación del puente EDR está vacío."
+
+msgid "The pairing secret of the EDR bridge could not be saved: {error}"
+msgstr "No se pudo guardar el secreto de vinculación del puente EDR: {error}"
+
+msgid "Policy applied. The user preference could not be saved. {error}"
+msgstr "Política aplicada. No se pudo guardar la preferencia de usuario. {error}"
+
+msgid "Tetragon eBPF ({mode}) and the authenticated bridge were deployed correctly."
+msgstr "Tetragon eBPF ({mode}) y puente autenticado desplegados correctamente."
+
+msgid "detection only"
+msgstr "solo detección"
+
+msgid "Tetragon could not be set up. {error}"
+msgstr "No se pudo configurar Tetragon. {error}"
+
+msgid "Give the absolute path of an executable without spaces"
+msgstr "Indica la ruta absoluta de un ejecutable sin espacios"
+
+msgid "Invalid pairing secret"
+msgstr "Secreto de vinculación no válido"
+
+msgid "The log must belong to root and have 0700 permissions"
+msgstr "El registro debe pertenecer a root y tener permisos 0700"
+
+msgid "the cookies"
+msgstr "las cookies"
+
+msgid "Passwords"
+msgstr "Contraseñas"
+
+msgid "the passwords"
+msgstr "las contraseñas"
+
+msgid "Keys"
+msgstr "Claves"
+
+msgid "the keys"
+msgstr "las claves"
+
+msgid "History"
+msgstr "Historial"
+
+msgid "the history"
+msgstr "el historial"
+
+msgid "Settings"
+msgstr "Ajustes"
+
+msgid "the settings"
+msgstr "los ajustes"
+
+msgid "Sessions"
+msgstr "Sesiones"
+
+msgid "the sessions"
+msgstr "las sesiones"
+
+msgid "{label} of {name}"
+msgstr "{label} de {name}"
+
+msgid "{subject} of {name}"
+msgstr "{subject} de {name}"
+
+msgid "It tried to open {subject}."
+msgstr "Intentó abrir {subject}."
+
+msgid "{process} asked for access."
+msgstr "{process} solicitó acceso."
+
+msgid "It tried to use ptrace to inspect another process."
+msgstr "Intentó usar ptrace para inspeccionar otro proceso."
+
+msgid "Process inspection"
+msgstr "Inspección de procesos"
+
+msgid "{process} used ptrace."
+msgstr "{process} usó ptrace."
+
+msgid "Security keyring"
+msgstr "Llavero de Seguridad"
+
+msgid "the Security keyring"
+msgstr "el llavero de Seguridad"
+
+msgid "{process} read known_hosts."
+msgstr "{process} consultó known_hosts."
+
+msgid "an SSH file"
+msgstr "un archivo SSH"
+
+msgid "an AWS file"
+msgstr "un archivo de AWS"
+
+msgid "Kubernetes data"
+msgstr "Datos de Kubernetes"
+
+msgid "a Kubernetes file"
+msgstr "un archivo de Kubernetes"
+
+msgid "Cargo credentials"
+msgstr "Credenciales de Cargo"
+
+msgid "the Cargo credentials"
+msgstr "las credenciales de Cargo"
+
+msgid "another application"
+msgstr "otra aplicación"
+
+msgid "Access to a vault"
+msgstr "Acceso a una bóveda"
+
+msgid "{process} opened data of {app}."
+msgstr "{process} abrió datos de {app}."
+
+msgid "{process} is still running."
+msgstr "{process} sigue en ejecución."
+
+msgid "Running from memory"
+msgstr "Ejecución en memoria"
+
+msgid "Check where {process} comes from."
+msgstr "Revisa el origen de {process}."
+
+msgid "Terminal startup"
+msgstr "Inicio de la terminal"
+
+msgid "Unusual instructions in {file}."
+msgstr "Instrucciones inusuales en {file}."
+
+msgid "Check the instructions of {file}."
+msgstr "Revisa las instrucciones de {file}."
+
+msgid "Credentials"
+msgstr "Credenciales"
+
+msgid "a credentials file"
+msgstr "un archivo de credenciales"
+
+msgid "Check the DNS lookups."
+msgstr "Revisa las consultas de DNS."
+
+msgid "Tetragon ended the process."
+msgstr "Tetragon terminó el proceso."
+
+msgid "{process} tried to open {file}."
+msgstr "{process} intentó abrir {file}."
+
+msgid "See the details of the event."
+msgstr "Consulta los detalles del evento."
+
+msgid "Data of another application"
+msgstr "Datos de otra aplicación"
+
+msgid "A program opens a private file of another application."
+msgstr "Un programa abre un archivo privado de otra aplicación."
+
+msgid "Security identified which program opened the file."
+msgstr "Seguridad identificó qué programa abrió el archivo ajeno."
+
+msgid "An outside program opens a made-up wallet."
+msgstr "Un programa ajeno abre una cartera ficticia."
+
+msgid "Security warned of the access to the test wallet."
+msgstr "Seguridad avisó del acceso a la cartera de prueba."
+
+msgid "Program in memory"
+msgstr "Programa en memoria"
+
+msgid "A program runs from shared memory."
+msgstr "Un programa se ejecuta desde la memoria compartida."
+
+msgid "Security detected where the program ran from."
+msgstr "Seguridad detectó desde dónde se ejecutó el programa."
+
+msgid "A suspicious startup entry is created, without running it."
+msgstr "Se crea una entrada de inicio sospechosa sin ejecutarla."
+
+msgid "Security pointed out the startup entry that we created."
+msgstr "Seguridad señaló la entrada de inicio que creamos."
+
+msgid "A program opens a made-up key to access servers."
+msgstr "Un programa abre una clave ficticia para acceder a servidores."
+
+msgid "Security identified the access to the test key."
+msgstr "Seguridad identificó el acceso a la clave de prueba."
+
+msgid "The alerts of the test are looked for in Activity."
+msgstr "Se buscan los avisos de la prueba en Actividad."
+
+msgid "All the detected alerts appear in Activity."
+msgstr "Todos los avisos detectados aparecen en Actividad."
+
+msgid "Cleanup"
+msgstr "Limpieza"
+
+msgid "The programs are closed and the test files are deleted."
+msgstr "Se cierran los programas y se borran los archivos de prueba."
+
+msgid "The files were deleted and the alerts are no longer active."
+msgstr "Se borraron los archivos y los avisos dejaron de estar activos."
+
+msgid "The program could not be found."
+msgstr "No se pudo localizar el programa."
+
+msgid "aegisctl is missing. Install it next to the application."
+msgstr "Falta aegisctl. Instálalo junto a la aplicación."
+
+msgid "The temporary profile could not be created. Check the available space."
+msgstr "No se pudo crear el perfil temporal. Revisa el espacio disponible."
+
+msgid "The rules could not be read."
+msgstr "No se pudieron leer las reglas."
+
+msgid "The rules could not be copied to the temporary profile."
+msgstr "No se pudieron copiar las reglas al perfil temporal."
+
+msgid "The check could not be started."
+msgstr "No se pudo iniciar la consulta."
+
+msgid "The answer took too long. Try again."
+msgstr "La respuesta tardó demasiado. Vuelve a intentarlo."
+
+msgid "The call to aegisctl failed. Check the installation."
+msgstr "Falló la consulta a aegisctl. Comprueba la instalación."
+
+msgid "Invalid answer. Check that aegisctl is up to date."
+msgstr "Respuesta no válida. Comprueba que aegisctl esté actualizado."
+
+msgid "The test file could not be created."
+msgstr "No se pudo crear el archivo de prueba."
+
+msgid "The test file could not be opened."
+msgstr "No se pudo abrir el archivo de prueba."
+
+msgid "Shared memory is not available."
+msgstr "La memoria compartida no está disponible."
+
+msgid "The program in memory could not be prepared."
+msgstr "No se pudo preparar el programa en memoria."
+
+msgid "The test startup entry could not be created."
+msgstr "No se pudo crear la entrada de inicio de prueba."
+
+msgid "The system did not allow running the program in shared memory."
+msgstr "El sistema no permitió ejecutar el programa en memoria compartida."
+
+msgid "The test program could not be started."
+msgstr "No se pudo iniciar el programa de prueba."
+
+msgid "There were no alerts to check."
+msgstr "No se generaron avisos que comprobar."
+
+msgid "Alerts of this test are missing in Activity. Check the history."
+msgstr "Faltan avisos de esta prueba en Actividad. Revisa el historial."
+
+msgid "The program could not be deleted from shared memory."
+msgstr "No se pudo borrar el programa de la memoria compartida."
+
+msgid "The test files could not be removed."
+msgstr "No se pudieron retirar los archivos de prueba."
+
+msgid "No simulation was started."
+msgstr "No se llegó a iniciar ninguna simulación."
+
+msgid "There are still active alerts of this test after the cleanup."
+msgstr "Aún hay alertas activas de esta prueba tras la limpieza."
+
+msgid "The detection is off in “What Security watches”."
+msgstr "La detección está desactivada en «Qué vigila Seguridad»."
+
+msgid "The test program is in “Exceptions”."
+msgstr "El programa de prueba figura en «Excepciones»."
+
+msgid "Security did not detect the access to the file. Check the permissions to read processes."
+msgstr "Seguridad no detectó el acceso al archivo. Revisa los permisos de lectura de procesos."
+
+msgid "The program started in memory, but the expected alert was not recorded."
+msgstr "El programa arrancó en memoria, pero no se registró el aviso esperado."
+
+msgid "Security did not point out the suspicious startup entry."
+msgstr "Seguridad no señaló la entrada de inicio sospechosa."
+
+msgid "The end of the test program could not be confirmed."
+msgstr "No se pudo confirmar el cierre del programa de prueba."
+
+msgid "The test could not start."
+msgstr "La prueba no pudo iniciarse."
+
+msgid "The {n} tests passed."
+msgstr "Se superaron las {n} pruebas."
+
+msgid "Restricts ptrace to root only (prevents stealing the memory of browsers/wallets)"
+msgstr "Restringe ptrace solo a root (evita robo de memoria de navegadores/wallets)"
+
+msgid "Hides kernel pointers from unprivileged users"
+msgstr "Oculta punteros del kernel frente a usuarios sin privilegios"
+
+msgid "Restricts access to the dmesg ring buffer of the kernel"
+msgstr "Restringe el acceso al ring buffer dmesg del kernel"
+
+msgid "Keeps unprivileged processes from loading eBPF programs"
+msgstr "Desactiva carga de programas eBPF por procesos sin privilegios"
+
+msgid "Hardens the eBPF JIT against JIT spraying attacks"
+msgstr "Endurece el JIT de eBPF frente a ataques de JIT spraying"
+
+msgid "Turns io_uring off for unprivileged processes (closes exploits and EDR bypasses)"
+msgstr "Desactiva io_uring para procesos no privilegiados (cierra exploits y bypass EDR)"
+
+msgid "IPv6 is turned off globally in the kernel (no risk of an IPv6 leak)."
+msgstr "IPv6 desactivado globalmente en el kernel (sin riesgo de fuga IPv6)."
+
+msgid "POSSIBLE IPv6 LEAK: VPN `{vpn}` is active, but IPv6 routes go out of the tunnel: {n}."
+msgstr "POSIBLE FUGA IPv6: la VPN `{vpn}` está activa, pero hay rutas IPv6 que salen fuera del túnel: {n}."
+
+msgid "OK: VPN `{vpn}` is active and there are no global IPv6 routes outside the tunnel."
+msgstr "OK: VPN `{vpn}` activa y no hay rutas IPv6 globales fuera del túnel."
+
+msgid "OK: VPN `{vpn}` is active and all the default IPv6 traffic goes through the VPN."
+msgstr "OK: VPN `{vpn}` activa y todo el tráfico IPv6 por defecto pasa por la VPN."
+
+msgid "No active VPN; there is no default IPv6 route either."
+msgstr "Sin VPN activa; tampoco hay ruta IPv6 por defecto."
+
+msgid "No active VPN; there are direct IPv6 routes in the system."
+msgstr "Sin VPN activa; hay rutas IPv6 directas en el sistema."
+
+msgid "sysctl profile applied and reloaded from {path}."
+msgstr "Perfil sysctl aplicado y recargado desde {path}."
+
+msgid "MAC randomization written to {path} (container mode)."
+msgstr "Aleatorización de MAC escrita en {path} (modo contenedor)."
+
+msgid "MAC randomization removed from {path} (container mode)."
+msgstr "Aleatorización de MAC retirada de {path} (modo contenedor)."
+
+msgid "MAC randomization turned on in {path} (NetworkManager reloaded)."
+msgstr "Aleatorización de MAC activada en {path} (NetworkManager recargado)."
+
+msgid "MAC randomization turned off and NetworkManager reloaded."
+msgstr "Aleatorización de MAC desactivada y NetworkManager recargado."
+
+msgid "Privacy"
+msgstr "Privacidad"
+
+msgid "Wallet"
+msgstr "Cartera"
+
+msgid "Open vault"
+msgstr "Abrir bóveda"
+
+msgid "Close vault"
+msgstr "Cerrar bóveda"
+
+msgid "Security action"
+msgstr "Acción de Seguridad"
+
+msgid "Restore privacy preferences"
+msgstr "Restaurar preferencias de privacidad"
+
+msgid "The state directory was not found"
+msgstr "No se encontró el directorio de estado"
+
+msgid "Aegis: the history could not be saved: {error}"
+msgstr "Aegis: no se pudo guardar el historial: {error}"
+
+msgid "No --from-dir; binaries are not copied to {path}"
+msgstr "Sin --from-dir; se omite la copia de binarios a {path}"
+
+msgid "Install the Aegis binaries"
+msgstr "Instalar los binarios de Aegis"
+
+msgid "No `--from-dir`; the binaries are assumed to be in {path} already"
+msgstr "Sin `--from-dir`; se asumirá que los binarios ya están en {path}"
+
+msgid "Skipping optional binary not found: {path}"
+msgstr "Omitiendo binario opcional no encontrado: {path}"
+
+msgid "No changes (same file): {path}"
+msgstr "Sin cambios (mismo archivo): {path}"
+
+msgid "[plan] copy atomically {src} -> {dest} (mode 0755)"
+msgstr "[plan] copiar atómicamente {src} -> {dest} (modo 0755)"
+
+msgid "No compiled binaries were found in {path}. Compile first with `./scripts/dev-container.sh release` or `cargo build --release`."
+msgstr "No se encontraron binarios compilados en {path}. Compila primero con `./scripts/dev-container.sh release` o `cargo build --release`."
+
+msgid "Skipping launcher {file} (binary `{bin}` not installed)"
+msgstr "Omitiendo lanzador {file} (binario `{bin}` no instalado)"
+
+msgid "Install the launchers of the application menu"
+msgstr "Instalar lanzadores del menú de aplicaciones"
+
+msgid "KDE Dolphin context menus"
+msgstr "Menús contextuales KDE Dolphin"
+
+msgid "Skipped by `--skip-dolphin-menus`."
+msgstr "Omitido por `--skip-dolphin-menus`."
+
+msgid "{n} KIO6 ServiceMenus would be installed in {path}"
+msgstr "Se instalarían {n} ServiceMenus KIO6 en {path}"
+
+msgid "KIO6 cache refreshed with `kbuildsycoca6 --noincremental`."
+msgstr "Caché KIO6 refrescada con `kbuildsycoca6 --noincremental`."
+
+msgid "{n} context menus installed in {path}"
+msgstr "Instalados {n} menús contextuales en {path}"
+
+msgid "Run the installation from your user account. Only the system phase is elevated."
+msgstr "Ejecuta la instalación desde tu cuenta de usuario. Solo se eleva la fase de sistema."
+
+msgid "Set up the aegis-watchd user service"
+msgstr "Configurar servicio de usuario aegis-watchd"
+
+msgid "Privacy (clipboard and Bluetooth)"
+msgstr "Privacidad (portapapeles y Bluetooth)"
+
+msgid "Kernel sysctl hardening + Wi-Fi MAC randomization"
+msgstr "Endurecimiento sysctl del kernel + aleatorización de MAC Wi-Fi"
+
+msgid "Kernel sysctl hardening + Wi-Fi MAC randomization (may ask through Polkit)"
+msgstr "Endurecimiento sysctl del kernel + aleatorización de MAC Wi-Fi (puede solicitar Polkit)"
+
+msgid "Kernel sysctl hardening + Wi-Fi MAC randomization (may ask for the sudo password)"
+msgstr "Endurecimiento sysctl del kernel + aleatorización de MAC Wi-Fi (puede solicitar contraseña sudo)"
+
+msgid "Full provisioning of the distribution ({distro})"
+msgstr "Aprovisionamiento completo de la distribución ({distro})"
+
+msgid "Keeping the existing configuration in {path} (clipboard={clipboard}s, bt_auto_off={bluetooth}m)"
+msgstr "Conservando configuración existente en {path} (clipboard={clipboard}s, bt_auto_off={bluetooth}m)"
+
+msgid "Your existing configuration in {path} is respected (clipboard={clipboard}s, Bluetooth auto-off={bluetooth}m)."
+msgstr "Se respeta tu configuración existente en {path} (portapapeles={clipboard}s, Bluetooth auto-off={bluetooth}m)."
+
+msgid "{first} and {second} would be written, and sysctl + NetworkManager reloaded (a single elevation)."
+msgstr "Se escribirían {first} y {second} y se recargarían sysctl + NetworkManager (1 sola elevación)."
+
+msgid "$ {command} writing {first} and {second} + sysctl --load + nmcli general reload"
+msgstr "$ {command} escribiendo {first} y {second} + sysctl --load + nmcli general reload"
+
+msgid "{first} and {second} applied in a single elevation."
+msgstr "Aplicados {first} y {second} en una sola elevación."
+
+msgid "The system hardening could not be applied: {error}"
+msgstr "No se pudo aplicar el endurecimiento del sistema: {error}"
+
+msgid "cancelled or without permissions"
+msgstr "cancelado o sin permisos"
+
+msgid "Applying the system phase with aegis-admin"
+msgstr "Aplicando la fase de sistema con aegis-admin"
+
+msgid "the provisioning of the system failed"
+msgstr "falló el aprovisionamiento del sistema"
+
+msgid "Full provisioning of the distribution"
+msgstr "Aprovisionamiento completo de la distribución"
+
+msgid "{n} AegisProvisioner steps completed ({changed} with changes){note}."
+msgstr "Completados {n} pasos de AegisProvisioner ({changed} con cambios){note}."
+
+msgid "Turn off and remove aegis-watchd.service"
+msgstr "Desactivar y retirar aegis-watchd.service"
+
+msgid "Remove the KDE Dolphin context menus"
+msgstr "Retirar menús contextuales KDE Dolphin"
+
+msgid "Remove the application launchers"
+msgstr "Retirar lanzadores de aplicaciones"
+
+msgid "Remove the Aegis binaries"
+msgstr "Retirar los binarios de Aegis"
+
+msgid "Clean ~/.config/aegis (keeps the vaults and the oo7 wallet)"
+msgstr "Limpiar ~/.config/aegis (conserva bóvedas y cartera oo7)"
+
+msgid "Remove the sysctl hardening and MAC randomization"
+msgstr "Retirar el endurecimiento sysctl y la aleatorización de MAC"
+
+msgid "{first} and {second} would be removed"
+msgstr "Se retirarían {first} y {second}"
+
+msgid "Removed in container mode."
+msgstr "Retirados en modo contenedor."
+
+msgid "The sysctl and MAC randomization settings were removed."
+msgstr "Retirados los ajustes de sysctl y de aleatorización de MAC."
+
+msgid "The system configuration could not be removed: {error}"
+msgstr "No se pudo retirar la configuración del sistema: {error}"
+
+msgid "{path} would be written and turned on with `systemctl --user enable --now aegis-watchd.service`"
+msgstr "Se escribiría {path} y se activaría con `systemctl --user enable --now aegis-watchd.service`"
+
+msgid "Unit written to {path}"
+msgstr "Unidad escrita en {path}"
+
+msgid " and service turned on/restarted live."
+msgstr " y servicio activado/reiniciado en vivo."
+
+msgid " (unit ready; turn it on with `systemctl --user enable --now aegis-watchd.service` in your graphical session)."
+msgstr " (unidad lista; activa con `systemctl --user enable --now aegis-watchd.service` en tu sesión gráfica)."
+
+msgid "Legacy service vault-autolockd.service removed (now part of aegis-watchd)."
+msgstr "Retirado servicio legacy vault-autolockd.service (integrado ahora en aegis-watchd)."
+
+msgid "External KDE widget org.alberto.vaultmonitor removed (now part of the application and the tray icon)."
+msgstr "Retirado el widget externo de KDE org.alberto.vaultmonitor (ahora parte de la aplicación y del icono de la bandeja)."
+
+msgid " Legacy vault widget removed."
+msgstr " Widget legacy de bóvedas retirado."
+
+msgid "user (without root: apps, watchdog, Dolphin and privacy)"
+msgstr "user (sin root: apps, watchdog, Dolphin y privacidad)"
+
+msgid "full (recommended + full bootstrap of the distribution)"
+msgstr "full (recommended + bootstrap completo de la distribución)"
+
+msgid "{path} could not be read; lsm= is not changed, so as not to turn SELinux/AppArmor off by mistake."
+msgstr "No se pudo leer {path}; no se modifica lsm= para no desactivar SELinux/AppArmor por error."
+
+msgid "No supported boot loader was found to change lsm=."
+msgstr "No se ha encontrado un gestor de arranque compatible para cambiar lsm=."
+
+msgid "{path} could not be read. The boot configuration is kept."
+msgstr "No se pudo leer {path}. Se conserva la configuración de arranque."
+
+msgid "The boot parameters of rpm-ostree could not be read."
+msgstr "No se pudieron leer los parámetros de arranque de rpm-ostree."
+
+msgid "The boot configuration in {path} changed"
+msgstr "Cambió la configuración de arranque en {path}"
+
+msgid "BPF LSM and Landlock are already active in the running kernel."
+msgstr "BPF LSM y Landlock ya están activos en el kernel en ejecución."
+
+msgid "lsm={modules} is already set for the next boot. Restart to turn on BPF LSM and Landlock."
+msgstr "lsm={modules} ya está configurado para el próximo arranque. Reinicia para activar BPF LSM y Landlock."
+
+msgid "lsm= could not be set with {method}: {error}"
+msgstr "No se pudo configurar lsm= con {method}: {error}"
+
+msgid "The elevation of privileges failed: {error}"
+msgstr "Falló la elevación de privilegios: {error}"
+
+msgid "lsm={modules} set with {method}. Restart the computer to turn on BPF LSM and Landlock."
+msgstr "lsm={modules} configurado con {method}. Reinicia el equipo para activar BPF LSM y Landlock."
+
+msgid "lsm={modules} was applied with {method}, but the configuration of the next boot could not be verified. Restart and check {path}."
+msgstr "Se aplicó lsm={modules} con {method}, pero no se pudo verificar la configuración del próximo arranque. Reinicia y comprueba {path}."
+
+msgid "Restarting the system…"
+msgstr "Reiniciando el sistema…"
+
+msgid "Could not restart: {error}"
+msgstr "No se pudo reiniciar: {error}"
+
+msgid "The inherited descriptors could not be isolated"
+msgstr "No se pudieron aislar los descriptores heredados"
+
+msgid "`{program}` could not be run in the isolated environment"
+msgstr "No se pudo ejecutar `{program}` en el entorno aislado"
+
+msgid "strict (working directory, without TCP or UDP)"
+msgstr "strict (directorio de trabajo, sin TCP ni UDP)"
+
+msgid "dev (working directory and development caches, only TCP 443)"
+msgstr "dev (directorio de trabajo y cachés de desarrollo, solo TCP 443)"
+
+msgid "media (selected files, Wayland and audio, without TCP or UDP)"
+msgstr "media (archivos seleccionados, Wayland y audio, sin TCP ni UDP)"
+
+msgid "Landlock ABI {needed} or later is needed to isolate Unix sockets, signals and UDP. Available ABI: {abi}. The program was not run."
+msgstr "Se necesita Landlock ABI {needed} o posterior para aislar sockets Unix, señales y UDP. ABI disponible: {abi}. No se ejecutó el programa."
+
+msgid "{path} cannot be authorized"
+msgstr "No se puede autorizar {path}"
+
+msgid "A Unix socket was expected in {path}"
+msgstr "Se esperaba un socket Unix en {path}"
+
+msgid "Security action: {id}"
+msgstr "Acción de Seguridad: {id}"
+
+msgid "No pending actions"
+msgstr "Sin acciones pendientes"
+
+msgid "OpenSnitch control ({action})"
+msgstr "Control de OpenSnitch ({action})"
+
+msgid "OpenSnitch ({unit}) · “{command}” completed."
+msgstr "OpenSnitch ({unit}) · Se completó «{command}»."
+
+msgid "“{action}” failed on {unit}. {detail}"
+msgstr "Falló «{action}» en {unit}. {detail}"
+
+msgid "Applying the OpenSnitch configuration"
+msgstr "Aplicando configuración de OpenSnitch"
+
+msgid "OpenSnitch updated · Action {action} · Duration {duration} · Monitor {monitor} · Engine {engine}."
+msgstr "OpenSnitch actualizado · Acción {action} · Duración {duration} · Monitor {monitor} · Motor {engine}."
+
+msgid "OpenSnitch could not be updated. {error}"
+msgstr "No se pudo actualizar OpenSnitch. {error}"
+
+msgid "OpenSnitch rule “{name}” deleted."
+msgstr "Regla de OpenSnitch «{name}» eliminada."
+
+msgid "“{name}” could not be deleted. {error}"
+msgstr "No se pudo eliminar «{name}». {error}"
+
+msgid "OpenSnitch window started in the background."
+msgstr "Ventana de OpenSnitch iniciada en segundo plano."
+
+msgid "OpenSnitch could not be opened. {error}"
+msgstr "No se pudo abrir OpenSnitch. {error}"
+
+msgid "Encrypted DNS resolution and filtering"
+msgstr "Resolución DNS cifrada y filtrado"
+
+msgid "VPN tunnel (Cloudflare WARP)"
+msgstr "Túnel VPN (Cloudflare WARP)"
+
+msgid "Authenticated clock (Chrony NTS)"
+msgstr "Reloj autenticado (Chrony NTS)"
+
+msgid "OpenSnitch outgoing firewall"
+msgstr "Cortafuegos saliente OpenSnitch"
+
+msgid "Incoming firewall of the system"
+msgstr "Cortafuegos entrante del sistema"
+
+msgid "Secure Boot"
+msgstr "Arranque seguro (Secure Boot)"
+
+msgid "The Blocky proxy is active, but domain filtering is paused."
+msgstr "El proxy Blocky está activo, pero el filtrado de dominios está en pausa."
+
+msgid "Blocky proxy active with encrypted DNS (local filtering turned off on purpose)."
+msgstr "Proxy Blocky activo con DNS cifrado (filtrado local desactivado intencionadamente)."
+
+msgid "Direct DoT mode active with systemd-resolved (encrypted DNS without Blocky)."
+msgstr "Modo DoT directo activo con systemd-resolved (DNS cifrado sin Blocky)."
+
+msgid "The computer uses the automatic, unencrypted DNS of the router/ISP (Blocky off)."
+msgstr "El equipo usa el DNS automático del router/ISP sin cifrar (Blocky desactivado)."
+
+msgid "systemd-resolved is stopped while direct DoT mode is set."
+msgstr "systemd-resolved está detenido mientras el modo DoT directo está configurado."
+
+msgid "The service blocky.service is stopped; the DNS proxy that is set up is not active."
+msgstr "El servicio blocky.service está detenido; el proxy DNS configurado no está activo."
+
+msgid "Blocky is active, but its local API does not answer ({detail})."
+msgstr "Blocky está activo, pero su API local no responde ({detail})."
+
+msgid "Blocky proxy active with encrypted DNS and local filtering running."
+msgstr "Proxy Blocky activo con DNS cifrado y filtrado local en marcha."
+
+msgid "DHCP mode of the router active; DNS lookups go out unencrypted through the local network."
+msgstr "Modo DHCP del router activo; las consultas DNS salen sin cifrar por la red local."
+
+msgid "DNS servers per interface were found outside the encrypted DNS: {servers}"
+msgstr "Se detectaron servidores DNS por interfaz fuera del DNS cifrado: {servers}"
+
+msgid "The global DNS of systemd-resolved does not point only to the encrypted resolver that is set up."
+msgstr "El DNS global de systemd-resolved no apunta exclusivamente al resolvedor cifrado configurado."
+
+msgid "Global DNS encrypted with direct DoT, without leaks to the internet provider."
+msgstr "DNS global cifrado por DoT directo sin fugas hacia el proveedor de internet."
+
+msgid "Global DNS sent only to Blocky, without leaks to the provider."
+msgstr "DNS global dirigido exclusivamente a Blocky, sin fugas hacia el proveedor."
+
+msgid "WireGuard tunnel active and protected."
+msgstr "Túnel WireGuard activo y protegido."
+
+msgid "The Cloudflare WARP WireGuard tunnel is inactive (your real IP address is visible)."
+msgstr "El túnel WireGuard de Cloudflare WARP está inactivo (tu IP real queda visible)."
+
+msgid "Clock protected with NTS: synchronizing the time in the background (it can take a few minutes)."
+msgstr "Reloj protegido con NTS: sincronizando la hora en segundo plano (puede tardar unos minutos)."
+
+msgid "Chrony NTS is set up, but it cannot reach the secure time servers."
+msgstr "Chrony NTS está configurado, pero no consigue contactar con los servidores horarios seguros."
+
+msgid "Secure time synchronization (Chrony NTS) is not turned on."
+msgstr "La sincronización horaria segura (Chrony NTS) no está activada."
+
+msgid "Clock synchronized with servers authenticated by TLS (NTS)."
+msgstr "Reloj sincronizado con servidores autenticados por TLS (NTS)."
+
+msgid "Check your internet connection, or whether the firewall blocks time synchronization."
+msgstr "Comprueba tu conexión a internet o si el cortafuegos bloquea la sincronización horaria."
+
+msgid "Turn on Chrony NTS from the hardening plan to protect the system clock."
+msgstr "Activa Chrony NTS desde el plan de endurecimiento para proteger el reloj del sistema."
+
+msgid "Resume the Blocky block from the DNS section or with the quick button."
+msgstr "Reanuda el bloqueo de Blocky desde la sección DNS o con el botón rápido."
+
+msgid "Switch to Blocky or direct DoT in “DNS and filtering” to encrypt the lookups."
+msgstr "Cambia a Blocky o DoT directo en «DNS y filtrado» para cifrar las consultas."
+
+msgid "Choose Blocky or direct DoT in “DNS and filtering” when you leave the captive portal."
+msgstr "Elige Blocky o DoT directo en «DNS y filtrado» cuando salgas del portal cautivo."
+
+msgid "Turn on the WARP tunnel from the VPN section or with the quick button."
+msgstr "Activa el túnel WARP desde la sección VPN o con el botón rápido."
+
+msgid "HOME not available"
+msgstr "HOME no disponible"
+
+msgid "A normal local file is required"
+msgstr "Se requiere un archivo local normal"
+
+msgid "No privacy copy was found"
+msgstr "No se encontró una copia de privacidad"
+
+msgid "The preferences changed after the operation. The current changes are kept."
+msgstr "Las preferencias cambiaron después de la operación. Se conservan los cambios actuales."
+
+msgid "Clipboard and Klipper history cleared."
+msgstr "Portapapeles e historial de Klipper limpiados."
+
+msgid "Neither Klipper (`qdbus6`) nor `wl-copy` was found in the active session."
+msgstr "No se encontró Klipper (`qdbus6`) ni `wl-copy` en la sesión activa."
+
+msgid "`bluetoothctl` is not installed."
+msgstr "`bluetoothctl` no está instalado."
+
+msgid "Bluetooth could not be switched {state}: {error}"
+msgstr "No se pudo cambiar Bluetooth a {state}: {error}"
+
+msgid "Invalid Blocky addresses"
+msgstr "Direcciones de Blocky no válidas"
+
+msgid "Blocky could not be prepared with {command}. {error}"
+msgstr "No se pudo preparar Blocky con {command}. {error}"
+
+msgid "Set up Blocky and local DNS resolution"
+msgstr "Configurar Blocky y la resolución local de DNS"
+
+msgid "Read-only volumes with SELinux labels"
+msgstr "Volúmenes de solo lectura con etiquetado SELinux"
+
+msgid "Volumes mounted read-only"
+msgstr "Volúmenes montados en modo de solo lectura"
+
+msgid "Keep the existing DNS configuration"
+msgstr "Conservar la configuración DNS existente"
+
+msgid "To change the DNS mode, use the network section of the application."
+msgstr "Para modificar el modo DNS, usa la sección de red de la aplicación."
+
+msgid "Not an independent regular file: {path}"
+msgstr "No es un archivo regular independiente: {path}"
+
+msgid "Path without a directory"
+msgstr "Ruta sin directorio"
+
+msgid "Path outside the scope of the bootstrap: {path}"
+msgstr "Ruta fuera del ámbito de bootstrap: {path}"
+
+msgid "The user phase cannot run as root"
+msgstr "La fase de usuario no se puede ejecutar como root"
+
+msgid "The target root is not controlled by the administrator"
+msgstr "Raíz de destino no controlada por el administrador"
+
+msgid "Invalid path: {path}"
+msgstr "Ruta no válida: {path}"
+
+msgid "Unsafe directory or symbolic link: {path}"
+msgstr "Directorio no seguro o enlace simbólico: {path}"
+
+msgid "Directory not controlled by root: {path}"
+msgstr "Directorio no controlado por root: {path}"
+
+msgid "User manifest not accessible from root"
+msgstr "Manifiesto de usuario inaccesible desde root"
+
+msgid "Manifest without a directory"
+msgstr "Manifiesto sin directorio"
+
+msgid "Unsafe owner or permissions in {path}"
+msgstr "Propietario o permisos no seguros en {path}"
+
+msgid "Damaged bootstrap manifest"
+msgstr "Manifiesto de bootstrap dañado"
+
+msgid "The manifest cannot be a symbolic link"
+msgstr "El manifiesto no puede ser un enlace simbólico"
+
+msgid "The manifest could not be opened"
+msgstr "No se pudo abrir el manifiesto"
+
+msgid "The link {path} is not overwritten"
+msgstr "No se sobrescribe el enlace {path}"
+
+msgid "The local changes in {path} are kept"
+msgstr "Se conservan los cambios locales en {path}"
+
+msgid "The file changed before writing {path}"
+msgstr "El archivo cambió antes de escribir {path}"
+
+msgid "{path} could not be installed"
+msgstr "No se pudo instalar {path}"
+
+msgid "{path} could not be verified"
+msgstr "No se pudo verificar {path}"
+
+msgid "{path} could not be restored"
+msgstr "No se pudo restaurar {path}"
+
+msgid "Files of {scope} to restore or remove · {n}"
+msgstr "Archivos de {scope} para restaurar o retirar · {n}"
+
+msgid "The modified files and their original copies are kept · {conflicts}"
+msgstr "Se conservan los archivos modificados y sus copias originales · {conflicts}"
+
+msgid "No recorded changes pending"
+msgstr "Sin cambios registrados pendientes"
+
+msgid "The packages and the state of the services are kept."
+msgstr "Los paquetes y el estado de los servicios se conservan."
+
+msgid "Set up the user and Flatpak helpers"
+msgstr "Configurar los asistentes de usuario y Flatpak"
+
+msgid "Set up the browser policies and the system settings of Aegis"
+msgstr "Configurar las políticas del navegador y los ajustes de sistema de Aegis"
+
+msgid "Set up application isolation and the system policies"
+msgstr "Configurar el aislamiento de aplicaciones y las políticas del sistema"
+
+msgid "{command} failed (code {code}). {error}"
+msgstr "Falló {command} (código {code}). {error}"
+
+msgid "Setting up time synchronization (Chrony NTS)"
+msgstr "Configurando sincronización horaria (Chrony NTS)"
+
+msgid "Turn on Flatpak updates"
+msgstr "Activar las actualizaciones de Flatpak"
+
+msgid "Set up system updates"
+msgstr "Configurar las actualizaciones del sistema"
+
+msgid "Set up system and Flatpak updates"
+msgstr "Configurar las actualizaciones del sistema y Flatpak"
+
+msgid "Set up the applications that skip WARP"
+msgstr "Configurar las aplicaciones que omiten WARP"
+
+msgid "Set up the WireGuard tunnel and the WARP rules"
+msgstr "Configurar el túnel WireGuard y las reglas de WARP"
+
+msgid "Set up WARP and the application exceptions"
+msgstr "Configurar WARP y las excepciones de aplicaciones"
+
+msgid "Invalid POSIX user name for warp-bypass.sh"
+msgstr "Nombre de usuario POSIX inválido para warp-bypass.sh"
+
+msgid "Service control {unit}"
+msgstr "Control de servicio {unit}"
+
+msgid "systemctl status could not be read: {error}"
+msgstr "No se pudo consultar systemctl status: {error}"
+
+msgid "Check with the system administrator that system-fw.json excludes the UDP traffic of WARP."
+msgstr "Revisa la exclusión del tráfico UDP de WARP en system-fw.json con el administrador del sistema."
+
+msgid "Blocky DNS filtering paused for {minutes} minutes."
+msgstr "Filtrado DNS de Blocky pausado durante {minutes} minutos."
+
+msgid "Automatic security updates"
+msgstr "Actualizaciones automáticas de seguridad"
+
+msgid "Turn on the pending systemd update timers."
+msgstr "Activa los temporizadores de actualización pendientes de systemd."
+
+msgid "Access to Flatpak vaults"
+msgstr "Acceso a bóvedas Flatpak"
+
+msgid "The effective access could not be verified."
+msgstr "No se pudo verificar el acceso efectivo."
+
+msgid "Check the desktop mounts."
+msgstr "Comprueba los montajes del escritorio."
+
+msgid "On the desktop: {total} · Monitoring only: {monitor} · Interactive: {interactive} · Strict: {strict}"
+msgstr "En el escritorio: {total} · Solo monitorización: {monitor} · Interactivo: {interactive} · Estricto: {strict}"
+
+msgid "Vaults in monitoring mode allow access from other processes of the user. Review their mode in My vaults."
+msgstr "Las bóvedas en monitorización permiten el acceso de otros procesos del usuario. Revisa su modo en Mis bóvedas."
+
+msgid "{path}, installed by the administrator, is missing"
+msgstr "Falta {path}, instalado por el administrador"
+
+msgid "Path not protected by the administrator in {path}"
+msgstr "Ruta sin protección del administrador en {path}"
+
+msgid "The system file is not valid"
+msgstr "El archivo de sistema no es válido"
+
+msgid "A valid local DNS address is required"
+msgstr "Se requiere una dirección DNS local válida"
+
+msgid "The DNS port is the same as the one of the API"
+msgstr "El puerto de DNS coincide con el de la API"
+
+msgid "The network interfaces could not be read"
+msgstr "No se pudieron consultar las interfaces de red"
+
+msgid "The OpenSnitch file contains invalid settings"
+msgstr "El archivo de OpenSnitch contiene ajustes no válidos"
+
+msgid "The OpenSnitch settings cannot be verified"
+msgstr "No se pueden verificar los ajustes de OpenSnitch"
+
+msgid "Invalid OpenSnitch request"
+msgstr "Solicitud de OpenSnitch no válida"
+
+msgid "OpenSnitch stopped answering"
+msgstr "OpenSnitch dejó de responder"
+
+msgid "Invalid VPN interface"
+msgstr "Interfaz VPN no válida"
+
+msgid "Invalid CIDR rule"
+msgstr "Regla CIDR no válida"
+
+msgid "Invalid nftables rules. {error}"
+msgstr "Reglas de nftables no válidas. {error}"
+
+msgid "Invalid or too large file in {path}"
+msgstr "Archivo no válido o demasiado grande en {path}"
+
+msgid "Invalid system path"
+msgstr "Ruta de sistema no válida"
+
+msgid "A symbolic link was rejected in {path}"
+msgstr "Se rechazó un enlace simbólico en {path}"
+
+msgid "Unprotected system path in {path}"
+msgstr "Ruta de sistema sin proteger en {path}"
+
+msgid "Repeated change in {path}"
+msgstr "Cambio duplicado en {path}"
+
+msgid "Simultaneous change in {path}"
+msgstr "Cambio simultáneo en {path}"
+
+msgid "The verification of {path} failed"
+msgstr "Falló la verificación de {path}"
+
+msgid "External change in {path}"
+msgstr "Cambio externo en {path}"
+
+msgid "The restoration could not be verified"
+msgstr "No se pudo verificar la restauración"
+
+msgid "The service could not be recovered. {error}"
+msgstr "No se pudo recuperar el servicio. {error}"
+
+msgid "Operation cancelled. The previous files were kept"
+msgstr "Operación cancelada. Se conservaron los archivos anteriores"
+
+msgid "Incomplete restoration. {errors}"
+msgstr "Restauración incompleta. {errors}"
+
+msgid "Change the DNS configuration and reload the network services"
+msgstr "Cambiar la configuración DNS y recargar los servicios de red"
+
+msgid "Change the configuration of the OpenSnitch firewall"
+msgstr "Modificar la configuración del cortafuegos OpenSnitch"
+
+msgid "Delete an OpenSnitch rule"
+msgstr "Eliminar una regla de OpenSnitch"
+
+msgid "Change the networks that skip the VPN and apply the nftables rules"
+msgstr "Cambiar las redes que omiten la VPN y aplicar las reglas de nftables"
+
+msgid "Apply the kernel protection parameters"
+msgstr "Aplicar los parámetros de protección del kernel"
+
+msgid "Turn on MAC address randomization in NetworkManager"
+msgstr "Activar la aleatorización de direcciones MAC en NetworkManager"
+
+msgid "Turn off MAC address randomization in NetworkManager"
+msgstr "Desactivar la aleatorización de direcciones MAC en NetworkManager"
+
+msgid "Apply the kernel protections and MAC address randomization"
+msgstr "Aplicar las protecciones del kernel y la aleatorización de direcciones MAC"
+
+msgid "Remove the kernel and NetworkManager protections"
+msgstr "Retirar las protecciones del kernel y de NetworkManager"
+
+msgid "Turn on BPF LSM and Landlock for the next boot"
+msgstr "Activar BPF LSM y Landlock para el próximo arranque"
+
+msgid "Install the Security audit rules and turn on auditd"
+msgstr "Instalar las reglas de auditoría de Seguridad y activar auditd"
+
+msgid "Remove the Security audit rules"
+msgstr "Retirar las reglas de auditoría de Seguridad"
+
+msgid "Set up Tetragon, process blocking and the event bridge"
+msgstr "Configurar Tetragon, el bloqueo de procesos y el puente de eventos"
+
+msgid "Provision the system with packages, network, firewall, services and boot settings"
+msgstr "Aprovisionar el sistema con paquetes, red, cortafuegos, servicios y ajustes de arranque"
+
+msgid "The identity of the user who asked for the change is missing"
+msgstr "Falta la identidad del usuario que solicitó el cambio"
+
+msgid "User not available"
+msgstr "Usuario no disponible"
+
+msgid "Wrong user identity"
+msgstr "Identidad de usuario incorrecta"
+
+msgid "Invalid home directory"
+msgstr "Directorio personal no válido"
+
+msgid "Install the administration package of Security from a trusted source"
+msgstr "Instala el paquete de administración de Seguridad desde una fuente de confianza"
+
+msgid "Restart the computer to finish updating Security"
+msgstr "Reinicia el equipo para terminar de actualizar Seguridad"
+
+msgid "The administration package of Security is from another version. Update it."
+msgstr "El paquete de administración de Seguridad es de otra versión. Actualízalo."
+
+msgid "Administration request too large"
+msgstr "Solicitud de administración demasiado grande"
+
+msgid "This action requires an identified desktop user"
+msgstr "Esta acción requiere un usuario de escritorio identificado"
+
+msgid "Check /etc/aegis/aegis.toml before continuing"
+msgstr "Revisa /etc/aegis/aegis.toml antes de continuar"
+
+msgid "Invalid administration request"
+msgstr "Solicitud de administración no válida"
+
+msgid "The request does not match the authorized operation"
+msgstr "La solicitud no coincide con la operación autorizada"
+
+msgid "The request contains invalid fields"
+msgstr "La solicitud contiene campos no válidos"
+
+msgid "Administrator permissions are required"
+msgstr "Se requieren permisos de administrador"
+
+msgid "Another system change is in progress"
+msgstr "Hay otro cambio de sistema en curso"
+
+msgid "{command} failed with code {code}. {error}"
+msgstr "{command} falló con código {code}. {error}"
+
+msgid "The Blocky API did not answer in {address}"
+msgstr "La API de Blocky no respondió en {address}"
+
+msgid "Invalid access policy"
+msgstr "Política de acceso no válida"
+
+msgid "Interactive mode requires KDialog."
+msgstr "El modo interactivo requiere KDialog."
+
+msgid "Access saved. It will apply when the vault is opened again."
+msgstr "Acceso guardado. Se aplicará al volver a abrir la bóveda."
+
+msgid "Close the application and the vault before changing the access."
+msgstr "Cierra la aplicación y la bóveda antes de cambiar el acceso."
+
+msgid "Invalid ID"
+msgstr "ID inválido"
+
+msgid "{id} is still running. Use Quit in the application and try again."
+msgstr "{id} sigue en ejecución. Usa Salir en la aplicación y vuelve a intentarlo."
+
+msgid "Vault closed · {name}"
+msgstr "Bóveda cerrada · {name}"
+
+msgid "The vault registry could not be read."
+msgstr "No se pudo leer el registro de bóvedas."
+
+msgid "Unregistered vault."
+msgstr "Bóveda sin registrar."
+
+msgid "Repeated vault registry entry."
+msgstr "Registro de bóveda duplicado."
+
+msgid "The associated application has changed."
+msgstr "La aplicación asociada ha cambiado."
+
+msgid "The closing of {name} could not be confirmed. Check whether there are files in use."
+msgstr "No se pudo confirmar el cierre de {name}. Comprueba si hay archivos en uso."
+
+msgid "The vaults folder is a symbolic link."
+msgstr "La carpeta de bóvedas es un enlace simbólico."
+
+msgid "The mount point must be an empty folder."
+msgstr "El punto de montaje debe ser una carpeta vacía."
+
+msgid "The vault “{name}” already exists in {path}."
+msgstr "La bóveda «{name}» ya existe en {path}."
+
+msgid "Unlock the wallet for “{name}”"
+msgstr "Desbloquear la cartera para «{name}»"
+
+msgid "Create the wallet"
+msgstr "Crear la cartera"
+
+msgid "Enter the master key to save the key of “{name}”."
+msgstr "Introduce la clave maestra para guardar la clave de «{name}»."
+
+msgid "Choose a master key to protect “{name}” and your next vaults."
+msgstr "Elige una clave maestra para proteger «{name}» y tus próximas bóvedas."
+
+msgid "The key of the vault could not be generated. {error}"
+msgstr "No se pudo generar la clave de la bóveda. {error}"
+
+msgid "The folders of the vault could not be created. {error}"
+msgstr "No se pudieron crear las carpetas de la bóveda. {error}"
+
+msgid "gocryptfs could not be initialized. {error}"
+msgstr "No se pudo inicializar gocryptfs. {error}"
+
+msgid "gocryptfs could not be run. {error}"
+msgstr "No se pudo ejecutar gocryptfs. {error}"
+
+msgid "The key could not be saved in the wallet. {error}"
+msgstr "No se pudo guardar la clave en la cartera. {error}"
+
+msgid "Vault created. The update of plasmavaultrc failed. {error}"
+msgstr "Bóveda creada. Falló la actualización de plasmavaultrc. {error}"
+
+msgid "Vault “{name}” created. Its key has been saved in the wallet."
+msgstr "Bóveda «{name}» creada. Su clave se ha guardado en la cartera."
+
+msgid "New encrypted vault"
+msgstr "Nueva bóveda cifrada"
+
+msgid "Choose the name of the folder that will be created in ~/Vaults."
+msgstr "Elige el nombre de la carpeta que se creará en ~/Vaults."
+
+msgid "Operation cancelled."
+msgstr "Operación cancelada."
+
+msgid "The encryption of this application is half done. Resume it before removing it."
+msgstr "El cifrado de esta aplicación está a medias. Reanúdalo antes de quitarlo."
+
+msgid "The registered path does not match the vault of this application."
+msgstr "La ruta registrada no coincide con la bóveda de esta aplicación."
+
+msgid "Close the vault and select Monitoring before removing the encryption."
+msgstr "Cierra la bóveda y selecciona Monitorización antes de quitar el cifrado."
+
+msgid "The restoration could not be prepared. {error}"
+msgstr "No se pudo preparar la restauración. {error}"
+
+msgid " Check the unencrypted copy in {path}."
+msgstr " Revisa la copia sin cifrar en {path}."
+
+msgid "The vault is kept. {error}.{note}"
+msgstr "Se conserva la bóveda. {error}.{note}"
+
+msgid "The mount point contains other files"
+msgstr "El punto de montaje contiene otros archivos"
+
+msgid "The vault is kept. Check the folders {first} and {second}. {error}"
+msgstr "Se conserva la bóveda. Revisa las carpetas {first} y {second}. {error}"
+
+msgid "key of the wallet · {error}"
+msgstr "clave de la cartera · {error}"
+
+msgid "The vault has been removed."
+msgstr "Se ha retirado la bóveda."
+
+msgid "There are items left to clean up ({items})."
+msgstr "Quedan elementos pendientes de limpieza ({items})."
+
+msgid "Data of {id} restored unencrypted in {path}. {note}"
+msgstr "Datos de {id} restaurados sin cifrar en {path}. {note}"
+
+msgid "Close {app} ({id}) before encrypting its data."
+msgstr "Cierra {app} ({id}) antes de cifrar sus datos."
+
+msgid "Data of {app} encrypted. {note}"
+msgstr "Datos de {app} cifrados. {note}"
+
+msgid "There is an unfinished vault, or one with another key, in {path}. The data of {app} is still unencrypted. Move that folder elsewhere and try again."
+msgstr "Hay una bóveda sin terminar o con otra clave en {path}. Los datos de {app} siguen sin cifrar. Mueve esa carpeta a otro lugar y vuelve a intentarlo."
+
+msgid "The profile must be a local folder without active mounts."
+msgstr "El perfil debe ser una carpeta local sin montajes activos."
+
+msgid "Open the vault “{name}” to import the data of {app}."
+msgstr "Abre la bóveda «{name}» para importar los datos de {app}."
+
+msgid "Migration cancelled. The original profile is intact"
+msgstr "Migración cancelada. El perfil original está intacto"
+
+msgid "Migration cancelled. The original profile is intact. {error}"
+msgstr "Migración cancelada. El perfil original está intacto. {error}"
+
+msgid "The vault cannot be created without overwriting data in {path}"
+msgstr "No se puede crear la bóveda sin sobrescribir datos en {path}"
+
+msgid "Invalid profile path"
+msgstr "Ruta de perfil no válida"
+
+msgid "Invalid copy path"
+msgstr "Ruta de copia no válida"
+
+msgid "The folder {path} does not belong to this encryption"
+msgstr "La carpeta {path} no pertenece a este cifrado"
+
+msgid "The destination is missing"
+msgstr "Falta el destino"
+
+msgid "The key of the vault is not in the wallet"
+msgstr "La clave de la bóveda no está en la cartera"
+
+msgid "Could not delete it"
+msgstr "No se pudo eliminar"
+
+msgid "Encryption verified, but an unencrypted copy is left in {path}. Try again to delete it"
+msgstr "Cifrado verificado, pero queda una copia sin cifrar en {path}. Vuelve a intentarlo para eliminarla"
+
+msgid " Links imported from other vaults · {n}"
+msgstr " Enlaces importados de otras bóvedas · {n}"
+
+msgid " The games are in ~/SteamLibrary."
+msgstr " Los juegos están en ~/SteamLibrary."
+
+msgid " There are new files outside the vault. Review them from Vaults."
+msgstr " Hay archivos nuevos fuera de la bóveda. Revísalos desde Bóvedas."
+
+msgid "The unencrypted original is kept in {path}"
+msgstr "Se conserva el original sin cifrar en {path}"
+
+msgid "The original profile was restored"
+msgstr "Se restauró el perfil original"
+
+msgid "The original profile was restored. {error}"
+msgstr "Se restauró el perfil original. {error}"
+
+msgid "The temporary vault could not be mounted"
+msgstr "No se pudo montar la bóveda temporal"
+
+msgid "gocryptfs could not be initialized"
+msgstr "No se pudo inicializar gocryptfs"
+
+msgid "The saved key could not be verified"
+msgstr "No se pudo verificar la clave guardada"
+
+msgid "The state of the encryption could not be read in {path}"
+msgstr "No se pudo leer el estado del cifrado en {path}"
+
+msgid "The state of the encryption is not valid"
+msgstr "El estado del cifrado no es válido"
+
+msgid "Another process is encrypting this application"
+msgstr "Otro proceso está cifrando esta aplicación"
+
+msgid "The state of the encryption could not be saved"
+msgstr "No se pudo guardar el estado del cifrado"
+
+msgid "Invalid path"
+msgstr "Ruta no válida"
+
+msgid "There is a mount inside the temporary folder {path}"
+msgstr "Hay un montaje dentro de la carpeta temporal {path}"
+
+msgid "The temporary folder {path} is still in use. Wait for the previous copy to finish and try again"
+msgstr "La carpeta temporal {path} sigue en uso. Espera a que termine la copia anterior y vuelve a intentarlo"
+
+msgid "The encryption of this application has just finished"
+msgstr "El cifrado de esta aplicación acaba de terminar"
+
+msgid "This application is already being encrypted"
+msgstr "Esta aplicación ya se está cifrando"
+
+msgid "Aegis: {path} could not be updated: {error}"
+msgstr "Aegis: no se pudo actualizar {path}: {error}"
+
+msgid "The launcher will open the vault automatically."
+msgstr "El lanzador abrirá la bóveda automáticamente."
+
+msgid "Automatic opening could not be set up. Check ~/.local/bin/lanzar-con-boveda."
+msgstr "No se pudo configurar la apertura automática. Comprueba ~/.local/bin/lanzar-con-boveda."
+
+msgid "A file changed during the check"
+msgstr "Un archivo cambió durante la comprobación"
+
+msgid "A special file of the profile cannot be verified. Close the application before continuing."
+msgstr "No se puede verificar un archivo especial del perfil. Cierra la aplicación antes de continuar."
+
+msgid "The application was opened during the migration. Close it before trying again."
+msgstr "La aplicación se abrió durante la migración. Ciérrala antes de volver a intentarlo."
+
+msgid "The contents of the profile changed or the copy is incomplete"
+msgstr "El contenido del perfil cambió o la copia está incompleta"
+
+msgid "The folders could not be exchanged atomically"
+msgstr "No se pudieron intercambiar las carpetas de forma atómica"
+
+msgid "Invalid source path"
+msgstr "Ruta de origen no válida"
+
+msgid "Invalid destination path"
+msgstr "Ruta de destino no válida"
+
+msgid "The profile could not be copied. {error}"
+msgstr "No se pudo copiar el perfil. {error}"
+
+msgid "The target of the link has changed"
+msgstr "El destino del enlace ha cambiado"
+
+msgid "There is an active mount inside the profile"
+msgstr "Hay un montaje activo dentro del perfil"
+
+msgid "There is no space to encrypt without touching the original. {needed} free are needed and {free} are left."
+msgstr "No hay espacio para cifrar sin tocar el original. Hacen falta {needed} libres y quedan {free}."
+
+msgid "The copy could not be saved to the disk"
+msgstr "No se pudo guardar la copia en el disco"
+
+msgid "Check the folder {path}"
+msgstr "Revisa la carpeta {path}"
+
+msgid "The Steam library could not be set up"
+msgstr "No se pudo configurar la biblioteca de Steam"
+
+msgid "The mount table could not be read."
+msgstr "No se pudo consultar la tabla de montajes."
+
+msgid "Protected vault opened."
+msgstr "Bóveda protegida abierta."
+
+msgid "The policy has changed. Open the vault again."
+msgstr "La política ha cambiado. Vuelve a abrir la bóveda."
+
+msgid "Steam requires dbus-daemon, gdbus and flatpak-portal to open privately."
+msgstr "Steam requiere dbus-daemon, gdbus y flatpak-portal para la apertura privada."
+
+msgid "Close the application and check that the folder is unmounted."
+msgstr "Cierra la aplicación y comprueba que la carpeta esté desmontada."
+
+msgid "Invalid recovery path"
+msgstr "Ruta de recuperación no válida"
+
+msgid "  • … and {n} more\n"
+msgstr "  • … y {n} más\n"
+
+msgid "{id} has files outside the vault that keep it from opening{files}\nYou can move them to a private folder in ~/.local/share/aegis and continue. They will stay unencrypted and apart from the encrypted profile."
+msgstr "{id} tiene archivos fuera de la bóveda que impiden abrirla{files}\nPuedes moverlos a una carpeta privada en ~/.local/share/aegis y continuar. Seguirán sin cifrar y separados del perfil cifrado."
+
+msgid "Security · Vault blocked"
+msgstr "Seguridad · Bóveda bloqueada"
+
+msgid "Set the files aside and continue"
+msgstr "Apartar archivos y continuar"
+
+msgid "The folder has changed. Try again."
+msgstr "La carpeta ha cambiado. Vuelve a intentarlo."
+
+msgid "Unencrypted files saved separately in\n{path}"
+msgstr "Archivos sin cifrar guardados por separado en\n{path}"
+
+msgid "{id} cannot be opened. {error}"
+msgstr "No se puede abrir {id}. {error}"
+
+msgid "It could not be checked whether Flatpak is still running."
+msgstr "No se pudo comprobar si Flatpak sigue en ejecución."
+
+msgid "Unexpected answer from flatpak ps."
+msgstr "Respuesta inesperada de flatpak ps."
+
+msgid "Master key to open {id}"
+msgstr "Clave maestra para abrir {id}"
+
+msgid "Automatic closing of vaults turned ON."
+msgstr "Cierre automático de bóvedas ACTIVADO."
+
+msgid "Automatic closing of vaults PAUSED."
+msgstr "Cierre automático de bóvedas PAUSADO."
+
+msgid "The configuration of automatic closing could not be saved: {error}"
+msgstr "No se pudo guardar la configuración del cierre automático: {error}"
+
+msgid "Closed: {closed}. With errors: {failed}"
+msgstr "Cerradas: {closed}. Con errores: {failed}"
+
+msgid "There was no open vault."
+msgstr "No había ninguna bóveda abierta."
+
+msgid "Vaults closed: {n}."
+msgstr "Bóvedas cerradas: {n}."
+
+msgid "The update of the CIDR exceptions failed. {error}"
+msgstr "Falló la actualización de las excepciones CIDR. {error}"
+
+msgid "Unlock the local graphical session to use the keyring."
+msgstr "Desbloquea la sesión gráfica local para usar el llavero."
+
+msgid "There is no default keyring."
+msgstr "No hay un llavero predeterminado."
+
+msgid "The desktop keyring is locked."
+msgstr "El llavero del escritorio está bloqueado."
+
+msgid "The master key could not be verified."
+msgstr "No se pudo verificar la clave maestra."
+
+msgid "Wallet set up in {path}."
+msgstr "Cartera configurada en {path}."
+
+msgid "Set up the wallet first."
+msgstr "Primero configura la cartera."
+
+msgid "Enter your current master key."
+msgstr "Introduce tu clave maestra actual."
+
+msgid "Choose a new master key to protect your vaults."
+msgstr "Elige una nueva clave maestra para proteger tus bóvedas."
+
+msgid "Master key updated for all the linked vaults."
+msgstr "Clave maestra actualizada para todas las bóvedas vinculadas."
+
+msgid "Unlock the wallet"
+msgstr "Desbloquear la cartera"
+
+msgid "Choose a master key for the wallet."
+msgstr "Elige una clave maestra para la cartera."
+
+msgid "Link the vault “{name}”"
+msgstr "Vincular la bóveda «{name}»"
+
+msgid "Enter the gocryptfs password of “{name}” to save it in the wallet."
+msgstr "Introduce la contraseña de gocryptfs de «{name}» para guardarla en la cartera."
+
+msgid "Vault “{name}” linked to the wallet. You can now open it with the master key."
+msgstr "Bóveda «{name}» vinculada a la cartera. Ya puedes abrirla con la clave maestra."
+
+msgid "{command} failed. {error}"
+msgstr "Falló {command}. {error}"
+
+msgid "The password cannot be empty."
+msgstr "La contraseña no puede estar vacía."
+
+msgid "Repeat the password · {title}"
+msgstr "Repite la contraseña · {title}"
+
+msgid "KDialog or Zenity is missing. Use --password-stdin if the command accepts it."
+msgstr "Falta KDialog o Zenity. Usa --password-stdin si el comando lo admite."
+
+msgid "The passwords do not match."
+msgstr "Las contraseñas no coinciden."
+
+msgid "The copy contains a damaged entry."
+msgstr "La copia contiene una entrada dañada."
+
+msgid "The identifier of a vault is missing"
+msgstr "Falta el identificador de una bóveda"
+
+msgid "The copy contains an empty key, or an invalid or repeated identifier"
+msgstr "La copia contiene una clave vacía o un identificador no válido o repetido"
+
+msgid "The file contains entries that do not belong to the wallet."
+msgstr "El archivo contiene entradas ajenas a la cartera."
+
+msgid "The identification of the wallet is missing."
+msgstr "Falta la identificación de la cartera."
+
+msgid "The wallet or the copy could not be found"
+msgstr "No se pudo localizar la cartera o la copia"
+
+msgid "Select a valid wallet file of up to 64 MiB."
+msgstr "Selecciona un archivo de cartera válido de hasta 64 MiB."
+
+msgid "The keys cannot be empty."
+msgstr "Las claves no pueden estar vacías."
+
+msgid "Use a recovery password different from the master key."
+msgstr "Utiliza una contraseña de recuperación diferente de la clave maestra."
+
+msgid "The wallet contains no vault keys."
+msgstr "La cartera no contiene claves de bóvedas."
+
+msgid "Not all the keys of the copy could be verified."
+msgstr "No se pudieron verificar todas las claves de la copia."
+
+msgid "The copy could not be saved. Select a new file."
+msgstr "No se pudo guardar la copia. Selecciona un archivo nuevo."
+
+msgid "Keys of registered vaults are missing. Check the wallet."
+msgstr "Faltan claves de las bóvedas registradas. Revisa la cartera."
+
+msgid "The written copy does not match the verified one."
+msgstr "La copia escrita no coincide con la verificada."
+
+msgid "The recovery password cannot be empty."
+msgstr "La contraseña de recuperación no puede estar vacía."
+
+msgid "The copy contains no keys."
+msgstr "La copia no contiene claves."
+
+msgid "The path of the wallet is a symbolic link."
+msgstr "La ruta de la cartera es un enlace simbólico."
+
+msgid "A wallet already exists. Confirm its replacement to continue."
+msgstr "Ya existe una cartera. Confirma su sustitución para continuar."
+
+msgid "The copy does not include all the registered vaults. The wallet has not been replaced."
+msgstr "La copia no incluye todas las bóvedas registradas. No se ha sustituido la cartera."
+
+msgid "The wallet was modified during the recovery."
+msgstr "La cartera se modificó durante la recuperación."
+
+msgid "The restored file could not be verified"
+msgstr "No se pudo verificar el archivo restaurado"
+
+msgid "The restoration could not be finished. The change was undone."
+msgstr "No se pudo finalizar la restauración. Se deshizo el cambio."
+
+msgid "The index of the wallet is damaged. Check the keys with aegisctl wallet list."
+msgstr "El índice de la cartera está dañado. Comprueba las claves con aegisctl wallet list."
+
+msgid "The wallet is being updated. Try again."
+msgstr "La cartera se está actualizando. Inténtalo de nuevo."
+
+msgid "The master key cannot be empty."
+msgstr "La clave maestra no puede estar vacía."
+
+msgid "The file of the previous wallet is missing. Restore its copy before creating more vaults."
+msgstr "Falta el archivo de la cartera anterior. Restaura su copia antes de crear más bóvedas."
+
+msgid "The wallet could not be created. {error}"
+msgstr "No se pudo crear la cartera. {error}"
+
+msgid "The identification of the wallet could not be saved. {error}"
+msgstr "No se pudo guardar la identificación de la cartera. {error}"
+
+msgid "The wallet is missing or its path is not valid."
+msgstr "Falta la cartera o su ruta no es válida."
+
+msgid "The wallet could not be opened. Check the password and the file."
+msgstr "No se pudo abrir la cartera. Comprueba la contraseña y el archivo."
+
+msgid "The identification of the wallet could not be read. {error}"
+msgstr "No se pudo leer la identificación de la cartera. {error}"
+
+msgid "The identification of the wallet does not match."
+msgstr "La identificación de la cartera no coincide."
+
+msgid "The key could not be read. {error}"
+msgstr "No se pudo consultar la clave. {error}"
+
+msgid "The saved key contains invalid characters"
+msgstr "La clave guardada contiene caracteres no válidos"
+
+msgid "The key could not be removed. {error}"
+msgstr "No se pudo retirar la clave. {error}"
+
+msgid "The vaults could not be read. {error}"
+msgstr "No se pudieron consultar las bóvedas. {error}"
+
+msgid "The new master key cannot be empty."
+msgstr "La nueva clave maestra no puede estar vacía."
+
+msgid "The master key could not be changed. {error}"
+msgstr "No se pudo cambiar la clave maestra. {error}"
+
+msgid "The master key of the oo7 keyring was updated, but the synchronization with the desktop keyring failed: {error}"
+msgstr "La clave maestra del llavero oo7 se actualizó, pero falló la sincronización con el llavero del escritorio: {error}"
+
+msgid "Settling the network and the services after resuming"
+msgstr "Estabilizando red y servicios tras reanudar"
+
+msgid "The system phase requires administrator privileges"
+msgstr "La fase del sistema requiere privilegios de administrador"
+
+msgid "Invalid system configuration. {issue}"
+msgstr "Configuración de sistema inválida. {issue}"
+
+msgid "The report could not be generated: {error}"
+msgstr "No se pudo generar el informe: {error}"
+
+msgid "The default values are used."
+msgstr "Se usan los valores predeterminados."
+
+msgid "Valid configuration."
+msgstr "Configuración válida."
+
+msgid "The file could not be opened in isolation.\n{error}"
+msgstr "No se pudo abrir el archivo en aislamiento.\n{error}"
+
+msgid "Select a normal file."
+msgstr "Selecciona un archivo normal."
+
+msgid "Path not compatible with Flatpak"
+msgstr "Ruta no compatible con Flatpak"
+
+msgid "The path contains characters not compatible with the Flatpak permissions."
+msgstr "La ruta contiene caracteres incompatibles con los permisos de Flatpak."
+
+msgid "The viewer {app} ended with {status}."
+msgstr "El visor {app} terminó con {status}."
+
+msgid "No supported viewer was found."
+msgstr "No se encontró un visor compatible instalado."
+
+msgid "DHCP mode (not encrypted)"
+msgstr "Modo DHCP (sin cifrar)"
+
+msgid "Protected (without DNS per interface)"
+msgstr "Protegido (sin DNS por interfaz)"
+
+msgid "The additional browser blocking policy will be removed."
+msgstr "Se retirará la política adicional de bloqueo del navegador."
+
+msgid "Inventory saved in {path}"
+msgstr "Inventario guardado en {path}"
+
+msgid "not installed"
+msgstr "no instalado"
+
+msgid "Invalid state `{state}` (use `on` or `off`)."
+msgstr "Estado inválido `{state}` (usa `on` o `off`)."
+
+msgid "The history could not be read: {error}"
+msgstr "No se pudo leer el historial: {error}"
+
+msgid "No recent operations."
+msgstr "Sin operaciones recientes."
+
+msgid "Unknown profile `{profile}` (use `user`, `recommended` or `full`)."
+msgstr "Perfil desconocido `{profile}` (usa `user`, `recommended` o `full`)."
+
+msgid "Privacy preferences restored."
+msgstr "Preferencias de privacidad restauradas."
+
+msgid "not found"
+msgstr "no detectado"
+
+msgid "No adapter found"
+msgstr "Sin adaptador detectado"
+
+msgid "ON after {minutes} min without devices"
+msgstr "ACTIVO tras {minutes} min sin dispositivos"
+
+msgid "A password is missing in the standard input."
+msgstr "Falta una contraseña en la entrada estándar."
+
+msgid "Not set up"
+msgstr "Sin configurar"
+
+msgid "New recovery password"
+msgstr "Nueva contraseña de recuperación"
+
+msgid "Copy encrypted and verified. Keys saved · {n}. Keep the data of the vaults separately."
+msgstr "Copia cifrada y verificada. Claves guardadas · {n}. Guarda los datos de las bóvedas por separado."
+
+msgid "Valid copy. Keys verified · {n}."
+msgstr "Copia válida. Claves verificadas · {n}."
+
+msgid "You already have a wallet. Use --replace to replace it and keep an encrypted copy of the previous one."
+msgstr "Ya tienes una cartera. Usa --replace para sustituirla y conservar una copia cifrada de la anterior."
+
+msgid "Previous wallet saved in {path}"
+msgstr "Cartera anterior guardada en {path}"
+
+msgid "v{abi} (not enough, ABI {needed} is required)"
+msgstr "v{abi} (insuficiente, se requiere ABI {needed})"
+
+msgid "  Requirements        : TCP, UDP, Unix sockets and signals (ABI {needed}+)"
+msgstr "  Requisitos          : TCP, UDP, sockets Unix y señales (ABI {needed}+)"
+
+msgid "unknown profile `{profile}` (use strict, dev or media)"
+msgstr "perfil desconocido `{profile}` (usa strict, dev o media)"
+
+msgid "you must give a command after `--`, e.g.: aegis-run --profile strict -- ls -la"
+msgstr "debes indicar un comando tras `--`, p.ej.: aegis-run --profile strict -- ls -la"
+
+msgid "It could not be run in isolation.\n{error}"
+msgstr "No se pudo ejecutar en aislamiento.\n{error}"
+
+msgid "The working directory could not be identified"
+msgstr "No se pudo identificar el directorio de trabajo"
+
+msgid "The program was interrupted by signal {signal}."
+msgstr "El programa se interrumpió con la señal {signal}."
+
+msgid "The program ended with code {code}. It may need additional files or permissions that this profile does not allow."
+msgstr "El programa terminó con el código {code}. Puede necesitar archivos adicionales o permisos incompatibles con este perfil."
+
+msgid "The selected executable was not found"
+msgstr "No se encuentra el ejecutable seleccionado"
+
+msgid "The file is not executable. Check its permissions in the Dolphin properties."
+msgstr "El archivo no es ejecutable. Revisa sus permisos en Propiedades de Dolphin."
+
+msgid "  External signals and Unix sockets blocked, except these desktop sockets:\n"
+msgstr "  Señales y sockets Unix externos bloqueados, excepto estos sockets de escritorio:\n"
+
+msgid "  TCP and UDP network: without Landlock restriction (--allow-net)\n"
+msgstr "  Red TCP y UDP: sin restricción Landlock (--allow-net)\n"
+
+msgid "Installing {src} -> {dest} (0755)"
+msgstr "Instalando {src} -> {dest} (0755)"
+
+msgid "[plan] remove the obsolete binary {path}"
+msgstr "[plan] retirar binario obsoleto {path}"
+
+msgid "Removing the obsolete binary {path}"
+msgstr "Retirando binario obsoleto {path}"
+
+msgid "[plan] install the RQuickShare wrapper (bwrap+OSTree) {src} -> {dest} (0755)"
+msgstr "[plan] instalar wrapper RQuickShare (bwrap+OSTree) {src} -> {dest} (0755)"
+
+msgid "Installing the RQuickShare wrapper (bwrap+OSTree) -> {dest}"
+msgstr "Instalando wrapper RQuickShare (bwrap+OSTree) -> {dest}"
+
+msgid "1 binary would be installed in {path}"
+msgid_plural "{n} binaries would be installed in {path}"
+msgstr[0] "Se instalaría 1 binario en {path}"
+msgstr[1] "Se instalarían {n} binarios en {path}"
+
+msgid "1 binary installed in {path}"
+msgid_plural "{n} binaries installed in {path}"
+msgstr[0] "1 binario instalado en {path}"
+msgstr[1] "{n} binarios instalados en {path}"
+
+msgid " (optional ones not present: {names})"
+msgstr " (opcionales no presentes: {names})"
+
+msgid "[plan] write the launcher {path} (Exec={bin})"
+msgstr "[plan] escribir lanzador {path} (Exec={bin})"
+
+msgid "Writing the launcher {path}"
+msgstr "Escribiendo lanzador {path}"
+
+msgid "[plan] remove the obsolete launcher {path}"
+msgstr "[plan] retirar lanzador obsoleto {path}"
+
+msgid "Removing the obsolete launcher {path}"
+msgstr "Retirando lanzador obsoleto {path}"
+
+msgid "1 `.desktop` launcher would be installed in {path}"
+msgid_plural "{n} `.desktop` launchers would be installed in {path}"
+msgstr[0] "Se instalaría 1 lanzador `.desktop` en {path}"
+msgstr[1] "Se instalarían {n} lanzadores `.desktop` en {path}"
+
+msgid "1 `.desktop` launcher installed in {path}"
+msgid_plural "{n} `.desktop` launchers installed in {path}"
+msgstr[0] "1 lanzador `.desktop` instalado en {path}"
+msgstr[1] "{n} lanzadores `.desktop` instalados en {path}"
+
+msgid "[plan] write the ServiceMenu {path}"
+msgstr "[plan] escribir ServiceMenu {path}"
+
+msgid "Installing the ServiceMenu {path}"
+msgstr "Instalando ServiceMenu {path}"
+
+msgid "Security Center"
+msgstr "Centro de seguridad"
+
+msgid "See how protected this computer is and manage its DNS, VPN, firewall, alerts, vaults and services"
+msgstr "Comprueba la protección del equipo y gestiona DNS, VPN, cortafuegos, alertas, bóvedas y servicios"
+
+msgid "security;firewall;dns;vpn;vault;edr;aegis;defender;"
+msgstr "seguridad;cortafuegos;firewall;dns;vpn;bóveda;edr;aegis;defender;"
+
+msgid "recommended (user + sysctl hardening + MAC randomization)"
+msgstr "recomendado (usuario + sysctl + aleatorización MAC)"
+
+msgid "[plan] write {path}"
+msgstr "[plan] escribir {path}"
+
+msgid "Writing {path}"
+msgstr "Escribiendo {path}"
+
+msgid "{path} would be configured (clipboard={clipboard}s, Bluetooth auto-off={bluetooth}m)."
+msgstr "Se configuraría {path} (portapapeles={clipboard}s, Bluetooth auto-off={bluetooth}m)."
+
+msgid "{path} configured (clipboard={clipboard}s, Bluetooth auto-off={bluetooth}m)."
+msgstr "Configurado {path} (portapapeles={clipboard}s, Bluetooth auto-off={bluetooth}m)."
+
+msgid "[plan] write {path} (wifi.scan-rand-mac-address=yes, wifi.cloned-mac-address=stable, ethernet=preserve)"
+msgstr "[plan] escribir {path} (wifi.scan-rand-mac-address=yes, wifi.cloned-mac-address=stable, ethernet=preserve)"
+
+msgid "Unit {path}"
+msgstr "Unidad {path}"
+
+msgid "Directory {path}"
+msgstr "Directorio {path}"
+
+msgid "[plan] delete {path}"
+msgstr "[plan] eliminar {path}"
+
+msgid "Deleting {path}"
+msgstr "Eliminando {path}"
+
+msgid "1 ServiceMenu would be removed."
+msgid_plural "{n} ServiceMenus would be removed."
+msgstr[0] "Se retiraría 1 ServiceMenu."
+msgstr[1] "Se retirarían {n} ServiceMenus."
+
+msgid "1 ServiceMenu removed."
+msgid_plural "{n} ServiceMenus removed."
+msgstr[0] "1 ServiceMenu retirado."
+msgstr[1] "{n} ServiceMenus retirados."
+
+msgid "1 `.desktop` launcher would be removed."
+msgid_plural "{n} `.desktop` launchers would be removed."
+msgstr[0] "Se retiraría 1 lanzador `.desktop`."
+msgstr[1] "Se retirarían {n} lanzadores `.desktop`."
+
+msgid "1 `.desktop` launcher removed."
+msgid_plural "{n} `.desktop` launchers removed."
+msgstr[0] "1 lanzador `.desktop` retirado."
+msgstr[1] "{n} lanzadores `.desktop` retirados."
+
+msgid "1 binary would be removed from {path}."
+msgid_plural "{n} binaries would be removed from {path}."
+msgstr[0] "Se retiraría 1 binario de {path}."
+msgstr[1] "Se retirarían {n} binarios de {path}."
+
+msgid "1 binary removed from {path}."
+msgid_plural "{n} binaries removed from {path}."
+msgstr[0] "1 binario retirado de {path}."
+msgstr[1] "{n} binarios retirados de {path}."
+
+msgid "[plan] write {path} (ExecStart={bin})"
+msgstr "[plan] escribir {path} (ExecStart={bin})"
+
+msgid "Writing the systemd unit {path}"
+msgstr "Escribiendo unidad systemd {path}"
+
+msgid " (container/offline mode)."
+msgstr " (modo contenedor/offline)."
+
+msgid "Run isolated in a terminal (no TCP or UDP, temporary space)"
+msgstr "Ejecutar aislado en terminal (sin TCP ni UDP, espacio temporal)"
+
+msgid "Run the application in a temporary space (no TCP or UDP)"
+msgstr "Ejecutar app en espacio temporal (sin TCP ni UDP)"
+
+msgid "Run isolated in a terminal (only TCP 443)"
+msgstr "Ejecutar aislado en terminal (solo TCP 443)"
+
+msgid "Open in an isolated viewer (read only)"
+msgstr "Abrir en visor aislado (solo lectura)"
+
+msgid "Protect or manage in encrypted vaults"
+msgstr "Proteger o gestionar en bóvedas cifradas"
+
+msgid "Set up a VPN exception in Security"
+msgstr "Configurar una excepción de la VPN en Seguridad"
+
+msgid "Encrypt application data in Security"
+msgstr "Cifrar datos de aplicaciones en Seguridad"
+
+msgid "Processes: {processes} · Open files: {handles}"
+msgstr "Procesos: {processes} · Archivos abiertos: {handles}"
+
+msgid "unknown domain"
+msgstr "dominio desconocido"
+
+msgid "Domain blocked: {domain}"
+msgstr "Dominio bloqueado: {domain}"
+
+msgid "Rule allowed"
+msgstr "Regla permitida"
+
+msgid "Rule denied"
+msgstr "Regla denegada"
+
+msgid "Rule rejected"
+msgstr "Regla rechazada"
+
+msgid "recent"
+msgstr "reciente"
+
+msgid "DNS filtering updated · {filtering}."
+msgstr "Filtrado DNS actualizado · {filtering}."
+
+msgid "DNS updated · {mode} · {resolver} · Filtering: {filtering}."
+msgstr "DNS actualizado · {mode} · {resolver} · Filtrado: {filtering}."
+
+msgid "Light"
+msgstr "Ligero (Light)"
+
+msgid "Balanced (Normal)"
+msgstr "Equilibrado (Normal)"
+
+msgid "Strict (PRO)"
+msgstr "Estricto (PRO)"
+
+msgid "Very strict (PRO++)"
+msgstr "Muy estricto (PRO++)"
+
+msgid "Lite (balanced)"
+msgstr "Lite (equilibrado)"
+
+msgid "Xtra (aggressive)"
+msgstr "Xtra (agresivo)"
+
+msgid "Unified (Adware + Malware)"
+msgstr "Unificado (Adware + Malware)"
+
+msgid "Official DNS filter"
+msgstr "Filtro DNS oficial"
+
+msgid "HaGeZi Light"
+msgstr "HaGeZi Ligero"
+
+msgid "StevenBlack Unified"
+msgstr "StevenBlack Unificado"
+
+msgid "Very strict blocking; it may need manual exceptions"
+msgstr "Bloqueo muy estricto; puede requerir excepciones manuales"
+
+msgid "Anti-malware (TIF)"
+msgstr "Antimalware (TIF)"
+
+msgid "Control D Unfiltered (p0)"
+msgstr "Control D Libre (p0)"
+
+msgid "Control D Anti-malware (p1)"
+msgstr "Control D Antimalware (p1)"
+
+msgid "Control D Ads + Malware (p2)"
+msgstr "Control D Anuncios + Malware (p2)"
+
+msgid "Anti-malware · Switzerland"
+msgstr "Antimalware · Suiza"
+
+msgid "Anti-malware · EU"
+msgstr "Antimalware · UE"
+
+msgid "Ads + malware"
+msgstr "Anuncios + malware"
+
+msgid "Custom ({host})"
+msgstr "Personalizado ({host})"
+
+msgid "Custom server"
+msgstr "Servidor personalizado"
+
+msgid "Local Blocky proxy (recommended)"
+msgstr "Proxy local Blocky (recomendado)"
+
+msgid "Only DoH (HTTPS · port 443)"
+msgstr "Solo DoH (HTTPS · puerto 443)"
+
+msgid "Only DoT (TLS · port 853)"
+msgstr "Solo DoT (TLS · puerto 853)"
+
+msgid "Unknown browser"
+msgstr "Navegador desconocido"
+
+msgid "blocking on"
+msgstr "bloqueo activo"
+
+msgid "file"
+msgstr "archivo"
+
+msgid "Unknown process"
+msgstr "Proceso desconocido"
+
+msgid "Blocked · {process}"
+msgstr "Bloqueado · {process}"
+
+msgid "SSH data"
+msgstr "Datos SSH"
+
+msgid "SSH files"
+msgstr "Archivos SSH"
+
+msgid "AWS credentials"
+msgstr "Credenciales AWS"
+
+msgid "Deleted executable"
+msgstr "Ejecutable eliminado"
+
+msgid "Lookup of {domain}.{tld}."
+msgstr "Consulta hacia {domain}.{tld}."
+
+msgid "Unusual DNS"
+msgstr "DNS inusual"
+
+msgid "Protected file"
+msgstr "Archivo protegido"
+
+msgid "Review · {process}"
+msgstr "Revisar · {process}"
+
+msgid "Passed {passed} · Failed {failed} · Skipped {skipped}"
+msgstr "Superadas {passed} · Fallidas {failed} · Omitidas {skipped}"
+
+msgid "Error applying sysctl: {error}"
+msgstr "Error aplicando sysctl: {error}"
+
+msgid "unknown failure"
+msgstr "fallo desconocido"
+
+msgid "Error updating NetworkManager: {error}"
+msgstr "Error actualizando NetworkManager: {error}"
+
+msgid "Error running the bootstrap with privileges: {error}"
+msgstr "Error ejecutando bootstrap elevado: {error}"
+
+msgid "Bluetooth turned on on demand."
+msgstr "Bluetooth encendido bajo demanda."
+
+msgid "Bluetooth turned off."
+msgstr "Bluetooth apagado."
+
+msgid "Error running bluetoothctl: {error}"
+msgstr "Error ejecutando bluetoothctl: {error}"
+
+msgid "Active timers · {names}"
+msgstr "Temporizadores activos · {names}"
+
+msgid "Inactive timers · {names}"
+msgstr "Temporizadores inactivos · {names}"
+
+msgid "Check {path}"
+msgstr "Revisa {path}"
+
+msgid "aegis-gocryptfs is not installed."
+msgstr "Falta instalar aegis-gocryptfs."
+
+msgid "gocryptfs is not installed."
+msgstr "Falta instalar gocryptfs."
+
+msgid "KDialog is missing. Use `aegisctl vault create <Name>`."
+msgstr "Falta KDialog. Usa `aegisctl vault create <Nombre>`."
+
+msgid "encrypted folder · {error}"
+msgstr "carpeta cifrada · {error}"
+
+msgid " (link)"
+msgstr " (enlace)"
+
+msgid "Opening canceled."
+msgstr "Apertura cancelada."
+
+msgid "Connecting the VPN"
+msgstr "Conectando VPN"
+
+msgid "Disconnecting the VPN"
+msgstr "Desconectando VPN"
+
+msgid "Changing the VPN mode ({mode})"
+msgstr "Cambiando modo VPN ({mode})"
+
+msgid "Security tray: could not connect to the D-Bus session bus ({error}); trying again in {seconds}s…"
+msgstr "Bandeja de Seguridad: no se pudo conectar al bus de sesión D-Bus ({error}); reintentando en {seconds}s…"
+
+msgid "v{abi} (on)"
+msgstr "v{abi} (activo)"
+
+msgid "[aegis-run] Landlock ABI v{abi} | profile: {profile}\n"
+msgstr "[aegis-run] Landlock ABI v{abi} | perfil: {profile}\n"
+
+msgid "  Built-in profiles   :"
+msgstr "  Perfiles integrados :"
+
+msgid "  Read only (RO):\n"
+msgstr "  Solo lectura (RO):\n"
+
+msgid "  Read/Write (RW):\n"
+msgstr "  Lectura/Escritura (RW):\n"
+
+msgid "  UDP blocked\n"
+msgstr "  UDP bloqueado\n"
+
+msgid "  TCP network: BLOCKED (0 ports allowed)\n"
+msgstr "  Red TCP: BLOQUEADA (0 puertos permitidos)\n"
+
+msgid "  TCP network allowed: {ports}\n"
+msgstr "  Red TCP permitida: {ports}\n"
+
+msgid "  Command: {cmd}\n"
+msgstr "  Comando: {cmd}\n"
+
+msgid "Applied: {path}"
+msgstr "Aplicado: {path}"
+
+msgid "KDE Dolphin context menus ({path})"
+msgstr "Menús contextuales de KDE Dolphin ({path})"
+
+msgid "[INSTALLED]"
+msgstr "[INSTALADO]"
+
+msgid "[MISSING]"
+msgstr "[FALTA]"
+
+msgid "Dolphin context menus removed: {n}"
+msgstr "Menús contextuales de Dolphin eliminados: {n}"
+
+msgid "ON · FILTERING"
+msgstr "ACTIVO · FILTRANDO"
+
+msgid "ON · ENCRYPTED ONLY"
+msgstr "ACTIVO · SOLO CIFRADO"
+
+msgid "ON · PAUSED"
+msgstr "ACTIVO · EN PAUSA"
+
+msgid "ON · THE API DOES NOT ANSWER"
+msgstr "ACTIVO · API SIN RESPUESTA"
+
+msgid "STOPPED"
+msgstr "DETENIDO"
+
+msgid "Leak detected: {interfaces}"
+msgstr "Fuga detectada: {interfaces}"
+
+msgid "Check NetworkManager"
+msgstr "Revisar NetworkManager"
+
+msgid "DNS and filtering:"
+msgstr "DNS y filtrado:"
+
+msgid "hidden (privacy: true)"
+msgstr "oculto (privacy: true)"
+
+msgid "shown (privacy: false)"
+msgstr "visible (privacy: false)"
+
+msgid "Unknown action '{action}' (valid: on, off, pause, pause-15m, resume, refresh)."
+msgstr "Acción desconocida '{action}' (válidas: on, off, pause, pause-15m, resume, refresh)."
+
+msgid "Invalid --mode '{value}' (blocky, direct-dot, dhcp)."
+msgstr "--mode no válido '{value}' (blocky, direct-dot, dhcp)."
+
+msgid "Invalid --protocol '{value}' (doh-dot, doh, dot)."
+msgstr "--protocol no válido '{value}' (doh-dot, doh, dot)."
+
+msgid "Invalid --provider '{value}'."
+msgstr "--provider no válido '{value}'."
+
+msgid "Invalid --secondary-provider '{value}'."
+msgstr "--secondary-provider no válido '{value}'."
+
+msgid "--secondary-provider only applies to the providers of the catalog."
+msgstr "--secondary-provider solo aplica a proveedores del catálogo."
+
+msgid "Invalid --filter-provider '{value}' (none, hagezi, oisd, 1hosts, stevenblack, adguard)."
+msgstr "--filter-provider no válido '{value}' (none, hagezi, oisd, 1hosts, stevenblack, adguard)."
+
+msgid "Invalid --filter '{value}'."
+msgstr "--filter no válido '{value}'."
+
+msgid "(deleted — the DHCP of the system is restored)"
+msgstr "(eliminado — se restaura DHCP del sistema)"
+
+msgid "Domains blocked by hand (denylist)"
+msgstr "Dominios bloqueados manualmente (denylist)"
+
+msgid "Give a domain."
+msgstr "Indica un dominio."
+
+msgid "Give the domain to remove."
+msgstr "Indica el dominio a eliminar."
+
+msgid "The domain “{domain}” was not in the list."
+msgstr "El dominio «{domain}» no estaba en la lista."
+
+msgid "Invalid action '{action}' (list | add | remove)."
+msgstr "Acción no válida '{action}' (list | add | remove)."
+
+msgid "Custom HTTPS lists ({n}):"
+msgstr "Listas HTTPS personalizadas ({n}):"
+
+msgid "Give a public HTTPS URL."
+msgstr "Indica una URL HTTPS pública."
+
+msgid "Give the URL to remove."
+msgstr "Indica la URL a eliminar."
+
+msgid "The list “{url}” was not configured."
+msgstr "La lista «{url}» no estaba configurada."
+
+msgid "Use browser=/absolute/path"
+msgstr "Usa navegador=/ruta/absoluta"
+
+msgid "Kernel hardening ({compliant}/{total} sysctls as recommended)"
+msgstr "Endurecimiento del kernel ({compliant}/{total} sysctls conformes)"
+
+msgid "present"
+msgstr "presente"
+
+msgid "[ON]"
+msgstr "[ACTIVO]"
+
+msgid "[OFF]"
+msgstr "[INACTIVO]"
+
+msgid "Error during the installation: {error}"
+msgstr "Error durante la instalación: {error}"
+
+msgid "Error during the removal: {error}"
+msgstr "Error durante la desinstalación: {error}"
+
+msgid "Privacy and hygiene ({path})"
+msgstr "Privacidad e higiene ({path})"
+
+msgid "ON every {seconds} s (Klipper: {state})"
+msgstr "ACTIVA cada {seconds} s (Klipper: {state})"
+
+msgid "available"
+msgstr "disponible"
+
+msgid "Off (use `aegisctl privacy clipboard 30`)"
+msgstr "Desactivada (usa `aegisctl privacy clipboard 30`)"
+
+msgid "ON (connected: {devices})"
+msgstr "ENCENDIDO (conectados: {devices})"
+
+msgid "OFF"
+msgstr "APAGADO"
+
+msgid "Off (use `aegisctl privacy bluetooth-auto-off 10`)"
+msgstr "Desactivado (usa `aegisctl privacy bluetooth-auto-off 10`)"
+
+msgid "The clipboard is cleared after {seconds} s (managed by aegis-watchd)."
+msgstr "Auto-limpieza de portapapeles configurada en {seconds} s (gestionada por aegis-watchd)."
+
+msgid "Automatic clearing of the clipboard turned off."
+msgstr "Auto-limpieza de portapapeles desactivada."
+
+msgid "Bluetooth turns off after {minutes} min without devices."
+msgstr "Auto-apagado de Bluetooth configurado tras {minutes} min sin dispositivos."
+
+msgid "Automatic turning off of Bluetooth disabled."
+msgstr "Auto-apagado de Bluetooth desactivado."
+
+msgid "Security wallet · {state}"
+msgstr "Cartera de Seguridad · {state}"
+
+msgid "  Linked vaults ({n})  {names}"
+msgstr "  Bóvedas vinculadas ({n})  {names}"
+
+msgid "Linked vaults ({n})"
+msgstr "Bóvedas vinculadas ({n})"
+
+msgctxt "vaults"
+msgid "none"
+msgstr "ninguna"
+
+msgctxt "devices"
+msgid "none"
+msgstr "ninguno"
+
+msgid "Process"
+msgstr "Proceso"
+
+msgid "Destination"
+msgstr "Destino"
+
+msgid "Destination IP"
+msgstr "IP destino"
+
+msgid "Destination port"
+msgstr "Puerto destino"
+
+msgid "User ID"
+msgstr "Usuario UID"
+
+msgid "1 item to review"
+msgid_plural "{n} items to review"
+msgstr[0] "1 elemento por revisar"
+msgstr[1] "{n} elementos por revisar"
+
+msgid "Protocol"
+msgstr "Protocolo"
+
+msgid "Provider"
+msgstr "Proveedor"
+
+msgid "DNS leaks"
+msgstr "Fugas DNS"
+
+msgid "Log privacy"
+msgstr "Registro"
+
+msgid "Local filtering"
+msgstr "Filtrado local"
+
+msgid "{allowed} allowed · {blocked} blocked by hand · {lists} HTTPS lists"
+msgstr "{allowed} permitidos · {blocked} bloqueos manuales · {lists} listas HTTPS"
+
+msgid "Managed file: {path} ({state})"
+msgstr "Archivo gestionado: {path} ({state})"
+
+msgid "current"
+msgstr "actual"
+
+msgid "target"
+msgstr "objetivo"
+
+msgid "IPv6 leak check"
+msgstr "Comprobación anti-fugas IPv6"
+
+msgid "MAC randomization (NetworkManager)"
+msgstr "Aleatorización de MAC (NetworkManager)"
+
+msgid "Clipboard clearing"
+msgstr "Limpieza del portapapeles"
+
+msgid "Bluetooth on demand"
+msgstr "Bluetooth bajo demanda"
+
+msgid "Bluetooth auto-off"
+msgstr "Apagado de Bluetooth"
+
+msgid "Security installer — profile {profile}"
+msgstr "Instalador de Seguridad — perfil {profile}"
+
+msgid "Security uninstaller"
+msgstr "Desinstalador de Seguridad"
+
+msgid "1 custom list"
+msgid_plural "{n} custom lists"
+msgstr[0] "1 lista personalizada"
+msgstr[1] "{n} listas personalizadas"
+
+msgid "1 manual block"
+msgid_plural "{n} manual blocks"
+msgstr[0] "1 bloqueo manual"
+msgstr[1] "{n} bloqueos manuales"
+
+msgid "1 module of the reference not loaded"
+msgid_plural "{n} modules of the reference not loaded"
+msgstr[0] "1 módulo de la referencia no cargado"
+msgstr[1] "{n} módulos de la referencia no cargados"
+
+msgid "1 new or renewed module from a known signer"
+msgid_plural "{n} new or renewed modules from a known signer"
+msgstr[0] "1 módulo nuevo o renovado de un firmante conocido"
+msgstr[1] "{n} módulos nuevos o renovados de un firmante conocido"
+
+msgid "Security asks for authorization for this operation."
+msgstr "Seguridad solicita autorización para esta operación."
+
+msgid "absent"
+msgstr "ausente"
+
+msgid "installed packages"
+msgstr "paquetes instalados"
+
+msgid "removed packages"
+msgstr "paquetes retirados"
+
+msgid "not verified"
+msgstr "sin verificar"
+
+msgid "system"
+msgstr "sistema"
+
+msgid "user"
+msgstr "usuario"
+
+msgid "Vault not found"
+msgstr "Bóveda no encontrada"
+
+msgid "The vault “{name}” was not found in Plasma Vault."
+msgstr "No se encontró la bóveda «{name}» en Plasma Vault."
+
+msgid "Unlock vault “{name}”"
+msgstr "Desbloquear bóveda «{name}»"
+
+msgid "Enter the password of “{name}”:"
+msgstr "Introduce la contraseña de «{name}»:"
+
+msgid "Another change is in progress."
+msgstr "Otro cambio está en curso."
+
+msgid "The policy changed. Open Security again."
+msgstr "La política cambió. Vuelve a abrir Seguridad."
+
+msgid "Start the Security sensor first."
+msgstr "Inicia primero el sensor de Seguridad."
+
+msgid "This version of Tetragon has not been validated."
+msgstr "Versión de Tetragon sin validar."
+
+msgid "The previous policy was restored."
+msgstr "Se recuperó la política anterior."
+
+msgid "The recovery could not be verified. Check aegis-tetragon."
+msgstr "No se pudo comprobar la recuperación. Revisa aegis-tetragon."

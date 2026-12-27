@@ -28,11 +28,7 @@ impl Shield for HardwareFirmwareShield {
         let mut checks = Vec::new();
 
         // 1. UEFI Secure Boot + User Mode
-        let sb_out = env
-            .run_cmd("mokutil", &["--sb-state"])
-            .ok()
-            .map(|o| o.stdout)
-            .unwrap_or_default();
+        let sb_out = env.secure_boot_state().unwrap_or_default();
         let sb_enabled = sb_out.to_lowercase().contains("secureboot enabled");
         let setup_mode = sb_out.to_lowercase().contains("setup mode");
 

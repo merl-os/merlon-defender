@@ -1,3 +1,4 @@
+use crate::{l10n::tr, trn};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
@@ -173,10 +174,9 @@ impl ReviewCounts {
 
     pub fn label(self) -> String {
         match self.pending() {
-            0 if self.incomplete > 0 => "Evaluación incompleta".into(),
-            0 => "Sin acciones pendientes".into(),
-            1 => "1 elemento por revisar".into(),
-            n => format!("{n} elementos por revisar"),
+            0 if self.incomplete > 0 => tr("Incomplete evaluation").into(),
+            0 => tr("No pending actions").into(),
+            n => trn!(n, "1 item to review", "{n} items to review"),
         }
     }
 }
@@ -508,14 +508,14 @@ mod coverage_tests {
         ]);
         assert_eq!(reviews.pending(), 2);
         assert_eq!(reviews.incomplete, 2);
-        assert_eq!(reviews.label(), "2 elementos por revisar");
+        assert_eq!(reviews.label(), "2 items to review");
         assert_eq!(
             ReviewCounts::from_reports(&[report(&[Warn])]).label(),
-            "1 elemento por revisar"
+            "1 item to review"
         );
         assert_eq!(
             ReviewCounts::from_reports(&[report(&[Unknown])]).label(),
-            "Evaluación incompleta"
+            "Incomplete evaluation"
         );
     }
 

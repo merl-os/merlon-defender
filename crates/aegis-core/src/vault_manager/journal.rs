@@ -6,6 +6,7 @@ use super::filesystem::{dir_is_non_empty, unmount_fuse_path_with_env};
 use super::migration::Migration;
 use super::plasma::is_path_mounted_with_env;
 use crate::env::SystemEnv;
+use crate::{l10n::tr, trf};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -78,9 +79,9 @@ impl Journal {
         let file = real.join(STATE);
         let state: State = if file.try_exists()? {
             serde_json::from_slice(&fs::read(&file)?).with_context(|| {
-                format!(
-                    "No se pudo leer el estado del cifrado en {}",
-                    file.display()
+                trf!(
+                    "The state of the encryption could not be read in {path}",
+                    path = file.display()
                 )
             })?
         } else {
@@ -89,7 +90,7 @@ impl Journal {
         if let Some(swap) = &state.swap {
             ensure!(
                 swap.backup.starts_with(BACKUP_PREFIX) && !swap.backup.contains('/'),
-                "El estado del cifrado no es válido"
+                tr("The state of the encryption is not valid")
             );
         }
         Ok(Some(Self {
@@ -106,7 +107,7 @@ impl Journal {
         fs::DirBuilder::new()
             .mode(0o700)
             .create(&real)
-            .context("Otro proceso está cifrando esta aplicación")?;
+            .context(tr("Another process is encrypting this application"))?;
         let journal = Self {
             _lock: lock(&real)?,
             path,
@@ -119,7 +120,7 @@ impl Journal {
 
     pub fn save(&self) -> Result<()> {
         crate::local_file::replace(&self.real.join(STATE), &serde_json::to_vec(&self.state)?)
-            .context("No se pudo guardar el estado del cifrado")
+            .context(tr("The state of the encryption could not be saved"))
     }
 
     /// Whether the original already left its place. Before that, it is always safe to start over.
@@ -135,7 +136,9 @@ impl Journal {
     /// a mount that an interrupted attempt left halfway can never land on it.
     pub fn stage(&self) -> Result<PathBuf> {
         let stage = super::migration::private_dir(&self.real, STAGE_PREFIX)?;
-        Ok(self.path.join(stage.file_name().context("Ruta no válida")?))
+        Ok(self
+            .path
+            .join(stage.file_name().context(tr("Invalid path"))?))
     }
 
     /// Closes the private mounts. Never deletes what they contain.
@@ -149,8 +152,10 @@ impl Journal {
             unmount(&self.path.join(&name), env)?;
             ensure!(
                 !super::recovery::mounted_below_path(&real),
-                "Hay un montaje dentro de la carpeta temporal {}",
-                real.display()
+                trf!(
+                    "There is a mount inside the temporary folder {path}",
+                    path = real.display()
+                )
             );
             fs::remove_dir(&real)?;
         }
@@ -191,10 +196,10 @@ pub(super) fn unmount(stage: &Path, env: &dyn SystemEnv) -> Result<()> {
         }
         std::thread::sleep(Duration::from_millis(250));
     }
-    anyhow::bail!(
-        "La carpeta temporal {} sigue en uso. Espera a que termine la copia anterior y vuelve a intentarlo",
-        stage.display()
-    )
+    anyhow::bail!(trf!(
+        "The temporary folder {path} is still in use. Wait for the previous copy to finish and try again",
+        path = stage.display()
+    ))
 }
 
 /// The inventory holds a shared lock for an instant, so a busy folder deserves a few attempts.
@@ -204,11 +209,11 @@ fn lock(dir: &Path) -> Result<fs::File> {
         if file.try_lock().is_ok() {
             ensure!(
                 inode(dir).ok() == Some(file.metadata()?.ino()),
-                "El cifrado de esta aplicación acaba de terminar"
+                tr("The encryption of this application has just finished")
             );
             return Ok(file);
         }
         std::thread::sleep(Duration::from_millis(50));
     }
-    anyhow::bail!("Esta aplicación ya se está cifrando")
+    anyhow::bail!(tr("This application is already being encrypted"))
 }

@@ -6,6 +6,7 @@ use super::{
 };
 use crate::config::AegisConfig;
 use crate::env::{RealEnv, SystemEnv};
+use crate::l10n::tr;
 use std::path::Path;
 
 fn parse_meta(yaml: &str) -> Option<BlockyMeta> {
@@ -296,18 +297,12 @@ fn collect_recent_blocked(env: &dyn SystemEnv, limit: usize) -> Vec<RecentBlocke
         let Some(ev) = crate::activity::parse_blocky_line(line) else {
             continue;
         };
-        let Some(domain) = ev.summary.strip_prefix("Dominio bloqueado: ") else {
+        let Some((domain, group)) = crate::activity::blocked_domain(line) else {
             continue;
         };
-        let group = ev
-            .detail
-            .strip_prefix("Bloqueado por lista: ")
-            .and_then(|rest| rest.split(':').next())
-            .map(|g| g.trim().to_string())
-            .filter(|g| !g.is_empty());
         results.push(RecentBlockedDomain {
             timestamp: ev.timestamp,
-            domain: domain.to_string(),
+            domain,
             reason: ev.detail,
             group,
         });
@@ -421,7 +416,7 @@ pub fn inspect_dns_state_with_env(cfg: &AegisConfig, env: &dyn SystemEnv) -> Dns
         resolved_conf
             .lines()
             .find_map(|l| l.trim().strip_prefix("DNS=").map(|v| v.to_string()))
-            .unwrap_or_else(|| "DHCP / Automático".into())
+            .unwrap_or_else(|| tr("DHCP / Automatic").into())
     };
 
     let recent_blocked = if blocky_service_active && !log_privacy {

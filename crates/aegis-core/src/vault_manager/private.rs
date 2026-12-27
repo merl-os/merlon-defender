@@ -1,6 +1,7 @@
 //! Per-launch isolation. Never switch to the desktop mount on failure.
 use super::{is_path_mounted_with_env, session};
 use crate::env::RealEnv;
+use crate::l10n::tr;
 use std::{
     io::Write,
     path::Path,
@@ -21,7 +22,9 @@ pub fn incompatible_reason(id: &str) -> Option<&'static str> {
             || !available(Path::new("/usr/bin/gdbus"))
             || !(available(Path::new("/usr/bin/dbus-daemon"))
                 || available(&RealEnv.home_dir().join(".local/lib/aegis/dbus-daemon")))))
-    .then_some("Steam requiere dbus-daemon, gdbus y flatpak-portal para la apertura privada.")
+    .then_some(tr(
+        "Steam requires dbus-daemon, gdbus and flatpak-portal to open privately.",
+    ))
 }
 
 pub fn launch(id: &str) -> Result<(), String> {
@@ -107,7 +110,12 @@ fn private_guard_excludes_parallel_openers() {
     let guard = session::lock_device(&path).unwrap();
     assert!(session::lock_device(&path).is_err());
     drop(guard);
-    assert!(session::lock_device(&path).is_ok());
+    // A program that another test starts at that moment holds a copy of the lock until it runs.
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while session::lock_device(&path).is_err() {
+        assert!(std::time::Instant::now() < end, "still locked");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
     std::fs::remove_dir(path).unwrap();
 }
 

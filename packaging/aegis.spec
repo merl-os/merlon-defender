@@ -5,9 +5,13 @@ Name:           aegis
 Version:        0.1.0
 Release:        2%{?dist}
 Summary:        Security center for the Linux desktop
-License:        GPL-3.0-or-later
+# MIT: the icons of the interface.
+License:        GPL-3.0-or-later AND MIT
 URL:            https://github.com/merl-os/merlon-defender
 
+Requires:       hicolor-icon-theme
+Requires:       kf6-kirigami
+Requires:       kf6-qqc2-desktop-style
 # Encrypted vaults and the isolated viewer.
 Requires:       bubblewrap
 Requires:       fuse3
@@ -41,6 +45,7 @@ randomization and privacy defaults. Meant for distribution images.
 
 %install
 cp -a %{stage}/. %{buildroot}/
+%find_lang %{name}-ui
 
 %check
 desktop-file-validate %{buildroot}%{_datadir}/applications/*.desktop
@@ -51,13 +56,14 @@ systemctl --no-reload --global preset aegis-watchd.service || :
 %preun defaults
 if [ $1 -eq 0 ]; then systemctl --no-reload --global disable aegis-watchd.service || :; fi
 
-%files
+%files -f %{name}-ui.lang
 %license %{_datadir}/licenses/%{name}
-%{_bindir}/aegis-gtk
 %{_bindir}/aegis-run
+%{_bindir}/aegis-ui
 %{_bindir}/aegis-watchd
 %{_bindir}/aegisctl
-%{_datadir}/applications/aegis-gtk.desktop
+%{_datadir}/applications/io.aegis.ControlCenter.desktop
+%{_datadir}/icons/hicolor/scalable/apps/merlon-security*.svg
 %{_datadir}/kio/servicemenus/aegis-*.desktop
 /usr/lib/systemd/user/aegis-watchd.service
 

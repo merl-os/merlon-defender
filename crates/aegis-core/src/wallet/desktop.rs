@@ -1,5 +1,6 @@
 //! Optional desktop keyring integration. Only vault opening uses this shortcut.
 use super::{RealEnv, SystemEnv, get_vault_key_with_env, verify_master_password_with_env};
+use crate::l10n::tr;
 use anyhow::{Result, ensure};
 use futures_lite::future::block_on;
 use oo7::{
@@ -62,16 +63,16 @@ pub(crate) fn available() -> bool {
 async fn collection() -> Result<Collection> {
     ensure!(
         available(),
-        "Desbloquea la sesión gráfica local para usar el llavero."
+        tr("Unlock the local graphical session to use the keyring.")
     );
     let service = Service::encrypted().await?;
     let collection = service
         .with_alias("default")
         .await?
-        .ok_or_else(|| anyhow::anyhow!("No hay un llavero predeterminado."))?;
+        .ok_or_else(|| anyhow::anyhow!(tr("There is no default keyring.")))?;
     ensure!(
         !collection.is_locked().await?,
-        "El llavero del escritorio está bloqueado."
+        tr("The desktop keyring is locked.")
     );
     Ok(collection)
 }
@@ -82,12 +83,12 @@ pub fn linked() -> Result<bool> {
 
 pub fn link(password: &str) -> Result<()> {
     verify_master_password_with_env(password, &RealEnv)
-        .map_err(|_| anyhow::anyhow!("No se pudo verificar la clave maestra."))?;
+        .map_err(|_| anyhow::anyhow!(tr("The master key could not be verified.")))?;
     block_on(async {
         collection()
             .await?
             .create_item(
-                "Aegis · Bóvedas",
+                tr("Security · Vaults"),
                 &ATTRS,
                 Secret::text(password),
                 true,

@@ -2,6 +2,7 @@ use super::VpnMode;
 use crate::config::AegisConfig;
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;
+use crate::{l10n::tr, trf};
 
 /// Immediately connects or disconnects the global VPN tunnel (does not alter boot setting).
 pub fn set_vpn_active(active: bool, cfg: &AegisConfig, prefer_pkexec: bool) -> ActionOutcome {
@@ -17,9 +18,9 @@ pub fn set_vpn_active_with_env(
     crate::watch_guard::begin_maintenance_window_with_env(
         25,
         if active {
-            "Conectando VPN"
+            tr("Connecting the VPN")
         } else {
-            "Desconectando VPN"
+            tr("Disconnecting the VPN")
         },
         env,
     );
@@ -75,7 +76,7 @@ pub fn apply_vpn_mode_with_env(
 ) -> ActionOutcome {
     crate::watch_guard::begin_maintenance_window_with_env(
         25,
-        &format!("Cambiando modo VPN ({})", mode.label()),
+        &trf!("Changing the VPN mode ({mode})", mode = mode.label()),
         env,
     );
     let unit = format!("wg-quick@{}.service", cfg.warp_interface);
