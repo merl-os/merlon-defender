@@ -62,6 +62,10 @@ struct Notice {
     qint64 resolved = 0;
     QStringList rules;
     QStringList alerts;
+    /** How many times it was seen while it was pending, or 0 if only once. */
+    int times = 0;
+    /** Microseconds since 1970 of the last of them. */
+    qint64 last = 0;
 
     static Notice from(const QJsonObject &json);
     /** Whether it waits for somebody: neither dismissed nor solved. */

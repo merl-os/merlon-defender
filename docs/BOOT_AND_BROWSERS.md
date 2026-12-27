@@ -122,5 +122,12 @@ installed policy and a profile of that same browser all match. For example, Chro
 without an alert. The name `chrome` alone does not grant that exception. Accesses by root, blocks, and accesses to the
 profiles of another browser are never filtered.
 
+Tetragon only remembers the last processes. When a compilation starts many, it can forget a browser that has been open for
+long, and its next events come without a program or a user. Security keeps who that process was, by its number and the time
+it started, in `~/.local/state/aegis/edr-readers.json`. A process that no earlier event identified still raises an alert.
+
+An alert that repeats one that nobody has dismissed, with the same process, program and file, does not raise another notice:
+the first one counts how many times it was seen, and when the last one was.
+
 The filter is applied when alerts are prepared. Tetragon keeps the original events. The live view discards events dated
 before the current boot when the boot time is known. Notifications that were already stored stay in the history.

@@ -1537,6 +1537,12 @@ msgid_plural "%2 of %1 applications encrypted"
 msgstr[0] "%2 de %1 aplicación cifrada"
 msgstr[1] "%2 de %1 aplicaciones cifradas"
 
+msgctxt "@info %2 is a time, with its date if it was not today"
+msgid "%1 time, the last one: %2"
+msgid_plural "%1 times, the last one: %2"
+msgstr[0] "%1 vez, la última: %2"
+msgstr[1] "%1 veces, la última: %2"
+
 msgctxt "@info %2 is a sensor"
 msgid "Rule: %1 (%2)"
 msgstr "Regla: %1 (%2)"

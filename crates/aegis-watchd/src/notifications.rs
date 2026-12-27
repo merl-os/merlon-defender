@@ -56,14 +56,23 @@ fn record_with_meta(
         resolved_at: None,
         read: !review,
         edr_ids,
+        repeated: None,
     };
 
     let Some(dir) = notices::state_directory() else {
         return (notice, false);
     };
-    if let Err(err) = notices::save(&dir, notice.clone()) {
-        eprintln!("Aegis: {err}");
-        return (notice, false);
+    match notices::save(&dir, notice.clone()) {
+        Ok(true) => {}
+        Ok(false) => {
+            // Told already, and nobody has looked at it yet: an open window only counts one more.
+            ping_foreground(0);
+            return (notice, true);
+        }
+        Err(err) => {
+            eprintln!("Aegis: {err}");
+            return (notice, false);
+        }
     }
     let delivered = ping_foreground(notice.time);
     (notice, delivered)
@@ -86,6 +95,7 @@ pub(super) fn record_silent(title: &str, body: &str, page: &str, check_id: Optio
         resolved_at: Some(time),
         read: true,
         edr_ids: Vec::new(),
+        repeated: None,
     };
     let Some(dir) = notices::state_directory() else {
         return;

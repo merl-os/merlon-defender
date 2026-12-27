@@ -327,6 +327,7 @@ mod tests {
             time: 1,
             check_id: None,
             edr_ids: vec!["one".into(), "two".into()],
+            repeated: None,
             read: false,
             resolved_at: None,
         };

@@ -286,7 +286,9 @@ Notice Notice::from(const QJsonObject &json)
             .read = json["read"_L1].toBool(),
             .resolved = json["resolved_at"_L1].toInteger(),
             .rules = strings(json["rules"_L1]),
-            .alerts = strings(json["edr_ids"_L1])};
+            .alerts = strings(json["edr_ids"_L1]),
+            .times = json["repeated"_L1]["times"_L1].toInt(),
+            .last = json["repeated"_L1]["last"_L1].toInteger()};
 }
 
 Alert Alert::from(const QJsonObject &json)
