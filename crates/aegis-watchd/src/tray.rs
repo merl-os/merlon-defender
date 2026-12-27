@@ -18,7 +18,7 @@ use aegis_core::{l10n::tr, trf, trn};
 pub use connection::spawn_tray;
 pub use snapshot::TraySnapshot;
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
@@ -50,38 +50,45 @@ pub fn resolve_aegis_ui_bin() -> PathBuf {
     resolve_bin("aegis-ui")
 }
 
-fn spawn_gui_bin(bin: PathBuf, args: &[&str], activation_token: Option<&str>) {
-    let mut cmd = Command::new(bin);
-    cmd.args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-
-    if let Some(tok) = activation_token
-        && !tok.is_empty()
-    {
-        cmd.env("XDG_ACTIVATION_TOKEN", tok);
+/// Through the systemd of the user, like the menu of Plasma does. The monitor may have started before
+/// the desktop: its environment says neither that this is Plasma, so the window would not have the
+/// theme of the user, nor which display to use. It also gives the window its own unit, so that it
+/// stays open when the monitor restarts.
+fn systemd_run(bin: &Path, args: &[&str], activation_token: Option<&str>) -> Command {
+    static OPENED: AtomicU32 = AtomicU32::new(0);
+    let unit = format!(
+        "--unit=app-io.aegis.ControlCenter@{}_{}.service",
+        std::process::id(),
+        OPENED.fetch_add(1, Ordering::Relaxed)
+    );
+    let mut cmd = Command::new("systemd-run");
+    cmd.args(["--user", "--quiet", "--collect", "--slice=app.slice"])
+        .args(["--property=Type=exec", "--property=ExitType=cgroup"])
+        .arg(unit);
+    if let Some(token) = activation_token.filter(|token| !token.is_empty()) {
+        cmd.arg(format!("--setenv=XDG_ACTIVATION_TOKEN={token}"));
     }
+    cmd.arg("--").arg(bin).args(args);
+    cmd
+}
 
-    // Ensure WAYLAND_DISPLAY is present even if `aegis-watchd` started early in graphical-session boot
-    if std::env::var("WAYLAND_DISPLAY")
-        .unwrap_or_default()
-        .is_empty()
-        && let Ok(rt) = std::env::var("XDG_RUNTIME_DIR")
-    {
-        for cand in ["wayland-0", "wayland-1"] {
-            if PathBuf::from(&rt).join(cand).exists() {
-                cmd.env("WAYLAND_DISPLAY", cand);
+fn spawn_gui_bin(bin: PathBuf, args: &[&str], activation_token: Option<&str>) {
+    let mut through_systemd = systemd_run(&bin, args, activation_token);
+    let mut direct = Command::new(bin);
+    direct.args(args);
+    if let Some(token) = activation_token.filter(|token| !token.is_empty()) {
+        direct.env("XDG_ACTIVATION_TOKEN", token);
+    }
+    thread::spawn(move || {
+        for cmd in [&mut through_systemd, &mut direct] {
+            cmd.stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null());
+            if cmd.status().is_ok_and(|status| status.success()) {
                 break;
             }
         }
-    }
-
-    if let Ok(mut child) = cmd.spawn() {
-        thread::spawn(move || {
-            let _ = child.wait();
-        });
-    }
+    });
 }
 
 pub fn open_summary(activation_token: Option<&str>) {
@@ -429,6 +436,24 @@ mod tests {
         assert_eq!(snap.icon_name(), icons::ALERT);
         assert_eq!(snap.sni_status(), "NeedsAttention");
         assert!(snap.tooltip_subtitle().contains("2 active EDR alerts"));
+    }
+
+    #[test]
+    fn the_window_opens_with_the_environment_of_the_session() {
+        let line = |token| {
+            let cmd = systemd_run(Path::new("/opt/aegis-ui"), &["--page", "edr"], token);
+            assert_eq!(cmd.get_program(), "systemd-run");
+            assert_eq!(cmd.get_envs().count(), 0);
+            let args = cmd.get_args().map(|arg| arg.to_string_lossy());
+            args.collect::<Vec<_>>().join(" ")
+        };
+        let plain = line(None);
+        assert!(plain.starts_with("--user "), "{plain}");
+        assert!(plain.ends_with(" -- /opt/aegis-ui --page edr"), "{plain}");
+        assert!(!plain.contains("--setenv"));
+        assert!(!line(Some("")).contains("--setenv"));
+        assert!(line(Some("abc")).contains(" --setenv=XDG_ACTIVATION_TOKEN=abc -- "));
+        assert_ne!(plain, line(None)); // two windows need two units
     }
 
     #[test]
