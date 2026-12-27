@@ -86,11 +86,8 @@ mod tests {
         let (ready, rx) = mpsc::channel();
         let bus = block_on(
             zbus::connection::Builder::session()
-                .unwrap()
                 .name(NAME)
-                .unwrap()
                 .serve_at("/ScreenSaver", Screen(ready))
-                .unwrap()
                 .build(),
         )
         .unwrap();

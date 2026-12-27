@@ -2,7 +2,7 @@ use super::{TraySnapshot, open_aegis_page, open_summary};
 use aegis_core::icons;
 use aegis_core::l10n::tr;
 use std::sync::{Arc, Mutex};
-use zbus::{interface, object_server::SignalEmitter, zvariant::OwnedObjectPath};
+use zbus::{OwnedObjectPath, interface, object_server::SignalEmitter};
 
 pub(super) struct AegisStatusNotifier {
     pub(super) state: Arc<Mutex<TraySnapshot>>,

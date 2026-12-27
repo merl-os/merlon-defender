@@ -41,15 +41,12 @@ pub fn spawn_tray() -> TrayHandle {
                     state: Arc::clone(&state),
                     revision: Arc::clone(&revision),
                 };
-                let attempt = async {
-                    Builder::session()?
-                        .name(service_name.as_str())?
-                        .serve_at("/StatusNotifierItem", sni)?
-                        .serve_at("/MenuBar", menu)?
-                        .build()
-                        .await
-                }
-                .await;
+                let attempt = Builder::session()
+                    .name(service_name.as_str())
+                    .serve_at("/StatusNotifierItem", sni)
+                    .serve_at("/MenuBar", menu)
+                    .build()
+                    .await;
                 match attempt {
                     Ok(c) => break c,
                     Err(err) => {

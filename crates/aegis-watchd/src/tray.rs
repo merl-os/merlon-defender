@@ -1,5 +1,5 @@
 //! Native KDE Plasma / freedesktop System Tray icon (`org.kde.StatusNotifierItem` +
-//! `com.canonical.dbusmenu`) implemented directly in Rust over D-Bus (`zbus 5`).
+//! `com.canonical.dbusmenu`) implemented directly in Rust over D-Bus (`zbus`).
 //!
 //! Features:
 //! - Shield of the application, in amber or red when something needs attention.
@@ -25,7 +25,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use zbus::interface;
 use zbus::object_server::SignalEmitter;
-use zbus::zvariant::{OwnedValue, Value};
+use zbus::{OwnedVariant, Variant};
 
 fn resolve_bin(name: &str) -> PathBuf {
     if let Ok(exe) = std::env::current_exe()
@@ -136,18 +136,18 @@ impl TrayHandle {
     }
 }
 
-type MenuItemTuple = (i32, HashMap<String, OwnedValue>, Vec<OwnedValue>);
+type MenuItemTuple = (i32, HashMap<String, OwnedVariant>, Vec<OwnedVariant>);
 
-fn str_val(s: &str) -> OwnedValue {
-    OwnedValue::try_from(Value::from(s)).expect("string to OwnedValue")
+fn str_val(s: &str) -> OwnedVariant {
+    OwnedVariant::try_from(Variant::from(s)).expect("string to OwnedVariant")
 }
 
-fn bool_val(b: bool) -> OwnedValue {
-    OwnedValue::from(b)
+fn bool_val(b: bool) -> OwnedVariant {
+    OwnedVariant::from(b)
 }
 
-fn menu_item(id: i32, label: &str, icon: Option<&str>, enabled: bool) -> OwnedValue {
-    let mut props: HashMap<String, OwnedValue> = HashMap::new();
+fn menu_item(id: i32, label: &str, icon: Option<&str>, enabled: bool) -> OwnedVariant {
+    let mut props: HashMap<String, OwnedVariant> = HashMap::new();
     props.insert("label".into(), str_val(label));
     props.insert("enabled".into(), bool_val(enabled));
     props.insert("visible".into(), bool_val(true));
@@ -155,15 +155,15 @@ fn menu_item(id: i32, label: &str, icon: Option<&str>, enabled: bool) -> OwnedVa
         props.insert("icon-name".into(), str_val(ic));
     }
     let tuple: MenuItemTuple = (id, props, Vec::new());
-    OwnedValue::try_from(Value::from(tuple)).expect("menu item to OwnedValue")
+    OwnedVariant::try_from(Variant::from(tuple)).expect("menu item to OwnedVariant")
 }
 
-fn menu_separator(id: i32) -> OwnedValue {
-    let mut props: HashMap<String, OwnedValue> = HashMap::new();
+fn menu_separator(id: i32) -> OwnedVariant {
+    let mut props: HashMap<String, OwnedVariant> = HashMap::new();
     props.insert("type".into(), str_val("separator"));
     props.insert("visible".into(), bool_val(true));
     let tuple: MenuItemTuple = (id, props, Vec::new());
-    OwnedValue::try_from(Value::from(tuple)).expect("separator to OwnedValue")
+    OwnedVariant::try_from(Variant::from(tuple)).expect("separator to OwnedVariant")
 }
 
 struct AegisDBusMenu {
@@ -246,7 +246,7 @@ impl AegisDBusMenu {
             children.push(menu_item(22, bt_label, Some("network-bluetooth"), true));
         }
 
-        let mut root_props: HashMap<String, OwnedValue> = HashMap::new();
+        let mut root_props: HashMap<String, OwnedVariant> = HashMap::new();
         root_props.insert("children-display".into(), str_val("submenu"));
         (0, root_props, children)
     }
@@ -370,21 +370,21 @@ impl AegisDBusMenu {
         &self,
         ids: Vec<i32>,
         _property_names: Vec<String>,
-    ) -> Vec<(i32, HashMap<String, OwnedValue>)> {
+    ) -> Vec<(i32, HashMap<String, OwnedVariant>)> {
         ids.into_iter().map(|id| (id, HashMap::new())).collect()
     }
 
-    fn get_property(&self, _id: i32, _name: String) -> OwnedValue {
+    fn get_property(&self, _id: i32, _name: String) -> OwnedVariant {
         str_val("")
     }
 
-    fn event(&self, id: i32, event_id: String, _data: OwnedValue, _timestamp: u32) {
+    fn event(&self, id: i32, event_id: String, _data: OwnedVariant, _timestamp: u32) {
         if event_id == "clicked" {
             self.handle_click(id);
         }
     }
 
-    fn event_group(&self, events: Vec<(i32, String, OwnedValue, u32)>) -> Vec<i32> {
+    fn event_group(&self, events: Vec<(i32, String, OwnedVariant, u32)>) -> Vec<i32> {
         for (id, ev, data, ts) in events {
             self.event(id, ev, data, ts);
         }
