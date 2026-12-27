@@ -66,6 +66,7 @@ Item {
             }
         }
         StatusText {
+            Layout.fillWidth: false // a layout would take part of what is left over
             visible: setting.status.length > 0
             severity: setting.severity
             text: setting.status
@@ -73,6 +74,7 @@ Item {
         RowLayout {
             id: extra
             // With nothing in it, it does not leave a gap.
+            Layout.fillWidth: implicitWidth > 0
             Layout.leftMargin: implicitWidth > 0 ? 0 : -row.spacing
             spacing: 8
         }

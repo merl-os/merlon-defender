@@ -1821,6 +1821,9 @@ msgstr "Reinicia el equipo para terminar de actualizar Seguridad"
 msgid "The administration package of Security is from another version. Update it."
 msgstr "El paquete de administración de Seguridad es de otra versión. Actualízalo."
 
+msgid "The authorization was cancelled or was not granted."
+msgstr "La autorización se canceló o no se concedió."
+
 msgid "Administration request too large"
 msgstr "Solicitud de administración demasiado grande"
 
@@ -3187,3 +3190,69 @@ msgstr "Se recuperó la política anterior."
 
 msgid "The recovery could not be verified. Check aegis-tetragon."
 msgstr "No se pudo comprobar la recuperación. Revisa aegis-tetragon."
+
+msgid "Check your connection"
+msgstr "Comprueba tu conexión"
+
+msgid "Choose at least one protection: see --help"
+msgstr "Elige al menos una protección: consulta --help"
+
+msgid "Set up the DNS, the VPN and the sensors that you have chosen"
+msgstr "Configurar el DNS, la VPN y los sensores que has elegido"
+
+msgid "Setting up the protections"
+msgstr "Configuración de las protecciones"
+
+msgid "The VPN server does not answer. Check the file, or try another server"
+msgstr "El servidor de la VPN no responde. Revisa el archivo o prueba con otro servidor"
+
+msgid "The address of the VPN server is missing or is not valid"
+msgstr "La dirección del servidor de la VPN falta o no es válida"
+
+msgid "The address of the WARP server in the configuration is not valid"
+msgstr "La dirección del servidor de WARP de la configuración no es válida"
+
+msgid "The file connects to several servers, and only one is supported"
+msgstr "El archivo se conecta a varios servidores y solo se admite uno"
+
+msgid "The file does not say which address this computer has"
+msgstr "El archivo no indica qué dirección tiene este equipo"
+
+msgid "The file has commands, such as those of a kill switch. They are not used, because they would run as administrator."
+msgstr "El archivo tiene órdenes, como las de un interruptor de corte. No se usan, porque se ejecutarían como administrador."
+
+msgid "The file is too large to be the one of a VPN"
+msgstr "El archivo es demasiado grande para ser el de una VPN"
+
+msgid "The file only sends some addresses through the VPN, and it has to be all of them"
+msgstr "El archivo solo envía algunas direcciones por la VPN y tienen que ser todas"
+
+msgid "The keys of the file are missing or are not valid"
+msgstr "Las claves del archivo faltan o no son válidas"
+
+msgid "The option “{name}” of the file is not supported"
+msgstr "La opción «{name}» del archivo no se admite"
+
+msgid "The packet size (MTU) of the file is not valid"
+msgstr "El tamaño de paquete (MTU) del archivo no es válido"
+
+msgid "The program that registers this computer in WARP (wgcf) is missing"
+msgstr "Falta el programa que registra este equipo en WARP (wgcf)"
+
+msgid "The protections could not be set up. {error}"
+msgstr "No se han podido configurar las protecciones. {error}"
+
+msgid "The value of “{name}” is not a valid number"
+msgstr "El valor de «{name}» no es un número válido"
+
+msgid "This computer could not be registered in WARP. {error}"
+msgstr "No se ha podido registrar este equipo en WARP. {error}"
+
+msgid "This is not the configuration file of a WireGuard VPN"
+msgstr "Este no es el archivo de configuración de una VPN WireGuard"
+
+msgid "To use WARP you have to accept the terms of Cloudflare: {address}"
+msgstr "Para usar WARP tienes que aceptar las condiciones de Cloudflare: {address}"
+
+msgid "“{address}” is not a valid address"
+msgstr "«{address}» no es una dirección válida"

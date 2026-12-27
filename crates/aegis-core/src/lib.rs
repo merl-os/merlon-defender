@@ -29,6 +29,7 @@ pub mod provision;
 pub mod provisioner;
 pub mod report;
 pub mod services;
+pub mod setup;
 pub mod shields;
 pub mod startup;
 pub mod sys;

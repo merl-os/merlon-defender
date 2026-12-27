@@ -11,6 +11,7 @@ pub(crate) mod install;
 pub(crate) mod opensnitch;
 pub(crate) mod privacy;
 pub(crate) mod services;
+pub(crate) mod setup;
 pub(crate) mod vault;
 pub(crate) mod vpn;
 pub(crate) mod wallet;
@@ -63,6 +64,7 @@ pub(crate) fn run(cli: Cli) -> ExitCode {
         Commands::Harden { action } => harden::harden(action),
         Commands::Privacy { action } => privacy::privacy(action),
         Commands::OpenIsolated { file } => desktop_menus::open_isolated(file),
+        Commands::Setup(args) => setup::setup(&engine, &args),
         Commands::Install(args) => install::install(args),
         Commands::Uninstall(args) => install::uninstall(args),
     }

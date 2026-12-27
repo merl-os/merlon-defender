@@ -1,10 +1,18 @@
 use super::{Plan, checked};
 use crate::{
-    config::AegisConfig, dns_config::*, env::SystemEnv, opensnitch_config::*, vpn_config::*,
+    config::AegisConfig,
+    distro::DistroProfile,
+    dns_config::*,
+    env::SystemEnv,
+    opensnitch_config::*,
+    provisioner::{BLOCKY_IMAGE, render_blocky_quadlet},
+    vpn_config::*,
 };
 use crate::{l10n::tr, trf};
 use anyhow::{Result, ensure};
 use std::path::Path;
+
+const BLOCKY_QUADLET: &str = "/etc/containers/systemd/blocky.container";
 
 fn local_socket(text: &str) -> Result<std::net::SocketAddrV4> {
     let addr: std::net::SocketAddrV4 = text.parse()?;
@@ -15,7 +23,7 @@ fn local_socket(text: &str) -> Result<std::net::SocketAddrV4> {
     Ok(addr)
 }
 
-pub(super) fn dns(
+pub(crate) fn dns(
     env: &dyn SystemEnv,
     settings: &DnsSettings,
     scope: DnsApplyScope,
@@ -75,9 +83,26 @@ pub(super) fn dns(
         dropin.as_ref().map(|_| NM_BLOCKY_DNS_CONF),
         0o644,
     )?;
+    let install =
+        settings.resolution.mode == DnsMode::Blocky && !env.path_exists(Path::new(BLOCKY_QUADLET));
+    if install {
+        let platform = crate::platform::detect_platform_with_env(env);
+        let label = DistroProfile::for_platform(&platform).uses_selinux_volume_label();
+        let quadlet = render_blocky_quadlet(label, dns, api);
+        plan.set(BLOCKY_QUADLET, Some(&quadlet), 0o644)?;
+    }
     let activate = || -> Result<()> {
         if !live {
             return Ok(());
+        }
+        if install {
+            // While the DNS that there was still answers.
+            checked(
+                env,
+                "podman",
+                &["pull", "--quiet", "--policy=missing", BLOCKY_IMAGE],
+            )?;
+            checked(env, "systemctl", &["daemon-reload"])?;
         }
         if settings.resolution.mode == DnsMode::Blocky {
             service("restart", "blocky.service")?;
@@ -119,6 +144,11 @@ pub(super) fn dns(
     };
     plan.apply(activate, || {
         let mut errors = Vec::new();
+        if install {
+            // Its unit goes away with its file, and has to be stopped while it is still known.
+            let _ = service("stop", "blocky.service");
+            let _ = checked(env, "systemctl", &["daemon-reload"]);
+        }
         for (unit, active) in [
             ("blocky.service", blocky_before),
             ("systemd-resolved.service", resolved_before),

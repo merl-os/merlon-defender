@@ -64,7 +64,7 @@ private Q_SLOTS:
         QTest::failOnWarning(QRegularExpression(u"qrc:.*"_s));
         Application application;
         QVERIFY(application.load());
-        for (const QString &page : {u"home"_s, u"activity"_s, u"edr"_s, u"vaults"_s, u"connections"_s, u"dns"_s, u"vpn"_s, u"opensnitch"_s, u"system"_s}) {
+        for (const QString &page : {u"home"_s, u"activity"_s, u"edr"_s, u"vaults"_s, u"connections"_s, u"dns"_s, u"vpn"_s, u"opensnitch"_s, u"system"_s, u"setup"_s}) {
             application.show(page);
             QCOMPARE(application.window()->property("page").toString(), page);
             QTest::qWait(150); // what the engine answers in here has nothing in it, but it has its shape
@@ -160,6 +160,107 @@ private Q_SLOTS:
         QVERIFY(!find(u"text"_s, u"one"_s));
         shot(window, u"wallet"_s);
         QVERIFY(QFile::remove(state.fileName()));
+    }
+
+    /** What is recommended, what stops each step, and what is told at the end. Nothing is applied. */
+    void setup()
+    {
+        QTest::failOnWarning(QRegularExpression(u"qrc:.*"_s));
+        QFile tool(m_folder.filePath(u"wgcf"_s)); // to be offered WARP
+        QVERIFY(tool.open(QFile::WriteOnly));
+        QVERIFY(tool.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        tool.write("exit 1\n");
+        tool.close();
+        const QByteArray path = qgetenv("PATH");
+        qputenv("PATH", QByteArray(m_folder.path().toUtf8() + ':' + path));
+        const QString key = QString(43, u'A') + u'=';
+        QFile vpn(m_folder.filePath(u"my vpn.conf"_s));
+        QVERIFY(vpn.open(QFile::WriteOnly));
+        vpn.write(u"[Interface]\nPrivateKey = %1\nAddress = 10.2.0.2/32\nPostUp = id\n[Peer]\nPublicKey = %1\nAllowedIPs = 0.0.0.0/0\nEndpoint = 198.51.100.7:51820\n"_s
+                      .arg(key).toUtf8());
+        vpn.close();
+
+        Application application;
+        QVERIFY(application.load());
+        application.show(u"setup"_s);
+        QQuickWindow *window = application.window();
+        const auto items = [window] {
+            QList<QQuickItem *> shown = everythingIn(window->contentItem());
+            shown.removeIf([](QQuickItem *item) {
+                return !item->isVisible();
+            });
+            return shown;
+        };
+        const auto find = [&items](const char *property, const QString &value) -> QQuickItem * {
+            const QList<QQuickItem *> shown = items();
+            const auto item = std::ranges::find_if(shown, [&](QQuickItem *item) {
+                return item->property(property).toString() == value;
+            });
+            return item == shown.end() ? nullptr : *item;
+        };
+        const auto click = [&](const QString &text) {
+            QQuickItem *button = find("text", text);
+            if (button) {
+                QTest::mouseClick(window, Qt::LeftButton, {}, button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint());
+            }
+            return button != nullptr;
+        };
+        const auto chosen = [&](const QString &title) {
+            QQuickItem *card = find("title", title);
+            return card && card->property("chosen").toBool();
+        };
+        QTRY_VERIFY(find("text", u"Step 1 of 4"_s));
+        QQuickItem *page = find("steps", u"4"_s);
+        QVERIFY(page);
+        QTRY_VERIFY(chosen(u"Encrypted and with a filter"_s));
+        shot(window, u"setup-dns"_s);
+        QVERIFY(click(u"Only encrypted"_s)); // on its title, not only on its button
+        QVERIFY(chosen(u"Only encrypted"_s));
+        QCOMPARE(page->property("dns").toString(), u"encrypted"_s);
+
+        QVERIFY(click(u"Next"_s));
+        QVERIFY(chosen(u"Cloudflare WARP"_s));
+        QVERIFY(!find("text", u"Next"_s)->isEnabled()); // the terms come first
+        QTest::qWait(100);
+        shot(window, u"setup-vpn"_s);
+        QVERIFY(click(u"I accept the terms of Cloudflare"_s));
+        QVERIFY(find("text", u"Next"_s)->isEnabled());
+        QVERIFY(click(u"The one that I already have"_s));
+        QVERIFY(chosen(u"The one that I already have"_s));
+        QVERIFY(!find("text", u"Next"_s)->isEnabled());
+        QMetaObject::invokeMethod(page, "read", Q_ARG(QUrl, QUrl::fromLocalFile(tool.fileName())));
+        QTRY_VERIFY(find("text", u"This is not the configuration file of a WireGuard VPN"_s));
+        QVERIFY(!find("text", u"Next"_s)->isEnabled());
+        QMetaObject::invokeMethod(page, "read", Q_ARG(QUrl, QUrl::fromLocalFile(vpn.fileName())));
+        QTRY_VERIFY(find("text", u"Server: 198.51.100.7:51820"_s));
+        QVERIFY(find("text", u"my vpn.conf"_s));
+        QTest::qWait(100);
+        shot(window, u"setup-file"_s);
+
+        QVERIFY(click(u"Next"_s));
+        QVERIFY(page->property("audit").toBool() && page->property("sensor").toBool());
+        QTest::qWait(100);
+        shot(window, u"setup-watch"_s);
+        QVERIFY(click(u"Next"_s));
+        QTest::qWait(100);
+        shot(window, u"setup-summary"_s);
+
+        const auto result = [](const QString &part, const QVariant &error) {
+            return QVariantMap{{u"part"_s, part}, {u"error"_s, error}};
+        };
+        Q_EMIT application.security().acted(u"setup"_s, true, QVariantList{result(u"dns"_s, {}), result(u"vpn"_s, u"The server does not answer"_s), result(u"audit"_s, {})});
+        QVERIFY(find("text", u"Some protections could not be turned on"_s));
+        QTest::qWait(100);
+        shot(window, u"setup-results"_s);
+        QVERIFY(click(u"Try again"_s));
+        QVERIFY(page->property("dns").toString().isEmpty() && !page->property("audit").toBool());
+        QCOMPARE(page->property("vpn").toString(), u"file"_s);
+
+        // It is said once, and it does not come back with the next session.
+        QVERIFY(click(u"Not now"_s));
+        QCOMPARE(window->property("page").toString(), u"home"_s);
+        QTRY_VERIFY(QFile::exists(m_folder.filePath(u"aegis-setuprc"_s)));
+        qputenv("PATH", path);
     }
 
     void activity()

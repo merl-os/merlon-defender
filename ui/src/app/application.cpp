@@ -109,7 +109,7 @@ QString pageFor(const QString &name)
         {u"plan"_s, u"system/plan"_s},
     };
     static const QStringList pages{u"home"_s, u"activity"_s, u"edr"_s, u"vaults"_s, u"connections"_s, u"dns"_s, u"vpn"_s,
-                                   u"opensnitch"_s, u"system"_s};
+                                   u"opensnitch"_s, u"system"_s, u"setup"_s};
     const QString page = name.trimmed().toLower();
     const QString known = names.value(page, page);
     return pages.contains(known.section(u'/', 0, 0)) ? known : u"home"_s;

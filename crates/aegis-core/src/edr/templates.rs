@@ -230,13 +230,15 @@ spec:
 
 /// Renders a Podman Quadlet (`/etc/containers/systemd/aegis-tetragon.container`) so Tetragon
 /// runs cleanly on Fedora Kinoite / Atomic without touching `rpm-ostree`.
+pub(super) const TETRAGON_IMAGE: &str = "quay.io/cilium/tetragon:v1.8.0";
+
 pub fn render_tetragon_quadlet() -> String {
     r#"[Unit]
 Description=Aegis Layer-2 eBPF EDR Sensor (Cilium Tetragon)
 After=network-online.target
 
 [Container]
-Image=quay.io/cilium/tetragon:v1.8.0
+Image=@IMAGE@
 ContainerName=aegis-tetragon
 PodmanArgs=--privileged --pid=host --cgroupns=host
 Volume=/sys/kernel/btf/vmlinux:/var/lib/tetragon/btf:ro
@@ -252,5 +254,5 @@ RestartSec=10
 [Install]
 WantedBy=multi-user.target
 "#
-    .to_string()
+    .replace("@IMAGE@", TETRAGON_IMAGE)
 }

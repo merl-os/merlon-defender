@@ -4,9 +4,14 @@ mod connection;
 mod discovery;
 mod inspection;
 mod paths;
+mod profile;
+mod tunnel;
 mod validation;
+mod warp;
+pub(crate) use applications::ensure_bypass_slice;
 pub(crate) use cidr::render_cidr_systemd_service;
 pub(crate) use discovery::desktop_entry;
+pub(crate) use tunnel::{inspect as inspect_tunnel, install as install_tunnel};
 
 pub use applications::{
     set_desktop_vpn_bypass, set_desktop_vpn_bypass_with_env, set_flatpak_vpn_bypass,
@@ -24,7 +29,9 @@ pub use inspection::{inspect_vpn_state, inspect_vpn_state_with_env};
 pub use paths::{
     flatpak_slice_dropin_dir, flatpak_slice_dropin_path, sin_warp_path, vpnbypass_slice_path,
 };
+pub use profile::{ImportedProfile, VpnSource, VpnTunnel, WireGuardProfile};
 pub use validation::{normalize_ipv4_cidr, validate_desktop_filename, validate_flatpak_id};
+pub use warp::{WARP_TERMS_URL, register_warp, warp_available};
 
 use serde::{Deserialize, Serialize};
 
@@ -123,6 +130,8 @@ pub struct VpnCidrException {
 pub struct VpnLiveState {
     pub interface: String,
     pub service_unit: String,
+    /// Which VPN it is, if it was set up from here.
+    pub tunnel: Option<VpnTunnel>,
     pub active: bool,
     pub enabled_at_boot: bool,
     pub interface_up: bool,

@@ -87,8 +87,13 @@ pub fn inspect_opensnitch_state_with_env(
     let system_fw = env
         .read_file(Path::new(OPENSNITCH_SYSTEM_FW_PATH))
         .unwrap_or_default();
-    let warp_exclusion_ok = system_fw.contains(&cfg.warp_endpoint_ip)
-        && system_fw.contains(&cfg.warp_endpoint_port.to_string());
+    let (server, port) = crate::vpn_config::inspect_tunnel(env)
+        .and_then(|tunnel| tunnel.endpoint_v4())
+        .map_or_else(
+            || (cfg.warp_endpoint_ip.clone(), cfg.warp_endpoint_port),
+            |(address, port)| (address.to_string(), port),
+        );
+    let warp_exclusion_ok = system_fw.contains(&server) && system_fw.contains(&port.to_string());
 
     let mut rules = Vec::new();
     if let Ok(entries) = env.list_dir(Path::new(OPENSNITCH_RULES_DIR)) {

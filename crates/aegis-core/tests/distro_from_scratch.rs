@@ -218,8 +218,8 @@ fn bootstrap_fedora_kinoite_from_zero_to_100() {
         .read_file(Path::new("/etc/blocky/config.yml"))
         .expect("config.yml");
     assert!(blocky_yml.contains("connectIPVersion: v4"));
-    assert!(blocky_yml.contains("wildcard/pro.plus-onlydomains.txt"));
-    assert!(blocky_yml.contains("wildcard/tif-onlydomains.txt"));
+    assert!(blocky_yml.contains("wildcard/pro.plus.txt"));
+    assert!(blocky_yml.contains("wildcard/tif.txt"));
 
     let nm_dns = sim
         .read_file(Path::new("/etc/NetworkManager/conf.d/10-blocky-dns.conf"))
@@ -235,19 +235,6 @@ fn bootstrap_fedora_kinoite_from_zero_to_100() {
         "162.159.192.1",
         "2408"
     ));
-
-    let qbt_quadlet = sim
-        .read_file(
-            &sim.home_dir()
-                .join(".config/containers/systemd/qbittorrent.container"),
-        )
-        .expect("qbittorrent.container");
-    assert!(qbt_quadlet.contains("UserNS=keep-id"));
-    assert!(qbt_quadlet.contains("ReadOnly=true"));
-    assert!(qbt_quadlet.contains("DropCapability=ALL"));
-    assert!(qbt_quadlet.contains("NoNewPrivileges=true"));
-    assert!(qbt_quadlet.contains("Slice=vpnbypass.slice"));
-    assert!(qbt_quadlet.contains("PublishPort=127.0.0.1:8080:8080/tcp"));
 
     let juego = sim
         .read_file(&sim.home_dir().join(".local/bin/juego-aislado"))
@@ -285,12 +272,6 @@ fn bootstrap_fedora_kinoite_from_zero_to_100() {
     assert!(rb.steps_executed[0].changed);
     assert!(!sim.path_exists(Path::new("/etc/blocky/config.yml")));
     assert!(!sim.path_exists(Path::new("/etc/opensnitchd/system-fw.json")));
-    assert!(
-        !sim.path_exists(
-            &sim.home_dir()
-                .join(".config/containers/systemd/qbittorrent.container")
-        )
-    );
     let chrony_restored = sim
         .read_file(Path::new("/etc/chrony.conf"))
         .expect("restored chrony.conf");

@@ -2,7 +2,22 @@ use crate::{l10n::tr, trn};
 use serde::{Deserialize, Serialize};
 
 pub const THREAT_INTEL_TIF_URL: &str =
-    "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/tif-onlydomains.txt";
+    "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/tif.txt";
+
+/// The one that is used instead of a list without wildcards. Blocky only blocks the exact names of
+/// those, and the ads come from their subdomains. Earlier versions wrote them.
+pub(super) fn with_wildcards(url: &str) -> String {
+    let url = url.trim();
+    if url.starts_with("https://raw.githubusercontent.com/hagezi/dns-blocklists/") {
+        url.replace("-onlydomains.txt", ".txt")
+    } else if url.ends_with(".oisd.nl/domainswild2") {
+        url.trim_end_matches('2').into()
+    } else if url.starts_with("https://raw.githubusercontent.com/badmojr/1Hosts/") {
+        url.replace("/domains.txt", "/wildcards.txt")
+    } else {
+        url.into()
+    }
+}
 
 /// Curated DNS blocklist provider family (HaGeZi is optional, not mandatory).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -250,27 +265,27 @@ impl CuratedBlocklist {
     pub fn url(self) -> &'static str {
         match self {
             CuratedBlocklist::HageziLight => {
-                "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/light-onlydomains.txt"
+                "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/light.txt"
             }
             CuratedBlocklist::HageziNormal => {
-                "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/multi-onlydomains.txt"
+                "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/multi.txt"
             }
             CuratedBlocklist::HageziPro => {
-                "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/pro-onlydomains.txt"
+                "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/pro.txt"
             }
             CuratedBlocklist::HageziProPlus => {
-                "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/pro.plus-onlydomains.txt"
+                "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/pro.plus.txt"
             }
             CuratedBlocklist::HageziUltimate => {
-                "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/ultimate-onlydomains.txt"
+                "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/ultimate.txt"
             }
-            CuratedBlocklist::OisdSmall => "https://small.oisd.nl/domainswild2",
-            CuratedBlocklist::OisdBig => "https://big.oisd.nl/domainswild2",
+            CuratedBlocklist::OisdSmall => "https://small.oisd.nl/domainswild",
+            CuratedBlocklist::OisdBig => "https://big.oisd.nl/domainswild",
             CuratedBlocklist::OneHostsLite => {
-                "https://raw.githubusercontent.com/badmojr/1Hosts/master/Lite/domains.txt"
+                "https://raw.githubusercontent.com/badmojr/1Hosts/master/Lite/wildcards.txt"
             }
             CuratedBlocklist::OneHostsXtra => {
-                "https://raw.githubusercontent.com/badmojr/1Hosts/master/Xtra/domains.txt"
+                "https://raw.githubusercontent.com/badmojr/1Hosts/master/Xtra/wildcards.txt"
             }
             CuratedBlocklist::StevenBlackUnified => {
                 "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"
@@ -282,8 +297,8 @@ impl CuratedBlocklist {
     }
 
     pub fn from_url(url: &str) -> Option<Self> {
-        let trimmed = url.trim();
-        Self::ALL.iter().copied().find(|item| item.url() == trimmed)
+        let url = with_wildcards(url);
+        Self::ALL.iter().copied().find(|item| item.url() == url)
     }
 
     pub fn parse(s: &str) -> Option<Self> {
@@ -420,5 +435,37 @@ impl DnsFilteringSettings {
                 true
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_lists_without_wildcards_of_earlier_versions_are_recognised() {
+        let hagezi = "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard";
+        for (url, list) in [
+            (
+                format!("{hagezi}/pro.plus-onlydomains.txt"),
+                CuratedBlocklist::HageziProPlus,
+            ),
+            (
+                "https://big.oisd.nl/domainswild2".into(),
+                CuratedBlocklist::OisdBig,
+            ),
+            (
+                "https://raw.githubusercontent.com/badmojr/1Hosts/master/Lite/domains.txt".into(),
+                CuratedBlocklist::OneHostsLite,
+            ),
+        ] {
+            assert_eq!(CuratedBlocklist::from_url(&url), Some(list), "{url}");
+            assert_ne!(list.url(), url);
+        }
+        for list in CuratedBlocklist::ALL {
+            assert_eq!(CuratedBlocklist::from_url(list.url()), Some(*list));
+        }
+        let threats = format!("{hagezi}/tif-onlydomains.txt");
+        assert_eq!(with_wildcards(&threats), THREAT_INTEL_TIF_URL);
     }
 }

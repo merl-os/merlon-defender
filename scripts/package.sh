@@ -3,8 +3,8 @@
 #
 #   aegis           the applications, for every account
 #   aegis-admin     the privileged helper, its Polkit policy and the EDR bridge
-#   aegis-defaults  for a distribution image: watchdog enabled in every account, kernel
-#                   hardening, Wi-Fi MAC randomization and privacy defaults
+#   aegis-defaults  for a distribution image: watchdog enabled in every account, the setup in its
+#                   first session, kernel hardening, Wi-Fi MAC randomization and privacy defaults
 #
 # The files come from the same installer that sets up a single account, so both stay alike.
 # The packages end up in target/rpm.
@@ -33,6 +33,9 @@ if leftovers=$(find "$home" -type f | grep .); then
 fi
 rm -rf "$home"
 echo 'enable aegis-watchd.service' >"$stage/usr/lib/systemd/user-preset/80-aegis.preset"
+
+# Asks how to protect the computer with the first session of each account.
+install -Dm 644 packaging/io.aegis.Setup.desktop -t "$stage/etc/xdg/autostart/"
 
 install -m 755 target/release/aegis-{admin,edr-bridge} "$stage/usr/libexec/"
 target/release/aegis-admin --print-policy >"$stage/usr/share/polkit-1/actions/io.github.catunlock.aegis.policy"

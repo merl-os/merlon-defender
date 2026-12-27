@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.merlon.security.core
 
@@ -8,6 +9,7 @@ ScrollColumn {
 
     readonly property var steps: plan.value ?? []
     readonly property int pending: steps.filter(step => step.status === "pending").length
+    signal opened(string page)
 
     EngineSource {
         id: plan
@@ -21,6 +23,11 @@ ScrollColumn {
         title: !plan.loaded ? i18nc("@info", "Looking at the settings…")
             : part.pending > 0 ? i18ncp("@info", "%1 step is missing", "%1 steps are missing", part.pending) : i18nc("@info", "No steps are missing")
         detail: i18nc("@info", "The settings that Security recommends for this computer, and for any other that you want to protect in the same way")
+
+        QQC2.Button {
+            text: i18nc("@action:button", "Choose step by step…")
+            onClicked: part.opened("setup")
+        }
     }
     Repeater {
         model: part.steps.length

@@ -24,7 +24,6 @@ hardened_browser_flatpaks = [
     "org.chromium.Chromium",
 ]
 # Optional non-browser Flatpaks to audit for `!host` isolation
-# (qBittorrent runs as a rootless Podman Quadlet service by default)
 hardened_app_flatpaks = []
 
 # Universal Flatpak Vaulting: sensitive apps recommended for per-app encryption

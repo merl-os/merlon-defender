@@ -3,6 +3,7 @@
 mod machine;
 mod network;
 mod protection;
+mod setup;
 mod vaults;
 
 use aegis_core::AegisEngine;
@@ -190,6 +191,7 @@ fn dispatch(method: &str, args: &Value) -> Answer {
         _ => network::dispatch(engine, method, args)
             .or_else(|| machine::dispatch(engine, method, args))
             .or_else(|| vaults::dispatch(engine, method, args))
+            .or_else(|| setup::dispatch(engine, method, args))
             .unwrap_or_else(|| Err(format!("Unknown request `{method}`"))),
     }
 }

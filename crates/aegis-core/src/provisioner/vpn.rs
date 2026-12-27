@@ -53,24 +53,6 @@ pub(super) fn step_warp(
             0o644,
             opts.dry_run,
         )?;
-        let downloads_dir = resolve_downloads_dir(&home, env);
-        let qbt_quadlet = render_qbittorrent_quadlet(&cfg.bypass_slice, &downloads_dir);
-        changed |= write_managed(
-            env,
-            &home.join(".config/containers/systemd/qbittorrent.container"),
-            &qbt_quadlet,
-            0o644,
-            opts.dry_run,
-        )?;
-        changed |= write_managed(
-            env,
-            &home.join(
-                ".config/systemd/user/app-flatpak-com.valvesoftware.Steam-.scope.d/10-slice.conf",
-            ),
-            "[Scope]\nSlice=vpnbypass.slice\n",
-            0o644,
-            opts.dry_run,
-        )?;
         changed |= write_managed(
             env,
             &home.join(".local/bin/sin-warp"),
@@ -85,7 +67,6 @@ pub(super) fn step_warp(
                 "systemctl",
                 &["--user", "enable", "--now", &cfg.bypass_slice],
             );
-            let _ = env.run_cmd("systemctl", &["--user", "start", "qbittorrent.service"]);
         }
     }
     if phase.system() && !opts.dry_run {
@@ -106,61 +87,6 @@ pub(super) fn step_warp(
         skipped: false,
         note: None,
     })
-}
-
-fn resolve_downloads_dir(home: &Path, env: &dyn SystemEnv) -> String {
-    if let Ok(out) = env.run_cmd("xdg-user-dir", &["DOWNLOAD"])
-        && out.success
-    {
-        let trimmed = out.stdout.trim();
-        if trimmed.starts_with('/') {
-            return trimmed.to_string();
-        }
-    }
-    let descargas = home.join("Descargas");
-    if env.path_exists(&descargas) {
-        return descargas.display().to_string();
-    }
-    home.join("Downloads").display().to_string()
-}
-
-fn render_qbittorrent_quadlet(bypass_slice: &str, downloads_dir: &str) -> String {
-    format!(
-        "[Unit]
-Description=qBittorrent Headless Client (WebUI)
-Wants=network-online.target {bypass_slice}
-After=network-online.target {bypass_slice}
-
-[Container]
-Image=docker.io/qbittorrentofficial/qbittorrent-nox@sha256:e1f616788e97894585e831da5a104aa09c6d91526fd00d5d931fff047dc3d8bf
-ContainerName=qbittorrent
-Timezone=local
-UserNS=keep-id
-SecurityLabelDisable=true
-ReadOnly=true
-Tmpfs=/tmp:rw,noexec,nosuid,size=64m
-NoNewPrivileges=true
-DropCapability=ALL
-Environment=HOME=/config
-Environment=QBT_LEGAL_NOTICE=confirm
-Environment=QBT_WEBUI_PORT=8080
-Environment=QBT_TORRENTING_PORT=18730
-PublishPort=127.0.0.1:8080:8080/tcp
-PublishPort=18730:18730/tcp
-PublishPort=18730:18730/udp
-Volume=%h/.local/share/qbittorrent:/config
-Volume={downloads_dir}:{downloads_dir}
-
-[Service]
-Slice={bypass_slice}
-Restart=always
-RestartSec=5
-TimeoutStartSec=120
-
-[Install]
-WantedBy=default.target
-"
-    )
 }
 
 pub(super) fn validate_posix_username(user: &str) -> Result<()> {
@@ -196,7 +122,7 @@ PersistentKeepalive = 25
     )
 }
 
-fn render_warp_bypass_sh(target_user: &str, uid: u32) -> String {
+pub(crate) fn render_warp_bypass_sh(target_user: &str, uid: u32) -> String {
     format!(
         r#"#!/usr/bin/env bash
 set -euo pipefail
@@ -268,13 +194,13 @@ EOF
 case "${{ACTION}}" in
   up) apply_rules ;;
   down) clear_rules ;;
-  *) echo "Uso: $0 {{up|down}}" >&2; exit 1 ;;
+  *) echo "Usage: $0 {{up|down}}" >&2; exit 1 ;;
 esac
 "#
     )
 }
 
-const NM_WARP_DISPATCHER: &str = r#"#!/usr/bin/env bash
+pub(crate) const NM_WARP_DISPATCHER: &str = r#"#!/usr/bin/env bash
 IFACE="${1:-}"
 STATUS="${2:-}"
 
@@ -316,21 +242,6 @@ const SIN_WARP_SCRIPT: &str = "#!/usr/bin/env bash\nset -euo pipefail\nexec syst
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn qbittorrent_quadlet_is_rootless_hardened_and_localhost_webui() {
-        let rendered = render_qbittorrent_quadlet("vpnbypass.slice", "/var/home/user/Descargas");
-        assert!(rendered.contains("UserNS=keep-id"));
-        assert!(rendered.contains("SecurityLabelDisable=true"));
-        assert!(rendered.contains("ReadOnly=true"));
-        assert!(rendered.contains("DropCapability=ALL"));
-        assert!(rendered.contains("NoNewPrivileges=true"));
-        assert!(rendered.contains("PublishPort=127.0.0.1:8080:8080/tcp"));
-        assert!(rendered.contains("PublishPort=18730:18730/tcp"));
-        assert!(rendered.contains("PublishPort=18730:18730/udp"));
-        assert!(rendered.contains("Slice=vpnbypass.slice"));
-        assert!(rendered.contains("Volume=/var/home/user/Descargas:/var/home/user/Descargas"));
-    }
 
     #[test]
     fn posix_username_validator_blocks_shell_injection() {

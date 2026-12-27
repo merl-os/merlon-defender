@@ -7,6 +7,7 @@ use crate::{
     dns_config::{DnsApplyScope, DnsSettings},
     env::{RealEnv, SystemEnv},
     opensnitch_config::OpenSnitchSettings,
+    setup::VpnChange,
     sys::{self, CmdOutput},
     vpn_config::VpnCidrException,
 };
@@ -15,6 +16,7 @@ use crate::{
     trf,
 };
 use anyhow::{Context, Result, bail, ensure};
+pub(crate) use network::dns as apply_dns;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 pub(crate) use transaction::Plan;
@@ -52,6 +54,7 @@ operations! {
     AuditOn => "audit-on", mark("Install the Security audit rules and turn on auditd");
     AuditOff => "audit-off", mark("Remove the Security audit rules");
     Tetragon { enforce:bool, block:Option<String>, token:String } => "tetragon", mark("Set up Tetragon, process blocking and the event bridge");
+    Setup { dns:Option<DnsSettings>, vpn:Option<VpnChange>, audit:bool, sensor:Option<String> } => "setup", mark("Set up the DNS, the VPN and the sensors that you have chosen");
     Bootstrap { skip_packages:bool } => "bootstrap", mark("Provision the system with packages, network, firewall, services and boot settings");
 }
 
@@ -189,6 +192,14 @@ pub(crate) fn preflight(prefer_pkexec: bool) -> Result<()> {
     Ok(())
 }
 
+/// What `pkexec` says when the password window is closed is neither clear nor translated.
+fn told_when_not_authorized(mut out: CmdOutput) -> CmdOutput {
+    if matches!(out.code, 126 | 127) && out.stderr.contains("Error executing command as another") {
+        out.stderr = tr("The authorization was cancelled or was not granted.").into();
+    }
+    out
+}
+
 impl Request {
     pub(crate) fn submit(self, prefer_pkexec: bool, env: &dyn SystemEnv) -> Result<CmdOutput> {
         if env.root() != Path::new("/") {
@@ -213,11 +224,8 @@ impl Request {
         if sys::current_uid() == 0 {
             sys::run_cmd_with_stdin(HELPER, &[key], &body)
         } else if prefer_pkexec || !Path::new("/usr/bin/sudo").exists() {
-            sys::run_cmd_with_stdin(
-                "/usr/bin/pkexec",
-                &["--disable-internal-agent", HELPER, key],
-                &body,
-            )
+            let args = ["--disable-internal-agent", HELPER, key];
+            sys::run_cmd_with_stdin("/usr/bin/pkexec", &args, &body).map(told_when_not_authorized)
         } else {
             sys::run_cmd_with_stdin("/usr/bin/sudo", &["--", HELPER, key], &body)
         }
@@ -246,6 +254,15 @@ impl Request {
                 block,
                 token,
             } => crate::edr::integration::tetragon(env, user()?, enforce, block.as_deref(), token)?,
+            Setup {
+                dns,
+                vpn,
+                audit,
+                sensor,
+            } => {
+                let results = crate::setup::run(env, user()?, dns, vpn, audit, sensor);
+                return Ok(serde_json::to_string(&results)?);
+            }
             Bootstrap { skip_packages } => {
                 use crate::provisioner::{AegisProvisioner, ProvisionOptions};
                 let options = ProvisionOptions {
@@ -297,7 +314,11 @@ pub fn administer(key: &str, uid: Option<u32>) -> Result<String> {
     let request = decode(key, &buf)?;
     let caller = if matches!(
         request,
-        Request::AuditOn | Request::AuditOff | Request::Tetragon { .. } | Request::Bootstrap { .. }
+        Request::AuditOn
+            | Request::AuditOff
+            | Request::Tetragon { .. }
+            | Request::Setup { .. }
+            | Request::Bootstrap { .. }
     ) {
         Some(Caller::lookup(uid)?)
     } else {
@@ -361,6 +382,23 @@ mod tests {
         assert!(in_some_deployment(dir.path(), "new"));
         assert!(!in_some_deployment(dir.path(), "newer"));
         assert!(!in_some_deployment(&dir.path().join("none"), "new"));
+    }
+
+    #[test]
+    fn closing_the_password_window_is_told_in_plain_words() {
+        let out = |code, stderr: &str| CmdOutput {
+            success: false,
+            code,
+            stdout: String::new(),
+            stderr: stderr.into(),
+        };
+        let closed = "Error executing command as another user: Not authorized\n\nThis incident has been reported.\n";
+        for code in [126, 127] {
+            let told = told_when_not_authorized(out(code, closed)).stderr;
+            assert!(!told.contains("incident") && !told.is_empty());
+        }
+        let other = told_when_not_authorized(out(1, "nft: syntax error"));
+        assert_eq!(other.stderr, "nft: syntax error");
     }
 
     #[test]

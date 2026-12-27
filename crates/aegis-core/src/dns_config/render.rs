@@ -34,11 +34,11 @@ impl BlockyMeta {
 /// Renders `/etc/blocky/allowlist.txt` cleanly from validated domain entries.
 pub fn render_allowlist_file(domains: &[String]) -> String {
     let mut out = String::from("# Local Blocky allowlist (one domain per line)\n");
+    // With what is inside it: Blocky takes a name on its own as only that one.
     for domain in domains {
         let clean = domain.trim().trim_end_matches('.').to_ascii_lowercase();
         if !clean.is_empty() {
-            out.push_str(&clean);
-            out.push('\n');
+            out.push_str(&format!("*.{clean}\n"));
         }
     }
     out
@@ -130,14 +130,16 @@ pub fn render_blocky_config(settings: &DnsSettings, cfg: &AegisConfig) -> String
         if !filtering.manual_denylist.is_empty() {
             deny.push_str("    manual:\n      - |\n");
             for domain in &filtering.manual_denylist {
-                deny.push_str(&format!("        {domain}\n"));
+                deny.push_str(&format!("        *.{domain}\n"));
             }
             allow.push_str("    manual:\n      - /app/allowlist.txt\n");
             groups.push_str("      - manual\n");
         }
 
+        // By default, a list with more than five lines that it does not understand, such as that of
+        // AdGuard, is left half read. The copy on disk is the filter of a start without internet.
         format!(
-            "blocking:\n  blockType: zeroIp\n  blockTTL: 1m\n  loading:\n    strategy: fast\n    refreshPeriod: 6h\n    downloads:\n      timeout: 60s\n      attempts: 5\n      cooldown: 10s\n  denylists:\n{deny}  allowlists:\n{allow}  clientGroupsBlock:\n    default:\n{groups}"
+            "blocking:\n  blockType: zeroIp\n  blockTTL: 1m\n  loading:\n    strategy: fast\n    maxErrorsPerSource: -1\n    refreshPeriod: 6h\n    downloads:\n      timeout: 60s\n      attempts: 5\n      cooldown: 10s\n      cachePath: /app/cache\n  denylists:\n{deny}  allowlists:\n{allow}  clientGroupsBlock:\n    default:\n{groups}"
         )
     };
 

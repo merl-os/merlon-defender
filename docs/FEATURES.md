@@ -46,6 +46,21 @@ options applied with commands, Flatpak permissions and the state of services hav
 
 ## 2. Network, encrypted DNS, VPN and firewall
 
+### First setup (`setup.rs`, `aegisctl setup`, `aegis-ui --page setup`)
+
+- **An assistant in the first session of each person** asks about the DNS, the VPN and the sensors, and shows what it is going to do before asking
+  for the password. It recommends what the computer does not have yet. It opens again from System → Hardening, and closing its window without
+  choosing leaves it for the next session.
+- **Each protection is chosen or left out**, with a single authorization: the DNS (`--dns filtered` or `--dns encrypted`), a VPN (`--warp` or
+  `--vpn-file <file.conf>`), the `auditd` rules (`--audit`) and Tetragon, which only detects (`--tetragon`). What is not chosen stays as it is,
+  and one that fails does not stop the others. All of them can be changed later in their pages.
+- **WireGuard files are read, checked and written again.** Only the data of the tunnel is kept: commands such as `PostUp` are left out, because
+  they would run as administrator. If the server does not answer within 20 seconds, the previous tunnel comes back.
+- **Cloudflare WARP** needs `wgcf`, an independent program that Cloudflare neither makes nor supports, and accepting the
+  [terms of Cloudflare](https://www.cloudflare.com/application/terms/) with `--accept-warp-terms`.
+- **Limits:** a single server per file, which has to receive all the IPv4 traffic. If the file leaves IPv6 out, IPv6 goes outside the VPN. The
+  exceptions per app only cover IPv4.
+
 ### DNS and Blocky (`dns_config.rs`, `aegisctl dns`)
 
 - **Three modes** with a safe transition that does not cut the connection: `Blocky Local Proxy` (`127.0.0.1:5354`, cache, HaGeZi filtering and
@@ -53,7 +68,9 @@ options applied with commands, Flatpak permissions and the state of services hav
 - **Encrypted protocol:** DoH and DoT (`parallel_best`), DoH only (HTTPS 443) or DoT only (TLS 853).
 - **Seven curated providers:** Quad9 + DNS4EU, Quad9 Protective, DNS4EU Protective, Cloudflare Security, Cloudflare, Digitale Gesellschaft and
   AdGuard.
-- **Seven HaGeZi filtering levels**, from `Off` to `Ultimate + TIF`; log privacy (`log.privacy`), five-minute pause, resume and reload of the
+- **Curated lists** of HaGeZi (from `Light` to `Ultimate`), OISD, 1Hosts, StevenBlack and AdGuard. The first three also block the subdomains; the
+  last two only block the exact names that they contain. A copy on disk filters from the start even without internet.
+- **Settings:** log privacy (`log.privacy`), five-minute pause, resume and reload of the
   lists.
 
 ### Global VPN and split tunnelling (`vpn_config.rs`, `aegisctl vpn`)
@@ -155,7 +172,9 @@ offers to encrypt them or never ask again (`~/.config/aegis/vault-suggestions.js
 - Settings per rule and an allowlist of processes in `~/.config/aegis/edr.toml`, one-click containment (`kill -9`) and a self-test with seven
   tests (`aegisctl edr self-test`).
 
-**Layer 1: `auditd` kernel rules.** Generates and installs `/etc/audit/rules.d/99-aegis-edr.rules` (`aegisctl edr install-auditd`).
+**Layer 1: `auditd` kernel rules.** Generates and installs `/etc/audit/rules.d/99-aegis-edr.rules` (`aegisctl edr install-auditd`). Fedora turns the
+auditing of processes off with a rule of its own; `zz-aegis-edr.rules` undoes it, because otherwise nothing would be recorded. Programs that were
+already open are only covered after restarting them. The records are in the system log of `auditd`, which only an administrator can read.
 
 **Layer 2: Cilium Tetragon (eBPF).** Generates and deploys the `TracingPolicy` (detect only, or enforce with SIGKILL), a Podman Quadlet
 (`aegis-tetragon.container`) and a JSON reader for the live activity. See [Boot integrity and browsers](BOOT_AND_BROWSERS.md).

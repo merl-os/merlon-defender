@@ -78,7 +78,7 @@ int main(int argc, char **argv)
     QCommandLineParser parser;
     about.setupCommandLine(&parser);
     parser.addOption({u"page"_s,
-                      i18nc("@info:shell", "Page to open: home, activity, edr, vaults, connections, dns, vpn, opensnitch, system, services, firmware or plan"),
+                      i18nc("@info:shell", "Page to open: home, activity, edr, vaults, connections, dns, vpn, opensnitch, system, services, firmware, plan or setup"),
                       u"page"_s});
     parser.addOption({u"toggle"_s, i18nc("@info:shell", "Minimize the window if it is the active one")});
     parser.addOption({u"notice"_s, i18nc("@info:shell", "Notice to show, by its time in microseconds"), u"time"_s});
