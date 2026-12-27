@@ -199,28 +199,32 @@ pub fn init() {
     messages();
 }
 
-/// Codes of the languages with a catalog, for the files that hold them all, such as the
-/// `.desktop` ones.
+/// Codes of the languages with a catalog.
 pub fn languages() -> impl Iterator<Item = &'static str> {
     CATALOGS.iter().map(|catalog| catalog.code)
+}
+
+/// Code of each language with a catalog and how to say a text in it, whichever the language of the
+/// user is. For the files that hold them all, such as the `.desktop` ones. Reads the catalogs, so
+/// it is called once for all the texts of a file.
+pub fn translations() -> impl Iterator<Item = (&'static str, impl Fn(&str) -> String)> {
+    CATALOGS.iter().map(|catalog| {
+        let texts = read(catalog).texts;
+        let translate = move |text: &str| {
+            let form = texts.get(text).and_then(|forms| forms.first());
+            form.map_or(text, String::as_str).to_owned()
+        };
+        (catalog.code, translate)
+    })
 }
 
 /// The lines of a key of a `.desktop` file, such as `Name`, in all the languages.
 pub fn desktop_key(key: &str, text: &str) -> String {
     let mut lines = format!("{key}={text}");
-    for code in languages() {
-        lines.push_str(&format!("\n{key}[{code}]={}", translate(code, text)));
+    for (code, translate) in translations() {
+        lines.push_str(&format!("\n{key}[{code}]={}", translate(text)));
     }
     lines
-}
-
-/// A text in one of [`languages`], whichever the language of the user is.
-pub fn translate(code: &str, text: &str) -> String {
-    CATALOGS
-        .iter()
-        .find(|catalog| catalog.code == code)
-        .and_then(|catalog| read(catalog).texts.remove(text)?.into_iter().next())
-        .unwrap_or_else(|| text.to_owned())
 }
 
 #[doc(hidden)]

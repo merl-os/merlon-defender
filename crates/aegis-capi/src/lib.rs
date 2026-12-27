@@ -12,7 +12,7 @@ use aegis_core::env::RealEnv;
 use aegis_core::history::{self, Origin};
 use aegis_core::model::{ActionOutcome, CheckResult};
 use aegis_core::notices::Notice;
-use aegis_core::{edr, notices, presentation, report};
+use aegis_core::{edr, notices, presentation, report, system};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -96,6 +96,8 @@ fn sensors(engine: &AegisEngine) -> Answer {
     let status = engine.edr_status();
     let mut json = to_json(&status)?;
     json["enabled_rules"] = status.config.enabled_rule_count().into();
+    // Without the administration package the changes of the system would be rejected.
+    json["read_only"] = system::unavailable_reason().into();
     for (index, alert) in status.recent_alerts.iter().enumerate() {
         let message = alert.message();
         json["recent_alerts"][index]["shown"] = json!({

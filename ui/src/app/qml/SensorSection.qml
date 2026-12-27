@@ -11,6 +11,8 @@ ColumnLayout {
     required property bool loaded
 
     readonly property var lsm: state.lsm_boot ?? {}
+    /** Why the system cannot be changed now. Empty if it can. */
+    readonly property string readOnly: state.read_only ?? ""
     readonly property string missing: [lsm.bpf_active ? "" : "BPF LSM", lsm.landlock_active ? "" : "Landlock"].filter(Boolean).join(", ")
     readonly property bool appArmor: (lsm.active_lsms ?? []).includes("apparmor")
     /** The switch to block has been changed, but the sensor still works as before. */
@@ -24,6 +26,7 @@ ColumnLayout {
         detail: !section.loaded ? i18nc("@info", "Reading…")
             : !section.state.tetragon_policy_installed ? i18nc("@info", "Install it to know what the programs open while they run (Tetragon)")
             : !section.state.tetragon_active ? i18nc("@info", "Start the sensor to receive events again.")
+            : section.state.tetragon_log !== "readable" && section.readOnly ? section.readOnly
             : section.state.tetragon_log === "missing" ? i18nc("@info", "The sensor is active, but it has not created its log yet.")
             : section.state.tetragon_log !== "readable" ? i18nc("@info", "Security cannot read the events. Apply the sensor configuration again.")
             : section.state.tetragon_enforce_sigkill ? i18nc("@info", "Stops the programs that make a suspicious access") : i18nc("@info", "Warns about suspicious accesses")
@@ -60,10 +63,10 @@ ColumnLayout {
             SettingRow {
                 nested: true
                 title: i18nc("@label", "Configuration of the sensor")
-                detail: section.enforceChanged ? i18nc("@info", "Apply it for the change to have an effect.") : ""
+                detail: section.readOnly ? section.readOnly : section.enforceChanged ? i18nc("@info", "Apply it for the change to have an effect.") : ""
 
                 QQC2.Button {
-                    enabled: section.loaded && !Security.acting
+                    enabled: section.loaded && !section.readOnly && !Security.acting
                     highlighted: section.enforceChanged
                     text: section.state.tetragon_policy_installed ? i18nc("@action:button", "Apply") : i18nc("@action:button", "Install")
                     onClicked: Security.run("apply-sensor")
@@ -75,6 +78,7 @@ ColumnLayout {
         title: i18nc("@title", "Activity log (auditd)")
         detail: !section.loaded ? i18nc("@info", "Reading…")
             : !section.state.auditd_active ? i18nc("@info", "The service of the system that writes it is stopped (optional)")
+            : section.readOnly ? section.readOnly
             : !section.state.auditd_rules_verifiable ? i18nc("@info", "Its rules can only be checked by an administrator")
             : section.state.auditd_rules_installed ? i18nc("@info", "With the rules of Security") : i18nc("@info", "Install the Security rules to record the accesses.")
         severity: !section.state.auditd_active ? "" : section.state.auditd_rules_verifiable && !section.state.auditd_rules_installed ? "warning" : "ok"
@@ -82,12 +86,12 @@ ColumnLayout {
 
         QQC2.Button {
             visible: Boolean(section.state.auditd_rules_verifiable && section.state.auditd_rules_installed)
-            enabled: !Security.acting
+            enabled: !section.readOnly && !Security.acting
             text: i18nc("@action:button", "Remove")
             onClicked: Security.run("remove-audit-rules")
         }
         QQC2.Button {
-            enabled: section.loaded && !Security.acting
+            enabled: section.loaded && !section.readOnly && !Security.acting
             text: section.state.auditd_rules_installed ? i18nc("@action:button", "Update") : i18nc("@action:button", "Install")
             onClicked: Security.run("install-audit-rules")
         }
@@ -121,7 +125,7 @@ ColumnLayout {
 
         QQC2.Button {
             visible: section.lsm.state === "not-configured" && Boolean(section.lsm.method)
-            enabled: !Security.acting
+            enabled: !section.readOnly && !Security.acting
             text: i18nc("@action:button", "Turn on")
             onClicked: Security.run("enable-lsm")
         }

@@ -262,6 +262,13 @@ mod tests {
             .stdin(Stdio::from(file))
             .spawn()
             .unwrap();
+        // The system gives it its name a moment after it has started.
+        let comm = format!("/proc/{}/comm", child.id());
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while fs::read_to_string(&comm).unwrap().trim() != "sleep" {
+            assert!(std::time::Instant::now() < end, "without a name");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
         let elsewhere = Path::new("/proc");
         let usages = scan(&[dir.path(), elsewhere]);
         assert_eq!(usages.len(), 2);

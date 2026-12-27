@@ -76,6 +76,22 @@ private Q_SLOTS:
         QCOMPARE(read.severity(), Severity::Warning);
     }
 
+    void whatCannotBeAppliedIsNotOffered()
+    {
+        QJsonObject sensors = healthySensors();
+        sensors[u"tetragon_active"_s] = true;
+        sensors[u"tetragon_policy_installed"_s] = true;
+        sensors[u"tetragon_log"_s] = u"unreadable"_s;
+        QCOMPARE(Report::from({}, sensors, {}, {}).pending().constFirst().fix, u"apply-sensor"_s);
+
+        sensors[u"read_only"_s] = u"Restart the computer"_s;
+        const Check check = Report::from({}, sensors, {}, {}).pending().constFirst();
+        QCOMPARE(check.title, u"Process events are missing"_s);
+        QCOMPARE(check.detail, u"Restart the computer"_s);
+        QVERIFY(check.fix.isEmpty());
+        QVERIFY(check.fixText.isEmpty());
+    }
+
     void noticesAndAlerts()
     {
         const auto event = [](const QString &name, const QString &target) {
