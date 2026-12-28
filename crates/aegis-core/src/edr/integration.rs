@@ -302,6 +302,33 @@ pub(crate) fn audit(env: &dyn SystemEnv, caller: &Caller, enabled: bool) -> anyh
     )
 }
 
+/// Tetragon only creates its log with the first event, and there may be none for days: until then
+/// it would look as if they were missing. It continues the one that it finds.
+fn create_event_log(env: &dyn SystemEnv) -> anyhow::Result<()> {
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
+    let log = env.resolve_path(Path::new(TETRAGON_EVENTS_LOG));
+    let dir = log.parent().expect("it has one");
+    if !dir.try_exists()? {
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(dir)?;
+    }
+    if env.root() == Path::new("/") {
+        let meta = dir.symlink_metadata()?;
+        anyhow::ensure!(
+            meta.is_dir() && meta.uid() == 0 && meta.mode() & 0o077 == 0,
+            tr("The log must belong to root and have 0700 permissions")
+        );
+    }
+    std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .mode(0o600)
+        .open(log)?;
+    Ok(())
+}
+
 pub(crate) fn tetragon(
     env: &dyn SystemEnv,
     caller: &Caller,
@@ -322,18 +349,9 @@ pub(crate) fn tetragon(
     };
     let live = env.root() == Path::new("/");
     if live {
-        use std::os::unix::fs::{DirBuilderExt, MetadataExt};
         crate::sys::trusted_system_file(Path::new(super::bridge::BRIDGE_BINARY), true)?;
-        let dir = Path::new("/var/log/aegis");
-        if !dir.try_exists()? {
-            std::fs::DirBuilder::new().mode(0o700).create(dir)?;
-        }
-        let meta = dir.symlink_metadata()?;
-        anyhow::ensure!(
-            meta.is_dir() && meta.uid() == 0 && meta.mode() & 0o077 == 0,
-            tr("The log must belong to root and have 0700 permissions")
-        );
     }
+    create_event_log(env)?;
     let mut plan = Plan::new(env);
     plan.set(TETRAGON_POLICY_PATH, Some(&policy), 0o644)?;
     plan.set(

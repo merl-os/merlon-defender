@@ -1,6 +1,7 @@
 //! The choices of the first use, applied to an empty system in a folder.
 use aegis_core::AegisEngine;
 use aegis_core::config::AegisConfig;
+use aegis_core::edr::{EventLogStatus, TETRAGON_EVENTS_LOG, inspect_edr_status_with_env};
 use aegis_core::env::{ChrootFsEnv, SystemEnv};
 use aegis_core::model::Severity;
 use aegis_core::opensnitch_config::{inspect_opensnitch_state_with_env, waits_for_setup};
@@ -98,6 +99,27 @@ fn everything_is_set_up_in_a_single_request() {
         .unwrap();
     assert!(!policy.contains("action: Sigkill"), "it only detects");
     assert!(env.path_exists(Path::new(TETRAGON)));
+}
+
+#[test]
+fn the_events_of_the_sensor_can_be_read_before_the_first_one() {
+    let (_dir, env) = system();
+    let sensor = || Choices {
+        sensor: true,
+        ..Default::default()
+    };
+    let status = || inspect_edr_status_with_env(&env).tetragon_log;
+    assert_eq!(status(), EventLogStatus::Missing);
+    assert_eq!(apply(&env, sensor()), [done(Part::Sensor)]);
+    assert_eq!(status(), EventLogStatus::Readable);
+    let log = env.resolve_path(Path::new(TETRAGON_EVENTS_LOG));
+    let mode = log.metadata().unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+
+    // Setting it up again keeps what there was.
+    std::fs::write(&log, "{}\n").unwrap();
+    apply(&env, sensor());
+    assert_eq!(std::fs::read_to_string(&log).unwrap(), "{}\n");
 }
 
 #[test]
