@@ -13,6 +13,7 @@ anyhow.workspace = true
 futures-lite.workspace = true
 zbus = { version = "6.9", default-features = false }
 # The firewall of the applications: the messages of OpenSnitch.
+flate2 = "1"
 loona-hpack = "0.4"
 prost = { version = "0.14", default-features = false, features = ["derive", "std"] }
 rustix = { version = "1", features = ["net", "process"] }

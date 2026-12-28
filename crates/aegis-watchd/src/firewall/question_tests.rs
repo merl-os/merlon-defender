@@ -84,7 +84,7 @@ fn a_name_is_never_that_of_another_rule_nor_leaves_its_folder() {
     }
     for path in ["/home/a/../../etc/pass wd", "/ñ/\n.json", &"/x".repeat(500)] {
         let name = rule(&subject(path, ""), always, "deny", 0, &[]).name;
-        assert!(name.len() <= LONGEST_NAME, "{name}");
+        assert!(name.len() <= 120, "{name}");
         let file = format!("{name}.json");
         aegis_core::opensnitch_config::validate_rule_filename(&file).unwrap();
     }
@@ -227,4 +227,47 @@ fn a_rule_is_told_as_it_is() {
         ..Rule::default()
     });
     assert!(everything.path.is_none() && everything.address.is_none() && !everything.more);
+}
+
+#[test]
+fn a_rule_can_be_written_again_only_if_it_is_told_whole() {
+    let told = |conditions: Vec<Operator>| {
+        summary(&Rule {
+            operator: Some(Operator {
+                kind: "list".into(),
+                operand: "list".into(),
+                list: conditions,
+                ..Operator::default()
+            }),
+            ..Rule::default()
+        })
+    };
+    let of = |kind: &str, operand: &str, data: &str| Operator {
+        kind: kind.into(),
+        ..condition(operand, data, false)
+    };
+    let known = told(vec![
+        of("simple", "process.path", "/usr/bin/curl"),
+        of("regexp", "dest.host", r"^(.*\.)?example\.org$"),
+        of("simple", "dest.port", "443"),
+        of("regexp", "protocol", "^tcp6?$"),
+    ]);
+    assert!(known.whole && !known.more);
+    assert_eq!(known.address.as_deref(), Some("*.example.org"));
+    assert_eq!(known.port.as_deref(), Some("443"));
+    assert_eq!(known.protocol, Some(opensnitch_config::Protocol::Tcp));
+
+    let mounted = told(vec![of("regexp", "process.path", "^/tmp/x$")]);
+    assert_eq!(mounted.path.as_deref(), Some("^/tmp/x$"));
+    assert!(!mounted.whole && !mounted.more);
+    for other in [
+        of("simple", "user.id", "1000"),
+        of("simple", "protocol", "tcp"),
+        of("lists", "lists.domains", "/etc/lists"),
+        of("simple", "dest.host", "a.example"),
+    ] {
+        let first = of("simple", "dest.host", "example.org");
+        let known = told(vec![first, other]);
+        assert!(known.more && !known.whole);
+    }
 }

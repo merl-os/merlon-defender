@@ -8,6 +8,7 @@ mod desk;
 mod http2;
 mod protocol;
 mod question;
+mod record;
 
 use crate::tray;
 use aegis_core::env::RealEnv;
@@ -22,6 +23,7 @@ use protocol::{
     Rule,
 };
 use question::{Answer, Subject};
+use record::Record;
 use std::fs;
 use std::io;
 use std::net::Shutdown;
@@ -32,7 +34,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// How often it looks whether the socket is still its own.
 const LOOK: Duration = Duration::from_secs(3);
@@ -81,11 +83,17 @@ struct State {
 
 /// What is known of the daemon while it is connected.
 #[derive(Default)]
-pub struct Daemon(Mutex<State>);
+pub struct Daemon(Mutex<State>, Mutex<Record>);
 
 impl Daemon {
     fn state(&self) -> MutexGuard<'_, State> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn record(&self, change: impl FnOnce(&mut Record)) {
+        let mut record = self.1.lock().unwrap_or_else(PoisonError::into_inner);
+        change(&mut record);
+        record.save(&RealEnv, Instant::now());
     }
 
     fn default_action(&self) -> String {
@@ -186,7 +194,14 @@ impl Session {
     fn attend(&self, method: &str, message: &[u8], call: Call) -> Result<(), prost::DecodeError> {
         match method {
             "Ping" => {
-                call.finish(&Ping::decode(message)?.encode_to_vec());
+                let Ping { id, statistics } = Ping::decode(message)?;
+                let reply = Ping {
+                    id,
+                    statistics: None,
+                };
+                call.finish(&reply.encode_to_vec()); // it waits for it to go on
+                let events = statistics.unwrap_or_default().events;
+                self.daemon.record(|record| record.add(&events, &RealEnv));
             }
             "Subscribe" => self.subscribe(Client::decode(message)?, &call),
             "Notifications" => {
@@ -204,7 +219,13 @@ impl Session {
                 if !alert.text.is_empty() {
                     eprintln!("aegis-watchd: the firewall says: {}", alert.text);
                 }
-                call.finish(&Ping { id: alert.id }.encode_to_vec());
+                let now = chrono::Utc::now().timestamp();
+                self.daemon.record(|record| record.tell(&alert, now));
+                let reply = Ping {
+                    id: alert.id,
+                    statistics: None,
+                };
+                call.finish(&reply.encode_to_vec());
             }
             _ => {
                 const UNIMPLEMENTED: u8 = 12;
@@ -223,6 +244,7 @@ impl Drop for Session {
             state.rules.clear();
             Attended::forget(&RealEnv);
             drop(state);
+            self.daemon.record(Record::end);
             self.event(Event::Gone);
         }
     }
@@ -320,7 +342,7 @@ fn can_ask() -> bool {
 }
 
 pub(super) fn watch() {
-    let daemon = Arc::new(Daemon::default());
+    let daemon = Arc::new(Daemon(Mutex::default(), Mutex::new(Record::load(&RealEnv))));
     let (events, received) = channel();
     let desk = Desk::new(
         Arc::clone(&daemon),

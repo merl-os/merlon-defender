@@ -3451,3 +3451,36 @@ msgstr "Has elegido no usarlo."
 
 msgid "You have turned the automatic closing off."
 msgstr "Has desactivado el cierre automático."
+
+msgid "Change the rules of the OpenSnitch firewall"
+msgstr "Cambiar las reglas del cortafuegos OpenSnitch"
+
+msgid "That rule is no longer there"
+msgstr "Esa regla ya no está"
+
+msgid "Rule saved."
+msgstr "Regla guardada."
+
+msgid "Rule turned on."
+msgstr "Regla activada."
+
+msgid "Rule turned off."
+msgstr "Regla desactivada."
+
+msgid "The rule could not be changed. {error}"
+msgstr "No se ha podido cambiar la regla. {error}"
+
+msgid "Write the whole path of the program, such as /usr/bin/firefox"
+msgstr "Escribe la ruta completa del programa, como /usr/bin/firefox"
+
+msgid "Write a domain, an address or a network, such as example.org or 192.168.1.0/24"
+msgstr "Escribe un dominio, una dirección o una red, como example.org o 192.168.1.0/24"
+
+msgid "Write a port from 1 to 65535"
+msgstr "Escribe un puerto del 1 al 65535"
+
+msgid "Choose a program, an address or a port"
+msgstr "Elige un programa, una dirección o un puerto"
+
+msgid "The rules of the system cannot be changed"
+msgstr "Las reglas del sistema no se pueden cambiar"

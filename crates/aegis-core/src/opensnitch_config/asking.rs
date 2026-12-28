@@ -1,5 +1,5 @@
 //! Who asks about the new connections. The daemon only talks to one interface at a time.
-use super::{OPENSNITCH_CONFIG_PATH, OpenSnitchAction, parse_opensnitch_settings};
+use super::{OPENSNITCH_CONFIG_PATH, OpenSnitchAction, Protocol, parse_opensnitch_settings};
 use crate::env::SystemEnv;
 use serde::{Deserialize, Serialize};
 use std::io;
@@ -27,11 +27,21 @@ pub struct KnownRule {
     pub flatpak: Option<String>,
     /// Where it connects to: a name, an address or a network. Without it, everywhere.
     pub address: Option<String>,
+    #[serde(default)]
+    pub port: Option<String>,
+    #[serde(default)]
+    pub protocol: Option<Protocol>,
+    /// Also if another rule blocks it.
+    #[serde(default)]
+    pub precedence: bool,
     /// Security added it for a service of the system, without asking.
     #[serde(default)]
     pub service: bool,
     /// It has other conditions too.
     pub more: bool,
+    /// This is all that it says, so it can be written again from here.
+    #[serde(default)]
+    pub whole: bool,
 }
 
 /// What the monitor leaves written while the daemon is connected to it.

@@ -8,6 +8,7 @@ use aegis_core::dns_config::{
 };
 use aegis_core::env::RealEnv;
 use aegis_core::model::ActionOutcome;
+use aegis_core::opensnitch_config::FirewallLog;
 use aegis_core::vpn_config::{self, VpnMode};
 use aegis_core::{app_network, opensnitch_config, system};
 use serde::Serialize;
@@ -50,6 +51,10 @@ pub fn dispatch(engine: &AegisEngine, method: &str, args: &Value) -> Option<Answ
         }
         "remove-firewall-rule" => text(args, "file")
             .and_then(|file| done(opensnitch_config::delete_opensnitch_rule(file, true))),
+        "change-firewall-rule" => serde_json::from_value(args.clone())
+            .map_err(|error| error.to_string())
+            .and_then(|change| done(opensnitch_config::change_opensnitch_rule(&change, true))),
+        "firewall-log" => to_json(FirewallLog::load(&RealEnv)),
         _ => return None,
     })
 }

@@ -2,10 +2,13 @@ mod actions;
 mod asking;
 mod config_json;
 mod inspect;
+mod log;
+mod rules;
 mod settings;
 
 pub use actions::{
-    apply_opensnitch_settings, apply_opensnitch_settings_with_env, control_opensnitch_service,
+    apply_opensnitch_settings, apply_opensnitch_settings_with_env, change_opensnitch_rule,
+    change_opensnitch_rule_with_env, control_opensnitch_service,
     control_opensnitch_service_with_env, delete_opensnitch_rule, delete_opensnitch_rule_with_env,
     launch_opensnitch_ui,
 };
@@ -16,6 +19,11 @@ pub(crate) use inspect::vpn_server;
 pub use inspect::{
     detect_opensnitch_unit, inspect_opensnitch_state, inspect_opensnitch_state_with_env,
 };
+pub use log::{FirewallLog, Outcome, Seen};
+pub use rules::{
+    Condition, Protocol, RuleChange, RuleDraft, address_of, name_of, of_program, protocol_of,
+};
+pub(crate) use rules::{own_rule, switched};
 use serde::{Deserialize, Serialize};
 pub use settings::{
     OpenSnitchAction, OpenSnitchDuration, OpenSnitchFirewallBackend, OpenSnitchLogLevel,
@@ -58,6 +66,8 @@ pub struct OpenSnitchLiveState {
     pub warp_exclusion_ok: bool,
     pub settings: OpenSnitchSettings,
     pub rules: Vec<OpenSnitchRuleSummary>,
+    /// Those without a file, which end when the daemon does. Only known if Security asks.
+    pub temporary: Vec<KnownRule>,
 }
 
 impl OpenSnitchLiveState {

@@ -28,16 +28,18 @@ pub fn detect_opensnitch_unit(env: &dyn SystemEnv) -> String {
     "opensnitch.service".into()
 }
 
-fn summarize_rule_filename(fname: &str) -> OpenSnitchRuleSummary {
+pub(super) fn kind_of(fname: &str) -> RuleKind {
     let lower = fname.to_lowercase();
-    let kind = if lower.starts_with("000-") || lower.starts_with("010-") {
+    if lower.starts_with("000-") || lower.starts_with("010-") {
         RuleKind::System
     } else if lower.starts_with("deny-") || lower.starts_with("reject-") {
         RuleKind::Deny
     } else {
         RuleKind::Allow
-    };
+    }
+}
 
+fn summarize_rule_filename(fname: &str) -> OpenSnitchRuleSummary {
     let stem = fname.trim_end_matches(".json");
     let display_name = stem
         .trim_start_matches("allow-always-simple-")
@@ -50,7 +52,7 @@ fn summarize_rule_filename(fname: &str) -> OpenSnitchRuleSummary {
     OpenSnitchRuleSummary {
         filename: fname.to_string(),
         display_name,
-        kind,
+        kind: kind_of(fname),
         rule: None,
     }
 }
@@ -121,6 +123,7 @@ pub fn inspect_opensnitch_state_with_env(
         }
     }
     rules.sort_by(|a, b| a.filename.cmp(&b.filename));
+    let mut temporary = Vec::new();
     if let Some(mut attended) = Attended::load(env) {
         for rule in &mut rules {
             let name = rule.filename.trim_end_matches(".json");
@@ -135,6 +138,8 @@ pub fn inspect_opensnitch_state_with_env(
                 };
             }
         }
+        temporary = attended.rules;
+        temporary.retain(|rule| rule.duration == "until restart");
     }
 
     OpenSnitchLiveState {
@@ -147,5 +152,6 @@ pub fn inspect_opensnitch_state_with_env(
         warp_exclusion_ok,
         settings,
         rules,
+        temporary,
     }
 }
