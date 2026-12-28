@@ -716,8 +716,8 @@ msgid "The DNS is already encrypted, without a filter."
 msgstr "El DNS ya va cifrado, sin filtro."
 
 msgctxt "@info"
-msgid "The DNS turns the name of each website into its address. Without encryption, your network sees which ones you visit."
-msgstr "El DNS convierte el nombre de cada web en su dirección. Sin cifrar, tu red ve cuáles visitas."
+msgid "The DNS turns the name of each website into its address. Without encryption, your internet provider gets too much information about you: it sees which websites you visit and can build a profile of you with them."
+msgstr "El DNS convierte el nombre de cada web en su dirección. Sin cifrar, tu operador de internet obtiene demasiada información sobre ti: ve qué webs visitas y puede crear un perfil tuyo con ellas."
 
 msgctxt "@info"
 msgid "The VPN is already on."

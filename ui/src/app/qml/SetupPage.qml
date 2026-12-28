@@ -204,7 +204,7 @@ Item {
 
                         Heading {
                             title: i18nc("@title", "Which DNS do you want to use?")
-                            detail: i18nc("@info", "The DNS turns the name of each website into its address. Without encryption, your network sees which ones you visit.")
+                            detail: i18nc("@info", "The DNS turns the name of each website into its address. Without encryption, your internet provider gets too much information about you: it sees which websites you visit and can build a profile of you with them.")
                         }
                         ChoiceCard {
                             title: i18nc("@option:radio", "Encrypted and with a filter")
