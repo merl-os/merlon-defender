@@ -65,6 +65,10 @@ pub fn check_title<'a>(check_id: &str, fallback: &'a str) -> &'a str {
         "opensnitch-warp-excl" => tr("The VPN can be blocked"),
         "inbound-firewall" | "firewalld-zone" => tr("Incoming firewall of the system"),
         "secure-boot" => tr("Secure Boot"),
+        "coredumps-disabled" => tr("Memory of the programs that crash"),
+        "vault-inventory" => tr("Encrypted vaults"),
+        "flatpak-browsers" => tr("Isolation of the Flatpak browsers"),
+        "flatpak-apps" => tr("Isolation of the Flatpak applications"),
         "fwupd-hsi" => tr("Hardware security (fwupd HSI)"),
         _ => fallback,
     }
@@ -160,6 +164,19 @@ pub fn check_detail(check: &CheckResult) -> String {
         "firewalld-zone" if d.starts_with("Default zone is") && d.contains("(expected") => {
             tr("Other computers on the network can reach some services of this one.").into()
         }
+        "coredumps-disabled" if check.status == Severity::Ok => {
+            tr("It is not saved, so what the program had open does not end up on the disk.").into()
+        }
+        "coredumps-disabled" => {
+            tr("A copy of it can end up on the disk, with passwords or with what was open from your vaults.")
+                .into()
+        }
+        "vault-inventory" if check.status == Severity::NotApplicable => {
+            tr("There are none yet. They are optional.").into()
+        }
+        "flatpak-browsers" if d.contains("No Flatpak browser") => {
+            tr("There is no Flatpak browser installed.").into()
+        }
         _ => check.detail.clone(),
     }
 }
@@ -203,6 +220,9 @@ pub fn check_remediation(check: &CheckResult) -> Option<String> {
         "firewalld-zone" if d.starts_with("Default zone is") && d.contains("(expected") => {
             tr("Use a zone that ignores what has not been asked for, such as “drop”.")
         }
+        "coredumps-disabled" => {
+            tr("Turn the copies off. The reports of a crash will have less detail.")
+        }
         _ => rem,
     };
     Some(translated.to_string())
@@ -223,6 +243,10 @@ mod tests {
         );
         assert_eq!(check_target_page("system-updates", "selinux"), "system");
         assert_eq!(check_target_page("vaults", "vault-autolock"), "vaults");
+        assert_eq!(
+            check_target_page("system-updates", "coredumps-disabled"),
+            "system"
+        );
         assert_eq!(shield_target_page("isolation"), "system");
     }
 

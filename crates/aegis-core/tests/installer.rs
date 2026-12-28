@@ -103,6 +103,8 @@ fn installer_dry_run_recommended_idempotency_and_safe_uninstall() {
     assert!(harden.sysctl_config_present);
     assert_eq!(harden.sysctl_compliant_count, harden.sysctl_total_count);
     assert!(harden.mac_randomization.enabled);
+    let dumps = "etc/systemd/coredump.conf.d/99-aegis-coredump.conf";
+    assert!(root.join(dumps).is_file());
 
     // 3. Idempotency: user customizes privacy.toml to 60s; re-running installer preserves 60s
     privacy::save_privacy_config_with_env(
@@ -145,6 +147,7 @@ fn installer_dry_run_recommended_idempotency_and_safe_uninstall() {
     );
     assert!(!desktop_menus::dolphin_menus_status_with_env(&env).all_installed);
     assert!(!root.join("etc/sysctl.d/99-aegis-hardening.conf").exists());
+    assert!(!root.join(dumps).exists());
     assert!(
         !root
             .join("etc/NetworkManager/conf.d/99-aegis-mac-randomization.conf")

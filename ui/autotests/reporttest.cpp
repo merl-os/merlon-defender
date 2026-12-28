@@ -157,6 +157,16 @@ private Q_SLOTS:
         QVERIFY(mixed.checks.constLast().fix.isEmpty()); // that one is fine
     }
 
+    void memoryDumps()
+    {
+        const auto fix = [](const QString &status) {
+            const QJsonObject dumps = check(u"coredumps-disabled"_s, status);
+            return Report::from(audit({dumps}), healthySensors(), {}, {}).areas.constFirst().checks.constFirst().fix;
+        };
+        QCOMPARE(fix(u"warn"_s), u"disable-coredumps"_s);
+        QVERIFY(Report::from(audit({check(u"coredumps-disabled"_s, u"ok"_s)}), healthySensors(), {}, {}).pending().isEmpty());
+    }
+
     /** The one that the GTK interface wrote in edr-read.json for this alert. */
     void keyOfAnAlert()
     {

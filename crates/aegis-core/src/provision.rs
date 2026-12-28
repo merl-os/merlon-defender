@@ -4,13 +4,14 @@ use crate::model::{ProvisionStatus, ProvisionStep, Severity, SystemSnapshot};
 /// Translates the live `SystemSnapshot` into a declarative dry-run plan for new
 /// installations of your custom Linux distribution, encoding hard-won production lessons.
 pub fn build_provision_plan(snapshot: &SystemSnapshot) -> Vec<ProvisionStep> {
+    // What does not apply to this computer needs nothing.
     let check_ok = |shield_id: &str, check_id: &str| -> bool {
         snapshot
             .shields
             .iter()
             .find(|s| s.id == shield_id)
             .and_then(|s| s.checks.iter().find(|c| c.id == check_id))
-            .map(|c| c.status == Severity::Ok)
+            .map(|c| matches!(c.status, Severity::Ok | Severity::NotApplicable))
             .unwrap_or(false)
     };
 
@@ -81,13 +82,13 @@ pub fn build_provision_plan(snapshot: &SystemSnapshot) -> Vec<ProvisionStep> {
         ProvisionStep {
             id: "prov-vaults".into(),
             module: "vaults".into(),
-            title: "Encrypted Plasma Vault + Auto-Lock Daemon + Coredump Disable".into(),
-            status: if check_ok("vaults", "vault-autolock") && check_ok("vaults", "coredumps-disabled") {
+            title: "Encrypted Plasma Vault + Auto-Lock Daemon".into(),
+            status: if check_ok("vaults", "vault-autolock") {
                 ProvisionStatus::Applied
             } else {
                 ProvisionStatus::Pending
             },
-            summary: "gocryptfs vault for browser/messaging profiles, KDE D-Bus auto-unlock launchers, vault-autolockd st_dev monitor + KDE widget, and Storage=none coredumps.".into(),
+            summary: "gocryptfs vault for browser/messaging profiles, KDE D-Bus auto-unlock launchers, and vault-autolockd st_dev monitor + KDE widget.".into(),
             lesson_note: None,
         },
         ProvisionStep {
@@ -111,13 +112,14 @@ pub fn build_provision_plan(snapshot: &SystemSnapshot) -> Vec<ProvisionStep> {
             title: "Secure Boot + Signed Out-of-Tree Drivers + Kernel Hardening".into(),
             status: if check_ok("hardware-firmware", "secure-boot")
                 && check_ok("system-updates", "sysctl-hardening")
+                && check_ok("system-updates", "coredumps-disabled")
                 && check_ok("system-updates", "kernel-kargs")
             {
                 ProvisionStatus::Applied
             } else {
                 ProvisionStatus::Manual
             },
-            summary: "sbctl keys (--microsoft) + akmods MOK signing, sysctl (ptrace_scope=1, kptr_restrict=2, suid_dumpable=0), kargs (init_on_alloc=1, slab_nomerge), and unattended update timers.".into(),
+            summary: "sbctl keys (--microsoft) + akmods MOK signing, sysctl (ptrace_scope=1, kptr_restrict=2, suid_dumpable=0), Storage=none coredumps, kargs (init_on_alloc=1, slab_nomerge), and unattended update timers.".into(),
             lesson_note: Some("On enterprise HP/Dell/Lenovo boards exposing /sys/class/firmware-attributes, v2 can also toggle BIOS security settings directly via fwupd.".into()),
         },
     ]
