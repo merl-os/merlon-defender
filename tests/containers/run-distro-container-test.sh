@@ -287,8 +287,8 @@ test "$(stat -c %u "$USER_HOME/.var/app")" = 1001
 
 echo "[4/5] Validating generated configuration files..."
 grep -q "connectIPVersion: v4" /etc/blocky/config.yml
-grep -q "wildcard/pro.plus-onlydomains.txt" /etc/blocky/config.yml
-grep -q "wildcard/tif-onlydomains.txt" /etc/blocky/config.yml
+grep -q "wildcard/pro.plus.txt" /etc/blocky/config.yml
+grep -q "wildcard/tif.txt" /etc/blocky/config.yml
 
 test -f /etc/containers/systemd/blocky.container
 case "$DISTRO" in
