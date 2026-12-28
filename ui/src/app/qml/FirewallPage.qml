@@ -15,6 +15,8 @@ Page {
     readonly property bool ready: firewall.loaded && !Security.acting
     /** With nobody to ask, only the default action decides about new connections. */
     readonly property bool unattended: Boolean(state.daemon_active) && !state.asked_by
+    /** It has not started asking: the assistant of the first session tells about it first. */
+    readonly property bool waiting: unattended && Boolean(state.waits_for_setup)
     /** The program of OpenSnitch asks in our place while it is open. */
     readonly property bool otherAsks: state.asked_by === "opensnitch"
 
@@ -68,6 +70,7 @@ Page {
             : page.state.daemon_active ? i18nc("@info", "The firewall is on") : i18nc("@info", "The firewall is off")
         detail: !firewall.loaded ? ""
             : !page.state.daemon_active ? i18nc("@info", "Any application can connect to anything")
+            : page.waiting ? i18nc("@info", "It lets everything through until you choose how to protect this computer")
             : page.unattended ? i18nc("@info", "The monitor of Security is not answering, so nobody asks: new connections get the default answer")
             : page.otherAsks ? i18nc("@info", "It asks you about each application that connects to something new")
             : i18nc("@info", "It asks you about each application that connects to something new, but not about the services of the system")
@@ -76,6 +79,12 @@ Page {
             enabled: page.ready
             text: page.state.daemon_active ? i18nc("@action:button", "Turn off") : i18nc("@action:button", "Turn on")
             onClicked: Security.act("control-firewall", {verb: page.state.daemon_active ? "stop" : "start"})
+        }
+        QQC2.Button {
+            visible: page.waiting
+            highlighted: true
+            text: i18nc("@action:button", "Choose")
+            onClicked: page.opened("setup")
         }
     }
     Problems {

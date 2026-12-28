@@ -143,6 +143,10 @@ pub fn check_detail(check: &CheckResult) -> String {
         "opensnitch-daemon" if d.contains("nobody asks") => {
             tr("The firewall is on, but nobody asks about the new connections.").into()
         }
+        "opensnitch-daemon" if d.contains("before the first setup") => {
+            tr("The firewall lets everything through until you choose how to protect this computer.")
+                .into()
+        }
         "opensnitch-daemon" if d.contains("STOPPED") => {
             tr("The firewall is off: any application can connect to anything.").into()
         }
@@ -185,6 +189,9 @@ pub fn check_remediation(check: &CheckResult) -> Option<String> {
         }
         "opensnitch-daemon" if d.contains("nobody asks") => {
             tr("Sign out and back in, so that the monitor of Security starts again.")
+        }
+        "opensnitch-daemon" if d.contains("before the first setup") => {
+            tr("Choose it from the Firewall section.")
         }
         "opensnitch-daemon" if d.contains("STOPPED") => tr("Turn it on in the Firewall section."),
         "opensnitch-policy" if d.starts_with("DefaultAction is `allow`") => {

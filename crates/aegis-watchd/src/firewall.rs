@@ -10,8 +10,10 @@ mod protocol;
 mod question;
 
 use crate::tray;
-use aegis_core::env::{RealEnv, SystemEnv};
-use aegis_core::opensnitch_config::{Attended, KnownRule, OPENSNITCH_CONFIG_PATH};
+use aegis_core::env::RealEnv;
+use aegis_core::opensnitch_config::{
+    Attended, KnownRule, OPENSNITCH_CONFIG_PATH, desktop_of_session, waits_for_setup,
+};
 use desk::{Desk, Event};
 use http2::{Call, Service, serve};
 use prost::Message;
@@ -313,13 +315,8 @@ fn attend(listener: UnixListener, path: &Path, daemon: &Arc<Daemon>, events: &Se
 }
 
 /// The window needs a desktop. The monitor can start before it, and stay after it.
-fn has_desktop() -> bool {
-    let out = RealEnv.run_cmd("systemctl", &["--user", "show-environment"]);
-    out.is_ok_and(|out| {
-        out.stdout
-            .lines()
-            .any(|line| line.starts_with("WAYLAND_DISPLAY=") || line.starts_with("DISPLAY="))
-    })
+fn can_ask() -> bool {
+    desktop_of_session(&RealEnv).is_some_and(|desktop| !waits_for_setup(&RealEnv, &desktop))
 }
 
 pub(super) fn watch() {
@@ -341,7 +338,7 @@ pub(super) fn watch() {
             continue;
         };
         let sockets = fs::read_to_string("/proc/net/unix").unwrap_or_default();
-        if !is_attended(&sockets, &path) && has_desktop() {
+        if !is_attended(&sockets, &path) && can_ask() {
             match claim(&path) {
                 Ok(listener) => attend(listener, &path, &daemon, &events),
                 Err(e) => {

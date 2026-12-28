@@ -1440,6 +1440,12 @@ msgstr "Otros equipos de la red pueden llegar a algunos servicios de este."
 msgid "Sign out and back in, so that the monitor of Security starts again."
 msgstr "Cierra la sesión y vuelve a entrar, para que se inicie de nuevo el vigilante de Seguridad."
 
+msgid "The firewall lets everything through until you choose how to protect this computer."
+msgstr "El cortafuegos deja pasar todo hasta que elijas cómo proteger este equipo."
+
+msgid "Choose it from the Firewall section."
+msgstr "Elígelo desde la sección Cortafuegos."
+
 msgid "Turn it on in the Firewall section."
 msgstr "Actívalo en el apartado Cortafuegos."
 
@@ -1742,6 +1748,9 @@ msgstr "No se pueden verificar los ajustes de OpenSnitch"
 
 msgid "Invalid OpenSnitch request"
 msgstr "Solicitud de OpenSnitch no válida"
+
+msgid "OpenSnitch is not installed"
+msgstr "OpenSnitch no está instalado"
 
 msgid "OpenSnitch stopped answering"
 msgstr "OpenSnitch dejó de responder"
@@ -3230,8 +3239,8 @@ msgstr "Comprueba tu conexión"
 msgid "Choose at least one protection: see --help"
 msgstr "Elige al menos una protección: consulta --help"
 
-msgid "Set up the DNS, the VPN and the sensors that you have chosen"
-msgstr "Configurar el DNS, la VPN y los sensores que has elegido"
+msgid "Set up the protections that you have chosen: DNS, VPN, firewall and sensors"
+msgstr "Configurar las protecciones que has elegido: DNS, VPN, cortafuegos y sensores"
 
 msgid "Setting up the protections"
 msgstr "Configuración de las protecciones"

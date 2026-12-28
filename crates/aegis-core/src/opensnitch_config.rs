@@ -9,7 +9,8 @@ pub use actions::{
     control_opensnitch_service_with_env, delete_opensnitch_rule, delete_opensnitch_rule_with_env,
     launch_opensnitch_ui,
 };
-pub use asking::{Asker, Attended, KnownRule, who_asks};
+pub(crate) use asking::is_waiting;
+pub use asking::{Asker, Attended, KnownRule, desktop_of_session, waits_for_setup, who_asks};
 pub use config_json::{merge_opensnitch_config, parse_opensnitch_settings};
 pub(crate) use inspect::vpn_server;
 pub use inspect::{
@@ -50,6 +51,8 @@ pub struct OpenSnitchLiveState {
     pub enabled_at_boot: bool,
     /// Without anybody, new connections get the default action.
     pub asked_by: Option<Asker>,
+    /// It will ask when the assistant of the first session ends.
+    pub waits_for_setup: bool,
     pub config_present: bool,
     /// The rules of the system let the VPN out, or there is none.
     pub warp_exclusion_ok: bool,

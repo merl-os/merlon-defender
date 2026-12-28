@@ -48,12 +48,12 @@ options applied with commands, Flatpak permissions and the state of services hav
 
 ### First setup (`setup.rs`, `aegisctl setup`, `aegis-ui --page setup`)
 
-- **An assistant in the first session of each person** asks about the DNS, the VPN and the sensors, and shows what it is going to do before asking
-  for the password. It recommends what the computer does not have yet. It opens again from System → Hardening, and closing its window without
+- **An assistant in the first session of each person** asks about the DNS, the VPN, the firewall and the sensors, and shows what it is going to do before
+  asking for the password. It recommends what the computer does not have yet. It opens again from System → Hardening, and closing its window without
   choosing leaves it for the next session.
 - **Each protection is chosen or left out**, with a single authorization: the DNS (`--dns filtered` or `--dns encrypted`), a VPN (`--warp` or
-  `--vpn-file <file.conf>`), the `auditd` rules (`--audit`) and Tetragon, which only detects (`--tetragon`). What is not chosen stays as it is,
-  and one that fails does not stop the others. All of them can be changed later in their pages.
+  `--vpn-file <file.conf>`), OpenSnitch (`--firewall on` or `off`), the `auditd` rules (`--audit`) and Tetragon, which only detects
+  (`--tetragon`). What is not chosen stays as it is, and one that fails does not stop the others. All of them can be changed later in their pages.
 - **WireGuard files are read, checked and written again.** Only the data of the tunnel is kept: commands such as `PostUp` are left out, because
   they would run as administrator. If the server does not answer within 20 seconds, the previous tunnel comes back.
 - **Cloudflare WARP** needs `wgcf`, an independent program that Cloudflare neither makes nor supports, and accepting the
@@ -105,6 +105,9 @@ options applied with commands, Flatpak permissions and the state of services hav
   Without one, the default action is applied, the question stays on the screen, and answering later still adds the rule.
 - **What it warns about:** programs outside the folders of the system, and those that connect on behalf of others, such as `curl` or
   Python, which are only allowed where they want to connect. A program only shows the name of an application if it is really its own.
+- **It does not ask before the first setup.** A distribution can bring OpenSnitch on with its own configuration, which lets everything through:
+  Security starts asking when the assistant of the first session ends. If the firewall is chosen there, what nobody answers is blocked from then
+  on. With `DefaultAction: deny` it asks from the start.
 - **Services of the system** (`/system.slice/`) connect without a question. Their rules, for that program and that user, are saved, so that
   they also work before anybody signs in.
 - **Limits:** the rules are added without a password, because the daemon obeys whoever has its socket, which any program of the same

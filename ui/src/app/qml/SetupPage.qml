@@ -10,9 +10,9 @@ import org.merlon.security.core
 Item {
     id: setup
 
-    /** 0 is the DNS, 1 the VPN, 2 the sensors and 3 what is going to be done. */
+    /** 0 is the DNS, 1 the VPN, 2 the firewall, 3 the sensors and 4 what is going to be done. */
     property int step: 0
-    readonly property int steps: 4
+    readonly property int steps: 5
 
     /** "filtered", "encrypted" or, to leave it as it is, nothing. */
     property string dns
@@ -20,6 +20,8 @@ Item {
     property string vpn
     property bool accepted: false
     property string file
+    /** "on", "off" or nothing. */
+    property string firewall
     property bool audit: false
     property bool sensor: false
 
@@ -29,7 +31,9 @@ Item {
     property string problem
 
     readonly property var now: choices.value ?? {}
-    readonly property bool nothing: !dns && !vpn && !audit && !sensor
+    readonly property bool nothing: !dns && !vpn && !firewall && !audit && !sensor
+    /** Whether the firewall will ask in the end. */
+    readonly property bool asks: firewall === "on" || (!firewall && now.firewall === "on")
     readonly property bool fileRead: file.length > 0 && reading.value?.path === file && !reading.error
     readonly property bool ready: step !== 1 || !vpn || (vpn === "warp" ? accepted : fileRead)
     readonly property bool failed: (results ?? []).some(result => result.error)
@@ -41,6 +45,7 @@ Item {
     function recommend(found: var) {
         dns = found.dns === "system-dhcp" ? "filtered" : "";
         vpn = !found.vpn && found.warp ? "warp" : "";
+        firewall = found.firewall && found.firewall !== "on" ? "on" : "";
         audit = !found.audit;
         sensor = !found.sensor;
     }
@@ -58,6 +63,7 @@ Item {
             vpn: vpn || null,
             path: file,
             accepted_terms: accepted,
+            firewall: firewall ? firewall === "on" : null,
             audit: audit,
             sensor: sensor,
         });
@@ -67,6 +73,7 @@ Item {
         const failed = results.filter(result => result.error).map(result => result.part);
         dns = failed.includes("dns") ? dns : "";
         vpn = failed.includes("vpn") ? vpn : "";
+        firewall = failed.includes("firewall") ? firewall : "";
         audit = failed.includes("audit");
         sensor = failed.includes("sensor");
         results = null;
@@ -322,6 +329,32 @@ Item {
                         spacing: 6
 
                         Heading {
+                            title: i18nc("@title", "Do you want to decide which programs connect?")
+                            detail: i18nc("@info", "The firewall sees each program that connects to the internet, also those that do it without telling you.")
+                        }
+                        ChoiceCard {
+                            title: i18nc("@option:radio", "Ask me about each program")
+                            detail: setup.now.firewall ? i18nc("@info", "The first time that one connects, a small window asks you whether to allow it. Without an answer, it is blocked. The first days it asks more, and never about the services of the system.")
+                                : i18nc("@info", "It is not available: OpenSnitch, the program that does it, is not installed.")
+                            enabled: Boolean(setup.now.firewall)
+                            recommended: enabled
+                            chosen: setup.asks
+                            onPicked: setup.firewall = setup.now.firewall === "on" ? "" : "on"
+                        }
+                        ChoiceCard {
+                            title: i18nc("@option:radio", "Without this firewall")
+                            detail: i18nc("@info", "Any program can connect to anything. The firewall for what comes from outside is another one, and stays as it is.")
+                            chosen: !setup.asks
+                            onPicked: setup.firewall = ["on", "open"].includes(setup.now.firewall) ? "off" : ""
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        visible: choices.loaded && setup.step === 3
+                        spacing: 6
+
+                        Heading {
                             title: i18nc("@title", "What do you want to watch?")
                             detail: i18nc("@info", "Both only watch: they do not block or close anything. What they see does not leave this computer.")
                         }
@@ -357,7 +390,7 @@ Item {
 
                     ColumnLayout {
                         Layout.fillWidth: true
-                        visible: choices.loaded && setup.step === 3 && !setup.results
+                        visible: choices.loaded && setup.step === 4 && !setup.results
                         spacing: 6
 
                         Heading {
@@ -391,6 +424,11 @@ Item {
                             })[setup.vpn] ?? (setup.now.vpn ? i18nc("@option:radio", "Leave it as it is") : i18nc("@option:radio", "Without a VPN"))
                         }
                         SettingRow {
+                            glyph: "window_shield"
+                            title: Security.pageTitle("opensnitch")
+                            detail: setup.asks ? i18nc("@option:radio", "Ask me about each program") : i18nc("@option:radio", "Without this firewall")
+                        }
+                        SettingRow {
                             glyph: "shield_checkmark"
                             title: Security.pageTitle("edr")
                             detail: [setup.sensor || setup.now.sensor ? "Tetragon" : "", setup.audit || setup.now.audit ? "auditd" : ""].filter(Boolean).join(", ")
@@ -411,17 +449,21 @@ Item {
 
                         HeroCard {
                             severity: setup.failed ? "warning" : "ok"
-                            title: setup.failed ? i18nc("@info", "Some protections could not be turned on") : i18nc("@info", "The protections are on")
+                            title: setup.failed ? i18nc("@info", "Some protections could not be turned on") : i18nc("@info", "What you have chosen is ready")
                             detail: setup.failed ? i18nc("@info", "Those that failed are as before. The others are already working.") : i18nc("@info", "You can change each of them in Security, in its page.")
                         }
                         Repeater {
                             model: setup.results ?? []
                             SettingRow {
                                 required property var modelData
-                                title: ({dns: Security.pageTitle("dns"), vpn: Security.pageTitle("vpn"), audit: "auditd", sensor: "Tetragon"})[modelData.part]
-                                detail: modelData.error ?? (modelData.part === "audit" ? i18nc("@info", "The programs that are already open are watched after you sign in again.") : "")
+                                readonly property bool turnedOff: modelData.part === "firewall" && setup.firewall === "off"
+                                title: ({dns: Security.pageTitle("dns"), vpn: Security.pageTitle("vpn"), firewall: Security.pageTitle("opensnitch"), audit: "auditd", sensor: "Tetragon"})[modelData.part]
+                                detail: modelData.error ?? ({
+                                    audit: i18nc("@info", "The programs that are already open are watched after you sign in again."),
+                                    firewall: turnedOff ? "" : i18nc("@info", "From now on it asks about each new program."),
+                                })[modelData.part] ?? ""
                                 severity: modelData.error ? "critical" : "ok"
-                                status: modelData.error ? i18nc("@info status", "It failed") : i18nc("@info status of a protection", "On")
+                                status: modelData.error ? i18nc("@info status", "It failed") : turnedOff ? i18nc("@info status of a protection", "Off") : i18nc("@info status of a protection", "On")
                             }
                         }
                     }

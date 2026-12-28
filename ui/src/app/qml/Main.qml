@@ -31,7 +31,8 @@ QQC2.ApplicationWindow {
     }
 
     width: 1100
-    height: 760
+    // The assistant opens with the session, before the taskbar, which would cover its buttons in a small screen.
+    height: Math.min(760, Screen.height * 0.8)
     minimumWidth: 480
     minimumHeight: 420
     title: i18nc("@title:window", "Security")

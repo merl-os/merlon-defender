@@ -1,6 +1,7 @@
 use super::{
     Attended, OPENSNITCH_CONFIG_PATH, OPENSNITCH_RULES_DIR, OPENSNITCH_SYSTEM_FW_PATH,
-    OpenSnitchLiveState, OpenSnitchRuleSummary, RuleKind, parse_opensnitch_settings, who_asks,
+    OpenSnitchLiveState, OpenSnitchRuleSummary, RuleKind, is_waiting, parse_opensnitch_settings,
+    who_asks,
 };
 use crate::config::AegisConfig;
 use crate::env::{RealEnv, SystemEnv};
@@ -90,6 +91,7 @@ pub fn inspect_opensnitch_state_with_env(
         .unwrap_or(false);
 
     let asked_by = who_asks(env);
+    let waits_for_setup = daemon_active && asked_by.is_none() && is_waiting(env);
 
     let config_raw = env.read_file(Path::new(OPENSNITCH_CONFIG_PATH)).ok();
     let config_present = config_raw
@@ -140,6 +142,7 @@ pub fn inspect_opensnitch_state_with_env(
         daemon_active,
         enabled_at_boot,
         asked_by,
+        waits_for_setup,
         config_present,
         warp_exclusion_ok,
         settings,

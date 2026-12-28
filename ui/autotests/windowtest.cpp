@@ -168,10 +168,13 @@ private Q_SLOTS:
     {
         QTest::failOnWarning(QRegularExpression(u"qrc:.*"_s));
         QFile tool(m_folder.filePath(u"wgcf"_s)); // to be offered WARP
-        QVERIFY(tool.open(QFile::WriteOnly));
-        QVERIFY(tool.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
-        tool.write("exit 1\n");
-        tool.close();
+        QFile firewall(m_folder.filePath(u"opensnitchd"_s));
+        for (QFile *program : {&tool, &firewall}) {
+            QVERIFY(program->open(QFile::WriteOnly));
+            QVERIFY(program->setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+            program->write("exit 1\n");
+            program->close();
+        }
         const QByteArray path = qgetenv("PATH");
         qputenv("PATH", QByteArray(m_folder.path().toUtf8() + ':' + path));
         const QString key = QString(43, u'A') + u'=';
@@ -210,8 +213,8 @@ private Q_SLOTS:
             QQuickItem *card = find("title", title);
             return card && card->property("chosen").toBool();
         };
-        QTRY_VERIFY(find("text", u"Step 1 of 4"_s));
-        QQuickItem *page = find("steps", u"4"_s);
+        QTRY_VERIFY(find("text", u"Step 1 of 5"_s));
+        QQuickItem *page = find("steps", u"5"_s);
         QVERIFY(page);
         QTRY_VERIFY(chosen(u"Encrypted and with a filter"_s));
         shot(window, u"setup-dns"_s);
@@ -239,6 +242,17 @@ private Q_SLOTS:
         shot(window, u"setup-file"_s);
 
         QVERIFY(click(u"Next"_s));
+        QVERIFY(chosen(u"Ask me about each program"_s));
+        QCOMPARE(page->property("firewall").toString(), u"on"_s);
+        QTest::qWait(100);
+        shot(window, u"setup-firewall"_s);
+        QVERIFY(click(u"Without this firewall"_s));
+        QVERIFY(chosen(u"Without this firewall"_s) && !chosen(u"Ask me about each program"_s));
+        QVERIFY(page->property("firewall").toString().isEmpty()); // there is nothing to turn off
+        QVERIFY(click(u"Ask me about each program"_s));
+        QCOMPARE(page->property("firewall").toString(), u"on"_s);
+
+        QVERIFY(click(u"Next"_s));
         QVERIFY(page->property("audit").toBool() && page->property("sensor").toBool());
         QTest::qWait(100);
         shot(window, u"setup-watch"_s);
@@ -249,13 +263,22 @@ private Q_SLOTS:
         const auto result = [](const QString &part, const QVariant &error) {
             return QVariantMap{{u"part"_s, part}, {u"error"_s, error}};
         };
-        Q_EMIT application.security().acted(u"setup"_s, true, QVariantList{result(u"dns"_s, {}), result(u"vpn"_s, u"The server does not answer"_s), result(u"audit"_s, {})});
+        Q_EMIT application.security().acted(u"setup"_s, true, QVariantList{result(u"dns"_s, {}), result(u"vpn"_s, u"The server does not answer"_s), result(u"audit"_s, {}), result(u"firewall"_s, {})});
+        QVERIFY(find("text", u"From now on it asks about each new program."_s));
         QVERIFY(find("text", u"Some protections could not be turned on"_s));
         QTest::qWait(100);
         shot(window, u"setup-results"_s);
         QVERIFY(click(u"Try again"_s));
         QVERIFY(page->property("dns").toString().isEmpty() && !page->property("audit").toBool());
         QCOMPARE(page->property("vpn").toString(), u"file"_s);
+        QVERIFY(page->property("firewall").toString().isEmpty());
+
+        // What has been turned off is not told as a protection that is on.
+        page->setProperty("firewall", u"off"_s);
+        Q_EMIT application.security().acted(u"setup"_s, true, QVariantList{result(u"firewall"_s, {})});
+        QVERIFY(find("text", u"What you have chosen is ready"_s));
+        QVERIFY(find("text", u"Off"_s) && !find("text", u"From now on it asks about each new program."_s));
+        page->setProperty("results", QVariant());
 
         // It is said once, and it does not come back with the next session.
         QVERIFY(click(u"Not now"_s));

@@ -16,6 +16,14 @@ enum DnsChoice {
     Encrypted,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+enum FirewallChoice {
+    /// Asks about each program that connects, and blocks what nobody answers
+    On,
+    /// Does not start with the computer either
+    Off,
+}
+
 #[derive(clap::Args)]
 pub(crate) struct SetupArgs {
     /// DNS to use. Without it, the DNS stays as it is
@@ -30,6 +38,9 @@ pub(crate) struct SetupArgs {
     /// Connect to the VPN of a WireGuard file (.conf)
     #[arg(long)]
     vpn_file: Option<PathBuf>,
+    /// Turn the firewall of the programs (OpenSnitch) on or off. Without it, it stays as it is
+    #[arg(long, value_enum)]
+    firewall: Option<FirewallChoice>,
     /// Install the rules of auditd
     #[arg(long)]
     audit: bool,
@@ -70,6 +81,7 @@ fn choices(args: &SetupArgs, engine: &AegisEngine) -> Result<Choices, String> {
             DnsChoice::Encrypted => setup::encrypted_dns(),
         }),
         vpn,
+        firewall: args.firewall.map(|choice| choice == FirewallChoice::On),
         audit: args.audit,
         sensor: args.tetragon,
     })
@@ -81,12 +93,14 @@ fn name(part: Part) -> &'static str {
         Part::Vpn => "VPN",
         Part::Audit => "auditd",
         Part::Sensor => "Tetragon",
+        Part::Firewall => "OpenSnitch",
     }
 }
 
 pub(super) fn setup(engine: &AegisEngine, args: &SetupArgs) -> ExitCode {
-    if args.dns.is_none() && !args.warp && args.vpn_file.is_none() && !args.audit && !args.tetragon
-    {
+    let vpn = args.warp || args.vpn_file.is_some();
+    let sensors = args.audit || args.tetragon;
+    if args.dns.is_none() && !vpn && args.firewall.is_none() && !sensors {
         eprintln!("{}", tr("Choose at least one protection: see --help"));
         return ExitCode::from(2);
     }

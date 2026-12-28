@@ -3,7 +3,7 @@ use crate::env::SystemEnv;
 use crate::model::{
     ActionOutcome, ActionSpec, CheckResult, DistroKind, InboundFirewall, PlatformInfo, ShieldReport,
 };
-use crate::opensnitch_config::{vpn_server, who_asks};
+use crate::opensnitch_config::{is_waiting, vpn_server, who_asks};
 use crate::shields::Shield;
 use std::path::Path;
 
@@ -258,6 +258,14 @@ impl Shield for FirewallsShield {
                 "opensnitch-daemon",
                 "Outbound App Firewall (OpenSnitch)",
                 format!("Active, and it asks about new connections ({rules_count} saved rules)"),
+                30,
+            ));
+        } else if os_daemon && is_waiting(env) {
+            checks.push(CheckResult::warn(
+                "opensnitch-daemon",
+                "Outbound App Firewall (OpenSnitch)",
+                format!("Active ({rules_count} rules), but it does not ask before the first setup"),
+                "Choose how to protect this computer in Security, or with `aegisctl setup`",
                 30,
             ));
         } else if os_daemon {

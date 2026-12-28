@@ -748,8 +748,8 @@ msgid "The programs that are already open are watched after you sign in again."
 msgstr "Los programas que ya están abiertos se vigilarán cuando vuelvas a iniciar sesión."
 
 msgctxt "@info"
-msgid "The protections are on"
-msgstr "Las protecciones están activadas"
+msgid "What you have chosen is ready"
+msgstr "Lo que has elegido ya está listo"
 
 msgctxt "@info"
 msgid "This computer blocks advertisements, trackers and dangerous sites before they load, in all the applications. It downloads about 40 MB."
@@ -3454,3 +3454,47 @@ msgstr "¿Borrar el historial?"
 msgctxt "@title:window"
 msgid "New connection"
 msgstr "Conexión nueva"
+
+msgctxt "@action:button"
+msgid "Choose"
+msgstr "Elegir"
+
+msgctxt "@info"
+msgid "Any program can connect to anything. The firewall for what comes from outside is another one, and stays as it is."
+msgstr "Cualquier programa se puede conectar a cualquier sitio. El cortafuegos de lo que llega de fuera es otro, y se queda como está."
+
+msgctxt "@info"
+msgid "From now on it asks about each new program."
+msgstr "A partir de ahora pregunta por cada programa nuevo."
+
+msgctxt "@info"
+msgid "It is not available: OpenSnitch, the program that does it, is not installed."
+msgstr "No está disponible: falta OpenSnitch, el programa que lo hace."
+
+msgctxt "@info"
+msgid "It lets everything through until you choose how to protect this computer"
+msgstr "Deja pasar todo hasta que elijas cómo proteger este equipo"
+
+msgctxt "@info"
+msgid "The firewall sees each program that connects to the internet, also those that do it without telling you."
+msgstr "El cortafuegos ve cada programa que se conecta a internet, también los que lo hacen sin avisarte."
+
+msgctxt "@info"
+msgid "The first time that one connects, a small window asks you whether to allow it. Without an answer, it is blocked. The first days it asks more, and never about the services of the system."
+msgstr "La primera vez que uno se conecta, una ventana pequeña te pregunta si lo permites. Si no respondes, se bloquea. Los primeros días pregunta más, y nunca por los servicios del sistema."
+
+msgctxt "@info status of a protection"
+msgid "Off"
+msgstr "Desactivada"
+
+msgctxt "@option:radio"
+msgid "Ask me about each program"
+msgstr "Preguntarme por cada programa"
+
+msgctxt "@option:radio"
+msgid "Without this firewall"
+msgstr "Sin este cortafuegos"
+
+msgctxt "@title"
+msgid "Do you want to decide which programs connect?"
+msgstr "¿Quieres decidir qué programas se conectan?"

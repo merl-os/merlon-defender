@@ -3,12 +3,12 @@ use crate::{Answer, flag, text, to_json};
 use aegis_core::AegisEngine;
 use aegis_core::env::{RealEnv, SystemEnv};
 use aegis_core::history::{self, Origin};
+use aegis_core::opensnitch_config::{OpenSnitchAction, OpenSnitchLiveState};
 use aegis_core::setup::{self, Choices};
 use aegis_core::vpn_config::{
     ImportedProfile, VpnSource, WARP_TERMS_URL, WireGuardProfile, register_warp, warp_available,
 };
 use serde_json::{Value, json};
-use std::path::{Path, PathBuf};
 
 /// `None` when it is not something of the first use.
 pub fn dispatch(engine: &AegisEngine, method: &str, args: &Value) -> Option<Answer> {
@@ -18,7 +18,9 @@ pub fn dispatch(engine: &AegisEngine, method: &str, args: &Value) -> Option<Answ
             .and_then(read_file)
             .map(|read| shown(&read, args)),
         "setup" => set_up(engine, args),
-        "setup-seen" => seen(&config_folder()),
+        "setup-seen" => setup::mark_seen(&RealEnv)
+            .map(|()| Value::Null)
+            .map_err(|error| error.to_string()),
         _ => return None,
     })
 }
@@ -36,22 +38,19 @@ fn offered(engine: &AegisEngine) -> Value {
         "vpn_source": vpn.tunnel.map(|tunnel| tunnel.source),
         "audit": sensors.auditd_active && sensors.auditd_rules_installed,
         "sensor": sensors.tetragon_active && sensors.tetragon_policy_installed,
+        "firewall": RealEnv.command_exists("opensnitchd").then(|| firewall(&engine.opensnitch_state())),
     })
 }
 
-fn config_folder() -> PathBuf {
-    std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .filter(|folder| folder.is_absolute())
-        .unwrap_or_else(|| RealEnv.home_dir().join(".config"))
-}
-
-/// The entry that opens it with the first session (packaging/io.aegis.Setup.desktop) looks here.
-fn seen(config: &Path) -> Answer {
-    std::fs::create_dir_all(config)
-        .and_then(|()| std::fs::write(config.join("aegis-setuprc"), "[General]\nPending=false\n"))
-        .map_err(|error| error.to_string())?;
-    Ok(Value::Null)
+/// "open" lets through what nobody answers, or does not start with the computer.
+fn firewall(state: &OpenSnitchLiveState) -> &'static str {
+    if !state.daemon_active {
+        "off"
+    } else if state.enabled_at_boot && state.settings.default_action != OpenSnitchAction::Allow {
+        "on"
+    } else {
+        "open"
+    }
 }
 
 fn read_file(path: &str) -> Result<ImportedProfile, String> {
@@ -69,7 +68,8 @@ fn shown(read: &ImportedProfile, args: &Value) -> Value {
     })
 }
 
-/// `dns` is "filtered", "encrypted" or null, and `vpn` is "warp", "file" or null.
+/// `dns` is "filtered", "encrypted" or null, `vpn` is "warp", "file" or null, and `firewall` is
+/// whether to turn it on, or null to leave it as it is.
 fn choices(engine: &AegisEngine, args: &Value) -> Result<Choices, String> {
     let dns = match args["dns"].as_str() {
         None => None,
@@ -78,6 +78,10 @@ fn choices(engine: &AegisEngine, args: &Value) -> Result<Choices, String> {
         Some(other) => return Err(format!("Unknown DNS `{other}`")),
     };
     let (audit, sensor) = (flag(args, "audit")?, flag(args, "sensor")?);
+    let firewall = match args.get("firewall") {
+        None | Some(Value::Null) => None,
+        Some(_) => Some(flag(args, "firewall")?),
+    };
     // The last one, as it is the only one that already does something.
     let vpn = match args["vpn"].as_str() {
         None => None,
@@ -92,6 +96,7 @@ fn choices(engine: &AegisEngine, args: &Value) -> Result<Choices, String> {
     Ok(Choices {
         dns,
         vpn,
+        firewall,
         audit,
         sensor,
     })
@@ -115,20 +120,17 @@ mod tests {
         let none = json!({ "dns": null, "vpn": null, "audit": false, "sensor": false });
         let read = choices(&engine, &none).unwrap();
         assert!(read.dns.is_none() && read.vpn.is_none() && !read.audit && !read.sensor);
+        assert!(read.firewall.is_none());
         assert!(choices(&engine, &json!({})).is_err());
         let unknown = json!({ "dns": "other", "vpn": null, "audit": false, "sensor": false });
         assert!(choices(&engine, &unknown).is_err());
-    }
-
-    #[test]
-    fn it_is_only_shown_the_first_time() {
-        let folder = std::env::temp_dir().join(format!("aegis-setup-{}", std::process::id()));
-        seen(&folder.join("config")).unwrap();
-        let written = std::fs::read_to_string(folder.join("config/aegis-setuprc")).unwrap();
-        std::fs::remove_dir_all(&folder).unwrap();
-        let entry = include_str!("../../../packaging/io.aegis.Setup.desktop");
-        assert!(entry.contains("\nX-KDE-autostart-condition=aegis-setuprc:General:Pending:true\n"));
-        assert_eq!(written, "[General]\nPending=false\n");
+        let firewall = |chosen: Value| {
+            let args = json!({ "audit": false, "sensor": false, "firewall": chosen });
+            choices(&engine, &args).map(|read| read.firewall)
+        };
+        assert_eq!(firewall(json!(false)), Ok(Some(false)));
+        assert_eq!(firewall(json!(true)), Ok(Some(true)));
+        assert!(firewall(json!("on")).is_err());
     }
 
     #[test]

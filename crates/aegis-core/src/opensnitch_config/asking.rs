@@ -1,8 +1,9 @@
 //! Who asks about the new connections. The daemon only talks to one interface at a time.
+use super::{OPENSNITCH_CONFIG_PATH, OpenSnitchAction, parse_opensnitch_settings};
 use crate::env::SystemEnv;
 use serde::{Deserialize, Serialize};
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -76,5 +77,51 @@ pub fn who_asks(env: &dyn SystemEnv) -> Option<Asker> {
         Some(Asker::OpenSnitch)
     } else {
         Attended::load(env).map(|_| Asker::Security)
+    }
+}
+
+/// Whether it is too soon to ask. A distribution brings the firewall on, letting everything
+/// through, and the assistant of the first session tells what it does and turns the blocking on.
+/// Until then the questions would come without an explanation, and on top of it.
+pub fn waits_for_setup(env: &dyn SystemEnv, desktop: &str) -> bool {
+    env.read_file(Path::new(OPENSNITCH_CONFIG_PATH))
+        .is_ok_and(|raw| parse_opensnitch_settings(&raw).default_action == OpenSnitchAction::Allow)
+        && crate::setup::is_pending(env, desktop)
+}
+
+/// `waits_for_setup` in this session.
+pub(crate) fn is_waiting(env: &dyn SystemEnv) -> bool {
+    desktop_of_session(env).is_some_and(|desktop| waits_for_setup(env, &desktop))
+}
+
+/// The name of the desktop, or `None` without one. The systemd of the person knows it: the monitor
+/// starts before it, with an environment that does not tell.
+pub fn desktop_of_session(env: &dyn SystemEnv) -> Option<String> {
+    let out = env
+        .run_cmd("systemctl", &["--user", "show-environment"])
+        .ok()?;
+    desktop_in(&out.stdout).map(str::to_owned)
+}
+
+fn desktop_in(environment: &str) -> Option<&str> {
+    let value = |name: &str| {
+        let mut lines = environment.lines();
+        lines.find_map(|line| line.strip_prefix(name)?.strip_prefix('='))
+    };
+    value("WAYLAND_DISPLAY").or(value("DISPLAY"))?;
+    Some(value("XDG_CURRENT_DESKTOP").unwrap_or_default())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_name_of_the_desktop_needs_a_screen() {
+        assert_eq!(desktop_in(""), None);
+        assert_eq!(desktop_in("XDG_CURRENT_DESKTOP=KDE\nMY_DISPLAY=:0\n"), None);
+        let of_plasma = "WAYLAND_DISPLAY=wayland-0\nXDG_CURRENT_DESKTOP=KDE\n";
+        assert_eq!(desktop_in(of_plasma), Some("KDE"));
+        assert_eq!(desktop_in("DISPLAY=:0\n"), Some(""));
     }
 }

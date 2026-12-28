@@ -3,7 +3,7 @@ use aegis_core::AegisEngine;
 use aegis_core::config::AegisConfig;
 use aegis_core::env::{ChrootFsEnv, SystemEnv};
 use aegis_core::model::Severity;
-use aegis_core::opensnitch_config::inspect_opensnitch_state_with_env;
+use aegis_core::opensnitch_config::{inspect_opensnitch_state_with_env, waits_for_setup};
 use aegis_core::setup::{self, Choices, Part, PartResult, apply_with_env};
 use aegis_core::vpn_config::{VpnSource, WireGuardProfile, inspect_vpn_state_with_env};
 use std::os::unix::fs::PermissionsExt;
@@ -15,6 +15,8 @@ const VPN: &str = "/etc/wireguard/warp.conf";
 const AUDIT: &str = "/etc/audit/rules.d/99-aegis-edr.rules";
 const TETRAGON: &str = "/etc/containers/systemd/aegis-tetragon.container";
 const FIREWALL: &str = "/etc/opensnitchd/system-fw.json";
+const FIREWALL_CONFIG: &str = "/etc/opensnitchd/default-config.json";
+const ENTRY: &str = "/etc/xdg/autostart/io.aegis.Setup.desktop";
 
 fn system() -> (tempfile::TempDir, ChrootFsEnv) {
     let dir = tempfile::tempdir().unwrap();
@@ -60,11 +62,18 @@ fn everything_is_set_up_in_a_single_request() {
         Choices {
             dns: Some(setup::filtered_dns()),
             vpn: Some((VpnSource::File, file("198.51.100.7:51820"))),
+            firewall: Some(true),
             audit: true,
             sensor: true,
         },
     );
-    let parts = [Part::Dns, Part::Vpn, Part::Audit, Part::Sensor];
+    let parts = [
+        Part::Dns,
+        Part::Vpn,
+        Part::Audit,
+        Part::Sensor,
+        Part::Firewall,
+    ];
     assert_eq!(results, parts.map(done));
 
     let quadlet = env.read_file(Path::new(QUADLET)).unwrap();
@@ -244,4 +253,71 @@ fn the_firewall_lets_out_the_server_of_the_chosen_vpn() {
     assert_eq!(tunnel.source, VpnSource::File);
     assert_eq!(tunnel.endpoint, "198.51.100.7:51820");
     assert!(!tunnel.covers_ipv6);
+}
+
+#[test]
+fn the_chosen_firewall_blocks_what_nobody_answers_but_not_the_vpn() {
+    let (_dir, env) = system();
+    let read = |path| env.read_file(Path::new(path)).unwrap();
+    // That of its package lets it through.
+    let packaged = r#"{"DefaultAction":"allow","LogLevel":2,"Other":"kept"}"#;
+    env.write_file(Path::new(FIREWALL_CONFIG), packaged, 0o644)
+        .unwrap();
+    let vpn = Choices {
+        vpn: Some((VpnSource::File, file("198.51.100.7:51820"))),
+        ..Default::default()
+    };
+    apply(&env, vpn);
+    assert!(!env.path_exists(Path::new(FIREWALL)));
+
+    let firewall = |on| Choices {
+        firewall: Some(on),
+        ..Default::default()
+    };
+    assert_eq!(apply(&env, firewall(false)), [done(Part::Firewall)]);
+    assert_eq!(read(FIREWALL_CONFIG), packaged);
+
+    assert_eq!(apply(&env, firewall(true)), [done(Part::Firewall)]);
+    let config: serde_json::Value = serde_json::from_str(&read(FIREWALL_CONFIG)).unwrap();
+    assert_eq!(config["DefaultAction"], "deny");
+    assert_eq!(config["Other"], "kept");
+    let rules = read(FIREWALL);
+    assert!(rules.contains("198.51.100.7") && rules.contains("51820"));
+
+    // Telling the program that it is blocked is as strict.
+    let reject = r#"{"DefaultAction":"reject"}"#;
+    env.write_file(Path::new(FIREWALL_CONFIG), reject, 0o644)
+        .unwrap();
+    apply(&env, firewall(true));
+    assert!(read(FIREWALL_CONFIG).contains(r#""reject""#));
+}
+
+#[test]
+fn the_firewall_does_not_ask_before_the_assistant_of_the_first_session_ends() {
+    let (_dir, env) = system();
+    let action = |action: &str| {
+        let config = format!(r#"{{"DefaultAction":"{action}"}}"#);
+        env.write_file(Path::new(FIREWALL_CONFIG), &config, 0o644)
+            .unwrap();
+    };
+    assert!(!waits_for_setup(&env, "KDE"));
+    action("allow");
+    assert!(!waits_for_setup(&env, "KDE"), "without the assistant");
+    let entry = include_str!("../../../packaging/io.aegis.Setup.desktop");
+    assert!(entry.contains("\nX-KDE-autostart-condition=aegis-setuprc:General:Pending:true\n"));
+    env.write_file(Path::new(ENTRY), entry, 0o644).unwrap();
+    assert!(waits_for_setup(&env, "KDE"));
+    assert!(!waits_for_setup(&env, "GNOME"), "it does not open there");
+
+    // Whoever does not answer is already blocked, so somebody has to ask.
+    action("deny");
+    assert!(!waits_for_setup(&env, "KDE"));
+
+    action("allow");
+    setup::mark_seen(&env).unwrap();
+    let seen = env
+        .read_file(&env.home_dir().join(".config/aegis-setuprc"))
+        .unwrap();
+    assert_eq!(seen, "[General]\nPending=false\n");
+    assert!(!waits_for_setup(&env, "KDE"));
 }

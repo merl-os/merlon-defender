@@ -1,5 +1,5 @@
-//! What is chosen the first time that somebody uses the computer: the DNS, the VPN and the
-//! sensors, applied with a single authorization. Each part is the same operation that its page
+//! What is chosen the first time that somebody uses the computer: the DNS, the VPN, the firewall
+//! and the sensors, applied with a single authorization. Each part is the same operation that its page
 //! uses to change it later, and one that fails does not stop the others.
 use crate::config::AegisConfig;
 use crate::dns_config::{
@@ -13,13 +13,15 @@ use crate::system::{Caller, Request};
 use crate::vpn_config::{VpnSource, WireGuardProfile};
 use crate::{edr, vpn_config};
 use serde::{Deserialize, Serialize};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// What is left out stays as it is.
 #[derive(Debug, Default)]
 pub struct Choices {
     pub dns: Option<DnsSettings>,
     pub vpn: Option<(VpnSource, WireGuardProfile)>,
+    /// OpenSnitch. On, it also starts with the computer, and blocks what nobody answers.
+    pub firewall: Option<bool>,
     /// The rules of auditd.
     pub audit: bool,
     /// Tetragon, which only detects: blocking is turned on later, in its page.
@@ -33,6 +35,7 @@ pub enum Part {
     Vpn,
     Audit,
     Sensor,
+    Firewall,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -57,6 +60,7 @@ impl PartResult {
             Part::Vpn => "vpn-setup",
             Part::Audit => "edr-setup-audit",
             Part::Sensor => "edr-setup-tetragon",
+            Part::Firewall => "opensnitch-setup",
         };
         ActionOutcome {
             action_id: id.into(),
@@ -90,6 +94,30 @@ pub fn encrypted_dns() -> DnsSettings {
     }
 }
 
+/// The entry that opens the assistant with the first session looks here.
+fn seen_path(env: &dyn SystemEnv) -> PathBuf {
+    env.env_var("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|folder| folder.is_absolute())
+        .unwrap_or_else(|| env.home_dir().join(".config"))
+        .join("aegis-setuprc")
+}
+
+/// The assistant does not open by itself again.
+pub fn mark_seen(env: &dyn SystemEnv) -> anyhow::Result<()> {
+    env.write_file(&seen_path(env), "[General]\nPending=false\n", 0o600)
+}
+
+/// Whether the assistant has opened by itself with this session, or will do it with the next one.
+/// Only Plasma understands its entry.
+pub fn is_pending(env: &dyn SystemEnv, desktop: &str) -> bool {
+    const ENTRY: &str = "/etc/xdg/autostart/io.aegis.Setup.desktop";
+    let seen = |text: String| text.lines().any(|line| line.trim() == "Pending=false");
+    desktop.split(':').any(|name| name == "KDE")
+        && env.path_exists(Path::new(ENTRY))
+        && !env.read_file(&seen_path(env)).is_ok_and(seen)
+}
+
 pub fn apply(
     choices: Choices,
     cfg: &AegisConfig,
@@ -108,10 +136,11 @@ pub fn apply_with_env(
     let Choices {
         dns,
         vpn,
+        firewall,
         audit,
         sensor,
     } = choices;
-    if dns.is_none() && vpn.is_none() && !audit && !sensor {
+    if dns.is_none() && vpn.is_none() && firewall.is_none() && !audit && !sensor {
         return Ok(Vec::new());
     }
     if let Some(settings) = &dns {
@@ -134,6 +163,7 @@ pub fn apply_with_env(
     let request = Request::Setup {
         dns,
         vpn: vpn.map(|(source, profile)| VpnChange { source, profile }),
+        firewall,
         audit,
         sensor: token,
     };
@@ -179,12 +209,14 @@ pub(crate) struct VpnChange {
 }
 
 /// In the administration helper. The DNS goes first, for the VPN to know whether to leave it
-/// alone, and Tetragon last, for its download to go through the VPN.
+/// alone, and Tetragon after it, for its download to go through the VPN. The firewall is the last
+/// one, for it not to ask about what the others download.
 pub(crate) fn run(
     env: &dyn SystemEnv,
     caller: &Caller,
     dns: Option<DnsSettings>,
     vpn: Option<VpnChange>,
+    firewall: Option<bool>,
     audit: bool,
     sensor: Option<String>,
 ) -> Vec<PartResult> {
@@ -223,6 +255,10 @@ pub(crate) fn run(
         let started = edr::integration::tetragon(env, caller, false, None, token)
             .and_then(|()| edr::integration::start_tetragon(env));
         results.push(PartResult::new(Part::Sensor, started));
+    }
+    if let Some(on) = firewall {
+        let changed = crate::system::switch_firewall(env, on);
+        results.push(PartResult::new(Part::Firewall, changed));
     }
     results
 }

@@ -5,7 +5,7 @@ use crate::{
     dns_config::*,
     env::SystemEnv,
     opensnitch_config::*,
-    provisioner::{BLOCKY_IMAGE, render_blocky_quadlet},
+    provisioner::{BLOCKY_IMAGE, build_or_patch_system_fw, render_blocky_quadlet},
     vpn_config::*,
 };
 use crate::{l10n::tr, trf};
@@ -167,6 +167,73 @@ pub(crate) fn dns(
     })
 }
 
+/// The configuration that there was, with these settings.
+fn with_settings(previous: Option<&str>, settings: &OpenSnitchSettings) -> Result<String> {
+    if let Some(raw) = previous {
+        let json: serde_json::Value = serde_json::from_str(raw)?;
+        ensure!(
+            json.is_object()
+                && ["FwOptions", "Rules", "Internal"]
+                    .iter()
+                    .all(|key| json.get(key).is_none_or(|v| v.is_object())),
+            tr("The OpenSnitch file contains invalid settings")
+        );
+    }
+    let merged = merge_opensnitch_config(previous, settings).map_err(anyhow::Error::msg)?;
+    ensure!(
+        &parse_opensnitch_settings(&merged) == settings,
+        tr("The OpenSnitch settings cannot be verified")
+    );
+    Ok(merged)
+}
+
+/// Turns the firewall on, now and with the computer, blocking what nobody answers, or off.
+pub(crate) fn switch_firewall(env: &dyn SystemEnv, on: bool) -> Result<()> {
+    let unit = detect_opensnitch_unit(env);
+    let live = env.root() == Path::new("/");
+    let service = |args: &[&str]| match live {
+        true => checked(env, "systemctl", args),
+        false => Ok(()),
+    };
+    if !on {
+        return service(&["disable", "--now", &unit]);
+    }
+    ensure!(
+        !live || env.command_exists("opensnitchd"),
+        tr("OpenSnitch is not installed")
+    );
+    let strict = AegisConfig::load_system_report(env)
+        .config
+        .expected_opensnitch_default
+        != "allow";
+    let mut plan = Plan::new(env);
+    plan.update(OPENSNITCH_CONFIG_PATH, 0o644, |previous| {
+        let mut settings = previous.map(parse_opensnitch_settings).unwrap_or_default();
+        if strict && settings.default_action == OpenSnitchAction::Allow {
+            settings.default_action = OpenSnitchAction::Deny;
+        }
+        with_settings(previous, &settings).map(Some)
+    })?;
+    // The VPN can be older than the firewall, which would block its tunnel.
+    if let Some((server, port)) = inspect_tunnel(env).and_then(|tunnel| tunnel.endpoint_v4()) {
+        plan.update(OPENSNITCH_SYSTEM_FW_PATH, 0o644, |previous| {
+            build_or_patch_system_fw(previous, &server.to_string(), port).map(Some)
+        })?;
+    }
+    let was_active = live && env.service_is_active(&unit, false);
+    plan.apply(
+        || {
+            service(&["restart", &unit])?;
+            ensure!(
+                !live || env.service_is_active(&unit, false),
+                tr("OpenSnitch stopped answering")
+            );
+            service(&["enable", &unit])
+        },
+        || service(&[if was_active { "restart" } else { "stop" }, &unit]),
+    )
+}
+
 pub(super) fn opensnitch(
     env: &dyn SystemEnv,
     settings: Option<&OpenSnitchSettings>,
@@ -175,22 +242,7 @@ pub(super) fn opensnitch(
     let mut plan = Plan::new(env);
     match (settings, filename) {
         (Some(settings), None) => plan.update(OPENSNITCH_CONFIG_PATH, 0o644, |previous| {
-            if let Some(raw) = previous {
-                let json: serde_json::Value = serde_json::from_str(raw)?;
-                ensure!(
-                    json.is_object()
-                        && ["FwOptions", "Rules", "Internal"]
-                            .iter()
-                            .all(|key| json.get(key).is_none_or(|v| v.is_object())),
-                    tr("The OpenSnitch file contains invalid settings")
-                );
-            }
-            let merged = merge_opensnitch_config(previous, settings).map_err(anyhow::Error::msg)?;
-            ensure!(
-                &parse_opensnitch_settings(&merged) == settings,
-                tr("The OpenSnitch settings cannot be verified")
-            );
-            Ok(Some(merged))
+            with_settings(previous, settings).map(Some)
         })?,
         (None, Some(name)) => {
             let name = validate_rule_filename(name).map_err(anyhow::Error::msg)?;

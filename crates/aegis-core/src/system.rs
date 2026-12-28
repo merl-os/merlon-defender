@@ -16,7 +16,7 @@ use crate::{
     trf,
 };
 use anyhow::{Context, Result, bail, ensure};
-pub(crate) use network::dns as apply_dns;
+pub(crate) use network::{dns as apply_dns, switch_firewall};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 pub(crate) use transaction::Plan;
@@ -54,7 +54,7 @@ operations! {
     AuditOn => "audit-on", mark("Install the Security audit rules and turn on auditd");
     AuditOff => "audit-off", mark("Remove the Security audit rules");
     Tetragon { enforce:bool, block:Option<String>, token:String } => "tetragon", mark("Set up Tetragon, process blocking and the event bridge");
-    Setup { dns:Option<DnsSettings>, vpn:Option<VpnChange>, audit:bool, sensor:Option<String> } => "setup", mark("Set up the DNS, the VPN and the sensors that you have chosen");
+    Setup { dns:Option<DnsSettings>, vpn:Option<VpnChange>, firewall:Option<bool>, audit:bool, sensor:Option<String> } => "setup", mark("Set up the protections that you have chosen: DNS, VPN, firewall and sensors");
     Bootstrap { skip_packages:bool } => "bootstrap", mark("Provision the system with packages, network, firewall, services and boot settings");
 }
 
@@ -262,10 +262,11 @@ impl Request {
             Setup {
                 dns,
                 vpn,
+                firewall,
                 audit,
                 sensor,
             } => {
-                let results = crate::setup::run(env, user()?, dns, vpn, audit, sensor);
+                let results = crate::setup::run(env, user()?, dns, vpn, firewall, audit, sensor);
                 return Ok(serde_json::to_string(&results)?);
             }
             Bootstrap { skip_packages } => {
