@@ -2,10 +2,18 @@ use crate::config::AegisConfig;
 use crate::env::SystemEnv;
 use crate::model::{ActionOutcome, ActionSpec, CheckResult, PlatformInfo, ShieldReport};
 use crate::shields::Shield;
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::process::Command;
 
 pub struct IsolationShield;
+
+/// Nothing if Flatpak does not answer, so that no application is taken for granted.
+fn installed_apps(env: &dyn SystemEnv) -> Option<BTreeSet<String>> {
+    let out = crate::memo::flatpak_list(env, &["--app", "--columns=application"]).ok()?;
+    out.success
+        .then(|| out.stdout.lines().map(|id| id.trim().to_owned()).collect())
+}
 
 impl Shield for IsolationShield {
     fn id(&self) -> &'static str {
@@ -35,11 +43,16 @@ impl Shield for IsolationShield {
                 "Flatpak not installed on this platform",
             ));
         } else {
+            // What is not installed cannot open anything.
+            let installed = installed_apps(env);
+            let is_installed =
+                |id: &&String| installed.as_ref().is_none_or(|ids| ids.contains(*id));
+
             // 1. Hardened browser Flatpaks (!home, !host, !x11, dri)
             let mut ok_browsers = Vec::new();
             let mut weak_browsers = Vec::new();
 
-            for app_id in &cfg.hardened_browser_flatpaks {
+            for app_id in cfg.hardened_browser_flatpaks.iter().filter(is_installed) {
                 match crate::memo::flatpak_override(env, app_id) {
                     Ok(out) if out.success => {
                         let txt = out.stdout;
@@ -56,7 +69,13 @@ impl Shield for IsolationShield {
                 }
             }
 
-            if weak_browsers.is_empty() && !ok_browsers.is_empty() {
+            if weak_browsers.is_empty() && ok_browsers.is_empty() {
+                checks.push(CheckResult::na(
+                    "flatpak-browsers",
+                    "Hardened Flatpak Browsers",
+                    "No Flatpak browser is installed",
+                ));
+            } else if weak_browsers.is_empty() {
                 checks.push(CheckResult::ok(
                     "flatpak-browsers",
                     "Hardened Flatpak Browsers",
@@ -79,7 +98,7 @@ impl Shield for IsolationShield {
             // 2. Hardened non-browser Flatpaks (e.g. qBittorrent)
             let mut ok_apps = Vec::new();
             let mut weak_apps = Vec::new();
-            for app_id in &cfg.hardened_app_flatpaks {
+            for app_id in cfg.hardened_app_flatpaks.iter().filter(is_installed) {
                 match crate::memo::flatpak_override(env, app_id) {
                     Ok(out) if out.success && out.stdout.contains("!host") => {
                         ok_apps.push(app_id.clone())

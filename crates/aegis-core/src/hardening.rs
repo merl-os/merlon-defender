@@ -1,5 +1,6 @@
 //! Managed kernel `sysctl` hardening, IPv6 VPN-leak inspection, and NetworkManager MAC randomization.
 
+use crate::coredumps;
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;
 use crate::{
@@ -378,7 +379,13 @@ pub fn apply_sysctl_hardening_with_env(
 ) -> Result<ActionOutcome> {
     let content = render_hardening_sysctl_conf();
     if env.is_container_mode() {
-        env.write_file(Path::new(HARDENING_SYSCTL_PATH), &content, 0o644)?;
+        for (path, content) in [
+            (HARDENING_SYSCTL_PATH, content.as_str()),
+            (coredumps::CONF_PATH, coredumps::CONF),
+            (coredumps::SYSCTL_PATH, coredumps::SYSCTL_CONF),
+        ] {
+            env.write_file(Path::new(path), content, 0o644)?;
+        }
         return Ok(ActionOutcome {
             action_id: "harden-sysctl-apply".into(),
             success: true,

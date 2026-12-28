@@ -51,27 +51,6 @@ pub fn load_vault_state_with_env(
     serde_json::from_str(&txt).ok()
 }
 
-fn read_suid_dumpable(env: &dyn SystemEnv) -> String {
-    if let Some(val) = env.read_sysctl("fs.suid_dumpable")
-        && (!env.is_container_mode() || val == "0")
-    {
-        return val;
-    }
-    if env.is_container_mode()
-        && let Some(conf) = env.read_file_trimmed(Path::new("/etc/sysctl.d/99-hardening.conf"))
-    {
-        for line in conf.lines() {
-            let t = line.trim();
-            if let Some((k, v)) = t.split_once('=')
-                && k.trim() == "fs.suid_dumpable"
-            {
-                return v.trim().to_string();
-            }
-        }
-    }
-    String::new()
-}
-
 impl Shield for VaultsShield {
     fn id(&self) -> &'static str {
         "vaults"
@@ -82,7 +61,7 @@ impl Shield for VaultsShield {
     }
 
     fn tagline(&self) -> &'static str {
-        "Encrypted Plasma Vaults, live file-access auto-lock, and memory dump protection"
+        "Encrypted Plasma Vaults and live file-access auto-lock"
     }
 
     fn inspect_with_env(
@@ -146,12 +125,11 @@ impl Shield for VaultsShield {
         // 2. Configured vaults & live access summary
         if let Some(ref st) = state {
             if st.vaults.is_empty() {
-                checks.push(CheckResult::warn(
+                // They are optional: without any there is nothing to protect, nor to review.
+                checks.push(CheckResult::na(
                     "vault-inventory",
                     "Encrypted Vaults",
-                    "No Plasma Vaults configured",
-                    "Create a gocryptfs vault in KDE Plasma Vaults for sensitive browser/app profiles",
-                    35,
+                    "No vaults have been created",
                 ));
             } else {
                 let mut summaries = Vec::new();
@@ -218,33 +196,6 @@ impl Shield for VaultsShield {
             .unwrap_or_default();
         if registered || counts.total() > 0 {
             checks.push(counts.report(table.is_ok()));
-        }
-
-        // 3. Coredump protection (prevents RAM secrets leaking outside encrypted vault)
-        let coredump_cfg = env
-            .read_file_trimmed(Path::new("/etc/systemd/coredump.conf.d/10-disable.conf"))
-            .unwrap_or_default();
-        let storage_none = coredump_cfg.contains("Storage=none");
-        let suid_dump = read_suid_dumpable(env);
-
-        if storage_none && suid_dump == "0" {
-            checks.push(CheckResult::ok(
-                "coredumps-disabled",
-                "Memory Coredump Protection",
-                "systemd-coredump Storage=none and fs.suid_dumpable=0",
-                35,
-            ));
-        } else {
-            checks.push(CheckResult::warn(
-                "coredumps-disabled",
-                "Memory Coredump Protection",
-                format!(
-                    "Storage=none: {storage_none}, fs.suid_dumpable={}",
-                    if suid_dump.is_empty() { "?" } else { &suid_dump }
-                ),
-                "Disable coredumps in `/etc/systemd/coredump.conf.d/10-disable.conf` and set `fs.suid_dumpable=0`",
-                35,
-            ));
         }
 
         ShieldReport::from_checks(
