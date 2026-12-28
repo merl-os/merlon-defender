@@ -154,7 +154,7 @@ echo '{"HostSecurityAttributes": [
         };
         Report report;
         report.areas = {{.id = u"isolation"_s,
-                         .checks = {check(u"secure-boot"_s, u"Secure Boot"_s, u"reboot-firmware"_s, u"Open settings…"_s),
+                         .checks = {check(u"secure-boot"_s, u"Secure Boot"_s, {}, {}),
                                     check(u"selinux"_s, u"SELinux"_s, u"repair-selinux"_s, u"Turn on…"_s),
                                     check(u"sysctl-hardening"_s, u"Kernel protections"_s, u"repair-sysctl-hardening"_s, u"Fix"_s),
                                     check(u"game-sandbox"_s, u"Isolation of games"_s, u"repair-game-sandbox"_s, u"Fix"_s),
@@ -165,7 +165,7 @@ echo '{"HostSecurityAttributes": [
         shot(window, u"fixes"_s);
 
         QSignalSpy acted(&application.security(), &Security::acted);
-        for (const auto &[text, answer] : {std::pair(u"Open settings…"_s, u"Restart"_s), std::pair(u"Turn on…"_s, u"Turn on"_s), std::pair(u"Fix…"_s, u"Change"_s)}) {
+        for (const auto &[text, answer] : {std::pair(u"Restart…"_s, u"Restart"_s), std::pair(u"Turn on…"_s, u"Turn on"_s), std::pair(u"Fix…"_s, u"Change"_s)}) {
             click(buttons(text).constFirst());
             QTRY_COMPARE(buttons(answer).size(), 1);
             QTest::qWait(300);

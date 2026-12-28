@@ -120,7 +120,7 @@ ScrollColumn {
             QQC2.Button {
                 visible: Boolean(item.check.fix)
                 enabled: !Security.acting
-                text: item.check.fix === "reboot-firmware" ? i18nc("@action:button", "Open settings…") : i18nc("@action:button", "Fix…")
+                text: i18nc("@action:button", "Fix…")
                 Accessible.description: item.title
                 onClicked: Security.fix(item.check.fix)
             }
