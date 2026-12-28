@@ -24,7 +24,7 @@ pub fn build_provision_plan(snapshot: &SystemSnapshot) -> Vec<ProvisionStep> {
             } else {
                 ProvisionStatus::Pending
             },
-            summary: "Rootful Podman Quadlet on 127.0.0.1:5354 with connectIPVersion=v4, NetworkManager dns=none + systemd-resolved=false, and wildcard/*-onlydomains.txt.".into(),
+            summary: "Rootful Podman Quadlet on 127.0.0.1:5354 with connectIPVersion=v4, NetworkManager dns=none + systemd-resolved=false, and the wildcard lists of HaGeZi.".into(),
             lesson_note: Some("Must set systemd-resolved=false in NetworkManager and run resolvectl revert on active links to eliminate DHCP ISP DNS leaks.".into()),
         },
         ProvisionStep {
@@ -37,7 +37,7 @@ pub fn build_provision_plan(snapshot: &SystemSnapshot) -> Vec<ProvisionStep> {
                 ProvisionStatus::Pending
             },
             summary: "Native wg-quick@warp (no DNS= line), vpnbypass.slice + nftables fwmark 0xca6c + masquerade + MSS clamping, and NetworkManager dispatcher auto-restart on link switch.".into(),
-            lesson_note: Some("Dispatcher restarts wg-quick@warp with flock when switching Ethernet ports or Wi-Fi; qBittorrent runs as a rootless Podman Quadlet inside vpnbypass.slice with localhost-only WebUI (127.0.0.1:8080).".into()),
+            lesson_note: Some("Dispatcher restarts wg-quick@warp with flock when switching Ethernet ports or Wi-Fi.".into()),
         },
         ProvisionStep {
             id: "prov-chrony-nts".into(),
@@ -60,7 +60,7 @@ pub fn build_provision_plan(snapshot: &SystemSnapshot) -> Vec<ProvisionStep> {
             } else {
                 ProvisionStatus::Pending
             },
-            summary: "Default zone `drop`, permanent `10.88.0.0/16` in `trusted`, explicit allow for qBittorrent (18730) & LAN KDE Connect.".into(),
+            summary: "Default zone `drop`, permanent `10.88.0.0/16` in `trusted`, explicit allow for LAN KDE Connect.".into(),
             lesson_note: Some("Adding 10.88.0.0/16 permanently to `trusted` prevents `firewall-cmd --reload` from cutting Blocky container egress.".into()),
         },
         ProvisionStep {

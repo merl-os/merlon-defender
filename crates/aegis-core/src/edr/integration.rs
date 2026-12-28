@@ -4,8 +4,11 @@ use super::bridge::{
     render_bridge_socket,
 };
 use super::config::{load_edr_config_with_env, save_edr_config_with_env};
-use super::templates::{render_auditd_rules, render_tetragon_quadlet};
-use super::{AUDITD_RULES_PATH, TETRAGON_EVENTS_LOG, TETRAGON_POLICY_PATH, TETRAGON_QUADLET_PATH};
+use super::templates::{TETRAGON_IMAGE, render_auditd_rules, render_tetragon_quadlet};
+use super::{
+    AUDITD_ENABLE_PATH, AUDITD_RULES_PATH, TETRAGON_EVENTS_LOG, TETRAGON_POLICY_PATH,
+    TETRAGON_QUADLET_PATH,
+};
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;
 use crate::{l10n::tr, trf};
@@ -101,29 +104,14 @@ pub fn stage_with_browser_block(
             message,
         };
     }
-    let token = if env.root() != Path::new("/") {
-        "0".repeat(64)
-    } else {
-        let token_path = client_token_path(&env.home_dir());
-        match load_or_create_pairing_token(&token_path) {
-            Ok(t) if !t.is_empty() => t,
-            Ok(_) => {
-                return ActionOutcome {
-                    action_id,
-                    success: false,
-                    message: tr("The pairing secret of the EDR bridge is empty.").into(),
-                };
-            }
-            Err(e) => {
-                return ActionOutcome {
-                    action_id,
-                    success: false,
-                    message: trf!(
-                        "The pairing secret of the EDR bridge could not be saved: {error}",
-                        error = e
-                    ),
-                };
-            }
+    let token = match pairing_token(env) {
+        Ok(token) => token,
+        Err(message) => {
+            return ActionOutcome {
+                action_id,
+                success: false,
+                message,
+            };
         }
     };
     let request = crate::system::Request::Tetragon {
@@ -176,6 +164,34 @@ pub fn stage_with_browser_block(
     }
 }
 
+/// The secret that the watchdog of this account shows to the bridge.
+pub(crate) fn pairing_token(env: &dyn SystemEnv) -> Result<String, String> {
+    if env.root() != Path::new("/") {
+        return Ok("0".repeat(64));
+    }
+    match load_or_create_pairing_token(&client_token_path(&env.home_dir())) {
+        Ok(token) if !token.is_empty() => Ok(token),
+        Ok(_) => Err(tr("The pairing secret of the EDR bridge is empty.").into()),
+        Err(e) => Err(trf!(
+            "The pairing secret of the EDR bridge could not be saved: {error}",
+            error = e
+        )),
+    }
+}
+
+/// Downloads it first, as the start of a service does not wait that long.
+pub(crate) fn start_tetragon(env: &dyn SystemEnv) -> anyhow::Result<()> {
+    if env.root() != Path::new("/") {
+        return Ok(());
+    }
+    checked(
+        env,
+        "podman",
+        &["pull", "--quiet", "--policy=missing", TETRAGON_IMAGE],
+    )?;
+    checked(env, "systemctl", &["start", "aegis-tetragon.service"])
+}
+
 fn load_or_create_pairing_token(path: &Path) -> std::io::Result<String> {
     if let Ok(existing) = std::fs::read_to_string(path) {
         let trimmed = existing.trim();
@@ -214,17 +230,50 @@ pub fn browser_policy(home: &Path, enforce: bool, block: Option<&str>) -> Result
 
 use crate::system::{Caller, Plan, checked};
 
+/// Fedora brings a rule that turns the auditing of processes off: with it, those of here are loaded
+/// but never record anything.
+const AUDITD_ENABLE: &str = "\
+# Managed by Aegis EDR: without this, the rules of 99-aegis-edr.rules would not record anything
+-i
+-d task,never
+";
+
+fn distribution_turns_auditing_off(env: &dyn SystemEnv) -> bool {
+    let folder = Path::new(AUDITD_RULES_PATH).parent().expect("it has one");
+    env.list_dir(folder)
+        .unwrap_or_default()
+        .iter()
+        .filter(|path| !path.ends_with("zz-aegis-edr.rules"))
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "rules")
+        })
+        .filter_map(|path| env.read_file(path).ok())
+        .any(|rules| {
+            rules.lines().any(|line| {
+                let mut words = line.split_whitespace();
+                matches!(words.next(), Some("-a" | "-A"))
+                    && matches!(words.next(), Some("task,never" | "never,task"))
+            })
+        })
+}
+
 pub(crate) fn audit(env: &dyn SystemEnv, caller: &Caller, enabled: bool) -> anyhow::Result<()> {
     let mut rules = render_auditd_rules(&caller.home, caller.uid)
         .lines()
         .filter(|line| {
             let mut words = line.split_whitespace();
-            let path = if line.starts_with("-w ") {
-                words.nth(1)
+            if line.starts_with("-w ") {
+                // The kernel also accepts what does not exist yet, if the folder it goes in does.
+                words.nth(1).is_none_or(|path| {
+                    let path = Path::new(path);
+                    env.path_exists(path) || path.parent().is_some_and(|dir| env.is_dir(dir))
+                })
             } else {
-                words.find_map(|w| w.strip_prefix("dir="))
-            };
-            path.is_none_or(|path| env.path_exists(Path::new(path)))
+                words
+                    .find_map(|word| word.strip_prefix("dir="))
+                    .is_none_or(|path| env.path_exists(Path::new(path)))
+            }
         })
         .collect::<Vec<_>>()
         .join("\n");
@@ -232,6 +281,8 @@ pub(crate) fn audit(env: &dyn SystemEnv, caller: &Caller, enabled: bool) -> anyh
 
     let mut plan = Plan::new(env);
     plan.set(AUDITD_RULES_PATH, enabled.then_some(rules.as_str()), 0o640)?;
+    let enable = enabled && distribution_turns_auditing_off(env);
+    plan.set(AUDITD_ENABLE_PATH, enable.then_some(AUDITD_ENABLE), 0o640)?;
     let live = env.root() == Path::new("/");
     let reload = || {
         if live {

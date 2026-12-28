@@ -1,4 +1,5 @@
 #include "application.h"
+#include "connectionprompt.h"
 
 #include <KAboutData>
 #include <KCrash>
@@ -14,6 +15,7 @@
 #include <dlfcn.h>
 #include <malloc.h>
 #include <thread>
+#include <unistd.h>
 
 using namespace Qt::StringLiterals;
 
@@ -78,14 +80,22 @@ int main(int argc, char **argv)
     QCommandLineParser parser;
     about.setupCommandLine(&parser);
     parser.addOption({u"page"_s,
-                      i18nc("@info:shell", "Page to open: home, activity, edr, vaults, connections, dns, vpn, opensnitch, system, services, firmware or plan"),
+                      i18nc("@info:shell", "Page to open: home, activity, edr, vaults, connections, dns, vpn, opensnitch, system, services, firmware, plan or setup"),
                       u"page"_s});
     parser.addOption({u"toggle"_s, i18nc("@info:shell", "Minimize the window if it is the active one")});
     parser.addOption({u"notice"_s, i18nc("@info:shell", "Notice to show, by its time in microseconds"), u"time"_s});
     parser.addOption({u"screenshot"_s, i18nc("@info:shell", "Save a picture of the window to a file and quit"), u"file"_s});
     parser.addOption({u"size"_s, i18nc("@info:shell", "Size of the window in the picture"), u"1100x760"_s});
+    parser.addOption({u"ask-connections"_s, i18nc("@info:shell", "Ask about the connections of the firewall, for the monitor that opens it")});
     parser.process(app);
     about.processCommandLine(&parser);
+
+    if (parser.isSet(u"ask-connections"_s)) {
+        ConnectionPrompt prompt(STDIN_FILENO, STDOUT_FILENO);
+        QApplication::setQuitOnLastWindowClosed(false);
+        QObject::connect(&prompt, &ConnectionPrompt::ended, &app, &QCoreApplication::quit);
+        return prompt.load() ? app.exec() : 1;
+    }
 
     const auto page = [&parser] {
         if (const qint64 notice = parser.value(u"notice"_s).toLongLong(); notice > 0) {

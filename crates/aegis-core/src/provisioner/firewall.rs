@@ -45,16 +45,6 @@ pub(super) fn step_inbound_firewall(
                 let zone_flag = format!("--zone={}", cfg.expected_firewall_zone);
                 let _ = env.run_privileged(
                     "firewall-cmd",
-                    &["--permanent", &zone_flag, "--add-port=18730/tcp"],
-                    false,
-                )?;
-                let _ = env.run_privileged(
-                    "firewall-cmd",
-                    &["--permanent", &zone_flag, "--add-port=18730/udp"],
-                    false,
-                )?;
-                let _ = env.run_privileged(
-                    "firewall-cmd",
                     &[
                         "--permanent",
                         &zone_flag,
@@ -83,8 +73,6 @@ pub(super) fn step_inbound_firewall(
                 for src in &cfg.expected_trusted_sources {
                     let _ = env.run_privileged("ufw", &["allow", "from", src], false)?;
                 }
-                let _ = env.run_privileged("ufw", &["allow", "18730/tcp"], false)?;
-                let _ = env.run_privileged("ufw", &["allow", "18730/udp"], false)?;
                 let _ = env.run_privileged(
                     "ufw",
                     &[
@@ -183,8 +171,6 @@ table inet aegis_inbound {
     iifname "lo" accept
     ct state established,related accept
     ip saddr 10.88.0.0/16 accept
-    tcp dport 18730 accept
-    udp dport 18730 accept
     ip saddr 192.168.0.0/16 tcp dport 1714-1764 accept
     ip saddr 192.168.0.0/16 udp dport 1714-1764 accept
   }

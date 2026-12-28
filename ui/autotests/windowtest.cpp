@@ -1,4 +1,5 @@
 #include "application.h"
+#include "connectionprompt.h"
 
 #include <QClipboard>
 #include <QDir>
@@ -48,6 +49,10 @@ private Q_SLOTS:
         for (const char *name : {"HOME", "XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR"}) {
             qputenv(name, m_folder.path().toUtf8());
         }
+        // Breeze has all the names, so any other theme does: it is where KDE looks for what is missing.
+        QIcon::setThemeSearchPaths({u"/usr/share/icons"_s}); // without a desktop, Qt does not know where they are
+        QIcon::setThemeName(u"breeze"_s);
+        QVERIFY(QIcon::hasThemeIcon(u"folder"_s));
     }
 
     void names()
@@ -63,10 +68,6 @@ private Q_SLOTS:
     void pages()
     {
         QTest::failOnWarning(QRegularExpression(u"qrc:.*"_s));
-        // Breeze has all the names, so any other theme does: it is where KDE looks for what is missing.
-        QIcon::setThemeSearchPaths({u"/usr/share/icons"_s}); // without a desktop, Qt does not know where they are
-        QIcon::setThemeName(u"breeze"_s);
-        QVERIFY(QIcon::hasThemeIcon(u"folder"_s));
         const auto missingIcons = [](Application &application) {
             QStringList missing;
             const QList<QQuickItem *> items = everythingIn(application.window()->contentItem());
@@ -83,7 +84,7 @@ private Q_SLOTS:
         };
         Application application;
         QVERIFY(application.load());
-        for (const QString &page : {u"home"_s, u"activity"_s, u"edr"_s, u"vaults"_s, u"connections"_s, u"dns"_s, u"vpn"_s, u"opensnitch"_s, u"system"_s}) {
+        for (const QString &page : {u"home"_s, u"activity"_s, u"edr"_s, u"vaults"_s, u"connections"_s, u"dns"_s, u"vpn"_s, u"opensnitch"_s, u"system"_s, u"setup"_s}) {
             application.show(page);
             QCOMPARE(application.window()->property("page").toString(), page);
             QTest::qWait(150); // what the engine answers in here has nothing in it, but it has its shape
@@ -181,6 +182,240 @@ private Q_SLOTS:
         QVERIFY(!find(u"text"_s, u"one"_s));
         shot(window, u"wallet"_s);
         QVERIFY(QFile::remove(state.fileName()));
+    }
+
+    /** What is recommended, what stops each step, and what is told at the end. Nothing is applied. */
+    void setup()
+    {
+        QTest::failOnWarning(QRegularExpression(u"qrc:.*"_s));
+        QFile tool(m_folder.filePath(u"wgcf"_s)); // to be offered WARP
+        QFile firewall(m_folder.filePath(u"opensnitchd"_s));
+        for (QFile *program : {&tool, &firewall}) {
+            QVERIFY(program->open(QFile::WriteOnly));
+            QVERIFY(program->setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+            program->write("exit 1\n");
+            program->close();
+        }
+        const QByteArray path = qgetenv("PATH");
+        qputenv("PATH", QByteArray(m_folder.path().toUtf8() + ':' + path));
+        const QString key = QString(43, u'A') + u'=';
+        QFile vpn(m_folder.filePath(u"my vpn.conf"_s));
+        QVERIFY(vpn.open(QFile::WriteOnly));
+        vpn.write(u"[Interface]\nPrivateKey = %1\nAddress = 10.2.0.2/32\nPostUp = id\n[Peer]\nPublicKey = %1\nAllowedIPs = 0.0.0.0/0\nEndpoint = 198.51.100.7:51820\n"_s
+                      .arg(key).toUtf8());
+        vpn.close();
+
+        Application application;
+        QVERIFY(application.load());
+        application.show(u"setup"_s);
+        QQuickWindow *window = application.window();
+        const auto items = [window] {
+            QList<QQuickItem *> shown = everythingIn(window->contentItem());
+            shown.removeIf([](QQuickItem *item) {
+                return !item->isVisible();
+            });
+            return shown;
+        };
+        const auto find = [&items](const char *property, const QString &value) -> QQuickItem * {
+            const QList<QQuickItem *> shown = items();
+            const auto item = std::ranges::find_if(shown, [&](QQuickItem *item) {
+                return item->property(property).toString() == value;
+            });
+            return item == shown.end() ? nullptr : *item;
+        };
+        const auto click = [&](const QString &text) {
+            QQuickItem *button = find("text", text);
+            if (button) {
+                QTest::mouseClick(window, Qt::LeftButton, {}, button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint());
+            }
+            return button != nullptr;
+        };
+        const auto chosen = [&](const QString &title) {
+            QQuickItem *card = find("title", title);
+            return card && card->property("chosen").toBool();
+        };
+        QTRY_VERIFY(find("text", u"Step 1 of 5"_s));
+        QQuickItem *page = find("steps", u"5"_s);
+        QVERIFY(page);
+        QTRY_VERIFY(chosen(u"Encrypted and with a filter"_s));
+        shot(window, u"setup-dns"_s);
+        QVERIFY(click(u"Only encrypted"_s)); // on its title, not only on its button
+        QVERIFY(chosen(u"Only encrypted"_s));
+        QCOMPARE(page->property("dns").toString(), u"encrypted"_s);
+
+        QVERIFY(click(u"Next"_s));
+        QVERIFY(chosen(u"Cloudflare WARP"_s));
+        QVERIFY(!find("text", u"Next"_s)->isEnabled()); // the terms come first
+        QTest::qWait(100);
+        shot(window, u"setup-vpn"_s);
+        QVERIFY(click(u"I accept the terms of Cloudflare"_s));
+        QVERIFY(find("text", u"Next"_s)->isEnabled());
+        QVERIFY(click(u"The one that I already have"_s));
+        QVERIFY(chosen(u"The one that I already have"_s));
+        QVERIFY(!find("text", u"Next"_s)->isEnabled());
+        QMetaObject::invokeMethod(page, "read", Q_ARG(QUrl, QUrl::fromLocalFile(tool.fileName())));
+        QTRY_VERIFY(find("text", u"This is not the configuration file of a WireGuard VPN"_s));
+        QVERIFY(!find("text", u"Next"_s)->isEnabled());
+        QMetaObject::invokeMethod(page, "read", Q_ARG(QUrl, QUrl::fromLocalFile(vpn.fileName())));
+        QTRY_VERIFY(find("text", u"Server: 198.51.100.7:51820"_s));
+        QVERIFY(find("text", u"my vpn.conf"_s));
+        QTest::qWait(100);
+        shot(window, u"setup-file"_s);
+
+        QVERIFY(click(u"Next"_s));
+        QVERIFY(chosen(u"Ask me about each program"_s));
+        QCOMPARE(page->property("firewall").toString(), u"on"_s);
+        QTest::qWait(100);
+        shot(window, u"setup-firewall"_s);
+        QVERIFY(click(u"Without this firewall"_s));
+        QVERIFY(chosen(u"Without this firewall"_s) && !chosen(u"Ask me about each program"_s));
+        QVERIFY(page->property("firewall").toString().isEmpty()); // there is nothing to turn off
+        QVERIFY(click(u"Ask me about each program"_s));
+        QCOMPARE(page->property("firewall").toString(), u"on"_s);
+
+        QVERIFY(click(u"Next"_s));
+        QVERIFY(page->property("audit").toBool() && page->property("sensor").toBool());
+        QTest::qWait(100);
+        shot(window, u"setup-watch"_s);
+        QVERIFY(click(u"Next"_s));
+        QTest::qWait(100);
+        shot(window, u"setup-summary"_s);
+        for (const QString &icon : {u"preferences-system-network-server-dns"_s, u"preferences-system-network-vpn"_s, u"preferences-security-firewall"_s, u"preferences-security"_s}) {
+            QVERIFY(find("icon", icon));
+            QVERIFY(QIcon::hasThemeIcon(icon));
+        }
+
+        const auto result = [](const QString &part, const QVariant &error) {
+            return QVariantMap{{u"part"_s, part}, {u"error"_s, error}};
+        };
+        Q_EMIT application.security().acted(u"setup"_s, true, QVariantList{result(u"dns"_s, {}), result(u"vpn"_s, u"The server does not answer"_s), result(u"audit"_s, {}), result(u"firewall"_s, {})});
+        QVERIFY(find("text", u"From now on it asks about each new program."_s));
+        QVERIFY(find("text", u"Some protections could not be turned on"_s));
+        QTest::qWait(100);
+        shot(window, u"setup-results"_s);
+        QVERIFY(click(u"Try again"_s));
+        QVERIFY(page->property("dns").toString().isEmpty() && !page->property("audit").toBool());
+        QCOMPARE(page->property("vpn").toString(), u"file"_s);
+        QVERIFY(page->property("firewall").toString().isEmpty());
+
+        // What has been turned off is not told as a protection that is on.
+        page->setProperty("firewall", u"off"_s);
+        Q_EMIT application.security().acted(u"setup"_s, true, QVariantList{result(u"firewall"_s, {})});
+        QVERIFY(find("text", u"What you have chosen is ready"_s));
+        QVERIFY(find("text", u"Off"_s) && !find("text", u"From now on it asks about each new program."_s));
+        page->setProperty("results", QVariant());
+
+        // It is said once, and it does not come back with the next session.
+        QVERIFY(click(u"Not now"_s));
+        QCOMPARE(window->property("page").toString(), u"home"_s);
+        QTRY_VERIFY(QFile::exists(m_folder.filePath(u"aegis-setuprc"_s)));
+        qputenv("PATH", path);
+    }
+
+    /** The firewall asks, and each answer goes back to the monitor once. */
+    void connections()
+    {
+        QTest::failOnWarning(QRegularExpression(u"qrc:.*"_s));
+        int input[2];
+        int output[2];
+        QVERIFY(::pipe(input) == 0 && ::pipe(output) == 0);
+        ConnectionPrompt prompt(input[0], output[1]);
+        QVERIFY(prompt.load());
+        QQuickWindow *window = prompt.window();
+        QVERIFY(!window->isVisible());
+        const auto ask = [&input](const QByteArray &text) {
+            return ::write(input[1], text.constData(), text.size()) == text.size();
+        };
+        const auto answered = [&output] {
+            char bytes[512];
+            return QJsonDocument::fromJson(QByteArray(bytes, qMax<ssize_t>(0, ::read(output[0], bytes, sizeof bytes)))).object();
+        };
+        const auto find = [window](const QString &text) -> QQuickItem * {
+            const QList<QQuickItem *> items = everythingIn(window->contentItem());
+            const auto item = std::ranges::find_if(items, [&](QQuickItem *item) {
+                return item->isVisible() && item->property("text").toString() == text;
+            });
+            return item == items.end() ? nullptr : *item;
+        };
+        const auto click = [&](const QString &text) {
+            QQuickItem *button = find(text);
+            if (button) {
+                QTest::mouseClick(window, Qt::LeftButton, {}, button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint());
+            }
+            return button != nullptr;
+        };
+
+        const auto question = [](int id, int more, const QString &name, const QJsonObject &details) {
+            QJsonObject question{{u"id"_s, id}, {u"own"_s, false}, {u"errands"_s, false}, {u"process"_s, 42}, {u"root"_s, false}, {u"protocol"_s, u"tcp"_s}};
+            question[u"program"_s] = QJsonObject{{u"name"_s, name}, {u"icon"_s, QJsonValue()}, {u"from"_s, u"Files"_s}};
+            for (auto it = details.begin(); it != details.end(); ++it) {
+                question[it.key()] = it.value();
+            }
+            const QJsonObject message{{u"question"_s, question}, {u"more"_s, more}, {u"default"_s, u"deny"_s}};
+            return QJsonDocument(message).toJson(QJsonDocument::Compact) + '\n';
+        };
+
+        // It can arrive in parts.
+        const QByteArray mail = question(7, 2, u"<b>Mail</b>"_s,
+                                         {{u"path"_s, u"/usr/bin/mail"_s}, {u"command"_s, u"mail --all"_s}, {u"root"_s, true},
+                                          {u"host"_s, u"mail.example.org"_s}, {u"address"_s, u"192.0.2.7"_s}, {u"port"_s, 993}});
+        QVERIFY(ask(mail.first(60)));
+        QTest::qWait(50);
+        QVERIFY(!window->isVisible());
+        QVERIFY(ask(mail.sliced(60)));
+        QTRY_VERIFY(window->isVisible());
+        QVERIFY(find(u"<b>Mail</b> wants to connect to mail.example.org"_s));
+        QVERIFY(find(u"Started from Files"_s));
+        QVERIFY(find(u"2 more waiting"_s));
+        QVERIFY(click(u"Allow"_s)); // too soon: it was for something else
+        QVERIFY(window->isVisible());
+        QVERIFY(click(u"Details"_s));
+        QTRY_VERIFY(find(u"192.0.2.7, port 993 (TCP)"_s));
+        QVERIFY(find(u"42, as administrator"_s));
+        QTRY_VERIFY(find(u"Allow"_s)->isEnabled());
+        shot(window, u"connection"_s);
+        QVERIFY(click(u"Allow"_s));
+        QCOMPARE(answered(), (QJsonObject{{u"id"_s, 7}, {u"answer"_s, u"allow"_s}, {u"scope"_s, u"program"_s}, {u"duration"_s, u"always"_s}}));
+        QVERIFY(!window->isVisible());
+
+        // Of what connects on behalf of others, only what it asks for.
+        QVERIFY(ask(question(8, 0, u"curl"_s,
+                             {{u"path"_s, u"/usr/bin/curl"_s}, {u"command"_s, u"curl -s https://example.org"_s}, {u"errands"_s, true},
+                              {u"host"_s, u"example.org"_s}, {u"address"_s, u"192.0.2.8"_s}, {u"port"_s, 53}, {u"protocol"_s, u"udp"_s}})));
+        QTRY_VERIFY(find(u"curl wants to connect to example.org"_s));
+        QVERIFY(find(u"curl -s https://example.org"_s));
+        QVERIFY(!find(u"192.0.2.7, port 993 (TCP)"_s));
+        // The longest text does not push the rest out.
+        QTRY_VERIFY([&] {
+            const QQuickItem *button = find(u"Allow"_s);
+            return button->mapToScene(QPointF(button->width(), 0)).x() < window->width() - 14;
+        }());
+        QTRY_VERIFY(find(u"Block"_s)->isEnabled());
+        shot(window, u"connection-errand"_s);
+        // It comes back when the screens change, without an answer.
+        QSignalSpy visible(window, &QWindow::visibleChanged);
+        Q_EMIT qGuiApp->screenAdded(window->screen());
+        QTRY_COMPARE(visible.size(), 2);
+        QVERIFY(window->isVisible());
+        QVERIFY(!find(u"Block"_s)->isEnabled());
+        QTRY_VERIFY(find(u"Block"_s)->isEnabled());
+        QVERIFY(click(u"Block"_s));
+        QCOMPARE(answered(), (QJsonObject{{u"id"_s, 8}, {u"answer"_s, u"block"_s}, {u"scope"_s, u"address"_s}, {u"duration"_s, u"always"_s}}));
+
+        // Closing it is not an answer for ever.
+        QVERIFY(ask(question(9, 0, {}, {{u"path"_s, QString()}, {u"host"_s, QString()}, {u"address"_s, u"192.0.2.9"_s}, {u"port"_s, 80}})));
+        QTRY_VERIFY(find(u"An unknown program wants to connect to 192.0.2.9"_s));
+        QVERIFY(ask(question(10, 0, u"KDE Connect"_s, {{u"path"_s, u"/usr/bin/kdeconnectd"_s}, {u"address"_s, u"224.0.0.251"_s}, {u"nearby"_s, true}})));
+        QTRY_VERIFY(find(u"KDE Connect wants to find devices on your network"_s));
+        window->close();
+        QCOMPARE(answered(), (QJsonObject{{u"id"_s, 10}, {u"answer"_s, u"later"_s}}));
+
+        QSignalSpy ended(&prompt, &ConnectionPrompt::ended);
+        ::close(input[1]);
+        QTRY_COMPARE(ended.size(), 1);
+        ::close(input[0]);
+        ::close(output[0]);
+        ::close(output[1]);
     }
 
     void activity()

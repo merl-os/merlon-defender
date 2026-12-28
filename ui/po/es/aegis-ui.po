@@ -28,6 +28,14 @@ msgid "Apply…"
 msgstr "Aplicar…"
 
 msgctxt "@action:button"
+msgid "Back"
+msgstr "Atrás"
+
+msgctxt "@action:button"
+msgid "Block"
+msgstr "Bloquear"
+
+msgctxt "@action:button"
 msgid "Change"
 msgstr "Cambiar"
 
@@ -50,6 +58,14 @@ msgstr "Buscar ahora"
 msgctxt "@action:button"
 msgid "Check…"
 msgstr "Comprobar…"
+
+msgctxt "@action:button"
+msgid "Choose step by step…"
+msgstr "Elegir paso a paso…"
+
+msgctxt "@action:button"
+msgid "Choose the file…"
+msgstr "Elegir el archivo…"
 
 msgctxt "@action:button"
 msgid "Clear"
@@ -120,6 +136,10 @@ msgid "End process…"
 msgstr "Finalizar proceso…"
 
 msgctxt "@action:button"
+msgid "Finish"
+msgstr "Terminar"
+
+msgctxt "@action:button"
 msgid "Finish…"
 msgstr "Terminar…"
 
@@ -150,6 +170,14 @@ msgstr "Crear…"
 msgctxt "@action:button"
 msgid "New vault…"
 msgstr "Nueva bóveda…"
+
+msgctxt "@action:button"
+msgid "Next"
+msgstr "Siguiente"
+
+msgctxt "@action:button"
+msgid "Not now"
+msgstr "Ahora no"
 
 msgctxt "@action:button"
 msgid "Open"
@@ -186,6 +214,10 @@ msgstr "Salir y cerrar"
 msgctxt "@action:button"
 msgid "Quit and close…"
 msgstr "Salir y cerrar…"
+
+msgctxt "@action:button"
+msgid "Read them"
+msgstr "Leerlas"
 
 msgctxt "@action:button"
 msgid "Recommend again"
@@ -318,6 +350,10 @@ msgstr "Repetir"
 msgctxt "@action:button"
 msgid "Test the detection…"
 msgstr "Probar la detección…"
+
+msgctxt "@action:button"
+msgid "Try again"
+msgstr "Reintentar"
 
 msgctxt "@action:button"
 msgid "Turn off"
@@ -474,12 +510,6 @@ msgstr[0] "%1 revocación"
 msgstr[1] "%1 revocaciones"
 
 msgctxt "@info"
-msgid "%1 rule. Its conditions are changed in the window of the firewall"
-msgid_plural "%1 rules. Their conditions are changed in the window of the firewall"
-msgstr[0] "%1 regla. Sus condiciones se cambian en la ventana del cortafuegos"
-msgstr[1] "%1 reglas. Sus condiciones se cambian en la ventana del cortafuegos"
-
-msgctxt "@info"
 msgid "%1 service"
 msgid_plural "%1 services"
 msgstr[0] "%1 servicio"
@@ -566,6 +596,10 @@ msgid "Both modules are loaded."
 msgstr "Los dos módulos están cargados."
 
 msgctxt "@info"
+msgid "Both only watch: they do not block or close anything. What they see does not leave this computer."
+msgstr "Los dos solo vigilan: no bloquean ni cierran nada. Lo que ven no sale de este equipo."
+
+msgctxt "@info"
 msgid "Check the paths before going on. With a wrong one, the browser itself can be closed, and what you were doing in it is lost."
 msgstr "Comprueba las rutas antes de continuar. Con una equivocada puede cerrarse el propio navegador y perderse lo que estuvieras haciendo en él."
 
@@ -634,8 +668,16 @@ msgid "Every key in it is tried."
 msgstr "Se prueban todas las claves que contiene."
 
 msgctxt "@info"
+msgid "Everything is left as it is. You can choose something at any time in Security."
+msgstr "Todo se queda como está. Puedes elegir algo en cualquier momento en Seguridad."
+
+msgctxt "@info"
 msgid "For example, that of your bank or of a game server"
 msgstr "Por ejemplo, la de tu banco o la de un servidor de juegos"
+
+msgctxt "@info"
+msgid "Free and without giving your data, with WireGuard. It does not let you choose the country."
+msgstr "Gratis y sin dar tus datos, con WireGuard. No permite elegir el país."
 
 msgctxt "@info"
 msgid "How the vaults are is not known"
@@ -648,6 +690,106 @@ msgstr "Si lo activas, también se conecta ahora"
 msgctxt "@info"
 msgid "If you turn it on, the firewall also starts now"
 msgstr "Si lo activas, el cortafuegos también se inicia ahora"
+
+msgctxt "@info"
+msgid "It encrypts everything that leaves your computer, so that your network and your provider do not see it. Whoever gives you the VPN takes their place: choose one that you trust."
+msgstr "Cifra todo lo que sale de tu equipo, para que no lo vean ni tu red ni tu operador. Quien te da la VPN ocupa su lugar: elige una de confianza."
+
+msgctxt "@info"
+msgid "It is not available: the program that registers this computer in it, wgcf, is not installed."
+msgstr "No está disponible: falta wgcf, el programa que registra este equipo."
+
+msgctxt "@info"
+msgid "Some protections could not be turned on"
+msgstr "Algunas protecciones no se han podido activar"
+
+msgctxt "@info"
+msgid "Step %1 of %2"
+msgstr "Paso %1 de %2"
+
+msgctxt "@info"
+msgid "That of your network, without encryption."
+msgstr "El de tu red, sin cifrar."
+
+msgctxt "@info"
+msgid "The DNS is already encrypted, without a filter."
+msgstr "El DNS ya va cifrado, sin filtro."
+
+msgctxt "@info"
+msgid "The DNS turns the name of each website into its address. Without encryption, your network sees which ones you visit."
+msgstr "El DNS convierte el nombre de cada web en su dirección. Sin cifrar, tu red ve cuáles visitas."
+
+msgctxt "@info"
+msgid "The VPN is already on."
+msgstr "La VPN ya está activada."
+
+msgctxt "@info"
+msgid "The computer is registered with wgcf, an independent program that Cloudflare does not support."
+msgstr "El equipo se registra con wgcf, un programa independiente que Cloudflare no respalda."
+
+msgctxt "@info"
+msgid "The file has commands, such as those of a kill switch. They are not used, because they would run as administrator."
+msgstr "El archivo lleva comandos, como los de un corte de seguridad (kill switch). No se usan, porque se ejecutarían como administrador."
+
+msgctxt "@info"
+msgid "The filter of this computer is already in use."
+msgstr "El filtro de este equipo ya está en uso."
+
+msgctxt "@info"
+msgid "The names are looked up in Quad9, which refuses the dangerous sites. Advertisements are not blocked, and nothing is downloaded."
+msgstr "Los nombres se consultan a Quad9, que rechaza los sitios peligrosos. No se bloquean los anuncios ni se descarga nada."
+
+msgctxt "@info"
+msgid "The password of an administrator is asked for only once. You can change each thing later in Security."
+msgstr "La contraseña de administrador se pide una sola vez. Después puedes cambiar cada cosa en Seguridad."
+
+msgctxt "@info"
+msgid "The programs that are already open are watched after you sign in again."
+msgstr "Los programas que ya están abiertos se vigilarán cuando vuelvas a iniciar sesión."
+
+msgctxt "@info"
+msgid "What you have chosen is ready"
+msgstr "Lo que has elegido ya está listo"
+
+msgctxt "@info"
+msgid "This computer blocks advertisements, trackers and dangerous sites before they load, in all the applications. It downloads about 40 MB."
+msgstr "Este equipo bloquea anuncios, rastreadores y sitios peligrosos antes de que carguen, en todas las aplicaciones. Descarga unos 40 MB."
+
+msgctxt "@info"
+msgid "This file leaves IPv6 out: if your network has it, part of your connections will go outside the VPN."
+msgstr "Este archivo deja fuera IPv6: si tu red lo tiene, parte de tus conexiones irán fuera de la VPN."
+
+msgctxt "@info"
+msgid "Those that failed are as before. The others are already working."
+msgstr "Las que han fallado siguen como antes. Las demás ya funcionan."
+
+msgctxt "@info"
+msgid "Warns you when a program reads your keys or the data of your browser and it should not. It downloads about 100 MB."
+msgstr "Te avisa cuando un programa lee tus claves o los datos de tu navegador sin deber hacerlo. Descarga unos 100 MB."
+
+msgctxt "@info"
+msgid "With the WireGuard file (.conf) that your provider or your own server gives you."
+msgstr "Con el archivo de WireGuard (.conf) que te da tu proveedor o tu propio servidor."
+
+msgctxt "@info"
+msgid "Without Tetragon or auditd"
+msgstr "Sin Tetragon ni auditd"
+
+msgctxt "@info"
+msgid "Write the password in the window that has opened. After that it can take a few minutes, because some parts have to be downloaded, and the internet may be cut for a moment."
+msgstr "Escribe la contraseña en la ventana que se ha abierto. Después puede tardar unos minutos, porque hay que descargar algunas partes, e internet puede cortarse un momento."
+
+msgctxt "@info"
+msgid "Writes down who touches your keys and what opens with your session. It does not warn: an administrator looks at it after a problem."
+msgstr "Apunta quién toca tus claves y lo que se abre con tu sesión. No avisa: lo consulta un administrador después de un problema."
+
+msgctxt "@info"
+msgid "You can change each of them in Security, in its page."
+msgstr "Puedes cambiar cada una en Seguridad, en su página."
+
+msgctxt "@info"
+msgid "Your connections go out directly through your network."
+msgstr "Tus conexiones salen directamente por tu red."
 
 msgctxt "@info"
 msgid "incomplete information"
@@ -664,6 +806,10 @@ msgstr "Instala las reglas de Seguridad para registrar los accesos."
 msgctxt "@info"
 msgid "It asks you about each application that connects to something new"
 msgstr "Te pregunta por cada aplicación que se conecta a algo nuevo"
+
+msgctxt "@info"
+msgid "It asks you about each application that connects to something new, but not about the services of the system"
+msgstr "Te pregunta por cada aplicación que se conecta a algo nuevo, pero no por los servicios del sistema"
 
 msgctxt "@info"
 msgid "It can close applications without saving their changes."
@@ -774,10 +920,6 @@ msgstr "Solo un administrador puede comprobar sus reglas"
 msgctxt "@info"
 msgid "Its service is running, but it does not say whether it is filtering"
 msgstr "Su servicio está en marcha, pero no dice si está filtrando"
-
-msgctxt "@info"
-msgid "Its window is closed, so it does not ask: new connections get the default answer"
-msgstr "Su ventana está cerrada y no pregunta: las conexiones nuevas reciben la respuesta predeterminada"
 
 msgctxt "@info"
 msgid "Limits the files and services that each process can use."
@@ -1236,10 +1378,6 @@ msgid "The router or the provider can see every name that you look up, and nothi
 msgstr "El router o el proveedor pueden ver todos los nombres que consultas, y no se filtra nada"
 
 msgctxt "@info"
-msgid "The rules of the system (/etc/opensnitchd/system-fw.json) do not seem to let the VPN out. If the firewall denies by default, the VPN may not connect."
-msgstr "Las reglas del sistema (/etc/opensnitchd/system-fw.json) no parecen dejar salir a la VPN. Si el cortafuegos bloquea de forma predeterminada, es posible que la VPN no se conecte."
-
-msgctxt "@info"
 msgid "The sensor is active, but it has not created its log yet."
 msgstr "El sensor está activo, pero aún no ha creado su registro."
 
@@ -1388,10 +1526,6 @@ msgid "Watches the checks, the vaults and the programs all the time"
 msgstr "Vigila las comprobaciones, las bóvedas y los programas en todo momento"
 
 msgctxt "@info"
-msgid "What is done with a connection that has no rule when the window is closed or nobody answers"
-msgstr "Qué se hace con una conexión sin regla cuando la ventana está cerrada o nadie contesta"
-
-msgctxt "@info"
 msgid "What is left out connects directly, for example because it does not work with a VPN. The local network is always out. An application that is open has to be opened again."
 msgstr "Lo que dejas fuera se conecta directamente, por ejemplo porque no funciona con una VPN. La red local siempre está fuera. Si una aplicación está abierta, hay que volver a abrirla."
 
@@ -1536,6 +1670,10 @@ msgid "%2 of %1 application encrypted"
 msgid_plural "%2 of %1 applications encrypted"
 msgstr[0] "%2 de %1 aplicación cifrada"
 msgstr[1] "%2 de %1 aplicaciones cifradas"
+
+msgctxt "@info %1 is the address of a server"
+msgid "Server: %1"
+msgstr "Servidor: %1"
 
 msgctxt "@info %2 is a time, with its date if it was not today"
 msgid "%1 time, the last one: %2"
@@ -1706,6 +1844,10 @@ msgid "Allowed now"
 msgstr "Ya permitido"
 
 msgctxt "@info status"
+msgid "Already on"
+msgstr "Ya activado"
+
+msgctxt "@info status"
 msgid "Blocked"
 msgstr "Bloqueado"
 
@@ -1716,6 +1858,10 @@ msgstr "Con cambios"
 msgctxt "@info status"
 msgid "Empty"
 msgstr "Vacía"
+
+msgctxt "@info status"
+msgid "It failed"
+msgstr "Ha fallado"
 
 msgctxt "@info status"
 msgid "It leaks"
@@ -1768,6 +1914,10 @@ msgstr "Por la VPN"
 msgctxt "@info status"
 msgid "To review"
 msgstr "Por revisar"
+
+msgctxt "@info status of a protection"
+msgid "On"
+msgstr "Activada"
 
 msgctxt "@info status of a rule"
 msgid "Allows"
@@ -1949,6 +2099,10 @@ msgctxt "@info status of Secure Boot"
 msgid "To review"
 msgstr "Por revisar"
 
+msgctxt "@info status of an option"
+msgid "Recommended"
+msgstr "Recomendada"
+
 msgctxt "@info status of the wallet"
 msgid "Not set up"
 msgstr "Sin configurar"
@@ -2042,8 +2196,8 @@ msgid "Notice to show, by its time in microseconds"
 msgstr "Aviso que mostrar, por su hora en microsegundos"
 
 msgctxt "@info:shell"
-msgid "Page to open: home, activity, edr, vaults, connections, dns, vpn, opensnitch, system, services, firmware or plan"
-msgstr "Página que abrir: home, activity, edr, vaults, connections, dns, vpn, opensnitch, system, services, firmware o plan"
+msgid "Page to open: home, activity, edr, vaults, connections, dns, vpn, opensnitch, system, services, firmware, plan or setup"
+msgstr "Página que abrir: home, activity, edr, vaults, connections, dns, vpn, opensnitch, system, services, firmware, plan o setup"
 
 msgctxt "@info:shell"
 msgid "Save a picture of the window to a file and quit"
@@ -2094,10 +2248,6 @@ msgid "Allow it"
 msgstr "Permitirla"
 
 msgctxt "@item:inlistbox"
-msgid "Always"
-msgstr "Siempre"
-
-msgctxt "@item:inlistbox"
 msgid "Another one…"
 msgstr "Otro…"
 
@@ -2138,10 +2288,6 @@ msgid "Only errors"
 msgstr "Solo errores"
 
 msgctxt "@item:inlistbox"
-msgid "Only that time"
-msgstr "Solo esa vez"
-
-msgctxt "@item:inlistbox"
 msgid "Only TLS (DoT, port 853)"
 msgstr "Solo TLS (DoT, puerto 853)"
 
@@ -2164,10 +2310,6 @@ msgstr "El filtro de este equipo"
 msgctxt "@item:inlistbox"
 msgid "The system, encrypted"
 msgstr "El sistema, cifrado"
-
-msgctxt "@item:inlistbox"
-msgid "Until it restarts"
-msgstr "Hasta que se reinicie"
 
 msgctxt "@item:inlistbox"
 msgid "Warnings"
@@ -2204,6 +2346,10 @@ msgstr "Todos los archivos (%1)"
 msgctxt "@item:inlistbox kind of file"
 msgid "Copies of the wallet (%1)"
 msgstr "Copias de la cartera (%1)"
+
+msgctxt "@item:inlistbox kind of file"
+msgid "WireGuard files (%1)"
+msgstr "Archivos de WireGuard (%1)"
 
 msgctxt "@item:inlistbox shield"
 msgid "Protect"
@@ -2398,10 +2544,6 @@ msgid "Packet filter"
 msgstr "Filtro de paquetes"
 
 msgctxt "@label:listbox"
-msgid "Remember that answer"
-msgstr "Recordar esa respuesta"
-
-msgctxt "@label:listbox"
 msgid "Second server"
 msgstr "Segundo servidor"
 
@@ -2474,8 +2616,16 @@ msgid "Hide the names in the log"
 msgstr "Ocultar los nombres en el registro"
 
 msgctxt "@option:check"
+msgid "I accept the terms of Cloudflare"
+msgstr "Acepto las condiciones de Cloudflare"
+
+msgctxt "@option:check"
 msgid "Let through what it has no time to look at"
 msgstr "Dejar pasar lo que no da tiempo a mirar"
+
+msgctxt "@option:check"
+msgid "Log of the system, with auditd"
+msgstr "Registro del sistema, con auditd"
 
 msgctxt "@option:check"
 msgid "Look at the open connections when it starts"
@@ -2484,6 +2634,10 @@ msgstr "Revisar las conexiones abiertas al iniciarse"
 msgctxt "@option:check"
 msgid "Malware and fraud"
 msgstr "Malware y fraudes"
+
+msgctxt "@option:check"
+msgid "Suspicious accesses, with Tetragon"
+msgstr "Accesos sospechosos, con Tetragon"
 
 msgctxt "@option:check"
 msgid "Turn on when the computer starts"
@@ -2521,6 +2675,30 @@ msgctxt "@option:check detection"
 msgid "Password wallet"
 msgstr "Cartera de contraseñas"
 
+msgctxt "@option:radio"
+msgid "Cloudflare WARP"
+msgstr "Cloudflare WARP"
+
+msgctxt "@option:radio"
+msgid "Encrypted and with a filter"
+msgstr "Cifrado y con filtro"
+
+msgctxt "@option:radio"
+msgid "Leave it as it is"
+msgstr "Dejarlo como está"
+
+msgctxt "@option:radio"
+msgid "Only encrypted"
+msgstr "Solo cifrado"
+
+msgctxt "@option:radio"
+msgid "The one that I already have"
+msgstr "La que ya tengo"
+
+msgctxt "@option:radio"
+msgid "Without a VPN"
+msgstr "Sin VPN"
+
 msgctxt "@title"
 msgid "Activity log (auditd)"
 msgstr "Registro de actividad (auditd)"
@@ -2552,6 +2730,10 @@ msgstr "Cookies, contraseñas y sesiones"
 msgctxt "@title"
 msgid "Data of the application"
 msgstr "Datos de la aplicación"
+
+msgctxt "@title"
+msgid "Do you want to use a VPN?"
+msgstr "¿Quieres usar una VPN?"
 
 msgctxt "@title"
 msgid "Encrypting it is recommended"
@@ -2598,6 +2780,18 @@ msgid "Make a copy"
 msgstr "Crear una copia"
 
 msgctxt "@title"
+msgid "Nothing can be changed yet"
+msgstr "Todavía no se puede cambiar nada"
+
+msgctxt "@title"
+msgid "Nothing has been changed"
+msgstr "No se ha cambiado nada"
+
+msgctxt "@title"
+msgid "Nothing is going to change"
+msgstr "No va a cambiar nada"
+
+msgctxt "@title"
 msgid "Only the connections that are open now are seen"
 msgstr "Solo se ven las conexiones que están abiertas ahora"
 
@@ -2622,6 +2816,10 @@ msgid "Process monitoring"
 msgstr "Vigilancia de procesos"
 
 msgctxt "@title"
+msgid "Protect this computer"
+msgstr "Protege este equipo"
+
+msgctxt "@title"
 msgid "Recover the keys"
 msgstr "Recuperar las claves"
 
@@ -2642,6 +2840,10 @@ msgid "Server"
 msgstr "Servidor"
 
 msgctxt "@title"
+msgid "Setting up the protections…"
+msgstr "Activando las protecciones…"
+
+msgctxt "@title"
 msgid "Settings of the board"
 msgstr "Configuración de la placa"
 
@@ -2654,12 +2856,12 @@ msgid "The names of the domains are hidden"
 msgstr "Los nombres de los dominios están ocultos"
 
 msgctxt "@title"
-msgid "The VPN can be blocked"
-msgstr "La VPN puede quedar bloqueada"
-
-msgctxt "@title"
 msgid "There are no DNS queries in the log"
 msgstr "No hay consultas DNS en el registro"
+
+msgctxt "@title"
+msgid "This is what you have chosen"
+msgstr "Esto es lo que has elegido"
 
 msgctxt "@title"
 msgid "Unlock it with the desktop"
@@ -2674,8 +2876,16 @@ msgid "Wallet"
 msgstr "Cartera"
 
 msgctxt "@title"
+msgid "What do you want to watch?"
+msgstr "¿Qué quieres vigilar?"
+
+msgctxt "@title"
 msgid "What is right"
 msgstr "Lo que está bien"
+
+msgctxt "@title"
+msgid "Which DNS do you want to use?"
+msgstr "¿Qué DNS quieres usar?"
 
 msgctxt "@title"
 msgid "Your own lists"
@@ -2956,6 +3166,10 @@ msgid "Choose the copy"
 msgstr "Elegir la copia"
 
 msgctxt "@title:window"
+msgid "Choose the file of your VPN"
+msgstr "Elige el archivo de tu VPN"
+
+msgctxt "@title:window"
 msgid "Close the vault to change who can read it?"
 msgstr "¿Cerrar la bóveda para cambiar quién puede leerla?"
 
@@ -3060,8 +3274,30 @@ msgid "Dismiss %1"
 msgstr "Descartar %1"
 
 msgctxt "@info"
+msgid "%1 rule"
+msgid_plural "%1 rules"
+msgstr[0] "%1 regla"
+msgstr[1] "%1 reglas"
+
+msgctxt "@info"
+msgid "An unknown program"
+msgstr "Un programa desconocido"
+
+msgctxt "@info"
+msgid "It is not known which program it is"
+msgstr "No se sabe qué programa es"
+
+msgctxt "@info"
+msgid "It is open. If you quit it, Security asks from then on"
+msgstr "Está abierto. Si sales de él, a partir de entonces pregunta Seguridad"
+
+msgctxt "@info"
 msgid "Nothing pending. What you dismiss stays in the history."
 msgstr "No hay nada pendiente. Lo que descartas queda en el historial."
+
+msgctxt "@info"
+msgid "Other programs use it to connect: allow only what you know"
+msgstr "Otros programas lo usan para conectarse: permite solo lo que conozcas"
 
 msgctxt "@info"
 msgid "The alerts could not be dismissed"
@@ -3075,9 +3311,139 @@ msgctxt "@info"
 msgid "The history is empty"
 msgstr "El historial está vacío"
 
+msgctxt "@info"
+msgid "The monitor of Security is not answering, so nobody asks: new connections get the default answer"
+msgstr "El vigilante de Seguridad no responde, así que nadie pregunta: las conexiones nuevas reciben la respuesta predeterminada"
+
+msgctxt "@info"
+msgid "The system did not install it: it is in a folder of yours"
+msgstr "No lo ha instalado el sistema: está en una carpeta tuya"
+
+msgctxt "@info"
+msgid "What is done with a connection that has no rule when nobody answers"
+msgstr "Qué se hace con una conexión que no tiene regla cuando nadie responde"
+
+msgctxt "@info %1 is a name, an address or a network"
+msgid "Only to %1"
+msgstr "Solo a %1"
+
+msgctxt "@info %1 is an address, %2 a port and %3 a protocol"
+msgid "%1, port %2 (%3)"
+msgstr "%1, puerto %2 (%3)"
+
+msgctxt "@info %1 is an application or a service"
+msgid "Started from %1"
+msgstr "Abierto desde %1"
+
+msgctxt "@info %1 is the number of a process"
+msgid "%1, as administrator"
+msgstr "%1, como administrador"
+
+msgctxt "@info of a rule"
+msgid "not in use"
+msgstr "sin usar"
+
+msgctxt "@info of a rule"
+msgid "Service of the system"
+msgstr "Servicio del sistema"
+
+msgctxt "@info of a rule"
+msgid "with other conditions"
+msgstr "con otras condiciones"
+
+msgctxt "@info questions"
+msgid "%1 more waiting"
+msgid_plural "%1 more waiting"
+msgstr[0] "%1 más en espera"
+msgstr[1] "%1 más en espera"
+
+msgctxt "@info where a program can connect"
+msgid "Anywhere"
+msgstr "A cualquier sitio"
+
+msgctxt "@info:shell"
+msgid "Ask about the connections of the firewall, for the monitor that opens it"
+msgstr "Preguntar por las conexiones del cortafuegos, para el vigilante que lo abre"
+
+msgctxt "@info:tooltip"
+msgid "Allows it for five minutes and then asks again"
+msgstr "Lo permite durante cinco minutos y después vuelve a preguntar"
+
+msgctxt "@info:tooltip"
+msgid "Blocks it for five minutes and then asks again"
+msgstr "Lo bloquea durante cinco minutos y después vuelve a preguntar"
+
 msgctxt "@info:tooltip"
 msgid "Dismiss: it stays in the history"
 msgstr "Descartar: queda en el historial"
+
+msgctxt "@item:inlistbox %1 is a name or an address"
+msgid "Only %1"
+msgstr "Solo a %1"
+
+msgctxt "@item:inlistbox until when"
+msgid "Always"
+msgstr "Siempre"
+
+msgctxt "@item:inlistbox until when"
+msgid "For an hour"
+msgstr "Durante una hora"
+
+msgctxt "@item:inlistbox until when"
+msgid "Only this time"
+msgstr "Solo esta vez"
+
+msgctxt "@item:inlistbox until when"
+msgid "Until the firewall restarts"
+msgstr "Hasta que se reinicie el cortafuegos"
+
+msgctxt "@item:inlistbox where a program can connect"
+msgid "Anywhere it wants"
+msgstr "A donde quiera"
+
+msgctxt "@label"
+msgid "Address"
+msgstr "Dirección"
+
+msgctxt "@label"
+msgid "Command"
+msgstr "Orden"
+
+msgctxt "@label"
+msgid "Process"
+msgstr "Proceso"
+
+msgctxt "@label"
+msgid "Program"
+msgstr "Programa"
+
+msgctxt "@label:listbox for how long"
+msgid "Until when"
+msgstr "Hasta cuándo"
+
+msgctxt "@label:listbox where a program can connect"
+msgid "Where"
+msgstr "A dónde"
+
+msgctxt "@title"
+msgid "OpenSnitch asks with its own window"
+msgstr "OpenSnitch pregunta con su propia ventana"
+
+msgctxt "@title %1 is a program and %2 a name or an address"
+msgid "%1 wants to connect to %2"
+msgstr "%1 quiere conectarse a %2"
+
+msgctxt "@title %1 is a program"
+msgid "%1 wants to find devices on your network"
+msgstr "%1 quiere buscar dispositivos en tu red"
+
+msgctxt "@title of a rule"
+msgid "Any program"
+msgstr "Cualquier programa"
+
+msgctxt "@title who asks"
+msgid "Security · Firewall"
+msgstr "Seguridad · Cortafuegos"
 
 msgctxt "@title:tab"
 msgid "History"
@@ -3090,3 +3456,51 @@ msgstr "Pendientes"
 msgctxt "@title:window"
 msgid "Clear the history?"
 msgstr "¿Borrar el historial?"
+
+msgctxt "@title:window"
+msgid "New connection"
+msgstr "Conexión nueva"
+
+msgctxt "@action:button"
+msgid "Choose"
+msgstr "Elegir"
+
+msgctxt "@info"
+msgid "Any program can connect to anything. The firewall for what comes from outside is another one, and stays as it is."
+msgstr "Cualquier programa se puede conectar a cualquier sitio. El cortafuegos de lo que llega de fuera es otro, y se queda como está."
+
+msgctxt "@info"
+msgid "From now on it asks about each new program."
+msgstr "A partir de ahora pregunta por cada programa nuevo."
+
+msgctxt "@info"
+msgid "It is not available: OpenSnitch, the program that does it, is not installed."
+msgstr "No está disponible: falta OpenSnitch, el programa que lo hace."
+
+msgctxt "@info"
+msgid "It lets everything through until you choose how to protect this computer"
+msgstr "Deja pasar todo hasta que elijas cómo proteger este equipo"
+
+msgctxt "@info"
+msgid "The firewall sees each program that connects to the internet, also those that do it without telling you."
+msgstr "El cortafuegos ve cada programa que se conecta a internet, también los que lo hacen sin avisarte."
+
+msgctxt "@info"
+msgid "The first time that one connects, a small window asks you whether to allow it. Without an answer, it is blocked. The first days it asks more, and never about the services of the system."
+msgstr "La primera vez que uno se conecta, una ventana pequeña te pregunta si lo permites. Si no respondes, se bloquea. Los primeros días pregunta más, y nunca por los servicios del sistema."
+
+msgctxt "@info status of a protection"
+msgid "Off"
+msgstr "Desactivada"
+
+msgctxt "@option:radio"
+msgid "Ask me about each program"
+msgstr "Preguntarme por cada programa"
+
+msgctxt "@option:radio"
+msgid "Without this firewall"
+msgstr "Sin este cortafuegos"
+
+msgctxt "@title"
+msgid "Do you want to decide which programs connect?"
+msgstr "¿Quieres decidir qué programas se conectan?"

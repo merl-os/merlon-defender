@@ -1,11 +1,12 @@
 use crate::output::{BOLD, DIM, RESET};
 use aegis_core::AegisEngine;
+use aegis_core::opensnitch_config::Asker;
 use clap::Subcommand;
 use std::process::ExitCode;
 
 #[derive(Subcommand)]
 pub(crate) enum OpenSnitchCommands {
-    /// Inspect OpenSnitch daemon, UI, general settings, WARP safety check, and rule counts
+    /// Inspect OpenSnitch daemon, who asks, general settings, WARP safety check, and rule counts
     Status {
         /// Output raw JSON
         #[arg(long)]
@@ -90,10 +91,10 @@ pub(super) fn opensnitch(engine: &AegisEngine, action: OpenSnitchCommands) -> Ex
             } else {
                 "\x1b[31m[STOPPED]\x1b[0m"
             };
-            let ui_badge = if st.ui_running {
-                "\x1b[32mrunning\x1b[0m"
-            } else {
-                "\x1b[33mnot running\x1b[0m"
+            let asked_by = match st.asked_by {
+                Some(Asker::Security) => "\x1b[32mSecurity\x1b[0m",
+                Some(Asker::OpenSnitch) => "\x1b[32mthe window of OpenSnitch\x1b[0m",
+                None => "\x1b[33mnobody asks\x1b[0m",
             };
             let boot_badge = if st.enabled_at_boot {
                 "\x1b[32menabled\x1b[0m"
@@ -101,14 +102,14 @@ pub(super) fn opensnitch(engine: &AegisEngine, action: OpenSnitchCommands) -> Ex
                 "\x1b[90mdisabled\x1b[0m"
             };
             let warp_badge = if st.warp_exclusion_ok {
-                "\x1b[32mOK (tunnel excluded)\x1b[0m"
+                "\x1b[32mOK (no VPN, or excluded)\x1b[0m"
             } else {
                 "\x1b[33mmissing exclusion\x1b[0m"
             };
             println!("{BOLD}Aegis OpenSnitch Outbound App Firewall:{RESET}");
             println!("  Daemon:            {daemon_badge} ({})", st.service_unit);
             println!("  Auto-start:        {boot_badge}");
-            println!("  Desktop UI:        {ui_badge}");
+            println!("  Asked by:          {asked_by}");
             println!(
                 "  Default action:    {BOLD}{}{RESET}",
                 st.settings.default_action.label()
@@ -130,7 +131,7 @@ pub(super) fn opensnitch(engine: &AegisEngine, action: OpenSnitchCommands) -> Ex
                 st.settings.flush_conns_on_start
             );
             println!("  Log level:         {}", st.settings.log_level.label());
-            println!("  WARP safety rule:  {warp_badge}");
+            println!("  VPN safety rule:   {warp_badge}");
             println!(
                 "  Saved rules:       {} total ({} allow/system · {} deny)",
                 st.rules.len(),

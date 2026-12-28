@@ -2,7 +2,7 @@ use crate::dns_config::{
     DnsSettings, NM_BLOCKY_DNS_CONF, render_blocky_config, render_resolved_dropin,
 };
 use crate::{l10n::tr, trf};
-const BLOCKY_IMAGE: &str = "ghcr.io/0xerr0r/blocky@sha256:04a5467be7b950b04e0070a50bf6d5e8b701f60ca58dc5753f514390dc884092";
+pub(crate) const BLOCKY_IMAGE: &str = "ghcr.io/0xerr0r/blocky@sha256:04a5467be7b950b04e0070a50bf6d5e8b701f60ca58dc5753f514390dc884092";
 
 use super::files::{write_if_missing, write_managed};
 use super::firewall::physical_interfaces;
@@ -102,11 +102,7 @@ pub(super) fn step_blocky(
         let _ = env.run_privileged("systemctl", &["restart", "NetworkManager.service"], false);
 
         // Revert stale per-link DHCP DNS servers from systemd-resolved
-        let mut ifaces = physical_interfaces(env);
-        if ifaces.is_empty() {
-            ifaces.push("enp7s0".into());
-        }
-        for iface in ifaces {
+        for iface in physical_interfaces(env) {
             let _ = env.run_privileged("resolvectl", &["revert", &iface], false);
         }
         let _ = env.run_privileged(
@@ -144,7 +140,8 @@ fn preserved(changed: bool) -> ExecutedStep {
     }
 }
 
-fn render_blocky_quadlet(
+/// With the time zone of the computer it would not start in one that has none yet.
+pub(crate) fn render_blocky_quadlet(
     use_selinux_z: bool,
     dns: std::net::SocketAddrV4,
     api: std::net::SocketAddrV4,
@@ -162,13 +159,13 @@ Before=nss-lookup.target
 [Container]
 Image={BLOCKY_IMAGE}
 ContainerName=blocky
-Timezone=local
 DNS=9.9.9.9
 PublishPort={dns}:{dns_port}/udp
 PublishPort={dns}:{dns_port}/tcp
 PublishPort={api}:{api_port}/tcp
 Volume=/etc/blocky/config.yml:/app/config.yml{label}
 Volume=/etc/blocky/allowlist.txt:/app/allowlist.txt{label}
+Volume=blocky-lists:/app/cache
 ReadOnly=true
 Tmpfs=/tmp:rw,noexec,nosuid,size=64m
 NoNewPrivileges=true

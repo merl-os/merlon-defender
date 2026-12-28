@@ -18,7 +18,7 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-IMAGE_NAME="localhost/aegis-devcontainer:f45-qt"
+IMAGE_NAME="localhost/aegis-devcontainer:f45-qt-layershell"
 CARGO_VOL="aegis-qt-cargo-cache"
 
 CMD="${1:-help}"

@@ -1,9 +1,9 @@
 use aegis_core::config::AegisConfig;
 use aegis_core::env::SystemEnv;
 use aegis_core::opensnitch_config::{
-    OPENSNITCH_CONFIG_PATH, OPENSNITCH_RULES_DIR, OPENSNITCH_SYSTEM_FW_PATH, OpenSnitchAction,
-    OpenSnitchDuration, OpenSnitchFirewallBackend, OpenSnitchLogLevel, OpenSnitchSettings,
-    ProcMonitorMethod, RuleKind, apply_opensnitch_settings_with_env,
+    Asker, OPENSNITCH_CONFIG_PATH, OPENSNITCH_RULES_DIR, OPENSNITCH_SYSTEM_FW_PATH,
+    OpenSnitchAction, OpenSnitchDuration, OpenSnitchFirewallBackend, OpenSnitchLogLevel,
+    OpenSnitchSettings, ProcMonitorMethod, RuleKind, apply_opensnitch_settings_with_env,
     control_opensnitch_service_with_env, delete_opensnitch_rule_with_env,
     inspect_opensnitch_state_with_env, merge_opensnitch_config, parse_opensnitch_settings,
     validate_rule_filename,
@@ -65,8 +65,8 @@ impl SystemEnv for MockOpenSnitchEnv {
         1000
     }
 
-    fn env_var(&self, _key: &str) -> Option<String> {
-        None
+    fn env_var(&self, key: &str) -> Option<String> {
+        (key == "XDG_RUNTIME_DIR").then(|| "/run/user/1000".into())
     }
 
     fn command_exists(&self, _program: &str) -> bool {
@@ -270,7 +270,7 @@ fn apply_inspect_and_delete_rule_full_roundtrip() {
     let st = inspect_opensnitch_state_with_env(&cfg, &env);
     assert!(st.daemon_active);
     assert!(st.enabled_at_boot);
-    assert!(st.ui_running);
+    assert_eq!(st.asked_by, Some(Asker::OpenSnitch));
     assert!(st.config_present);
     assert!(st.warp_exclusion_ok);
     assert_eq!(st.settings, target);
@@ -286,4 +286,55 @@ fn apply_inspect_and_delete_rule_full_roundtrip() {
     let st2 = inspect_opensnitch_state_with_env(&cfg, &env);
     assert_eq!(st2.rules.len(), 2);
     assert_eq!(st2.deny_rule_count(), 0);
+}
+
+#[test]
+fn when_security_asks_the_rules_say_what_they_do() {
+    let env = MockOpenSnitchEnv::new("asked-by-security");
+    env.ui_running.store(false, Ordering::Relaxed);
+    let write = |path: &str, text: &str| env.write_file(Path::new(path), text, 0o600).unwrap();
+    for name in ["000-allow-localhost", "mine", "unknown"] {
+        write(&format!("{OPENSNITCH_RULES_DIR}/{name}.json"), "{}");
+    }
+    let rule = |name: &str, path: &str| {
+        serde_json::json!({"name": name, "enabled": true, "action": "deny", "duration": "always",
+            "path": path, "flatpak": null, "address": "example.org", "more": false})
+    };
+    let rules = [
+        rule("000-allow-localhost", ""),
+        rule("mine", "/usr/bin/curl"),
+        rule("removed", "/usr/bin/wget"),
+    ];
+    let attended = serde_json::json!({"monitor": 4242, "rules": rules}).to_string();
+    write("/run/user/1000/aegis/firewall.json", &attended);
+    let inspect = || inspect_opensnitch_state_with_env(&AegisConfig::default(), &env);
+
+    // The process has ended, or it is another one that has its number now.
+    assert_eq!(inspect().asked_by, None);
+    write("/proc/4242/comm", "bash\n");
+    assert_eq!(inspect().asked_by, None);
+    assert!(inspect().rules.iter().all(|rule| rule.rule.is_none()));
+
+    write("/proc/4242/comm", "aegis-watchd\n");
+    let state = inspect();
+    assert_eq!(state.asked_by, Some(Asker::Security));
+    let told: Vec<_> = state
+        .rules
+        .iter()
+        .map(|rule| {
+            (
+                rule.kind,
+                rule.rule.as_ref().and_then(|r| r.path.as_deref()),
+            )
+        })
+        .collect();
+    let expected = [
+        (RuleKind::System, Some("")),
+        (RuleKind::Deny, Some("/usr/bin/curl")),
+        (RuleKind::Allow, None),
+    ];
+    assert_eq!(told, expected);
+
+    env.ui_running.store(true, Ordering::Relaxed);
+    assert_eq!(inspect().asked_by, Some(Asker::OpenSnitch));
 }

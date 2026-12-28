@@ -19,6 +19,25 @@ fn render_sin_warp_script(slice_name: &str) -> String {
     )
 }
 
+/// Creates the slice of what goes out without the VPN. It has to be there before the tunnel
+/// starts: its rules name the control group of the slice.
+pub(crate) fn ensure_bypass_slice(cfg: &AegisConfig, env: &dyn SystemEnv) -> anyhow::Result<()> {
+    let slice_file = vpnbypass_slice_path(&env.home_dir(), cfg);
+    if !env.path_exists(&slice_file) {
+        env.write_file(
+            &slice_file,
+            &render_vpnbypass_slice(&cfg.bypass_slice),
+            0o644,
+        )?;
+    }
+    let _ = env.run_cmd("systemctl", &["--user", "daemon-reload"]);
+    let _ = env.run_cmd(
+        "systemctl",
+        &["--user", "enable", "--now", &cfg.bypass_slice],
+    );
+    Ok(())
+}
+
 /// Adds or removes a Flatpak application from the VPN bypass slice (`vpnbypass.slice`).
 /// Runs completely in user space — NO root password needed!
 pub fn set_flatpak_vpn_bypass(app_id: &str, bypass: bool, cfg: &AegisConfig) -> ActionOutcome {

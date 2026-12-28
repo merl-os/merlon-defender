@@ -39,15 +39,15 @@ Requires:       %{name}-admin = %{version}-%{release}
 Requires(post): systemd
 
 %description defaults
-Starts the Aegis watchdog in every account and ships its kernel hardening, Wi-Fi MAC address
-randomization and privacy defaults. Meant for distribution images.
+Starts the Aegis watchdog in every account, asks in its first session how to protect the computer,
+and ships its kernel hardening, Wi-Fi MAC address randomization and privacy defaults. Meant for distribution images.
 
 %install
 cp -a %{stage}/. %{buildroot}/
 %find_lang %{name}-ui
 
 %check
-desktop-file-validate %{buildroot}%{_datadir}/applications/*.desktop
+desktop-file-validate %{buildroot}%{_datadir}/applications/*.desktop %{buildroot}%{_sysconfdir}/xdg/autostart/*.desktop
 
 %post defaults
 systemctl --no-reload --global preset aegis-watchd.service || :
@@ -74,6 +74,7 @@ if [ $1 -eq 0 ]; then systemctl --no-reload --global disable aegis-watchd.servic
 
 %files defaults
 %license %{_datadir}/licenses/%{name}-defaults
+%config(noreplace) %{_sysconfdir}/xdg/autostart/io.aegis.Setup.desktop
 /usr/lib/systemd/user-preset/80-aegis.preset
 %config(noreplace) %{_sysconfdir}/sysctl.d/99-aegis-hardening.conf
 %config(noreplace) %{_sysconfdir}/NetworkManager/conf.d/99-aegis-mac-randomization.conf

@@ -53,6 +53,7 @@ pub fn inspect_vpn_state_with_env(cfg: &AegisConfig, env: &dyn SystemEnv) -> Vpn
     VpnLiveState {
         interface: cfg.warp_interface.clone(),
         service_unit,
+        tunnel: super::inspect_tunnel(env),
         active,
         enabled_at_boot,
         interface_up,

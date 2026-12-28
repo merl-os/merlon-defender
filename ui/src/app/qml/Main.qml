@@ -31,7 +31,8 @@ QQC2.ApplicationWindow {
     }
 
     width: 1100
-    height: 760
+    // The assistant opens with the session, before the taskbar, which would cover its buttons in a small screen.
+    height: Math.min(760, Screen.height * 0.8)
     minimumWidth: 480
     minimumHeight: 420
     title: i18nc("@title:window", "Security")
@@ -51,6 +52,7 @@ QQC2.ApplicationWindow {
 
     RowLayout {
         anchors.fill: parent
+        visible: window.page !== "setup"
         spacing: 0
 
         Sidebar {
@@ -93,6 +95,21 @@ QQC2.ApplicationWindow {
         }
     }
 
+    Loader {
+        id: setup
+        anchors.fill: parent
+        // It starts again each time that it is opened.
+        active: window.page === "setup"
+        source: "SetupPage.qml"
+
+        Connections {
+            target: setup.item
+            function onOpened(page) {
+                window.open(page);
+            }
+        }
+    }
+
     Kirigami.InlineMessage {
         id: notice
         anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 24 }
@@ -123,6 +140,7 @@ QQC2.ApplicationWindow {
         }
         Connections {
             target: Security
+            enabled: window.page !== "setup" // it tells them in its place
             function onMessage(text, failed) {
                 notice.show(text, failed ? Kirigami.MessageType.Error : Kirigami.MessageType.Positive, 0);
             }

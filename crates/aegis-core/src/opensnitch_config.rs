@@ -1,4 +1,5 @@
 mod actions;
+mod asking;
 mod config_json;
 mod inspect;
 mod settings;
@@ -8,7 +9,10 @@ pub use actions::{
     control_opensnitch_service_with_env, delete_opensnitch_rule, delete_opensnitch_rule_with_env,
     launch_opensnitch_ui,
 };
+pub(crate) use asking::is_waiting;
+pub use asking::{Asker, Attended, KnownRule, desktop_of_session, waits_for_setup, who_asks};
 pub use config_json::{merge_opensnitch_config, parse_opensnitch_settings};
+pub(crate) use inspect::vpn_server;
 pub use inspect::{
     detect_opensnitch_unit, inspect_opensnitch_state, inspect_opensnitch_state_with_env,
 };
@@ -35,16 +39,22 @@ pub struct OpenSnitchRuleSummary {
     pub filename: String,
     pub display_name: String,
     pub kind: RuleKind,
+    /// What it says, if Security is the one that asks.
+    pub rule: Option<KnownRule>,
 }
 
-/// Complete live snapshot of OpenSnitch daemon, UI, settings, and saved rules.
+/// Complete live snapshot of OpenSnitch daemon, who asks, settings, and saved rules.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OpenSnitchLiveState {
     pub service_unit: String,
     pub daemon_active: bool,
     pub enabled_at_boot: bool,
-    pub ui_running: bool,
+    /// Without anybody, new connections get the default action.
+    pub asked_by: Option<Asker>,
+    /// It will ask when the assistant of the first session ends.
+    pub waits_for_setup: bool,
     pub config_present: bool,
+    /// The rules of the system let the VPN out, or there is none.
     pub warp_exclusion_ok: bool,
     pub settings: OpenSnitchSettings,
     pub rules: Vec<OpenSnitchRuleSummary>,

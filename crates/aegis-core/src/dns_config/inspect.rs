@@ -1,3 +1,4 @@
+use super::filters::with_wildcards;
 use super::render::{BlockyMeta, META_PREFIX};
 use super::{
     BlockingRuntimeInfo, CuratedBlocklist, CuratedDnsProvider, CustomUpstream,
@@ -145,6 +146,12 @@ fn parse_protocol_from_blocky(yaml: &str) -> DnsProtocol {
     }
 }
 
+/// As it was written by whoever chose it. Earlier versions kept it without the wildcard.
+fn domain_of(entry: &str) -> String {
+    let entry = entry.strip_prefix("*.").unwrap_or(entry);
+    entry.trim_end_matches('.').to_ascii_lowercase()
+}
+
 fn parse_allowlist(raw: &str) -> Vec<String> {
     let mut out = Vec::new();
     for line in raw.lines() {
@@ -152,7 +159,7 @@ fn parse_allowlist(raw: &str) -> Vec<String> {
         if trimmed.is_empty() || trimmed.starts_with('#') {
             continue;
         }
-        let clean = trimmed.trim_end_matches('.').to_ascii_lowercase();
+        let clean = domain_of(trimmed);
         if !out.contains(&clean) {
             out.push(clean);
         }
@@ -217,7 +224,7 @@ fn parse_filtering_from_blocky(
         }
         if in_inline_block {
             if indent >= 8 {
-                let dom = trimmed.trim_end_matches('.').to_ascii_lowercase();
+                let dom = domain_of(trimmed);
                 if !manual_denylist.contains(&dom) {
                     manual_denylist.push(dom);
                 }
@@ -231,14 +238,14 @@ fn parse_filtering_from_blocky(
                 in_inline_block = true;
                 continue;
             }
-            if val == THREAT_INTEL_TIF_URL {
+            if with_wildcards(val) == THREAT_INTEL_TIF_URL {
                 threat_intel = true;
             } else if let Some(list) = CuratedBlocklist::from_url(val) {
                 curated = Some(list);
             } else if val.starts_with("https://") && !custom_lists.contains(&val.to_string()) {
                 custom_lists.push(val.to_string());
             } else if current_group == "manual" && !val.is_empty() {
-                let dom = val.trim_end_matches('.').to_ascii_lowercase();
+                let dom = domain_of(val);
                 if !manual_denylist.contains(&dom) {
                     manual_denylist.push(dom);
                 }

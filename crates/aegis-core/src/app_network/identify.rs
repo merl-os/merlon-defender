@@ -93,26 +93,114 @@ pub(super) fn from_cgroup(cgroup: &str) -> Option<AppKey> {
     }
 }
 
+/// What the launcher of an application says, by its identifier.
+fn launcher(id: &str, home: &Path, env: &dyn SystemEnv) -> Option<String> {
+    if id.is_empty() || id.contains('/') {
+        return None;
+    }
+    let file = format!("{id}.desktop");
+    let folders = [
+        home.join(".local/share/applications"),
+        home.join(".local/share/flatpak/exports/share/applications"),
+        "/var/lib/flatpak/exports/share/applications".into(),
+        "/usr/share/applications".into(),
+        "/etc/xdg/autostart".into(),
+    ];
+    folders.iter().find_map(|folder| {
+        let content = env.read_file(&folder.join(&file)).ok()?;
+        desktop_entry(&content, "Name").map(|_| content)
+    })
+}
+
 /// Name and icon that the desktop shows for the application.
 pub(super) fn describe(key: &AppKey, home: &Path, env: &dyn SystemEnv) -> (String, Option<String>) {
-    let plain_id = !key.id.is_empty() && !key.id.contains('/');
-    if matches!(key.kind, AppKind::Flatpak | AppKind::Desktop) && plain_id {
-        let file = format!("{}.desktop", key.id);
-        for dir in [
-            home.join(".local/share/applications"),
-            home.join(".local/share/flatpak/exports/share/applications"),
-            "/var/lib/flatpak/exports/share/applications".into(),
-            "/usr/share/applications".into(),
-            "/etc/xdg/autostart".into(),
-        ] {
-            if let Ok(content) = env.read_file(&dir.join(&file))
-                && let Some(name) = desktop_entry(&content, "Name")
+    if matches!(key.kind, AppKind::Flatpak | AppKind::Desktop)
+        && let Some(content) = launcher(&key.id, home, env)
+        && let Some(name) = desktop_entry(&content, "Name")
+    {
+        return (name, desktop_entry(&content, "Icon"));
+    }
+    (key.id.clone(), None)
+}
+
+/// A program as it is shown when it wants to connect.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Program {
+    pub kind: AppKind,
+    pub name: String,
+    pub icon: Option<String>,
+    /// The application or the service that has started it, if it is another one.
+    pub from: Option<String>,
+}
+
+/// Folders that only the administrator changes. Those of a Flatpak are as it sees them.
+pub fn installed(path: &str) -> bool {
+    ["/usr/", "/app/", "/opt/", "/bin/", "/sbin/", "/lib"]
+        .iter()
+        .any(|folder| path.starts_with(folder))
+        && !path.split('/').any(|part| part == "..")
+}
+
+fn starts(launcher: &str, program: &str) -> bool {
+    let command = desktop_entry(launcher, "Exec").unwrap_or_default();
+    let mut words = command
+        .split_whitespace()
+        .skip_while(|word| *word == "env" || word.contains('='));
+    let first = words.next().unwrap_or_default().trim_matches('"');
+    first.rsplit('/').next() == Some(program)
+}
+
+/// Any program can start another one, or give its unit the name of an application. So the one that
+/// connects only has the name of an application if it is its program, and the system installed it.
+pub fn program(path: &str, cgroup: &str, home: &Path, env: &dyn SystemEnv) -> Program {
+    let file = path.rsplit('/').next().unwrap_or_default();
+    let key = from_cgroup(cgroup);
+    let named = |kind, content: &str| Program {
+        kind,
+        name: desktop_entry(content, "Name").unwrap_or_else(|| file.into()),
+        icon: desktop_entry(content, "Icon"),
+        from: None,
+    };
+    match key {
+        Some(key) if key.kind == AppKind::Flatpak && installed(path) => {
+            let (name, icon) = describe(&key, home, env);
+            Program {
+                kind: key.kind,
+                name,
+                icon,
+                from: None,
+            }
+        }
+        Some(key) => {
+            if installed(path)
+                && let Some(content) = launcher(&key.id, home, env)
+                && starts(&content, file)
             {
-                return (name, desktop_entry(&content, "Icon"));
+                return named(key.kind, &content);
+            }
+            let (from, _) = describe(&key, home, env);
+            Program {
+                kind: key.kind,
+                name: file.into(),
+                icon: None,
+                from: (from != file).then_some(from),
+            }
+        }
+        None => {
+            if installed(path)
+                && let Some(content) = launcher(file, home, env)
+                && starts(&content, file)
+            {
+                return named(AppKind::Program, &content);
+            }
+            Program {
+                kind: AppKind::Program,
+                name: file.into(),
+                icon: None,
+                from: None,
             }
         }
     }
-    (key.id.clone(), None)
 }
 
 #[cfg(test)]
@@ -181,6 +269,54 @@ mod tests {
         }
         assert_eq!(id("/user.slice/user-1000.slice/session-2.scope"), None);
         assert_eq!(id("/"), None);
+    }
+
+    #[test]
+    fn a_program_does_not_take_the_name_of_another() {
+        let root = tempfile::tempdir().unwrap();
+        let env = crate::env::ChrootFsEnv::new(root.path().into(), true, None);
+        for (file, name, command) in [
+            ("firefox", "Firefox", "env A=1 /usr/bin/firefox %u"),
+            ("org.kde.dolphin", "Dolphin", "dolphin %u"),
+        ] {
+            let text = format!("[Desktop Entry]\nName={name}\nIcon={file}\nExec={command}\n");
+            let path = format!("/usr/share/applications/{file}.desktop");
+            env.write_file(Path::new(&path), &text, 0o644).unwrap();
+        }
+        let ask = |path: &str, unit: &str| {
+            let cgroup = format!("{USER}/app.slice/{unit}");
+            let program = program(path, &cgroup, Path::new("/home/user"), &env);
+            (program.name, program.icon.is_some(), program.from)
+        };
+        let own = |name: &str, icon| (name.to_string(), icon, None);
+        let from = |name: &str, other: &str| (name.to_string(), false, Some(other.to_string()));
+
+        let firefox = "/usr/lib64/firefox/firefox";
+        assert_eq!(ask(firefox, "app-firefox-12.scope"), own("Firefox", true));
+        assert_eq!(ask(firefox, "tab(1).scope"), own("Firefox", true));
+        for (path, unit, expected) in [
+            // A download that is started from the files, and one that pretends to be the browser.
+            (
+                "/home/user/Downloads/setup",
+                "app-org.kde.dolphin-3.scope",
+                from("setup", "Dolphin"),
+            ),
+            (
+                "/home/user/.cache/firefox",
+                "app-firefox-13.scope",
+                from("firefox", "Firefox"),
+            ),
+            ("/home/user/firefox", "tab(1).scope", own("firefox", false)),
+            (
+                "/home/user/app",
+                "app-flatpak-org.mozilla.firefox-1.scope",
+                from("app", "org.mozilla.firefox"),
+            ),
+            ("", "tab(1).scope", own("", false)),
+        ] {
+            assert_eq!(ask(path, unit), expected, "{path}");
+        }
+        assert!(!installed("/usr/../home/user/firefox"));
     }
 
     #[test]

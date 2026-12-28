@@ -101,7 +101,7 @@ fn build_or_patch_default_config(existing: Option<&str>, desired_action: &str) -
     Ok(format!("{}\n", serde_json::to_string_pretty(&val)?))
 }
 
-fn build_or_patch_system_fw(
+pub(crate) fn build_or_patch_system_fw(
     existing: Option<&str>,
     warp_ip: &str,
     warp_port: u16,

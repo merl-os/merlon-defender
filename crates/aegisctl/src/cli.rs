@@ -142,6 +142,8 @@ pub(crate) enum Commands {
         /// File path to open read-only inside Landlock without network or $HOME
         file: PathBuf,
     },
+    /// Turn on the DNS, the VPN and the sensors you choose, with a single authorization
+    Setup(crate::commands::setup::SetupArgs),
     /// Install Aegis (binaries, desktop launchers, watchd, Dolphin menus, privacy, sysctl & optional distro bootstrap)
     Install(crate::commands::install::InstallArgs),
     /// Cleanly uninstall Aegis binaries, launchers, watchd service, and Dolphin menus (preserves encrypted vaults)

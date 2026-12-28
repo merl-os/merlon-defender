@@ -72,6 +72,18 @@ fn systemd_run(bin: &Path, args: &[&str], activation_token: Option<&str>) -> Com
     cmd
 }
 
+/// The window that asks about the connections of the firewall. It only talks to who opens it, through
+/// its standard input and output.
+pub fn firewall_window() -> [Command; 2] {
+    let bin = resolve_aegis_ui_bin();
+    let mut through_systemd = Command::new("systemd-run");
+    let inner = systemd_run(&bin, &["--ask-connections"], None);
+    through_systemd.arg("--pipe").args(inner.get_args());
+    let mut direct = Command::new(bin);
+    direct.arg("--ask-connections");
+    [through_systemd, direct]
+}
+
 fn spawn_gui_bin(bin: PathBuf, args: &[&str], activation_token: Option<&str>) {
     let mut through_systemd = systemd_run(&bin, args, activation_token);
     let mut direct = Command::new(bin);

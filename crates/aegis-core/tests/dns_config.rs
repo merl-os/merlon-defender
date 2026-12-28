@@ -162,8 +162,12 @@ fn render_blocky_config_covers_providers_filtering_and_custom_lists() {
     assert!(y1.contains("tcp-tls:dns.quad9.net:853"));
     assert!(y1.contains("https://protective.joindns4.eu/dns-query"));
     assert!(y1.contains("tcp-tls:protective.joindns4.eu:853"));
-    assert!(y1.contains("pro.plus-onlydomains.txt"));
-    assert!(y1.contains("tif-onlydomains.txt"));
+    assert!(y1.contains("wildcard/pro.plus.txt"));
+    assert!(y1.contains("wildcard/tif.txt"));
+    assert!(
+        !y1.contains("onlydomains"),
+        "it would let the subdomains through"
+    );
     assert!(y1.contains("/app/allowlist.txt"));
     assert!(y1.contains("privacy: false"));
 
@@ -189,10 +193,10 @@ fn render_blocky_config_covers_providers_filtering_and_custom_lists() {
     let upstreams_only = y2.split("bootstrapDns:").next().unwrap();
     assert!(upstreams_only.contains("https://security.cloudflare-dns.com/dns-query"));
     assert!(!upstreams_only.contains("tcp-tls:"));
-    assert!(y2.contains("https://big.oisd.nl/domainswild2"));
-    assert!(!y2.contains("tif-onlydomains.txt"));
+    assert!(y2.contains("https://big.oisd.nl/domainswild\n"));
+    assert!(!y2.contains("wildcard/tif.txt"));
     assert!(y2.contains("https://example.org/custom-list.txt"));
-    assert!(y2.contains("    manual:\n      - |\n        ads.bad.org\n"));
+    assert!(y2.contains("    manual:\n      - |\n        *.ads.bad.org\n"));
     assert!(y2.contains("enable: false"));
     assert!(y2.contains("privacy: true"));
 

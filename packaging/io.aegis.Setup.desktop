@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Security setup
+Name[es]=Configuración de Seguridad
+Comment=Choose how to protect this computer, the first time that you use it
+Comment[es]=Elige cómo proteger este equipo la primera vez que lo usas
+Icon=merlon-security
+Exec=aegis-ui --page setup
+OnlyShowIn=KDE;
+NoDisplay=true
+X-KDE-autostart-condition=aegis-setuprc:General:Pending:true

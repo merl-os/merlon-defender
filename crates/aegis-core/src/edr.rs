@@ -47,6 +47,8 @@ use crate::model::Severity;
 use serde::{Deserialize, Serialize};
 
 pub const AUDITD_RULES_PATH: &str = "/etc/audit/rules.d/99-aegis-edr.rules";
+/// Its name puts it after those of the distribution, which is when it can undo one of them.
+pub const AUDITD_ENABLE_PATH: &str = "/etc/audit/rules.d/zz-aegis-edr.rules";
 pub const TETRAGON_POLICY_PATH: &str = "/etc/aegis/tetragon/aegis-vault-edr.yaml";
 pub const TETRAGON_QUADLET_PATH: &str = "/etc/containers/systemd/aegis-tetragon.container";
 pub const TETRAGON_EVENTS_LOG: &str = "/var/log/aegis/tetragon-events.json";

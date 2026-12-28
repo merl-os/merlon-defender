@@ -1,0 +1,158 @@
+//! The choices of the first use, from the terminal.
+use aegis_core::AegisEngine;
+use aegis_core::env::RealEnv;
+use aegis_core::history::{Origin, record_outcome};
+use aegis_core::l10n::tr;
+use aegis_core::setup::{self, Choices, Part};
+use aegis_core::vpn_config::{VpnSource, WireGuardProfile, register_warp};
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum DnsChoice {
+    /// Encrypted, and blocks ads, trackers and malware in this computer
+    Filtered,
+    /// Encrypted and against malware, without filtering in this computer
+    Encrypted,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+enum FirewallChoice {
+    /// Asks about each program that connects, and blocks what nobody answers
+    On,
+    /// Does not start with the computer either
+    Off,
+}
+
+#[derive(clap::Args)]
+pub(crate) struct SetupArgs {
+    /// DNS to use. Without it, the DNS stays as it is
+    #[arg(long, value_enum)]
+    dns: Option<DnsChoice>,
+    /// Register this computer in Cloudflare WARP and connect to it
+    #[arg(long, conflicts_with = "vpn_file")]
+    warp: bool,
+    /// Accept the terms of Cloudflare: https://www.cloudflare.com/application/terms/
+    #[arg(long, requires = "warp")]
+    accept_warp_terms: bool,
+    /// Connect to the VPN of a WireGuard file (.conf)
+    #[arg(long)]
+    vpn_file: Option<PathBuf>,
+    /// Turn the firewall of the programs (OpenSnitch) on or off. Without it, it stays as it is
+    #[arg(long, value_enum)]
+    firewall: Option<FirewallChoice>,
+    /// Install the rules of auditd
+    #[arg(long)]
+    audit: bool,
+    /// Turn on Tetragon, which only detects
+    #[arg(long)]
+    tetragon: bool,
+    /// Use pkexec instead of sudo
+    #[arg(long)]
+    pkexec: bool,
+    /// Output raw JSON
+    #[arg(long)]
+    json: bool,
+}
+
+fn choices(args: &SetupArgs, engine: &AegisEngine) -> Result<Choices, String> {
+    let vpn = if args.warp {
+        let profile = register_warp(args.accept_warp_terms, &engine.config, &RealEnv)?;
+        Some((VpnSource::Warp, profile))
+    } else if let Some(path) = &args.vpn_file {
+        let text = std::fs::read_to_string(path)
+            .map_err(|error| format!("{}: {error}", path.display()))?;
+        let read = WireGuardProfile::parse(&text)?;
+        if read.had_commands() {
+            eprintln!(
+                "{}",
+                tr(
+                    "The file has commands, such as those of a kill switch. They are not used, because they would run as administrator."
+                )
+            );
+        }
+        Some((VpnSource::File, read.profile))
+    } else {
+        None
+    };
+    Ok(Choices {
+        dns: args.dns.map(|choice| match choice {
+            DnsChoice::Filtered => setup::filtered_dns(),
+            DnsChoice::Encrypted => setup::encrypted_dns(),
+        }),
+        vpn,
+        firewall: args.firewall.map(|choice| choice == FirewallChoice::On),
+        audit: args.audit,
+        sensor: args.tetragon,
+    })
+}
+
+fn name(part: Part) -> &'static str {
+    match part {
+        Part::Dns => "DNS",
+        Part::Vpn => "VPN",
+        Part::Audit => "auditd",
+        Part::Sensor => "Tetragon",
+        Part::Firewall => "OpenSnitch",
+    }
+}
+
+pub(super) fn setup(engine: &AegisEngine, args: &SetupArgs) -> ExitCode {
+    let vpn = args.warp || args.vpn_file.is_some();
+    let sensors = args.audit || args.tetragon;
+    if args.dns.is_none() && !vpn && args.firewall.is_none() && !sensors {
+        eprintln!("{}", tr("Choose at least one protection: see --help"));
+        return ExitCode::from(2);
+    }
+    let results = choices(args, engine)
+        .and_then(|choices| setup::apply(choices, &engine.config, args.pkexec));
+    let results = match results {
+        Ok(results) => results,
+        Err(error) => {
+            eprintln!("\x1b[31m[ERR]\x1b[0m {error}");
+            return ExitCode::from(1);
+        }
+    };
+    for result in &results {
+        record_outcome(Origin::Cli, &result.outcome());
+    }
+    if args.json {
+        println!("{}", serde_json::to_string_pretty(&results).unwrap());
+    } else {
+        for result in &results {
+            match &result.error {
+                None => println!("\x1b[32m[OK]\x1b[0m {}", name(result.part)),
+                Some(error) => eprintln!("\x1b[31m[ERR]\x1b[0m {}: {error}", name(result.part)),
+            }
+        }
+    }
+    ExitCode::from(u8::from(results.iter().any(|r| r.error.is_some())))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use aegis_core::vpn_config::WARP_TERMS_URL;
+    use clap::Parser;
+
+    #[derive(clap::Parser)]
+    struct Line {
+        #[command(flatten)]
+        args: SetupArgs,
+    }
+
+    #[test]
+    fn the_help_shows_the_terms_that_are_accepted() {
+        use clap::CommandFactory;
+        let help = Line::command().render_long_help().to_string();
+        assert!(help.contains(WARP_TERMS_URL));
+    }
+
+    #[test]
+    fn only_one_vpn_can_be_chosen() {
+        assert!(Line::try_parse_from(["x", "--warp", "--vpn-file", "a.conf"]).is_err());
+        assert!(Line::try_parse_from(["x", "--accept-warp-terms"]).is_err());
+        let line = Line::try_parse_from(["x", "--dns", "filtered", "--audit"]).unwrap();
+        assert!(line.args.audit && !line.args.tetragon);
+    }
+}

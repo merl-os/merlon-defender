@@ -25,6 +25,8 @@ PartedPage {
     }
     Part {
         current: page.part === "plan"
-        sourceComponent: PlanPart {}
+        sourceComponent: PlanPart {
+            onOpened: where => page.opened(where)
+        }
     }
 }

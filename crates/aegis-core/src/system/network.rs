@@ -1,10 +1,18 @@
 use super::{Plan, checked};
 use crate::{
-    config::AegisConfig, dns_config::*, env::SystemEnv, opensnitch_config::*, vpn_config::*,
+    config::AegisConfig,
+    distro::DistroProfile,
+    dns_config::*,
+    env::SystemEnv,
+    opensnitch_config::*,
+    provisioner::{BLOCKY_IMAGE, build_or_patch_system_fw, render_blocky_quadlet},
+    vpn_config::*,
 };
 use crate::{l10n::tr, trf};
 use anyhow::{Result, ensure};
 use std::path::Path;
+
+const BLOCKY_QUADLET: &str = "/etc/containers/systemd/blocky.container";
 
 fn local_socket(text: &str) -> Result<std::net::SocketAddrV4> {
     let addr: std::net::SocketAddrV4 = text.parse()?;
@@ -15,7 +23,7 @@ fn local_socket(text: &str) -> Result<std::net::SocketAddrV4> {
     Ok(addr)
 }
 
-pub(super) fn dns(
+pub(crate) fn dns(
     env: &dyn SystemEnv,
     settings: &DnsSettings,
     scope: DnsApplyScope,
@@ -75,9 +83,26 @@ pub(super) fn dns(
         dropin.as_ref().map(|_| NM_BLOCKY_DNS_CONF),
         0o644,
     )?;
+    let install =
+        settings.resolution.mode == DnsMode::Blocky && !env.path_exists(Path::new(BLOCKY_QUADLET));
+    if install {
+        let platform = crate::platform::detect_platform_with_env(env);
+        let label = DistroProfile::for_platform(&platform).uses_selinux_volume_label();
+        let quadlet = render_blocky_quadlet(label, dns, api);
+        plan.set(BLOCKY_QUADLET, Some(&quadlet), 0o644)?;
+    }
     let activate = || -> Result<()> {
         if !live {
             return Ok(());
+        }
+        if install {
+            // While the DNS that there was still answers.
+            checked(
+                env,
+                "podman",
+                &["pull", "--quiet", "--policy=missing", BLOCKY_IMAGE],
+            )?;
+            checked(env, "systemctl", &["daemon-reload"])?;
         }
         if settings.resolution.mode == DnsMode::Blocky {
             service("restart", "blocky.service")?;
@@ -119,6 +144,11 @@ pub(super) fn dns(
     };
     plan.apply(activate, || {
         let mut errors = Vec::new();
+        if install {
+            // Its unit goes away with its file, and has to be stopped while it is still known.
+            let _ = service("stop", "blocky.service");
+            let _ = checked(env, "systemctl", &["daemon-reload"]);
+        }
         for (unit, active) in [
             ("blocky.service", blocky_before),
             ("systemd-resolved.service", resolved_before),
@@ -137,6 +167,73 @@ pub(super) fn dns(
     })
 }
 
+/// The configuration that there was, with these settings.
+fn with_settings(previous: Option<&str>, settings: &OpenSnitchSettings) -> Result<String> {
+    if let Some(raw) = previous {
+        let json: serde_json::Value = serde_json::from_str(raw)?;
+        ensure!(
+            json.is_object()
+                && ["FwOptions", "Rules", "Internal"]
+                    .iter()
+                    .all(|key| json.get(key).is_none_or(|v| v.is_object())),
+            tr("The OpenSnitch file contains invalid settings")
+        );
+    }
+    let merged = merge_opensnitch_config(previous, settings).map_err(anyhow::Error::msg)?;
+    ensure!(
+        &parse_opensnitch_settings(&merged) == settings,
+        tr("The OpenSnitch settings cannot be verified")
+    );
+    Ok(merged)
+}
+
+/// Turns the firewall on, now and with the computer, blocking what nobody answers, or off.
+pub(crate) fn switch_firewall(env: &dyn SystemEnv, on: bool) -> Result<()> {
+    let unit = detect_opensnitch_unit(env);
+    let live = env.root() == Path::new("/");
+    let service = |args: &[&str]| match live {
+        true => checked(env, "systemctl", args),
+        false => Ok(()),
+    };
+    if !on {
+        return service(&["disable", "--now", &unit]);
+    }
+    ensure!(
+        !live || env.command_exists("opensnitchd"),
+        tr("OpenSnitch is not installed")
+    );
+    let strict = AegisConfig::load_system_report(env)
+        .config
+        .expected_opensnitch_default
+        != "allow";
+    let mut plan = Plan::new(env);
+    plan.update(OPENSNITCH_CONFIG_PATH, 0o644, |previous| {
+        let mut settings = previous.map(parse_opensnitch_settings).unwrap_or_default();
+        if strict && settings.default_action == OpenSnitchAction::Allow {
+            settings.default_action = OpenSnitchAction::Deny;
+        }
+        with_settings(previous, &settings).map(Some)
+    })?;
+    // The VPN can be older than the firewall, which would block its tunnel.
+    if let Some((server, port)) = inspect_tunnel(env).and_then(|tunnel| tunnel.endpoint_v4()) {
+        plan.update(OPENSNITCH_SYSTEM_FW_PATH, 0o644, |previous| {
+            build_or_patch_system_fw(previous, &server.to_string(), port).map(Some)
+        })?;
+    }
+    let was_active = live && env.service_is_active(&unit, false);
+    plan.apply(
+        || {
+            service(&["restart", &unit])?;
+            ensure!(
+                !live || env.service_is_active(&unit, false),
+                tr("OpenSnitch stopped answering")
+            );
+            service(&["enable", &unit])
+        },
+        || service(&[if was_active { "restart" } else { "stop" }, &unit]),
+    )
+}
+
 pub(super) fn opensnitch(
     env: &dyn SystemEnv,
     settings: Option<&OpenSnitchSettings>,
@@ -145,22 +242,7 @@ pub(super) fn opensnitch(
     let mut plan = Plan::new(env);
     match (settings, filename) {
         (Some(settings), None) => plan.update(OPENSNITCH_CONFIG_PATH, 0o644, |previous| {
-            if let Some(raw) = previous {
-                let json: serde_json::Value = serde_json::from_str(raw)?;
-                ensure!(
-                    json.is_object()
-                        && ["FwOptions", "Rules", "Internal"]
-                            .iter()
-                            .all(|key| json.get(key).is_none_or(|v| v.is_object())),
-                    tr("The OpenSnitch file contains invalid settings")
-                );
-            }
-            let merged = merge_opensnitch_config(previous, settings).map_err(anyhow::Error::msg)?;
-            ensure!(
-                &parse_opensnitch_settings(&merged) == settings,
-                tr("The OpenSnitch settings cannot be verified")
-            );
-            Ok(Some(merged))
+            with_settings(previous, settings).map(Some)
         })?,
         (None, Some(name)) => {
             let name = validate_rule_filename(name).map_err(anyhow::Error::msg)?;

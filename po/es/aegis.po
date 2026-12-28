@@ -1416,6 +1416,48 @@ msgstr "Reloj autenticado (Chrony NTS)"
 msgid "OpenSnitch outgoing firewall"
 msgstr "Cortafuegos saliente OpenSnitch"
 
+msgid "New connections without an answer"
+msgstr "Conexiones nuevas sin respuesta"
+
+msgid "The VPN can be blocked"
+msgstr "La VPN puede quedar bloqueada"
+
+msgid "The firewall is on, but nobody asks about the new connections."
+msgstr "El cortafuegos está activado, pero nadie pregunta por las conexiones nuevas."
+
+msgid "The firewall is off: any application can connect to anything."
+msgstr "El cortafuegos está desactivado: cualquier aplicación puede conectarse a lo que quiera."
+
+msgid "When nobody answers, the firewall lets them through."
+msgstr "Cuando nadie contesta, el cortafuegos las deja pasar."
+
+msgid "The firewall does not let the VPN out, which will not connect while new connections are blocked."
+msgstr "El cortafuegos no deja salir a la VPN, que no conectará mientras se bloqueen las conexiones nuevas."
+
+msgid "Other computers on the network can reach some services of this one."
+msgstr "Otros equipos de la red pueden llegar a algunos servicios de este."
+
+msgid "Sign out and back in, so that the monitor of Security starts again."
+msgstr "Cierra la sesión y vuelve a entrar, para que se inicie de nuevo el vigilante de Seguridad."
+
+msgid "The firewall lets everything through until you choose how to protect this computer."
+msgstr "El cortafuegos deja pasar todo hasta que elijas cómo proteger este equipo."
+
+msgid "Choose it from the Firewall section."
+msgstr "Elígelo desde la sección Cortafuegos."
+
+msgid "Turn it on in the Firewall section."
+msgstr "Actívalo en el apartado Cortafuegos."
+
+msgid "When your usual applications have their rules, choose to block them."
+msgstr "Cuando tus aplicaciones habituales tengan sus reglas, elige bloquearlas."
+
+msgid "Set up the VPN again from Security, which tells the firewall about it."
+msgstr "Configura otra vez la VPN desde Seguridad, que avisa al cortafuegos."
+
+msgid "Use a zone that ignores what has not been asked for, such as “drop”."
+msgstr "Usa una zona que ignore lo que no se ha pedido, como «drop»."
+
 msgid "Incoming firewall of the system"
 msgstr "Cortafuegos entrante del sistema"
 
@@ -1656,9 +1698,6 @@ msgstr "Control de servicio {unit}"
 msgid "systemctl status could not be read: {error}"
 msgstr "No se pudo consultar systemctl status: {error}"
 
-msgid "Check with the system administrator that system-fw.json excludes the UDP traffic of WARP."
-msgstr "Revisa la exclusión del tráfico UDP de WARP en system-fw.json con el administrador del sistema."
-
 msgid "Blocky DNS filtering paused for {minutes} minutes."
 msgstr "Filtrado DNS de Blocky pausado durante {minutes} minutos."
 
@@ -1709,6 +1748,9 @@ msgstr "No se pueden verificar los ajustes de OpenSnitch"
 
 msgid "Invalid OpenSnitch request"
 msgstr "Solicitud de OpenSnitch no válida"
+
+msgid "OpenSnitch is not installed"
+msgstr "OpenSnitch no está instalado"
 
 msgid "OpenSnitch stopped answering"
 msgstr "OpenSnitch dejó de responder"
@@ -1820,6 +1862,9 @@ msgstr "Reinicia el equipo para terminar de actualizar Seguridad"
 
 msgid "The administration package of Security is from another version. Update it."
 msgstr "El paquete de administración de Seguridad es de otra versión. Actualízalo."
+
+msgid "The authorization was cancelled or was not granted."
+msgstr "La autorización se canceló o no se concedió."
 
 msgid "Administration request too large"
 msgstr "Solicitud de administración demasiado grande"
@@ -3187,3 +3232,69 @@ msgstr "Se recuperó la política anterior."
 
 msgid "The recovery could not be verified. Check aegis-tetragon."
 msgstr "No se pudo comprobar la recuperación. Revisa aegis-tetragon."
+
+msgid "Check your connection"
+msgstr "Comprueba tu conexión"
+
+msgid "Choose at least one protection: see --help"
+msgstr "Elige al menos una protección: consulta --help"
+
+msgid "Set up the protections that you have chosen: DNS, VPN, firewall and sensors"
+msgstr "Configurar las protecciones que has elegido: DNS, VPN, cortafuegos y sensores"
+
+msgid "Setting up the protections"
+msgstr "Configuración de las protecciones"
+
+msgid "The VPN server does not answer. Check the file, or try another server"
+msgstr "El servidor de la VPN no responde. Revisa el archivo o prueba con otro servidor"
+
+msgid "The address of the VPN server is missing or is not valid"
+msgstr "La dirección del servidor de la VPN falta o no es válida"
+
+msgid "The address of the WARP server in the configuration is not valid"
+msgstr "La dirección del servidor de WARP de la configuración no es válida"
+
+msgid "The file connects to several servers, and only one is supported"
+msgstr "El archivo se conecta a varios servidores y solo se admite uno"
+
+msgid "The file does not say which address this computer has"
+msgstr "El archivo no indica qué dirección tiene este equipo"
+
+msgid "The file has commands, such as those of a kill switch. They are not used, because they would run as administrator."
+msgstr "El archivo tiene órdenes, como las de un interruptor de corte. No se usan, porque se ejecutarían como administrador."
+
+msgid "The file is too large to be the one of a VPN"
+msgstr "El archivo es demasiado grande para ser el de una VPN"
+
+msgid "The file only sends some addresses through the VPN, and it has to be all of them"
+msgstr "El archivo solo envía algunas direcciones por la VPN y tienen que ser todas"
+
+msgid "The keys of the file are missing or are not valid"
+msgstr "Las claves del archivo faltan o no son válidas"
+
+msgid "The option “{name}” of the file is not supported"
+msgstr "La opción «{name}» del archivo no se admite"
+
+msgid "The packet size (MTU) of the file is not valid"
+msgstr "El tamaño de paquete (MTU) del archivo no es válido"
+
+msgid "The program that registers this computer in WARP (wgcf) is missing"
+msgstr "Falta el programa que registra este equipo en WARP (wgcf)"
+
+msgid "The protections could not be set up. {error}"
+msgstr "No se han podido configurar las protecciones. {error}"
+
+msgid "The value of “{name}” is not a valid number"
+msgstr "El valor de «{name}» no es un número válido"
+
+msgid "This computer could not be registered in WARP. {error}"
+msgstr "No se ha podido registrar este equipo en WARP. {error}"
+
+msgid "This is not the configuration file of a WireGuard VPN"
+msgstr "Este no es el archivo de configuración de una VPN WireGuard"
+
+msgid "To use WARP you have to accept the terms of Cloudflare: {address}"
+msgstr "Para usar WARP tienes que aceptar las condiciones de Cloudflare: {address}"
+
+msgid "“{address}” is not a valid address"
+msgstr "«{address}» no es una dirección válida"

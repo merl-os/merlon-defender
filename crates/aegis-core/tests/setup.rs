@@ -1,0 +1,323 @@
+//! The choices of the first use, applied to an empty system in a folder.
+use aegis_core::AegisEngine;
+use aegis_core::config::AegisConfig;
+use aegis_core::env::{ChrootFsEnv, SystemEnv};
+use aegis_core::model::Severity;
+use aegis_core::opensnitch_config::{inspect_opensnitch_state_with_env, waits_for_setup};
+use aegis_core::setup::{self, Choices, Part, PartResult, apply_with_env};
+use aegis_core::vpn_config::{VpnSource, WireGuardProfile, inspect_vpn_state_with_env};
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+
+const QUADLET: &str = "/etc/containers/systemd/blocky.container";
+const RESOLVED: &str = "/etc/systemd/resolved.conf.d/10-blocky.conf";
+const VPN: &str = "/etc/wireguard/warp.conf";
+const AUDIT: &str = "/etc/audit/rules.d/99-aegis-edr.rules";
+const TETRAGON: &str = "/etc/containers/systemd/aegis-tetragon.container";
+const FIREWALL: &str = "/etc/opensnitchd/system-fw.json";
+const FIREWALL_CONFIG: &str = "/etc/opensnitchd/default-config.json";
+const ENTRY: &str = "/etc/xdg/autostart/io.aegis.Setup.desktop";
+
+fn system() -> (tempfile::TempDir, ChrootFsEnv) {
+    let dir = tempfile::tempdir().unwrap();
+    let env = ChrootFsEnv::new(dir.path().into(), true, Some("tester"));
+    let release = "ID=fedora\nVARIANT_ID=kinoite\nVERSION_ID=45\n";
+    env.write_file(Path::new("/etc/os-release"), release, 0o644)
+        .unwrap();
+    std::fs::create_dir_all(env.resolve_path(&env.home_dir())).unwrap();
+    (dir, env)
+}
+
+fn file(server: &str) -> WireGuardProfile {
+    let key = format!("{}=", "A".repeat(43));
+    let text = format!(
+        "[Interface]\nPrivateKey = {key}\nAddress = 10.2.0.2/32\nDNS = 10.2.0.1\nPostUp = id\n\
+         [Peer]\nPublicKey = {key}\nAllowedIPs = 0.0.0.0/0\nEndpoint = {server}\n"
+    );
+    WireGuardProfile::parse(&text).unwrap().profile
+}
+
+fn apply(env: &ChrootFsEnv, choices: Choices) -> Vec<PartResult> {
+    apply_with_env(choices, &AegisConfig::default(), true, env).unwrap()
+}
+
+fn done(part: Part) -> PartResult {
+    PartResult { part, error: None }
+}
+
+#[test]
+fn saying_no_to_everything_changes_nothing() {
+    let (dir, env) = system();
+    assert!(apply(&env, Choices::default()).is_empty());
+    let etc: Vec<_> = std::fs::read_dir(dir.path().join("etc")).unwrap().collect();
+    assert_eq!(etc.len(), 1, "only os-release: {etc:?}");
+    assert!(env.recorded_commands().is_empty());
+}
+
+#[test]
+fn everything_is_set_up_in_a_single_request() {
+    let (_dir, env) = system();
+    let results = apply(
+        &env,
+        Choices {
+            dns: Some(setup::filtered_dns()),
+            vpn: Some((VpnSource::File, file("198.51.100.7:51820"))),
+            firewall: Some(true),
+            audit: true,
+            sensor: true,
+        },
+    );
+    let parts = [
+        Part::Dns,
+        Part::Vpn,
+        Part::Audit,
+        Part::Sensor,
+        Part::Firewall,
+    ];
+    assert_eq!(results, parts.map(done));
+
+    let quadlet = env.read_file(Path::new(QUADLET)).unwrap();
+    assert!(quadlet.contains("/etc/blocky/config.yml:/app/config.yml:ro,Z"));
+    assert!(quadlet.contains("Volume=blocky-lists:/app/cache\n"));
+    let blocky = env.read_file(Path::new("/etc/blocky/config.yml")).unwrap();
+    assert!(blocky.contains("wildcard/multi.txt"), "{blocky}");
+    assert!(blocky.contains("cachePath: /app/cache\n"));
+
+    let vpn = env.read_file(Path::new(VPN)).unwrap();
+    assert!(!vpn.contains("DNS"), "it would leave the filter out: {vpn}");
+    assert!(!vpn.contains("= id"));
+    let mode = env.resolve_path(Path::new(VPN)).metadata().unwrap();
+    assert_eq!(mode.permissions().mode() & 0o777, 0o600);
+    let script = env
+        .read_file(Path::new("/etc/wireguard/warp-bypass.sh"))
+        .unwrap();
+    assert!(script.contains("BYPASS_USER:-tester"));
+
+    let policy = env
+        .read_file(Path::new("/etc/aegis/tetragon/aegis-vault-edr.yaml"))
+        .unwrap();
+    assert!(!policy.contains("action: Sigkill"), "it only detects");
+    assert!(env.path_exists(Path::new(TETRAGON)));
+}
+
+#[test]
+fn a_part_that_fails_does_not_stop_the_others() {
+    let (dir, env) = system();
+    std::fs::create_dir_all(dir.path().join("elsewhere")).unwrap();
+    std::os::unix::fs::symlink(
+        dir.path().join("elsewhere"),
+        dir.path().join("etc/wireguard"),
+    )
+    .unwrap();
+    let results = apply(
+        &env,
+        Choices {
+            vpn: Some((VpnSource::File, file("198.51.100.7:51820"))),
+            audit: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(results[0].part, Part::Vpn);
+    assert!(results[0].error.is_some());
+    assert_eq!(results[1], done(Part::Audit));
+    assert!(env.path_exists(Path::new(AUDIT)));
+}
+
+#[test]
+fn without_the_encrypted_dns_the_vpn_brings_its_own() {
+    let (_dir, env) = system();
+    let choices = || Choices {
+        vpn: Some((VpnSource::File, file("198.51.100.7:51820"))),
+        ..Default::default()
+    };
+    apply(&env, choices());
+    let conf = env.read_file(Path::new(VPN)).unwrap();
+    assert!(conf.contains("DNS = 10.2.0.1\n"));
+}
+
+#[test]
+fn the_encrypted_dns_downloads_nothing() {
+    let (_dir, env) = system();
+    let results = apply(
+        &env,
+        Choices {
+            dns: Some(setup::encrypted_dns()),
+            ..Default::default()
+        },
+    );
+    assert_eq!(results, [done(Part::Dns)]);
+    assert!(!env.path_exists(Path::new(QUADLET)));
+    let resolved = env.read_file(Path::new(RESOLVED)).unwrap();
+    assert!(resolved.contains("dns.quad9.net"), "{resolved}");
+}
+
+#[test]
+fn an_existing_blocky_is_not_replaced() {
+    let (_dir, env) = system();
+    env.write_file(Path::new(QUADLET), "changed by hand\n", 0o644)
+        .unwrap();
+    apply(
+        &env,
+        Choices {
+            dns: Some(setup::filtered_dns()),
+            ..Default::default()
+        },
+    );
+    let quadlet = env.read_file(Path::new(QUADLET)).unwrap();
+    assert_eq!(quadlet, "changed by hand\n");
+}
+
+#[test]
+fn auditd_also_watches_what_a_new_account_does_not_have_yet() {
+    let (_dir, env) = system();
+    let home = env.home_dir();
+    assert!(!env.path_exists(&home.join(".ssh")));
+    apply(
+        &env,
+        Choices {
+            audit: true,
+            ..Default::default()
+        },
+    );
+    let ssh = env.resolve_path(&home.join(".ssh")).metadata().unwrap();
+    assert_eq!(ssh.permissions().mode() & 0o777, 0o700);
+    let rules = env.read_file(Path::new(AUDIT)).unwrap();
+    for watched in [
+        ".ssh",
+        ".config/autostart",
+        ".local/bin",
+        ".npmrc",
+        ".bashrc",
+    ] {
+        let rule = format!("-w {}/{watched} ", home.display());
+        assert!(rules.contains(&rule), "{watched} is missing in:\n{rules}");
+    }
+    // Its folder does not exist, and the kernel would reject the whole file.
+    assert!(!rules.contains(".cargo/credentials.toml"));
+}
+
+#[test]
+fn auditd_records_even_if_the_distribution_turns_it_off() {
+    let (_dir, env) = system();
+    let enable = Path::new("/etc/audit/rules.d/zz-aegis-edr.rules");
+    let choices = || Choices {
+        audit: true,
+        ..Default::default()
+    };
+    apply(&env, choices());
+    assert!(!env.path_exists(enable), "there is nothing to undo");
+
+    let of_fedora = Path::new("/etc/audit/rules.d/audit.rules");
+    env.write_file(of_fedora, "## Comment\n-D\n\n-a task,never\n", 0o640)
+        .unwrap();
+    apply(&env, choices());
+    let rules = env.read_file(enable).unwrap();
+    assert!(rules.ends_with("-i\n-d task,never\n"), "{rules}");
+
+    env.write_file(of_fedora, "-D\n# -a task,never\n", 0o640)
+        .unwrap();
+    apply(&env, choices());
+    assert!(!env.path_exists(enable), "undoing it again would fail");
+}
+
+#[test]
+fn the_firewall_lets_out_the_server_of_the_chosen_vpn() {
+    let (_dir, env) = system();
+    let cfg = AegisConfig::default();
+    let base = r#"{"SystemRules":[{"Chains":[{"Name":"mangle_output","Rules":[]}]}]}"#;
+    env.write_file(Path::new(FIREWALL), base, 0o644).unwrap();
+    let exclusion = || {
+        let snapshot = AegisEngine::new(cfg.clone()).inspect_with_env(&env);
+        let mut checks = snapshot.shields.iter().flat_map(|shield| &shield.checks);
+        checks
+            .find(|c| c.id == "opensnitch-warp-excl")
+            .unwrap()
+            .status
+    };
+    // Without a VPN there is nothing to let out.
+    assert!(inspect_opensnitch_state_with_env(&cfg, &env).warp_exclusion_ok);
+    assert_eq!(exclusion(), Severity::NotApplicable);
+    apply(
+        &env,
+        Choices {
+            vpn: Some((VpnSource::File, file("198.51.100.7:51820"))),
+            ..Default::default()
+        },
+    );
+    let rules = env.read_file(Path::new(FIREWALL)).unwrap();
+    assert!(rules.contains("198.51.100.7") && rules.contains("51820"));
+    assert!(inspect_opensnitch_state_with_env(&cfg, &env).warp_exclusion_ok);
+    assert_eq!(exclusion(), Severity::Ok);
+
+    let tunnel = inspect_vpn_state_with_env(&cfg, &env).tunnel.unwrap();
+    assert_eq!(tunnel.source, VpnSource::File);
+    assert_eq!(tunnel.endpoint, "198.51.100.7:51820");
+    assert!(!tunnel.covers_ipv6);
+}
+
+#[test]
+fn the_chosen_firewall_blocks_what_nobody_answers_but_not_the_vpn() {
+    let (_dir, env) = system();
+    let read = |path| env.read_file(Path::new(path)).unwrap();
+    // That of its package lets it through.
+    let packaged = r#"{"DefaultAction":"allow","LogLevel":2,"Other":"kept"}"#;
+    env.write_file(Path::new(FIREWALL_CONFIG), packaged, 0o644)
+        .unwrap();
+    let vpn = Choices {
+        vpn: Some((VpnSource::File, file("198.51.100.7:51820"))),
+        ..Default::default()
+    };
+    apply(&env, vpn);
+    assert!(!env.path_exists(Path::new(FIREWALL)));
+
+    let firewall = |on| Choices {
+        firewall: Some(on),
+        ..Default::default()
+    };
+    assert_eq!(apply(&env, firewall(false)), [done(Part::Firewall)]);
+    assert_eq!(read(FIREWALL_CONFIG), packaged);
+
+    assert_eq!(apply(&env, firewall(true)), [done(Part::Firewall)]);
+    let config: serde_json::Value = serde_json::from_str(&read(FIREWALL_CONFIG)).unwrap();
+    assert_eq!(config["DefaultAction"], "deny");
+    assert_eq!(config["Other"], "kept");
+    let rules = read(FIREWALL);
+    assert!(rules.contains("198.51.100.7") && rules.contains("51820"));
+
+    // Telling the program that it is blocked is as strict.
+    let reject = r#"{"DefaultAction":"reject"}"#;
+    env.write_file(Path::new(FIREWALL_CONFIG), reject, 0o644)
+        .unwrap();
+    apply(&env, firewall(true));
+    assert!(read(FIREWALL_CONFIG).contains(r#""reject""#));
+}
+
+#[test]
+fn the_firewall_does_not_ask_before_the_assistant_of_the_first_session_ends() {
+    let (_dir, env) = system();
+    let action = |action: &str| {
+        let config = format!(r#"{{"DefaultAction":"{action}"}}"#);
+        env.write_file(Path::new(FIREWALL_CONFIG), &config, 0o644)
+            .unwrap();
+    };
+    assert!(!waits_for_setup(&env, "KDE"));
+    action("allow");
+    assert!(!waits_for_setup(&env, "KDE"), "without the assistant");
+    let entry = include_str!("../../../packaging/io.aegis.Setup.desktop");
+    assert!(entry.contains("\nX-KDE-autostart-condition=aegis-setuprc:General:Pending:true\n"));
+    env.write_file(Path::new(ENTRY), entry, 0o644).unwrap();
+    assert!(waits_for_setup(&env, "KDE"));
+    assert!(!waits_for_setup(&env, "GNOME"), "it does not open there");
+
+    // Whoever does not answer is already blocked, so somebody has to ask.
+    action("deny");
+    assert!(!waits_for_setup(&env, "KDE"));
+
+    action("allow");
+    setup::mark_seen(&env).unwrap();
+    let seen = env
+        .read_file(&env.home_dir().join(".config/aegis-setuprc"))
+        .unwrap();
+    assert_eq!(seen, "[General]\nPending=false\n");
+    assert!(!waits_for_setup(&env, "KDE"));
+}

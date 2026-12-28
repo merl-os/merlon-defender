@@ -27,6 +27,10 @@ use time_sync::step_chrony_nts;
 use updates::step_auto_updates;
 use vpn::step_warp;
 
+pub(crate) use dns::{BLOCKY_IMAGE, render_blocky_quadlet};
+pub(crate) use opensnitch::build_or_patch_system_fw;
+pub(crate) use vpn::{NM_WARP_DISPATCHER, render_warp_bypass_sh};
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProvisionOptions {
     pub dry_run: bool,

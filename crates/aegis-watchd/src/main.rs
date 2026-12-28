@@ -7,9 +7,12 @@
 //!   4. Podman container image updates (e.g. Blocky updated in background)
 //!   5. Real-time Aegis Security Shield degradations & recoveries (Warn / Critical transitions)
 //!   6. Sensitive unprotected Flatpak encryption suggestions (with "Encrypt" / "Don't remind me" actions)
+//!
+//! It also asks about the connections that the firewall does not know, in a window of its own.
 
 mod alerts;
 mod boot;
+mod firewall;
 mod network;
 mod notifications;
 mod popups;
@@ -207,6 +210,7 @@ fn main() {
     let config = engine.config.clone();
     thread::spawn(move || network::watch(config));
     unlock::spawn();
+    thread::spawn(firewall::watch);
 
     // Before the desktop starts the login entries
     protect_autostart(&mut state);

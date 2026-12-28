@@ -46,6 +46,21 @@ options applied with commands, Flatpak permissions and the state of services hav
 
 ## 2. Network, encrypted DNS, VPN and firewall
 
+### First setup (`setup.rs`, `aegisctl setup`, `aegis-ui --page setup`)
+
+- **An assistant in the first session of each person** asks about the DNS, the VPN, the firewall and the sensors, and shows what it is going to do before
+  asking for the password. It recommends what the computer does not have yet. It opens again from System → Hardening, and closing its window without
+  choosing leaves it for the next session.
+- **Each protection is chosen or left out**, with a single authorization: the DNS (`--dns filtered` or `--dns encrypted`), a VPN (`--warp` or
+  `--vpn-file <file.conf>`), OpenSnitch (`--firewall on` or `off`), the `auditd` rules (`--audit`) and Tetragon, which only detects
+  (`--tetragon`). What is not chosen stays as it is, and one that fails does not stop the others. All of them can be changed later in their pages.
+- **WireGuard files are read, checked and written again.** Only the data of the tunnel is kept: commands such as `PostUp` are left out, because
+  they would run as administrator. If the server does not answer within 20 seconds, the previous tunnel comes back.
+- **Cloudflare WARP** needs `wgcf`, an independent program that Cloudflare neither makes nor supports, and accepting the
+  [terms of Cloudflare](https://www.cloudflare.com/application/terms/) with `--accept-warp-terms`.
+- **Limits:** a single server per file, which has to receive all the IPv4 traffic. If the file leaves IPv6 out, IPv6 goes outside the VPN. The
+  exceptions per app only cover IPv4.
+
 ### DNS and Blocky (`dns_config.rs`, `aegisctl dns`)
 
 - **Three modes** with a safe transition that does not cut the connection: `Blocky Local Proxy` (`127.0.0.1:5354`, cache, HaGeZi filtering and
@@ -53,7 +68,9 @@ options applied with commands, Flatpak permissions and the state of services hav
 - **Encrypted protocol:** DoH and DoT (`parallel_best`), DoH only (HTTPS 443) or DoT only (TLS 853).
 - **Seven curated providers:** Quad9 + DNS4EU, Quad9 Protective, DNS4EU Protective, Cloudflare Security, Cloudflare, Digitale Gesellschaft and
   AdGuard.
-- **Seven HaGeZi filtering levels**, from `Off` to `Ultimate + TIF`; log privacy (`log.privacy`), five-minute pause, resume and reload of the
+- **Curated lists** of HaGeZi (from `Light` to `Ultimate`), OISD, 1Hosts, StevenBlack and AdGuard. The first three also block the subdomains; the
+  last two only block the exact names that they contain. A copy on disk filters from the start even without internet.
+- **Settings:** log privacy (`log.privacy`), five-minute pause, resume and reload of the
   lists.
 
 ### Global VPN and split tunnelling (`vpn_config.rs`, `aegisctl vpn`)
@@ -81,12 +98,27 @@ options applied with commands, Flatpak permissions and the state of services hav
 
 ### OpenSnitch outbound application firewall (`opensnitch_config.rs`, `aegisctl opensnitch`)
 
+- **Questions in Security** (`aegis-watchd/src/firewall/`): `aegis-watchd` takes the place of `opensnitch-ui`. When a program connects to
+  something new, a small window asks whether to allow it, there or anywhere, and until when. It never takes the keyboard. If
+  `opensnitch-ui` is opened, it is the one that asks, and Security comes back when it is closed.
+- **While it asks:** that program is blocked there for up to 18 seconds. Linux tries again by itself, so the answer arrives in time.
+  Without one, the default action is applied, the question stays on the screen, and answering later still adds the rule.
+- **What it warns about:** programs outside the folders of the system, and those that connect on behalf of others, such as `curl` or
+  Python, which are only allowed where they want to connect. A program only shows the name of an application if it is really its own.
+- **It does not ask before the first setup.** A distribution can bring OpenSnitch on with its own configuration, which lets everything through:
+  Security starts asking when the assistant of the first session ends. If the firewall is chosen there, what nobody answers is blocked from then
+  on. With `DefaultAction: deny` it asks from the start.
+- **Services of the system** (`/system.slice/`) connect without a question. Their rules, for that program and that user, are saved, so that
+  they also work before anybody signs in.
+- **Limits:** the rules are added without a password, because the daemon obeys whoever has its socket, which any program of the same
+  user could take. Temporary rules are not listed: restarting the firewall removes them. With several people logged in, only one of them is
+  asked. The window cannot be used only with the keyboard.
 - **Daemon and interface:** start, stop or restart `opensnitch.service` (or `opensnitchd.service`), turn startup on or off, and launch
   `opensnitch-ui`.
 - **Non-destructive JSON editing** of `/etc/opensnitchd/default-config.json`: `DefaultAction`, `DefaultDuration`, `ProcMonitorMethod`,
   `Firewall`, `InterceptUnknown`, `QueueBypass`, `EnableChecksums`, `FlushConnsOnStart` and `LogLevel`.
-- **WARP safety check:** verifies that `/etc/opensnitchd/system-fw.json` excludes the WireGuard endpoint of Cloudflare WARP before applying
-  `Deny` or `Reject`.
+- **VPN safety check:** if there is a VPN, verifies that `/etc/opensnitchd/system-fw.json` excludes its server, which `Deny` and `Reject`
+  would block. Setting up the VPN from Security adds that rule.
 - **Saved rules:** a filtered list (`All`, `Allow`, `Deny`, `System`) and safe deletion, with system rules protected.
 
 ### Hardened local sharing (LAN)
@@ -155,7 +187,9 @@ offers to encrypt them or never ask again (`~/.config/aegis/vault-suggestions.js
 - Settings per rule and an allowlist of processes in `~/.config/aegis/edr.toml`, one-click containment (`kill -9`) and a self-test with seven
   tests (`aegisctl edr self-test`).
 
-**Layer 1: `auditd` kernel rules.** Generates and installs `/etc/audit/rules.d/99-aegis-edr.rules` (`aegisctl edr install-auditd`).
+**Layer 1: `auditd` kernel rules.** Generates and installs `/etc/audit/rules.d/99-aegis-edr.rules` (`aegisctl edr install-auditd`). Fedora turns the
+auditing of processes off with a rule of its own; `zz-aegis-edr.rules` undoes it, because otherwise nothing would be recorded. Programs that were
+already open are only covered after restarting them. The records are in the system log of `auditd`, which only an administrator can read.
 
 **Layer 2: Cilium Tetragon (eBPF).** Generates and deploys the `TracingPolicy` (detect only, or enforce with SIGKILL), a Podman Quadlet
 (`aegis-tetragon.container`) and a JSON reader for the live activity. See [Boot integrity and browsers](BOOT_AND_BROWSERS.md).
