@@ -128,7 +128,7 @@ options applied with commands, Flatpak permissions and the state of services hav
   in it, written by hand or in `opensnitch-ui`, can be turned off or removed, but not edited, so that nothing in it is lost. Those of the
   system are only shown. The temporary answers are also listed.
 - **Each change of a rule restarts the firewall**, which only reads them all when it starts. That also forgets the temporary answers. The
-  password is asked for once every few minutes.
+  password is asked for each time.
 
 ### Hardened local sharing (LAN)
 

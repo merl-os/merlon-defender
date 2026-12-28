@@ -38,9 +38,8 @@ policy again from the app and check the unit with `systemctl cat aegis-edr-bridg
 
 The interface uses the annotations of [pkexec](https://polkit.pages.freedesktop.org/polkit/pkexec.1.html) to give each
 operation its own message. Administrator authentication is requested in an active local session. It is asked for every
-operation, except for the DNS settings and the rules of the firewall. The unlock button in the title bar enables the first for a few
-minutes, only for the process that asked for it, and the lock button withdraws the permission right away. Changing a rule keeps
-its own permission in the same way. The CLI can use sudo. The helper
+operation, except for the DNS settings: the unlock button in the title bar enables them for a few minutes, only for the
+process that asked for it, and the lock button withdraws the permission right away. The CLI can use sudo. The helper
 requires the action to match the request it receives on standard input. It rebuilds paths, files and commands from
 the options it accepts. The identity of the account is looked up through the UID from Polkit or sudo. The system phase of
 provisioning only reads `/etc/aegis/aegis.toml`.

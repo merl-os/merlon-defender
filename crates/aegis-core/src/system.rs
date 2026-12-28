@@ -67,7 +67,7 @@ const REQUEST: &str = mark("Security asks for authorization for this operation."
 
 /// Operations whose authorization lasts a few minutes, for the process that obtained it.
 /// They belong to settings that the user unlocks once and then changes one by one.
-const RETAINED: &[&str] = &["dns", "rule"];
+const RETAINED: &[&str] = &["dns"];
 
 pub fn action_id(operation: &str) -> String {
     format!("io.github.catunlock.aegis.{operation}")
