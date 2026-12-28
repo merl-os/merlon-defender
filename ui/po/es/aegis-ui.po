@@ -208,10 +208,6 @@ msgid "Open its window"
 msgstr "Abrir su ventana"
 
 msgctxt "@action:button"
-msgid "Open settings…"
-msgstr "Abrir ajustes…"
-
-msgctxt "@action:button"
 msgid "Pause"
 msgstr "Pausar"
 

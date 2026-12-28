@@ -144,7 +144,6 @@ fn parse_hsi(val: &Value) -> (Option<String>, Vec<HsiItem>) {
             let fix = match attr["AppstreamId"].as_str() {
                 _ if is_success => None,
                 Some(id) if has("can-fix") => repair::firmware_action(id),
-                _ if has("action-config-fw") => Some(repair::OPEN_FIRMWARE.into()),
                 _ => None,
             };
 
@@ -174,7 +173,7 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn what_fwupd_can_fix_or_the_board_can_change_has_its_action() {
+    fn only_what_fwupd_can_fix_has_its_action() {
         let (_, items) = parse_hsi(&json!({ "HostSecurityAttributes": [
             { "AppstreamId": "org.fwupd.hsi.Iommu", "Name": "IOMMU", "HsiLevel": 2,
               "HsiResult": "not-found", "HsiResultSuccess": "enabled",
@@ -193,7 +192,7 @@ mod tests {
             fixes,
             [
                 Some("repair-firmware-org.fwupd.hsi.Iommu"),
-                Some("reboot-firmware"),
+                None, // it is changed by hand in the settings of the board
                 None,
                 None,
                 None

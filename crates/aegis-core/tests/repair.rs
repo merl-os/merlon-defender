@@ -2,7 +2,7 @@ use aegis_core::AegisEngine;
 use aegis_core::config::AegisConfig;
 use aegis_core::env::{ChrootFsEnv, SystemEnv};
 use aegis_core::model::CheckResult;
-use aegis_core::repair::{self, OPEN_FIRMWARE, RESTART, Repair};
+use aegis_core::repair::{self, RESTART, Repair};
 use aegis_core::sys::CmdOutput;
 use std::path::{Path, PathBuf};
 
@@ -62,12 +62,11 @@ fn every_check_offers_what_can_be_done_about_it() {
     );
     assert_eq!(offered("nvidia-signing", "", &env), None);
 
-    // Only a computer with UEFI can open its settings.
-    assert_eq!(offered("secure-boot", "", &env), None);
+    // What is changed in the settings of the board has no button, although they could be opened.
     env.write_file(Path::new("/sys/firmware/efi/fw_platform_size"), "64", 0o644)
         .unwrap();
     for check in ["secure-boot", "kernel-lockdown"] {
-        assert_eq!(offered(check, "", &env).as_deref(), Some(OPEN_FIRMWARE));
+        assert_eq!(offered(check, "", &env), None);
     }
 
     let fine = CheckResult::ok("game-sandbox", "", "", 1);

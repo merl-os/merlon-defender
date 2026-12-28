@@ -109,10 +109,9 @@ Check checkFrom(const QJsonObject &json)
     }
     if (const QString fix = json["fix"_L1].toString(); !fix.isEmpty()) {
         check.fix = fix;
-        check.fixText = fix == s_openFirmware ? i18nc("@action:button", "Open settings…")
-            : fix == s_restart                ? i18nc("@action:button", "Restart…")
-            : fixAsksFirst(fix)               ? i18nc("@action:button", "Turn on…")
-                                              : i18nc("@action:button", "Fix");
+        check.fixText = fix == s_restart ? i18nc("@action:button", "Restart…")
+            : fixAsksFirst(fix)          ? i18nc("@action:button", "Turn on…")
+                                         : i18nc("@action:button", "Fix");
     } else if (check.id == "warp-tunnel"_L1) {
         check.fix = u"warp-toggle"_s;
         check.fixText = i18nc("@action:button", "Turn on WARP");

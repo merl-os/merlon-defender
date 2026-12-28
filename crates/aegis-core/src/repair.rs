@@ -17,9 +17,6 @@ const ACTION: &str = "repair-";
 const FIRMWARE_ACTION: &str = "repair-firmware-";
 const FIRMWARE_ATTRIBUTE: &str = "org.fwupd.hsi.";
 
-/// Restarts the computer in the settings of the board, where there is something that only can be
-/// changed there.
-pub const OPEN_FIRMWARE: &str = "reboot-firmware";
 /// What was changed is waiting for the next boot.
 pub const RESTART: &str = "restart";
 
@@ -78,21 +75,14 @@ impl Repair {
     }
 }
 
-/// The action that fixes what a check has found, if there is one. The rest has to be done by hand.
+/// The action that fixes what a check has found, if there is one. The rest has to be done by hand,
+/// also what is changed in the settings of the board, such as Secure Boot: nothing leads there.
 pub fn offered(check: &CheckResult, cfg: &AegisConfig, env: &dyn SystemEnv) -> Option<String> {
     if !matches!(check.status, Severity::Warn | Severity::Critical) {
         return None;
     }
     let detail = check.detail.as_str();
-    let firmware = || env.path_exists(Path::new("/sys/firmware/efi"));
     let possible = match check.id.as_str() {
-        "secure-boot" => return firmware().then(|| OPEN_FIRMWARE.into()),
-        // The kernel turns it on by itself with Secure Boot.
-        "kernel-lockdown" => {
-            let state = env.secure_boot_state().unwrap_or_default().to_lowercase();
-            let off = !state.contains("secureboot enabled");
-            return (off && firmware()).then(|| OPEN_FIRMWARE.into());
-        }
         "kernel-kargs" if detail.starts_with("Staged") => return Some(RESTART.into()),
         "kernel-kargs" => cfg
             .expected_kargs
