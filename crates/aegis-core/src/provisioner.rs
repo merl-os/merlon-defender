@@ -5,6 +5,7 @@ mod isolation;
 mod kernel;
 mod opensnitch;
 mod packages;
+mod repairs;
 mod time_sync;
 mod updates;
 mod vpn;
@@ -28,7 +29,9 @@ use updates::step_auto_updates;
 use vpn::step_warp;
 
 pub(crate) use dns::{BLOCKY_IMAGE, render_blocky_quadlet};
+pub(crate) use kernel::KARGS;
 pub(crate) use opensnitch::build_or_patch_system_fw;
+pub(crate) use repairs::{as_administrator, as_user};
 pub(crate) use vpn::{NM_WARP_DISPATCHER, render_warp_bypass_sh};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

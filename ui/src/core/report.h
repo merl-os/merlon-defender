@@ -18,6 +18,11 @@ enum class Severity {
 QString severityName(Severity severity);
 bool needsReview(Severity severity);
 
+/** Whether the action has to be confirmed before: it restarts the computer, or can leave something not working. */
+bool fixAsksFirst(const QString &fix);
+/** Whether it can be done with others, in one go. */
+bool fixesTogether(const QString &fix);
+
 /** One thing that was looked at: a check of the audit, or a sensor. */
 struct Check {
     QString id;

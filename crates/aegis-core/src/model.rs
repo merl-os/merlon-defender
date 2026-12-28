@@ -428,6 +428,9 @@ pub struct HsiItem {
     pub title: String,
     pub status: Severity,
     pub detail: String,
+    /// The action that fixes it, if there is one.
+    #[serde(default)]
+    pub fix: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -1,6 +1,8 @@
 //! Services, firmware and hardening plan.
 use crate::{Answer, done, text, to_json};
 use aegis_core::AegisEngine;
+use aegis_core::env::RealEnv;
+use aegis_core::repair::{self, Repair};
 use aegis_core::services::{self, ServiceAction, ServiceScope};
 use serde_json::Value;
 
@@ -17,6 +19,8 @@ pub fn dispatch(engine: &AegisEngine, method: &str, args: &Value) -> Option<Answ
             done(services::control_service(unit, scope, action, true))
         }),
         "firmware" => to_json(engine.inspect_bios()),
+        "repair" => parse::<Vec<Repair>>(args, "checks")
+            .and_then(|checks| done(repair::run(engine, &checks, true, &RealEnv))),
         "plan" => to_json(engine.provision_plan(&engine.inspect())),
         _ => return None,
     })

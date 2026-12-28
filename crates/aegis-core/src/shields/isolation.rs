@@ -9,7 +9,7 @@ use std::process::Command;
 pub struct IsolationShield;
 
 /// Nothing if Flatpak does not answer, so that no application is taken for granted.
-fn installed_apps(env: &dyn SystemEnv) -> Option<BTreeSet<String>> {
+pub(crate) fn installed_apps(env: &dyn SystemEnv) -> Option<BTreeSet<String>> {
     let out = crate::memo::flatpak_list(env, &["--app", "--columns=application"]).ok()?;
     out.success
         .then(|| out.stdout.lines().map(|id| id.trim().to_owned()).collect())
