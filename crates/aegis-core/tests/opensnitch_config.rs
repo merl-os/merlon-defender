@@ -3,7 +3,8 @@ use aegis_core::env::SystemEnv;
 use aegis_core::opensnitch_config::{
     Asker, OPENSNITCH_CONFIG_PATH, OPENSNITCH_RULES_DIR, OPENSNITCH_SYSTEM_FW_PATH,
     OpenSnitchAction, OpenSnitchDuration, OpenSnitchFirewallBackend, OpenSnitchLogLevel,
-    OpenSnitchSettings, ProcMonitorMethod, RuleKind, apply_opensnitch_settings_with_env,
+    OpenSnitchSettings, ProcMonitorMethod, RuleChange, RuleDraft, RuleKind,
+    apply_opensnitch_settings_with_env, change_opensnitch_rule_with_env,
     control_opensnitch_service_with_env, delete_opensnitch_rule_with_env,
     inspect_opensnitch_state_with_env, merge_opensnitch_config, parse_opensnitch_settings,
     validate_rule_filename,
@@ -300,10 +301,13 @@ fn when_security_asks_the_rules_say_what_they_do() {
         serde_json::json!({"name": name, "enabled": true, "action": "deny", "duration": "always",
             "path": path, "flatpak": null, "address": "example.org", "more": false})
     };
+    let mut temporary = rule("for-now", "/usr/bin/ssh");
+    temporary["duration"] = "until restart".into();
     let rules = [
         rule("000-allow-localhost", ""),
         rule("mine", "/usr/bin/curl"),
         rule("removed", "/usr/bin/wget"),
+        temporary,
     ];
     let attended = serde_json::json!({"monitor": 4242, "rules": rules}).to_string();
     write("/run/user/1000/aegis/firewall.json", &attended);
@@ -334,7 +338,77 @@ fn when_security_asks_the_rules_say_what_they_do() {
         (RuleKind::Allow, None),
     ];
     assert_eq!(told, expected);
+    let temporary: Vec<_> = state.temporary.iter().map(|rule| &*rule.name).collect();
+    assert_eq!(temporary, ["for-now"]);
 
     env.ui_running.store(true, Ordering::Relaxed);
     assert_eq!(inspect().asked_by, Some(Asker::OpenSnitch));
+}
+
+#[test]
+fn a_rule_is_written_replaced_and_turned_off() {
+    let env = MockOpenSnitchEnv::new("rules");
+    let draft = RuleDraft {
+        allow: true,
+        path: Some("/usr/bin/mail".into()),
+        flatpak: None,
+        address: Some("*.example.org".into()),
+        port: None,
+        protocol: None,
+        precedence: false,
+    };
+    let change = |change: RuleChange| change_opensnitch_rule_with_env(&change, false, &env);
+    let save = |rule: &RuleDraft, replaces: Option<&str>| {
+        change(RuleChange::Save {
+            rule: rule.clone(),
+            replaces: replaces.map(str::to_owned),
+        })
+    };
+    let files = || {
+        let state = inspect_opensnitch_state_with_env(&AegisConfig::default(), &env);
+        let names = state.rules.into_iter().map(|rule| rule.filename);
+        names.collect::<Vec<_>>()
+    };
+    let read = |file: &str| -> serde_json::Value {
+        let path = format!("{OPENSNITCH_RULES_DIR}/{file}");
+        serde_json::from_str(&env.read_file(Path::new(&path)).unwrap()).unwrap()
+    };
+    assert!(save(&draft, None).success);
+    let first = "allow-always-list-usr-bin-mail-example-org.json";
+    assert_eq!(files(), [first]);
+    assert_eq!(read(first)["name"], first.trim_end_matches(".json"));
+
+    // Saving it again as it was does not leave two of them, and neither does another name.
+    assert!(save(&draft, Some(first)).success);
+    assert_eq!(files(), [first]);
+    let blocked = RuleDraft {
+        allow: false,
+        ..draft.clone()
+    };
+    assert!(save(&blocked, Some(first)).success);
+    let second = "deny-always-list-usr-bin-mail-example-org.json";
+    assert_eq!(files(), [second]);
+    assert!(save(&blocked, None).success);
+    assert_eq!(files().len(), 2);
+
+    let switch = |file: &str, on| {
+        change(RuleChange::Switch {
+            filename: file.into(),
+            on,
+        })
+    };
+    assert!(switch(second, false).success);
+    assert_eq!(read(second)["enabled"], false);
+    assert!(switch(second, true).success);
+    assert_eq!(read(second)["enabled"], true);
+    for file in ["gone.json", "000-allow-localhost.json", "../x.json"] {
+        assert!(!switch(file, false).success, "{file}");
+        assert!(!save(&draft, Some(file)).success || file == "gone.json");
+    }
+    let nothing = RuleDraft {
+        path: None,
+        address: None,
+        ..draft
+    };
+    assert!(!save(&nothing, None).success);
 }

@@ -276,6 +276,14 @@ mod tests {
             ("change-dns-list", "{}"),
             ("set-firewall", r#"{"log_level":"nothing"}"#),
             (
+                "change-firewall-rule",
+                r#"{"switch":{"filename":"x.json"}}"#,
+            ),
+            (
+                "change-firewall-rule",
+                r#"{"save":{"rule":{"allow":true}}}"#,
+            ),
+            (
                 "control-service",
                 r#"{"unit":"x","scope":"nothing","action":"start"}"#,
             ),

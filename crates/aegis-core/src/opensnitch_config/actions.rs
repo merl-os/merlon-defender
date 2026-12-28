@@ -1,6 +1,6 @@
 use super::{
-    OPENSNITCH_CONFIG_PATH, OpenSnitchSettings, detect_opensnitch_unit, parse_opensnitch_settings,
-    validate_rule_filename,
+    OPENSNITCH_CONFIG_PATH, OpenSnitchSettings, RuleChange, detect_opensnitch_unit,
+    parse_opensnitch_settings, validate_rule_filename,
 };
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;
@@ -190,6 +190,58 @@ pub fn delete_opensnitch_rule_with_env(
             success: false,
             message: trf!("The change could not be authorized. {error}", error = e),
         },
+    }
+}
+
+/// Saves a rule, or turns one on or off.
+pub fn change_opensnitch_rule(change: &RuleChange, prefer_pkexec: bool) -> ActionOutcome {
+    change_opensnitch_rule_with_env(change, prefer_pkexec, &RealEnv)
+}
+
+pub fn change_opensnitch_rule_with_env(
+    change: &RuleChange,
+    prefer_pkexec: bool,
+    env: &dyn SystemEnv,
+) -> ActionOutcome {
+    let outcome = |success, message| ActionOutcome {
+        action_id: "opensnitch-rule".into(),
+        success,
+        message,
+    };
+    // What is wrong in it is told before asking for the password.
+    if let RuleChange::Save { rule, .. } = change
+        && let Err(e) = rule.check()
+    {
+        return outcome(false, e.to_string());
+    }
+    crate::watch_guard::begin_maintenance_window_with_env(
+        25,
+        tr("Applying the OpenSnitch configuration"),
+        env,
+    );
+    let request = crate::system::Request::Rule {
+        change: change.clone(),
+    };
+    match request.submit(prefer_pkexec, env) {
+        Ok(out) if out.success => {
+            let message = match change {
+                RuleChange::Save { .. } => tr("Rule saved."),
+                RuleChange::Switch { on: true, .. } => tr("Rule turned on."),
+                RuleChange::Switch { on: false, .. } => tr("Rule turned off."),
+            };
+            outcome(true, message.into())
+        }
+        Ok(out) => {
+            let error = match out.stderr.trim() {
+                "" => trf!("exit code {code}", code = out.code),
+                error => error.to_owned(),
+            };
+            outcome(false, trf!("The rule could not be changed. {error}", error))
+        }
+        Err(e) => outcome(
+            false,
+            trf!("The change could not be authorized. {error}", error = e),
+        ),
     }
 }
 

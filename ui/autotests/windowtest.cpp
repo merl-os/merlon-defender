@@ -7,9 +7,11 @@
 #include <QIcon>
 #include <QJsonDocument>
 #include <QGuiApplication>
+#include <QProcess>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSignalSpy>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QtEndian>
@@ -90,7 +92,7 @@ private Q_SLOTS:
             QTest::qWait(150); // what the engine answers in here has nothing in it, but it has its shape
             QCOMPARE(missingIcons(application), QStringList());
         }
-        for (const QString &part : {u"system/services"_s, u"system/plan"_s, u"system/firmware"_s, u"vaults/apps"_s, u"vaults/wallet"_s, u"vaults/nothing"_s}) {
+        for (const QString &part : {u"system/services"_s, u"system/plan"_s, u"system/firmware"_s, u"vaults/apps"_s, u"vaults/wallet"_s, u"vaults/nothing"_s, u"opensnitch/connections"_s, u"opensnitch/rules"_s}) {
             application.show(part);
             QCOMPARE(application.window()->property("page").toString(), part.section(u'/', 0, 0));
             QTest::qWait(150);
@@ -260,6 +262,100 @@ echo '{"HostSecurityAttributes": [
         QVERIFY(!find(u"text"_s, u"one"_s));
         shot(window, u"wallet"_s);
         QVERIFY(QFile::remove(state.fileName()));
+    }
+
+    /** What the firewall has done, and a rule that starts from it. It is not saved: what is wrong in it is told in its place. */
+    void firewall()
+    {
+        QTest::failOnWarning(QRegularExpression(u"qrc:.*"_s));
+        const auto write = [this](const QString &name, const QJsonObject &content) {
+            QDir(m_folder.path()).mkpath(u"aegis"_s);
+            QFile file(m_folder.filePath(u"aegis/"_s + name));
+            return file.open(QFile::WriteOnly) && file.write(QJsonDocument(content).toJson()) > 0;
+        };
+        const qint64 now = QDateTime::currentSecsSinceEpoch();
+        const auto seen = [now](const QString &program, const QString &host, const QString &outcome, int count) {
+            return QJsonObject{{u"program"_s, QJsonObject{{u"kind"_s, u"program"_s}, {u"name"_s, program}, {u"icon"_s, QJsonValue()}, {u"from"_s, QJsonValue()}}},
+                               {u"path"_s, QString(u"/usr/bin/"_s + program.toLower())}, {u"flatpak"_s, QJsonValue()}, {u"host"_s, host}, {u"address"_s, u"192.0.2.7"_s},
+                               {u"port"_s, 443}, {u"protocol"_s, u"tcp"_s}, {u"user"_s, 1000}, {u"process"_s, 42}, {u"outcome"_s, outcome},
+                               {u"rule"_s, QString(outcome + u"-rule"_s)}, {u"count"_s, count}, {u"first"_s, now - 600}, {u"last"_s, now - count}};
+        };
+        QVERIFY(write(u"firewall-log.json"_s,
+                      {{u"since"_s, now - 3600},
+                       {u"connections"_s, QJsonArray{seen(u"Mail"_s, u"mail.example.org"_s, u"allowed"_s, 1), seen(u"Game"_s, u"ads.example.com"_s, u"blocked"_s, 23),
+                                                     seen(u"Editor"_s, QString(), u"held"_s, 30)}},
+                       {u"messages"_s, QJsonArray{QJsonObject{{u"time"_s, now}, {u"text"_s, u"eBPF could not be loaded"_s}}}}}));
+        // The rules are only believed while the monitor runs, which is known by its name.
+        const QString monitor = m_folder.filePath(u"aegis-watchd"_s);
+        QVERIFY(QFile::copy(QStandardPaths::findExecutable(u"sleep"_s), monitor));
+        QProcess process;
+        process.start(monitor, {u"60"_s});
+        QVERIFY(process.waitForStarted());
+        QVERIFY(write(u"firewall.json"_s,
+                      {{u"monitor"_s, process.processId()},
+                       {u"rules"_s, QJsonArray{QJsonObject{{u"name"_s, u"x"_s}, {u"enabled"_s, true}, {u"action"_s, u"allow"_s}, {u"duration"_s, u"until restart"_s},
+                                                           {u"path"_s, u"/usr/bin/chat"_s}, {u"flatpak"_s, QJsonValue()}, {u"address"_s, QJsonValue()}, {u"more"_s, false}}}}}));
+
+        Application application;
+        QVERIFY(application.load());
+        QQuickWindow *window = application.window();
+        const auto find = [window](const char *property, const QString &value) -> QQuickItem * {
+            const QList<QQuickItem *> items = everythingIn(window->contentItem());
+            const auto item = std::ranges::find_if(items, [&](QQuickItem *item) {
+                return item->isVisible() && item->property(property).toString() == value;
+            });
+            return item == items.end() ? nullptr : *item;
+        };
+        const auto click = [&](const QString &text) {
+            window->grabWindow(); // the rows get their place when they are drawn
+            QQuickItem *button = find("text", text);
+            if (button) {
+                QTest::mouseClick(window, Qt::LeftButton, {}, button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint());
+            }
+            return button != nullptr;
+        };
+        application.show(u"opensnitch"_s);
+        QTRY_VERIFY(find("title", u"eBPF could not be loaded"_s));
+        shot(window, u"firewall"_s);
+
+        application.show(u"opensnitch/connections"_s);
+        QTRY_VERIFY(find("title", u"Mail"_s) && find("title", u"Game"_s) && find("title", u"Editor"_s));
+        QCOMPARE(find("title", u"Mail"_s)->property("status").toString(), u"Allowed"_s);
+        QCOMPARE(find("title", u"Game"_s)->property("status").toString(), u"Blocked"_s);
+        QCOMPARE(find("title", u"Editor"_s)->property("status").toString(), u"Stopped to ask you"_s);
+        QVERIFY(click(u"Mail"_s));
+        QTRY_VERIFY(find("text", u"192.0.2.7, port 443 (TCP)"_s));
+        QTest::qWait(300);
+        shot(window, u"firewall-connections"_s);
+        QVERIFY(click(u"Block…"_s));
+        QTRY_VERIFY(find("text", u"/usr/bin/mail"_s) && find("text", u"Save"_s));
+        QTRY_VERIFY(find("text", u"mail.example.org"_s));
+        QTest::qWait(300);
+        shot(window, u"firewall-rule"_s);
+        QList<QQuickItem *> fields = everythingIn(window->contentItem());
+        fields.removeIf([](QQuickItem *item) {
+            return !item->inherits("QQuickTextField") || item->property("text").toString() != u"mail.example.org"_s;
+        });
+        QCOMPARE(fields.size(), 1);
+        fields[0]->setProperty("text", u"not a place"_s);
+        QSignalSpy acted(&application.security(), &Security::acted);
+        QVERIFY(click(u"Save"_s));
+        QTRY_COMPARE(acted.size(), 1);
+        QVERIFY(!acted[0][1].toBool());
+        QTRY_VERIFY(find("text", u"Write a domain, an address or a network, such as example.org or 192.168.1.0/24"_s));
+        QVERIFY(find("text", u"Save"_s)); // it is still open
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!find("text", u"Save"_s));
+
+        application.show(u"opensnitch/rules"_s);
+        QTRY_VERIFY(find("title", u"chat"_s));
+        QTRY_VERIFY(find("title", u"1 temporary answer"_s));
+        QTest::qWait(300);
+        shot(window, u"firewall-rules"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(!application.security().isBusy(), 20000);
+        process.kill();
+        process.waitForFinished();
+        QVERIFY(QDir(m_folder.filePath(u"aegis"_s)).removeRecursively());
     }
 
     /** What is recommended, what stops each step, and what is told at the end. Nothing is applied. */

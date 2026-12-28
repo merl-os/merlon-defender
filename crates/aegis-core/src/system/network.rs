@@ -9,7 +9,7 @@ use crate::{
     vpn_config::*,
 };
 use crate::{l10n::tr, trf};
-use anyhow::{Result, ensure};
+use anyhow::{Result, anyhow, ensure};
 use std::path::Path;
 
 const BLOCKY_QUADLET: &str = "/etc/containers/systemd/blocky.container";
@@ -250,6 +250,38 @@ pub(super) fn opensnitch(
         }
         _ => anyhow::bail!(tr("Invalid OpenSnitch request")),
     }
+    restart_firewall(env, plan)
+}
+
+pub(super) fn rule(env: &dyn SystemEnv, change: &RuleChange) -> Result<()> {
+    let mut plan = Plan::new(env);
+    let place = |file: &str| format!("{OPENSNITCH_RULES_DIR}/{file}");
+    match change {
+        RuleChange::Switch { filename, on } => {
+            plan.update(&place(&own_rule(filename)?), 0o600, |previous| {
+                let previous =
+                    previous.ok_or_else(|| anyhow!(tr("That rule is no longer there")))?;
+                switched(previous, *on).map(Some)
+            })?;
+        }
+        RuleChange::Save { rule, replaces } => {
+            let old = replaces.as_deref().map(own_rule).transpose()?;
+            let (name, content) = rule.file(|name| {
+                let file = format!("{name}.json");
+                old.as_ref() != Some(&file) && env.path_exists(Path::new(&place(&file)))
+            })?;
+            let file = format!("{name}.json");
+            if let Some(old) = old.filter(|old| *old != file) {
+                plan.set(&place(&old), None, 0o600)?;
+            }
+            plan.set(&place(&file), Some(&content), 0o600)?;
+        }
+    }
+    restart_firewall(env, plan)
+}
+
+/// The daemon reads everything again, and stays as it was if it does not start.
+fn restart_firewall(env: &dyn SystemEnv, plan: Plan) -> Result<()> {
     let unit = detect_opensnitch_unit(env);
     let active = env.service_is_active(&unit, false);
     let reload = || {

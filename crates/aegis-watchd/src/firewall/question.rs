@@ -2,7 +2,7 @@
 use super::protocol::{Connection, Operator, Rule};
 use aegis_core::app_network::{AppKind, Program, installed, program};
 use aegis_core::env::SystemEnv;
-use aegis_core::opensnitch_config::KnownRule;
+use aegis_core::opensnitch_config::{self, KnownRule};
 use serde::{Deserialize, Serialize};
 use std::net::IpAddr;
 use std::path::Path;
@@ -13,10 +13,9 @@ const ERRAND_RUNNERS: [&str; 24] = [
     "bash", "bun", "busybox", "curl", "dash", "deno", "fish", "gjs", "java", "lua", "ncat", "nc",
     "node", "perl", "php", "pwsh", "python", "ruby", "sh", "socat", "ssh", "telnet", "wget", "zsh",
 ];
-/// AppImages are in a folder with another name each time.
-const APPIMAGE: &str = "/tmp/.mount_";
-const LONGEST_NAME: usize = 120;
 const SERVICE: &str = "Service of the system";
+/// How long the rule of `Answer::Wait` lasts, which nothing else has.
+pub const WAIT: &str = "18s";
 /// Those that the system has from its installation. Others change each time that they start.
 const SYSTEM_USERS: std::ops::Range<u32> = 0..1000;
 
@@ -128,7 +127,7 @@ fn runs_errands(path: &str) -> bool {
 }
 
 /// No longer than what fits, and without what is not seen but changes how the rest is read.
-fn shown(text: &str, longest: usize) -> String {
+pub fn shown(text: &str, longest: usize) -> String {
     let hidden = |c: char| {
         c.is_control()
             || matches!(c, '\u{ad}' | '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}'
@@ -188,52 +187,13 @@ fn condition(operand: &str, data: &str, sensitive: bool) -> Operator {
     }
 }
 
-fn regexp(text: &str) -> String {
-    let mut escaped = String::new();
-    for c in text.chars() {
-        if c.is_ascii_punctuation() && !matches!(c, '/' | '_') {
-            escaped.push('\\');
-        }
-        escaped.push(c);
-    }
-    escaped
-}
-
-fn of_program(subject: &Subject) -> Operator {
-    let mounted = subject.path.strip_prefix(APPIMAGE).and_then(|rest| {
-        let (folder, file) = rest.split_once('/')?;
-        // The last six characters of the folder are different each time.
-        let name = folder.get(..folder.len().checked_sub(6)?)?;
-        Some((name, file))
-    });
-    match mounted {
-        Some((name, file)) => Operator {
-            kind: "regexp".into(),
-            operand: "process.path".into(),
-            data: format!(
-                "^{}{}[0-9A-Za-z]{{6}}/{}$",
-                regexp(APPIMAGE),
-                regexp(name),
-                regexp(file)
-            ),
-            sensitive: true,
-            list: Vec::new(),
-        },
-        None => condition("process.path", &subject.path, true),
-    }
-}
-
-/// Only with what a file name of the daemon can have.
-fn slug(text: &str) -> String {
-    let mut slug = String::new();
-    for c in text.chars() {
-        if c.is_ascii_alphanumeric() {
-            slug.push(c.to_ascii_lowercase());
-        } else if !slug.is_empty() && !slug.ends_with('-') {
-            slug.push('-');
+impl From<opensnitch_config::Condition> for Operator {
+    fn from(of: opensnitch_config::Condition) -> Self {
+        Self {
+            kind: of.kind.into(),
+            ..condition(of.operand, &of.data, of.sensitive)
         }
     }
-    slug.trim_end_matches('-').to_owned()
 }
 
 /// The rule for an answer. `default` is what the firewall does without one, and `taken` the rules
@@ -250,11 +210,11 @@ pub fn rule(
         Answer::Block { scope, duration } => ("deny", scope, duration.name()),
         Answer::Later => (default, Scope::Program, "5m"),
         // Linux tries again by itself several times, and one of them finds the answer.
-        Answer::Wait => ("deny", Scope::Address, "18s"),
+        Answer::Wait => ("deny", Scope::Address, WAIT),
     };
     let mut conditions = Vec::new();
     if subject.known() {
-        conditions.push(of_program(subject));
+        conditions.push(opensnitch_config::of_program(&subject.path).into());
         if let Some(id) = &subject.flatpak {
             conditions.push(condition("process.env.FLATPAK_ID", id, true));
         }
@@ -298,20 +258,10 @@ fn build(
     now: i64,
     taken: &[KnownRule],
 ) -> Rule {
-    // The names that the interface of OpenSnitch would have given them.
-    let kind = if conditions.len() == 1 {
-        "simple"
-    } else {
-        "list"
-    };
     let about: Vec<&str> = conditions.iter().map(|c| c.data.as_str()).collect();
-    let mut name = slug(&format!("{action} {duration} {kind} {}", about.join(" ")));
-    name.truncate(LONGEST_NAME);
-    let is_taken = |name: &str| taken.iter().any(|rule| rule.name == name);
-    if is_taken(&name) {
-        let free = (2..).map(|n| format!("{name}-{n}")).find(|n| !is_taken(n));
-        name = free.unwrap_or(name);
-    }
+    let name = opensnitch_config::name_of(action, duration, &about, |name| {
+        taken.iter().any(|rule| rule.name == name)
+    });
     let operator = if conditions.len() == 1 {
         conditions.remove(0)
     } else {
@@ -353,6 +303,7 @@ pub fn summary(rule: &Rule) -> KnownRule {
         enabled: rule.enabled,
         action: rule.action.clone(),
         duration: rule.duration.clone(),
+        precedence: rule.precedence,
         service: rule.description == SERVICE,
         ..KnownRule::default()
     };
@@ -364,23 +315,46 @@ pub fn summary(rule: &Rule) -> KnownRule {
             &operator.list
         }
     });
-    for condition in conditions {
-        let place = match condition.operand.as_str() {
-            "true" => continue,
+    known.whole = !known.service && !conditions.is_empty();
+    for Operator {
+        kind,
+        operand,
+        data,
+        ..
+    } in conditions
+    {
+        let place = match operand.as_str() {
+            "true" => {
+                known.whole = false;
+                continue;
+            }
             "user.id" if known.service => continue,
             "process.path" => &mut known.path,
             "process.env.FLATPAK_ID" => &mut known.flatpak,
             "dest.host" | "dest.ip" | "dest.network" => &mut known.address,
+            "dest.port" => &mut known.port,
+            "protocol" => {
+                known.protocol = opensnitch_config::protocol_of(kind, data);
+                known.more |= known.protocol.is_none();
+                continue;
+            }
             _ => {
                 known.more = true;
                 continue;
             }
         };
-        match place {
-            None if condition.kind != "lists" => *place = Some(condition.data.clone()),
-            _ => known.more = true,
+        if place.is_some() || kind == "lists" {
+            known.more = true;
+            continue;
         }
+        let written = match operand.starts_with("dest.") && operand != "dest.port" {
+            true => opensnitch_config::address_of(kind, operand, data),
+            false => (kind == "simple").then(|| data.clone()),
+        };
+        known.whole &= written.is_some();
+        *place = Some(written.unwrap_or_else(|| data.clone()));
     }
+    known.whole &= !known.more;
     known
 }
 

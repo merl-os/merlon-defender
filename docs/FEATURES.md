@@ -110,16 +110,25 @@ options applied with commands, Flatpak permissions and the state of services hav
   on. With `DefaultAction: deny` it asks from the start.
 - **Services of the system** (`/system.slice/`) connect without a question. Their rules, for that program and that user, are saved, so that
   they also work before anybody signs in.
-- **Limits:** the rules are added without a password, because the daemon obeys whoever has its socket, which any program of the same
-  user could take. Temporary rules are not listed: restarting the firewall removes them. With several people logged in, only one of them is
-  asked. The window cannot be used only with the keyboard.
+- **Recent connections** (`firewall/record.rs`, `opensnitch_config/log.rs`): which programs have connected, where, and what the firewall did,
+  with the rule that decided it. A rule can be made from any of them. It is what the daemon tells to who asks, so there is nothing while
+  `opensnitch-ui` is open. It is kept in `$XDG_RUNTIME_DIR/aegis/firewall-log.json`, in memory, so it goes when the computer is turned off:
+  at most 400, with the repeated ones counted together. What the computer allows to itself (`localhost`) is left out.
+- **Problems of the firewall:** what the daemon warns about, such as eBPF not loading, is on its page.
+- **Limits:** the answers are added without a password, because the daemon obeys whoever has its socket, which any program of the same
+  user could take. With several people logged in, only one of them is asked. The window cannot be used only with the keyboard.
 - **Daemon and interface:** start, stop or restart `opensnitch.service` (or `opensnitchd.service`), turn startup on or off, and launch
   `opensnitch-ui`.
 - **Non-destructive JSON editing** of `/etc/opensnitchd/default-config.json`: `DefaultAction`, `DefaultDuration`, `ProcMonitorMethod`,
   `Firewall`, `InterceptUnknown`, `QueueBypass`, `EnableChecksums`, `FlushConnsOnStart` and `LogLevel`.
 - **VPN safety check:** if there is a VPN, verifies that `/etc/opensnitchd/system-fw.json` excludes its server, which `Deny` and `Reject`
   would block. Setting up the VPN from Security adds that rule.
-- **Saved rules:** a filtered list (`All`, `Allow`, `Deny`, `System`) and safe deletion, with system rules protected.
+- **Rules** (`opensnitch_config/rules.rs`): searched by program or place, turned on and off, removed, written and edited: allow or block,
+  which program or Flatpak application, and optionally a domain, an address or a network, a port and TCP or UDP. A rule with something else
+  in it, written by hand or in `opensnitch-ui`, can be turned off or removed, but not edited, so that nothing in it is lost. Those of the
+  system are only shown. The temporary answers are also listed.
+- **Each change of a rule restarts the firewall**, which only reads them all when it starts. That also forgets the temporary answers. The
+  password is asked for once every few minutes.
 
 ### Hardened local sharing (LAN)
 

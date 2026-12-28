@@ -117,6 +117,22 @@ fn each_request_has_its_answer() {
 }
 
 #[test]
+fn an_alert_comes_compressed() {
+    use flate2::{Compression, write::GzEncoder};
+    let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
+    encoder.write_all(b"hello").unwrap();
+    let packed = encoder.finish().unwrap();
+    let whole = |body: &[u8]| [&[1][..], &(body.len() as u32).to_be_bytes(), body].concat();
+    let mut client = Client::new();
+    client.request(1, "Echo");
+    client.frame(DATA, END_STREAM, 1, &whole(&packed));
+    assert_eq!(client.answer(1).0, b"\0\0\0\0\x05hello");
+    client.request(3, "Echo");
+    client.frame(DATA, END_STREAM, 3, &whole(b"not gzip"));
+    assert!(client.server.take().unwrap().join().unwrap().is_err());
+}
+
+#[test]
 fn a_question_does_not_keep_the_others_waiting() {
     let mut client = Client::new();
     client.request(1, "Later");

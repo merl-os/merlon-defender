@@ -8,11 +8,32 @@ pub const DELETE_RULE: i32 = 9;
 /// Adds a rule, or replaces the one with that name.
 pub const CHANGE_RULE: i32 = 10;
 
-/// Its statistics come with it every second, and are not read.
+/// It comes every second.
 #[derive(Clone, PartialEq, Message)]
 pub struct Ping {
     #[prost(uint64, tag = "1")]
     pub id: u64,
+    #[prost(message, optional, tag = "2")]
+    pub statistics: Option<Statistics>,
+}
+
+#[derive(Clone, PartialEq, Message)]
+pub struct Statistics {
+    /// Those since the last time.
+    #[prost(message, repeated, tag = "17")]
+    pub events: Vec<Happened>,
+}
+
+/// A connection, and the rule that decided what to do with it.
+#[derive(Clone, PartialEq, Message)]
+pub struct Happened {
+    #[prost(message, optional, tag = "2")]
+    pub connection: Option<Connection>,
+    #[prost(message, optional, tag = "3")]
+    pub rule: Option<Rule>,
+    /// Nanoseconds since 1970.
+    #[prost(int64, tag = "4")]
+    pub time: i64,
 }
 
 #[derive(Clone, PartialEq, Message)]
@@ -117,6 +138,9 @@ pub struct NotificationReply {
 pub struct Alert {
     #[prost(uint64, tag = "1")]
     pub id: u64,
+    /// 0 is an error, 1 a warning, and 2 only information.
+    #[prost(int32, tag = "2")]
+    pub kind: i32,
     #[prost(string, tag = "6")]
     pub text: String,
 }

@@ -6,7 +6,7 @@ mod transaction;
 use crate::{
     dns_config::{DnsApplyScope, DnsSettings},
     env::{RealEnv, SystemEnv},
-    opensnitch_config::OpenSnitchSettings,
+    opensnitch_config::{OpenSnitchSettings, RuleChange},
     setup::VpnChange,
     sys::{self, CmdOutput},
     vpn_config::VpnCidrException,
@@ -45,6 +45,7 @@ operations! {
     Dns { settings:DnsSettings, scope:DnsApplyScope, dns:String, api:String } => "dns", mark("Change the DNS configuration and reload the network services");
     OpenSnitch { settings:OpenSnitchSettings } => "opensnitch", mark("Change the configuration of the OpenSnitch firewall");
     DeleteRule { filename:String } => "delete-rule", mark("Delete an OpenSnitch rule");
+    Rule { change:RuleChange } => "rule", mark("Change the rules of the OpenSnitch firewall");
     Cidr { entries:Vec<VpnCidrException>, interface:String } => "vpn-cidr", mark("Change the networks that skip the VPN and apply the nftables rules");
     Sysctl => "sysctl", mark("Apply the kernel protection parameters");
     MacOn => "mac-on", mark("Turn on MAC address randomization in NetworkManager");
@@ -66,7 +67,7 @@ const REQUEST: &str = mark("Security asks for authorization for this operation."
 
 /// Operations whose authorization lasts a few minutes, for the process that obtained it.
 /// They belong to settings that the user unlocks once and then changes one by one.
-const RETAINED: &[&str] = &["dns"];
+const RETAINED: &[&str] = &["dns", "rule"];
 
 pub fn action_id(operation: &str) -> String {
     format!("io.github.catunlock.aegis.{operation}")
@@ -251,6 +252,7 @@ impl Request {
             } => network::dns(env, &settings, scope, &dns, &api)?,
             OpenSnitch { settings } => network::opensnitch(env, Some(&settings), None)?,
             DeleteRule { filename } => network::opensnitch(env, None, Some(&filename))?,
+            Rule { change } => network::rule(env, &change)?,
             Cidr { entries, interface } => network::cidr(env, &entries, &interface)?,
             Sysctl | Coredumps | MacOn | MacOff | Harden | Unharden => {
                 platform::hardening(env, self)?

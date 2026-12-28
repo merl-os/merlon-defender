@@ -1486,10 +1486,6 @@ msgid "There are none installed"
 msgstr "No hay ninguna instalada"
 
 msgctxt "@info"
-msgid "There are none yet"
-msgstr "Todavía no hay ninguna"
-
-msgctxt "@info"
 msgid "There is no data. fwupd is not installed, or it does not know this computer."
 msgstr "No hay datos. fwupd no está instalado o no conoce este equipo."
 
@@ -2866,10 +2862,6 @@ msgid "Reference of this computer"
 msgstr "Referencia de este equipo"
 
 msgctxt "@title"
-msgid "Rules"
-msgstr "Reglas"
-
-msgctxt "@title"
 msgid "Secure Boot"
 msgstr "Arranque seguro (Secure Boot)"
 
@@ -3104,10 +3096,6 @@ msgstr "Consultas sin aplicación"
 msgctxt "@title:group"
 msgid "Recent activity"
 msgstr "Actividad reciente"
-
-msgctxt "@title:group"
-msgid "Saved rules"
-msgstr "Reglas guardadas"
 
 msgctxt "@title:group"
 msgid "Security of the hardware"
@@ -3382,10 +3370,6 @@ msgid "%1, as administrator"
 msgstr "%1, como administrador"
 
 msgctxt "@info of a rule"
-msgid "not in use"
-msgstr "sin usar"
-
-msgctxt "@info of a rule"
 msgid "Service of the system"
 msgstr "Servicio del sistema"
 
@@ -3554,3 +3538,235 @@ msgstr "¿Quieres decidir qué programas se conectan?"
 msgctxt "@info"
 msgid "Without the rules of Security, as you chose"
 msgstr "Sin las reglas de Seguridad, como has elegido"
+
+msgctxt "@action:button"
+msgid "Allow…"
+msgstr "Permitir…"
+
+msgctxt "@action:button"
+msgid "Block…"
+msgstr "Bloquear…"
+
+msgctxt "@action:button"
+msgid "Choose…"
+msgstr "Elegir…"
+
+msgctxt "@action:button"
+msgid "Copy address"
+msgstr "Copiar dirección"
+
+msgctxt "@action:button"
+msgid "Edit…"
+msgstr "Editar…"
+
+msgctxt "@action:button"
+msgid "Forget them"
+msgstr "Olvidarlas"
+
+msgctxt "@action:button"
+msgid "New rule…"
+msgstr "Nueva regla…"
+
+msgctxt "@action:button"
+msgid "See the rule"
+msgstr "Ver la regla"
+
+msgctxt "@info"
+msgid "%1 time"
+msgid_plural "%1 times"
+msgstr[0] "%1 vez"
+msgstr[1] "%1 veces"
+
+msgctxt "@info"
+msgid "A domain, an address or a network. With *.example.org, also everything that is inside that domain."
+msgstr "Un dominio, una dirección o una red. Con *.example.org, también todo lo que hay dentro de ese dominio."
+
+msgctxt "@info"
+msgid "If two of them are about the same connection, the one that blocks wins. Each change restarts the firewall."
+msgstr "Si dos hablan de la misma conexión, gana la que bloquea. Cada cambio reinicia el cortafuegos."
+
+msgctxt "@info"
+msgid "No rule of yours matches the search"
+msgstr "Ninguna regla tuya coincide con la búsqueda"
+
+msgctxt "@info"
+msgid "Nothing has connected yet"
+msgstr "Todavía no se ha conectado nada"
+
+msgctxt "@info"
+msgid "The firewall is off, so nothing new is written down"
+msgstr "El cortafuegos está desactivado, así que no se anota nada nuevo"
+
+msgctxt "@info"
+msgid "The window of OpenSnitch is open, and new connections are only told to it"
+msgstr "La ventana de OpenSnitch está abierta, y las conexiones nuevas solo se le cuentan a ella"
+
+msgctxt "@info"
+msgid "There are none yet. What you answer when it asks is saved here."
+msgstr "Todavía no hay ninguna. Lo que respondas cuando pregunte se guarda aquí."
+
+msgctxt "@info"
+msgid "They are also forgotten when a saved rule changes"
+msgstr "También se olvidan al cambiar una regla guardada"
+
+msgctxt "@info"
+msgid "What each one says is only known while the firewall is on and Security is the one that asks."
+msgstr "Lo que dice cada una solo se sabe con el cortafuegos activado y si es Seguridad quien pregunta."
+
+msgctxt "@info of a rule"
+msgid "goes before the others"
+msgstr "va antes que las demás"
+
+msgctxt "@info of a rule"
+msgid "port %1"
+msgstr "puerto %1"
+
+msgctxt "@info status of a connection"
+msgid "Allowed"
+msgstr "Permitida"
+
+msgctxt "@info status of a connection"
+msgid "Blocked"
+msgstr "Bloqueada"
+
+msgctxt "@info status of a connection"
+msgid "Stopped to ask you"
+msgstr "Parada para preguntarte"
+
+msgctxt "@info status of a rule"
+msgid "Not in use"
+msgstr "Sin usar"
+
+msgctxt "@info:placeholder"
+msgid "Any port"
+msgstr "Cualquier puerto"
+
+msgctxt "@info:placeholder"
+msgid "Any program"
+msgstr "Cualquier programa"
+
+msgctxt "@info:placeholder"
+msgid "Search for a program or an address"
+msgstr "Buscar un programa o una dirección"
+
+msgctxt "@info:placeholder where a program connects"
+msgid "Anywhere"
+msgstr "Cualquier sitio"
+
+msgctxt "@item:inlistbox"
+msgid "TCP and UDP"
+msgstr "TCP y UDP"
+
+msgctxt "@item:inlistbox what a rule does"
+msgid "Allow"
+msgstr "Permitir"
+
+msgctxt "@item:inlistbox what a rule does"
+msgid "Block"
+msgstr "Bloquear"
+
+msgctxt "@item:inlistbox which connections"
+msgid "All"
+msgstr "Todas"
+
+msgctxt "@item:inlistbox which connections"
+msgid "Allowed"
+msgstr "Permitidas"
+
+msgctxt "@item:inlistbox which connections"
+msgid "Blocked"
+msgstr "Bloqueadas"
+
+msgctxt "@label"
+msgid "First time"
+msgstr "Primera vez"
+
+msgctxt "@label"
+msgid "Flatpak"
+msgstr "Flatpak"
+
+msgctxt "@label"
+msgid "Rule"
+msgstr "Regla"
+
+msgctxt "@label who has started a program"
+msgid "Started from"
+msgstr "Iniciado desde"
+
+msgctxt "@label:listbox"
+msgid "Connections to show"
+msgstr "Conexiones que se muestran"
+
+msgctxt "@label:listbox"
+msgid "Protocol"
+msgstr "Protocolo"
+
+msgctxt "@label:listbox what a rule does"
+msgid "What to do"
+msgstr "Qué hacer"
+
+msgctxt "@label:textbox"
+msgid "Port"
+msgstr "Puerto"
+
+msgctxt "@label:textbox"
+msgid "Program"
+msgstr "Programa"
+
+msgctxt "@label:textbox where a program connects"
+msgid "Where"
+msgstr "Dónde"
+
+msgctxt "@option:check"
+msgid "Also if another rule blocks it"
+msgstr "También si otra regla lo bloquea"
+
+msgctxt "@option:check %1 is a program"
+msgid "Use the rule of %1"
+msgstr "Usar la regla de %1"
+
+msgctxt "@title"
+msgid "%1 temporary answer"
+msgid_plural "%1 temporary answers"
+msgstr[0] "%1 respuesta temporal"
+msgstr[1] "%1 respuestas temporales"
+
+msgctxt "@title"
+msgid "What the system needs"
+msgstr "Lo que necesita el sistema"
+
+msgctxt "@title:group"
+msgid "Of the system"
+msgstr "Del sistema"
+
+msgctxt "@title:group"
+msgid "Problems that the firewall tells about"
+msgstr "Problemas de los que avisa el cortafuegos"
+
+msgctxt "@title:group"
+msgid "Until the firewall restarts"
+msgstr "Hasta que se reinicie el cortafuegos"
+
+msgctxt "@title:tab"
+msgid "General"
+msgstr "General"
+
+msgctxt "@title:tab"
+msgid "Recent connections"
+msgstr "Conexiones recientes"
+
+msgctxt "@title:tab"
+msgid "Rules"
+msgstr "Reglas"
+
+msgctxt "@title:window"
+msgid "Choose the program"
+msgstr "Elige el programa"
+
+msgctxt "@title:window"
+msgid "Edit the rule"
+msgstr "Editar la regla"
+
+msgctxt "@title:window"
+msgid "New rule of the firewall"
+msgstr "Nueva regla del cortafuegos"

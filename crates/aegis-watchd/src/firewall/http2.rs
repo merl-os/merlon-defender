@@ -2,6 +2,7 @@
 //!
 //! The usual library does not work with it. The daemon introduces itself with the path of the
 //! socket (`:authority: ///tmp/osui.sock`), which is not a host, and `h2` rejects every request.
+use flate2::read::GzDecoder;
 use loona_hpack::Decoder;
 use std::collections::BTreeMap;
 use std::io::{self, BufReader, Error, ErrorKind, Read, Write};
@@ -261,16 +262,32 @@ impl Request {
             return Ok(None);
         };
         let size = u32::from_be_bytes([a, b, c, d]) as usize;
-        if compressed != 0 || size > LONGEST_MESSAGE {
-            return Err(broken("a message is compressed or too long"));
+        if compressed > 1 || size > LONGEST_MESSAGE {
+            return Err(broken("a message is too long"));
         }
         if rest.len() < size {
             return Ok(None);
         }
-        let message = rest[..size].to_vec();
+        let message = match compressed {
+            0 => rest[..size].to_vec(),
+            _ => decompress(&rest[..size])?,
+        };
         self.body.drain(..5 + size);
         Ok(Some(message))
     }
+}
+
+/// The daemon sends its alerts with gzip, whatever this says that it understands.
+fn decompress(message: &[u8]) -> io::Result<Vec<u8>> {
+    let mut plain = Vec::new();
+    let longest = LONGEST_MESSAGE as u64;
+    let read = GzDecoder::new(message)
+        .take(longest + 1)
+        .read_to_end(&mut plain)?;
+    if read > LONGEST_MESSAGE {
+        return Err(broken("a message is too long"));
+    }
+    Ok(plain)
 }
 
 struct Input<'a> {

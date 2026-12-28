@@ -124,7 +124,7 @@ pub(super) fn describe(key: &AppKey, home: &Path, env: &dyn SystemEnv) -> (Strin
 }
 
 /// A program as it is shown when it wants to connect.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Program {
     pub kind: AppKind,
     pub name: String,
