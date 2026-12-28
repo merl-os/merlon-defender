@@ -33,7 +33,11 @@ pub fn set_vpn_active_with_env(
     }
     .to_string();
 
-    match env.run_privileged("systemctl", &[verb, &unit], prefer_pkexec) {
+    let res = env.run_privileged("systemctl", &[verb, &unit], prefer_pkexec);
+    if res.as_ref().is_ok_and(|out| out.success) {
+        crate::choices::service_changed(&unit, verb, env);
+    }
+    match res {
         Ok(o) if o.success => ActionOutcome {
             action_id,
             success: true,
@@ -88,7 +92,11 @@ pub fn apply_vpn_mode_with_env(
         VpnMode::Disabled => vec!["disable", "--now", &unit],
     };
 
-    match env.run_privileged("systemctl", &args, prefer_pkexec) {
+    let res = env.run_privileged("systemctl", &args, prefer_pkexec);
+    if res.as_ref().is_ok_and(|out| out.success) {
+        crate::choices::service_changed(&unit, args[0], env);
+    }
+    match res {
         Ok(o) if o.success => ActionOutcome {
             action_id,
             success: true,

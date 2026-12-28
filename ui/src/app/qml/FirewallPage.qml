@@ -65,7 +65,7 @@ Page {
 
     HeroCard {
         busy: !firewall.loaded
-        severity: !firewall.loaded || (page.state.daemon_active && !page.unattended) ? "ok" : page.state.daemon_active ? "warning" : "critical"
+        severity: !firewall.loaded || (page.state.daemon_active && !page.unattended) ? "ok" : page.state.daemon_active ? "warning" : page.state.left_out ? "none" : "critical"
         title: !firewall.loaded ? i18nc("@info", "Looking at the firewall…")
             : page.state.daemon_active ? i18nc("@info", "The firewall is on") : i18nc("@info", "The firewall is off")
         detail: !firewall.loaded ? ""

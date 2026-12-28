@@ -348,8 +348,10 @@ echo '{"HostSecurityAttributes": [
         QVERIFY(click(u"Without this firewall"_s));
         QVERIFY(chosen(u"Without this firewall"_s) && !chosen(u"Ask me about each program"_s));
         QVERIFY(page->property("firewall").toString().isEmpty()); // there is nothing to turn off
+        QCOMPARE(page->property("leftOut").toStringList(), QStringList{u"firewall"_s});
         QVERIFY(click(u"Ask me about each program"_s));
         QCOMPARE(page->property("firewall").toString(), u"on"_s);
+        QVERIFY(page->property("leftOut").toStringList().isEmpty());
 
         QVERIFY(click(u"Next"_s));
         QVERIFY(page->property("audit").toBool() && page->property("sensor").toBool());
@@ -387,6 +389,26 @@ echo '{"HostSecurityAttributes": [
         QVERIFY(click(u"Not now"_s));
         QCOMPARE(window->property("page").toString(), u"home"_s);
         QTRY_VERIFY(QFile::exists(m_folder.filePath(u"aegis-setuprc"_s)));
+        const QString declined = QDir::homePath() + u"/.config/aegis/declined.json"_s;
+        QVERIFY(!QFile::exists(declined)); // it was left halfway: that decides nothing
+
+        // Getting to the end without choosing anything does.
+        application.show(u"setup"_s);
+        QTRY_VERIFY(find("text", u"Step 1 of 5"_s)); // it is another page
+        page = find("steps", u"5"_s);
+        QVERIFY(page);
+        for (const char *part : {"dns", "vpn", "firewall"}) {
+            page->setProperty(part, QString());
+        }
+        page->setProperty("audit", false);
+        page->setProperty("sensor", false);
+        page->setProperty("step", 4);
+        QVERIFY(click(u"Finish"_s));
+        QTRY_VERIFY(QFile::exists(declined));
+        QFile saved(declined);
+        QVERIFY(saved.open(QFile::ReadOnly));
+        const QJsonArray parts = QJsonDocument::fromJson(saved.readAll()).array();
+        QVERIFY(parts.contains(u"vpn"_s) && parts.contains(u"firewall"_s));
         qputenv("PATH", path);
     }
 

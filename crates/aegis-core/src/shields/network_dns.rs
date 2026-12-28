@@ -438,6 +438,9 @@ impl Shield for NetworkDnsShield {
                 let active = env.service_is_active(&unit, false);
                 let verb = if active { "stop" } else { "start" };
                 let res = env.run_privileged("systemctl", &[verb, &unit], prefer_pkexec);
+                if res.as_ref().is_ok_and(|out| out.success) {
+                    crate::choices::service_changed(&unit, verb, env);
+                }
                 Some(match res {
                     Ok(out) if out.success => ActionOutcome {
                         action_id: action_id.into(),

@@ -34,6 +34,8 @@ Item {
     readonly property bool nothing: !dns && !vpn && !firewall && !audit && !sensor
     /** Whether the firewall will ask in the end. */
     readonly property bool asks: firewall === "on" || (!firewall && now.firewall === "on")
+    /** What has not been chosen. The engine only takes it as a decision if it is not on already. */
+    readonly property var leftOut: [dns ? "" : "dns", vpn ? "" : "vpn", asks ? "" : "firewall", audit ? "" : "audit"].filter(Boolean)
     readonly property bool fileRead: file.length > 0 && reading.value?.path === file && !reading.error
     readonly property bool ready: step !== 1 || !vpn || (vpn === "warp" ? accepted : fileRead)
     readonly property bool failed: (results ?? []).some(result => result.error)
@@ -78,8 +80,9 @@ Item {
         sensor = failed.includes("sensor");
         results = null;
     }
-    function leave() {
-        Security.act("setup-seen");
+    /** Closing the assistant halfway decides nothing: what is missing is still recommended. */
+    function leave(ended: bool) {
+        Security.act("setup-seen", ended ? {left_out: leftOut} : {});
         opened("home");
     }
 
@@ -484,7 +487,7 @@ Item {
                 enabled: !setup.working
                 flat: true
                 text: i18nc("@action:button", "Not now")
-                onClicked: setup.leave()
+                onClicked: setup.leave(false)
             }
             Item {
                 Layout.fillWidth: true
@@ -510,7 +513,7 @@ Item {
                 text: ending ? i18nc("@action:button", "Finish") : last ? i18nc("@action:button", "Turn on") : i18nc("@action:button", "Next")
                 onClicked: {
                     if (ending) {
-                        setup.leave();
+                        setup.leave(true);
                     } else if (last) {
                         setup.apply();
                     } else {

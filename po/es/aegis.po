@@ -3445,3 +3445,9 @@ msgstr "No hay ningún navegador Flatpak instalado."
 
 msgid "Turn the copies off. The reports of a crash will have less detail."
 msgstr "Desactiva las copias. Los informes de un fallo tendrán menos detalle."
+
+msgid "You chose not to use it."
+msgstr "Has elegido no usarlo."
+
+msgid "You have turned the automatic closing off."
+msgstr "Has desactivado el cierre automático."

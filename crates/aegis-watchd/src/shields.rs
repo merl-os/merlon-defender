@@ -11,6 +11,13 @@ use aegis_core::watch_guard;
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
+/// Whether what was told about a check is over: it is fine again, or it does not apply any more, for
+/// example because the person has chosen not to use it.
+fn is_over(before: Option<Severity>, now: Severity) -> bool {
+    matches!(before, Some(Severity::Warn | Severity::Critical))
+        && matches!(now, Severity::Ok | Severity::NotApplicable)
+}
+
 /// Watch Aegis security checks for live degradations or recoveries with:
 /// - Boot warm-up suppression (while systemd is `starting`/`initializing` or uptime < 90s)
 /// - Suspend/resume & maintenance-window suppression (while network/services stabilize or Aegis applies changes)
@@ -28,6 +35,16 @@ pub(super) fn check_shield_transitions(
     let mut next_checks = BTreeMap::new();
     let mut has_pending = false;
     let first_check_baseline = !state.initialized || state.last_check_statuses.is_empty();
+
+    // Also while a change is being applied, which is when most of them end.
+    for shield in &snap.shields {
+        for check in &shield.checks {
+            let before = state.last_check_statuses.get(&check.id).copied();
+            if is_over(before, check.status) {
+                resolve_check(&check.id, check_target_page(&shield.id, &check.id));
+            }
+        }
+    }
 
     if suppress_alerts {
         pending_degradations.clear();
@@ -58,10 +75,7 @@ pub(super) fn check_shield_transitions(
 
         for check in &shield.checks {
             if matches!(check.status, Severity::NotApplicable) {
-                let before = state.last_check_statuses.get(&check.id);
-                if matches!(before, Some(Severity::Critical | Severity::Warn)) {
-                    resolve_check(&check.id, check_target_page(&shield.id, &check.id));
-                }
+                pending_degradations.remove(&check.id);
                 continue;
             }
             if first_check_baseline {
@@ -162,7 +176,6 @@ pub(super) fn check_shield_transitions(
                 if check.status == Severity::Ok
                     && matches!(prev, Severity::Critical | Severity::Warn)
                 {
-                    resolve_check(&check.id, target_page);
                     record_silent(
                         &trf!("Recovered · {area} · {label}", area, label),
                         &trf!(
@@ -186,4 +199,27 @@ pub(super) fn check_shield_transitions(
         snap.overall_status,
         has_pending,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_was_told_ends_when_it_is_fixed_or_not_wanted_any_more() {
+        use Severity::*;
+        let all = [Ok, Warn, Critical, NotApplicable, Unknown, Error];
+        for before in all {
+            for now in all {
+                let told = matches!(before, Warn | Critical);
+                let settled = matches!(now, Ok | NotApplicable);
+                assert_eq!(
+                    is_over(Some(before), now),
+                    told && settled,
+                    "{before:?} {now:?}"
+                );
+            }
+            assert!(!is_over(None, before));
+        }
+    }
 }

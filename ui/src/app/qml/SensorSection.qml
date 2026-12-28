@@ -80,8 +80,9 @@ ColumnLayout {
             : !section.state.auditd_active ? i18nc("@info", "The service of the system that writes it is stopped (optional)")
             : section.readOnly ? section.readOnly
             : !section.state.auditd_rules_verifiable ? i18nc("@info", "Its rules can only be checked by an administrator")
-            : section.state.auditd_rules_installed ? i18nc("@info", "With the rules of Security") : i18nc("@info", "Install the Security rules to record the accesses.")
-        severity: !section.state.auditd_active ? "" : section.state.auditd_rules_verifiable && !section.state.auditd_rules_installed ? "warning" : "ok"
+            : section.state.auditd_rules_installed ? i18nc("@info", "With the rules of Security")
+            : section.state.audit_left_out ? i18nc("@info", "Without the rules of Security, as you chose") : i18nc("@info", "Install the Security rules to record the accesses.")
+        severity: !section.state.auditd_active || section.state.audit_left_out ? "" : section.state.auditd_rules_verifiable && !section.state.auditd_rules_installed ? "warning" : "ok"
         status: !section.loaded ? "" : section.state.auditd_active ? i18nc("@info status of a sensor", "Active") : i18nc("@info status of a sensor", "Stopped")
 
         QQC2.Button {

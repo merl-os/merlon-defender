@@ -2,6 +2,7 @@ pub mod activity;
 pub mod app_network;
 pub mod bios;
 pub mod boot_trust;
+pub mod choices;
 pub mod config;
 pub mod coredumps;
 pub mod desktop_menus;
@@ -95,6 +96,7 @@ impl AegisEngine {
         let reports: Vec<_> = shields
             .iter()
             .map(|shield| shield.inspect_with_env(&self.config, &platform, env))
+            .map(|report| choices::respect(report, &self.config, env))
             .collect();
         let (coverage, overall_score, overall_status) = model::AuditCoverage::summarize(&reports);
 

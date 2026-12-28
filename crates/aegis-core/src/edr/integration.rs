@@ -9,6 +9,7 @@ use super::{
     AUDITD_ENABLE_PATH, AUDITD_RULES_PATH, TETRAGON_EVENTS_LOG, TETRAGON_POLICY_PATH,
     TETRAGON_QUADLET_PATH,
 };
+use crate::choices::{Protection, decide};
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;
 use crate::{l10n::tr, trf};
@@ -23,11 +24,14 @@ pub fn install_auditd_rules(prefer_pkexec: bool) -> ActionOutcome {
 pub fn install_auditd_rules_with_env(prefer_pkexec: bool, env: &dyn SystemEnv) -> ActionOutcome {
     let action_id = "edr-install-auditd".to_string();
     match (crate::system::Request::AuditOn).submit(prefer_pkexec, env) {
-        Ok(o) if o.success => ActionOutcome {
-            action_id,
-            success: true,
-            message: tr("auditd rules installed and reloaded.").into(),
-        },
+        Ok(o) if o.success => {
+            decide(Protection::Audit, true, env);
+            ActionOutcome {
+                action_id,
+                success: true,
+                message: tr("auditd rules installed and reloaded.").into(),
+            }
+        }
         Ok(o) => ActionOutcome {
             action_id,
             success: false,
@@ -56,11 +60,14 @@ pub fn uninstall_auditd_rules(prefer_pkexec: bool) -> ActionOutcome {
 pub fn uninstall_auditd_rules_with_env(prefer_pkexec: bool, env: &dyn SystemEnv) -> ActionOutcome {
     let action_id = "edr-uninstall-auditd".to_string();
     match (crate::system::Request::AuditOff).submit(prefer_pkexec, env) {
-        Ok(o) if o.success => ActionOutcome {
-            action_id,
-            success: true,
-            message: tr("Security rules removed from auditd.").into(),
-        },
+        Ok(o) if o.success => {
+            decide(Protection::Audit, false, env);
+            ActionOutcome {
+                action_id,
+                success: true,
+                message: tr("Security rules removed from auditd.").into(),
+            }
+        }
         Ok(o) => ActionOutcome {
             action_id,
             success: false,

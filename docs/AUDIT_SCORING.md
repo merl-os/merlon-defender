@@ -30,6 +30,31 @@ checks that could be evaluated.
 To detect incomplete audits even when there are warnings or critical results, also look at `coverage.errors` and
 `coverage.unknown`.
 
+## What you choose not to use
+
+Security does not insist on what you have decided not to have. The check stays in the report as `notapplicable`, with the
+text “You chose not to use it.”, and it is neither a warning nor part of the score, the coverage or the plan. A notice that
+was still pending about it is closed.
+
+| Decision | Where it is taken | Checks that it leaves out |
+| --- | --- | --- |
+| DNS of the network | The end of the assistant, or the DNS page | `blocky-status`, `dns-leaks` |
+| Without a VPN | The end of the assistant, the VPN page or Services | `warp-tunnel` |
+| Without the outgoing firewall | The end of the assistant, the Firewall page or Services | `opensnitch-daemon`, `opensnitch-policy`, `opensnitch-warp-excl` |
+| Allow what nobody answers | The Firewall page | `opensnitch-policy` |
+| Without the rules of auditd | The end of the assistant, or the protection page | The one of auditd in the window |
+| Without closing vaults automatically | The Vaults page or the tray icon | `vault-autolock` |
+
+It is only left out while it is off. These cases are still told:
+
+- What nobody has decided yet, for example after “Not now” in the assistant.
+- What is set to start with the computer and is stopped. Stopping it is only a pause: turn off its start too.
+- What was on and is turned off from outside Security.
+- A pause of the DNS filter, which ends by itself.
+
+The decisions of each account are in `~/.config/aegis/declined.json`. Turning something on again forgets its own. Without the
+file, or if it is damaged, everything is checked.
+
 ## Auditing a single shield
 
 With `aegisctl audit --shield network-dns`, the engine runs only the requested shield. The score, the coverage, the state

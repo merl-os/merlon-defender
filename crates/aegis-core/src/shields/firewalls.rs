@@ -412,6 +412,9 @@ impl Shield for FirewallsShield {
                 let verb = if active { "stop" } else { "start" };
                 let res =
                     env.run_privileged("systemctl", &[verb, "opensnitch.service"], prefer_pkexec);
+                if res.as_ref().is_ok_and(|out| out.success) {
+                    crate::choices::service_changed("opensnitch.service", verb, env);
+                }
                 Some(match res {
                     Ok(out) if out.success => ActionOutcome {
                         action_id: action_id.into(),

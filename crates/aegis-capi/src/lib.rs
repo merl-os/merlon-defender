@@ -7,6 +7,7 @@ mod setup;
 mod vaults;
 
 use aegis_core::AegisEngine;
+use aegis_core::choices::{self, Protection};
 use aegis_core::config::AegisConfig;
 use aegis_core::env::RealEnv;
 use aegis_core::history::{self, Origin};
@@ -112,6 +113,8 @@ fn offer(json: &mut Value, fix: Option<String>, closed: Option<&str>) {
 fn sensors(engine: &AegisEngine) -> Answer {
     let status = engine.edr_status();
     let mut json = to_json(&status)?;
+    json["audit_left_out"] =
+        choices::is_left_out(Protection::Audit, &engine.config, &RealEnv).into();
     json["enabled_rules"] = status.config.enabled_rule_count().into();
     // Without the administration package the changes of the system would be rejected.
     json["read_only"] = system::unavailable_reason().into();

@@ -1,19 +1,22 @@
 //! VPN, connections, DNS and firewall.
 use crate::{Answer, done, flag, text, to_json, with_changes};
 use aegis_core::AegisEngine;
+use aegis_core::choices::{self, Protection};
 use aegis_core::dns_config::{
     self, CuratedDnsProvider, DnsFilteringSettings, FilterProvider, validate_domain_entry,
     validate_public_https_url,
 };
+use aegis_core::env::RealEnv;
 use aegis_core::model::ActionOutcome;
 use aegis_core::vpn_config::{self, VpnMode};
 use aegis_core::{app_network, opensnitch_config, system};
+use serde::Serialize;
 use serde_json::{Value, json};
 
 /// `None` when it is not something of the network.
 pub fn dispatch(engine: &AegisEngine, method: &str, args: &Value) -> Option<Answer> {
     Some(match method {
-        "vpn" => to_json(engine.vpn_state()),
+        "vpn" => with_choice(engine, Protection::Vpn, engine.vpn_state()),
         "connect-vpn" => flag(args, "on")
             .and_then(|on| done(vpn_config::set_vpn_active(on, &engine.config, true))),
         "start-vpn-at-boot" => flag(args, "on").and_then(|on| {
@@ -34,7 +37,7 @@ pub fn dispatch(engine: &AegisEngine, method: &str, args: &Value) -> Option<Answ
         "change-dns-list" => change_list(engine, args),
         "allow-domain" => text(args, "name")
             .and_then(|name| done(dns_config::allow_domain(name, &engine.config, true))),
-        "firewall" => to_json(engine.opensnitch_state()),
+        "firewall" => with_choice(engine, Protection::Firewall, engine.opensnitch_state()),
         "control-firewall" => text(args, "verb")
             .and_then(|verb| done(opensnitch_config::control_opensnitch_service(verb, true))),
         "open-firewall" => done(opensnitch_config::launch_opensnitch_ui()),
@@ -49,6 +52,13 @@ pub fn dispatch(engine: &AegisEngine, method: &str, args: &Value) -> Option<Answ
             .and_then(|file| done(opensnitch_config::delete_opensnitch_rule(file, true))),
         _ => return None,
     })
+}
+
+/// `left_out` is whether it is off because the person wants it so.
+fn with_choice(engine: &AegisEngine, protection: Protection, state: impl Serialize) -> Answer {
+    let mut json = to_json(state)?;
+    json["left_out"] = choices::is_left_out(protection, &engine.config, &RealEnv).into();
+    Ok(json)
 }
 
 /// `kind` is what `id` names: a Flatpak application, a launcher or an address.
@@ -70,7 +80,7 @@ fn leave_out(engine: &AegisEngine, args: &Value) -> Answer {
 
 fn dns(engine: &AegisEngine) -> Answer {
     let state = engine.dns_state();
-    let mut json = to_json(&state)?;
+    let mut json = with_choice(engine, Protection::Dns, &state)?;
     json["server"] = state.settings.resolution.upstream.summary_label().into();
     json["lists"] = state.settings.filtering.summary_label().into();
     json["has_lists"] = state.settings.filtering.has_active_sources().into();

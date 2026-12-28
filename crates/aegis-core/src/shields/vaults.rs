@@ -96,12 +96,11 @@ impl Shield for VaultsShield {
                         30,
                     ));
                 } else {
-                    checks.push(CheckResult::warn(
+                    // Nothing turns it off by itself, nor does it come back.
+                    checks.push(CheckResult::na(
                         "vault-autolock",
                         "Vault Auto-Lock Monitor",
-                        format!("Monitor active via {source}, but auto-lock is currently PAUSED"),
-                        "Toggle auto-lock back ON via `aegisctl action vault-toggle-autolock`",
-                        30,
+                        tr("You have turned the automatic closing off."),
                     ));
                 }
             } else {
