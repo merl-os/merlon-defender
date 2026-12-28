@@ -48,6 +48,7 @@ operations! {
     Sysctl => "sysctl", mark("Apply the kernel protection parameters");
     MacOn => "mac-on", mark("Turn on MAC address randomization in NetworkManager");
     MacOff => "mac-off", mark("Turn off MAC address randomization in NetworkManager");
+    Coredumps => "coredumps", mark("Stop saving the memory of the programs that crash");
     Harden => "harden", mark("Apply the kernel protections and MAC address randomization");
     Unharden => "unharden", mark("Remove the kernel and NetworkManager protections");
     Lsm => "lsm", mark("Turn on BPF LSM and Landlock for the next boot");
@@ -249,7 +250,9 @@ impl Request {
             OpenSnitch { settings } => network::opensnitch(env, Some(&settings), None)?,
             DeleteRule { filename } => network::opensnitch(env, None, Some(&filename))?,
             Cidr { entries, interface } => network::cidr(env, &entries, &interface)?,
-            Sysctl | MacOn | MacOff | Harden | Unharden => platform::hardening(env, self)?,
+            Sysctl | Coredumps | MacOn | MacOff | Harden | Unharden => {
+                platform::hardening(env, self)?
+            }
             Lsm => crate::kernel_lsm::apply_boot_plan(env)?,
             AuditOn | AuditOff => {
                 crate::edr::integration::audit(env, user()?, matches!(self, AuditOn))?

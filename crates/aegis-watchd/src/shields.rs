@@ -58,6 +58,10 @@ pub(super) fn check_shield_transitions(
 
         for check in &shield.checks {
             if matches!(check.status, Severity::NotApplicable) {
+                let before = state.last_check_statuses.get(&check.id);
+                if matches!(before, Some(Severity::Critical | Severity::Warn)) {
+                    resolve_check(&check.id, check_target_page(&shield.id, &check.id));
+                }
                 continue;
             }
             if first_check_baseline {

@@ -2,6 +2,7 @@ use super::{
     AEGIS_BINARIES, DESKTOP_APPS, InstallEvent, InstallProfile, InstallReport, InstallStepResult,
     UI_CATALOG, UninstallOptions,
 };
+use crate::coredumps;
 use crate::desktop_menus;
 use crate::env::{RealEnv, SystemEnv};
 use crate::hardening;
@@ -281,8 +282,14 @@ pub fn uninstall_aegis_with_progress(
                 ),
             }
         } else if env.is_container_mode() {
-            let _ = env.remove_path(Path::new(hardening::HARDENING_SYSCTL_PATH));
-            let _ = env.remove_path(Path::new(hardening::NM_MAC_RAND_PATH));
+            for path in [
+                hardening::HARDENING_SYSCTL_PATH,
+                hardening::NM_MAC_RAND_PATH,
+                coredumps::CONF_PATH,
+                coredumps::SYSCTL_PATH,
+            ] {
+                let _ = env.remove_path(Path::new(path));
+            }
             InstallStepResult {
                 id: "remove-system-hardening".into(),
                 title: tr("Remove the sysctl hardening and MAC randomization").into(),

@@ -3298,3 +3298,39 @@ msgstr "Para usar WARP tienes que aceptar las condiciones de Cloudflare: {addres
 
 msgid "“{address}” is not a valid address"
 msgstr "«{address}» no es una dirección válida"
+
+msgid "A copy of it can end up on the disk, with passwords or with what was open from your vaults."
+msgstr "Puede quedar una copia en el disco, con contraseñas o con lo que tenías abierto de tus bóvedas."
+
+msgid "Encrypted vaults"
+msgstr "Bóvedas cifradas"
+
+msgid "Isolation of the Flatpak applications"
+msgstr "Aislamiento de las aplicaciones Flatpak"
+
+msgid "Isolation of the Flatpak browsers"
+msgstr "Aislamiento de los navegadores Flatpak"
+
+msgid "It is not saved, so what the program had open does not end up on the disk."
+msgstr "No se guarda, así que lo que el programa tenía abierto no acaba en el disco."
+
+msgid "Memory of the programs that crash"
+msgstr "Memoria de los programas que fallan"
+
+msgid "Stop saving the memory of the programs that crash"
+msgstr "Dejar de guardar la memoria de los programas que fallan"
+
+msgid "The memory dumps could not be turned off: {error}"
+msgstr "No se han podido desactivar los volcados de memoria: {error}"
+
+msgid "The memory of the programs that crash is no longer saved."
+msgstr "Ya no se guarda la memoria de los programas que fallan."
+
+msgid "There are none yet. They are optional."
+msgstr "Todavía no hay ninguna. Son opcionales."
+
+msgid "There is no Flatpak browser installed."
+msgstr "No hay ningún navegador Flatpak instalado."
+
+msgid "Turn the copies off. The reports of a crash will have less detail."
+msgstr "Desactiva las copias. Los informes de un fallo tendrán menos detalle."

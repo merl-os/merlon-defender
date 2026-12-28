@@ -107,6 +107,9 @@ Check checkFrom(const QJsonObject &json)
     } else if (check.id == "blocky-status"_L1 && json["detail"_L1].toString().contains("PAUSED"_L1)) {
         check.fix = u"blocky-resume"_s;
         check.fixText = i18nc("@action:button", "Resume Blocky");
+    } else if (check.id == "coredumps-disabled"_L1) {
+        check.fix = u"disable-coredumps"_s;
+        check.fixText = i18nc("@action:button", "Turn off");
     }
     return check;
 }

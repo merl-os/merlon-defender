@@ -3,6 +3,7 @@ pub mod app_network;
 pub mod bios;
 pub mod boot_trust;
 pub mod config;
+pub mod coredumps;
 pub mod desktop_menus;
 pub mod distro;
 pub mod dns_config;
