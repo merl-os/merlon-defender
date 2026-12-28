@@ -12,7 +12,7 @@ use aegis_core::env::RealEnv;
 use aegis_core::history::{self, Origin};
 use aegis_core::model::{ActionOutcome, CheckResult};
 use aegis_core::notices::Notice;
-use aegis_core::{edr, notices, presentation, report, system};
+use aegis_core::{edr, notices, presentation, repair, report, system};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -71,12 +71,18 @@ fn with_changes<T: Serialize + DeserializeOwned>(
 fn audit(engine: &AegisEngine) -> Answer {
     let snapshot = engine.inspect();
     let mut json = to_json(&snapshot)?;
+    let closed = system::unavailable_reason();
     for (shield, shown) in snapshot.shields.iter().enumerate() {
         for (index, check) in shown.checks.iter().enumerate() {
             describe(
                 &mut json["shields"][shield]["checks"][index],
                 &shown.id,
                 check,
+            );
+            offer(
+                &mut json["shields"][shield]["checks"][index],
+                repair::offered(check, &engine.config, &RealEnv),
+                closed.as_deref(),
             );
         }
     }
@@ -90,6 +96,17 @@ fn describe(json: &mut Value, shield: &str, check: &CheckResult) {
         "detail": presentation::check_detail(check),
         "remediation": presentation::check_remediation(check),
     });
+}
+
+/// The action that fixes a check. Without the administration package it would be rejected, and it
+/// says why instead.
+fn offer(json: &mut Value, fix: Option<String>, closed: Option<&str>) {
+    match (fix, closed) {
+        (Some(fix), Some(reason)) if repair::needs_administrator(&fix, &RealEnv) => {
+            json["shown"]["remediation"] = reason.into();
+        }
+        (fix, _) => json["fix"] = fix.into(),
+    }
 }
 
 fn sensors(engine: &AegisEngine) -> Answer {
@@ -273,6 +290,8 @@ mod tests {
             ("encrypt-app", r#"{"app":"x","password":""}"#),
             ("change-wallet-password", r#"{"password":"x"}"#),
             ("export-wallet", r#"{"path":"/x","password":"x"}"#),
+            ("repair", "{}"),
+            ("repair", r#"{"checks":["selinux","nothing"]}"#),
             ("audit", "not JSON"),
         ] {
             let answer: Value = serde_json::from_str(&answer(method, args)).unwrap();
@@ -288,5 +307,25 @@ mod tests {
         assert_eq!(json["page"], "vpn");
         assert_eq!(json["status"], "warn");
         assert!(json["shown"]["remediation"].is_string());
+    }
+
+    #[test]
+    fn what_cannot_be_authorized_is_not_offered() {
+        let offered = |fix: &str, closed| {
+            let mut json = json!({ "shown": { "remediation": "Do it" } });
+            offer(&mut json, Some(fix.into()), closed);
+            (json["fix"].clone(), json["shown"]["remediation"].clone())
+        };
+        let sysctl = "repair-sysctl-hardening";
+        assert_eq!(offered(sysctl, None), (json!(sysctl), json!("Do it")));
+        assert_eq!(
+            offered(sysctl, Some("Update")),
+            (Value::Null, json!("Update"))
+        );
+        let games = "repair-game-sandbox";
+        assert_eq!(
+            offered(games, Some("Update")),
+            (json!(games), json!("Do it"))
+        );
     }
 }

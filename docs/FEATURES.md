@@ -207,6 +207,10 @@ already open are only covered after restarting them. The records are in the syst
 
 - **Services** (`services.rs`, `aegisctl services`): a view of the `systemd` units of the system and the user in the style of Windows
   `services.msc`, with filters, search and full control through Polkit.
+- **Fixes** (`repair.rs`, `aegisctl action repair-<check>`): System → Computer has a button for each check that can be fixed from there, and
+  “Fix everything” for those that need no questions, with a single authorization. Only that check is changed, and it is read again afterwards.
+  Restarting, the settings of the board and SELinux ask first. What has no safe way to be done alone (signing the NVIDIA driver, SELinux when it
+  is off, what only the maker of the board can change) only says how to do it.
 - **BIOS, UEFI and hardware** (`bios.rs`, `aegisctl bios`): DMI data, Secure Boot, `fwupd` HSI and `/sys/class/firmware-attributes/`.
 - **Desktop watchdog and tray icon** (`aegis-watchd`):
   - **Native Plasma tray icon** (`StatusNotifierItem` and `DBusMenu` over `zbus`): a shield that follows the state, a tooltip with what needs a

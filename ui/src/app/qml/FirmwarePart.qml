@@ -11,6 +11,8 @@ ScrollColumn {
     readonly property var open: checks.filter(check => ["critical", "error", "warn", "unknown"].includes(check.status))
         .sort((a, b) => order(a.status) - order(b.status))
     readonly property var settled: checks.filter(check => !open.includes(check))
+    /** Those that can be fixed at once. The rest ask something first, or have to be done by hand. */
+    readonly property int together: Security.pending.filter(entry => entry.page === "system" && entry.together).length
     readonly property var secureBoot: !report.secure_boot_enabled
         ? ["critical", i18nc("@info status", "Off"), i18nc("@info", "Turn it on in the settings of the board (UEFI).")]
         : report.setup_mode ? ["warning", i18nc("@info status", "Setup mode"), i18nc("@info", "The board lets anybody change the keys that it trusts.")]
@@ -34,6 +36,23 @@ ScrollColumn {
         active: part.visible
     }
 
+    SettingRow {
+        visible: part.together > 1
+        title: i18ncp("@title", "%1 thing can be fixed from here", "%1 things can be fixed from here", part.together)
+        detail: i18nc("@info", "All at once, and it asks for the password only one time. It can take a few minutes.")
+
+        QQC2.BusyIndicator {
+            implicitWidth: 24
+            implicitHeight: 24
+            visible: Security.acting
+        }
+        QQC2.Button {
+            enabled: !Security.acting
+            highlighted: true
+            text: i18nc("@action:button", "Fix everything")
+            onClicked: Security.fixAll("system")
+        }
+    }
     Problems {
         page: "system"
     }
@@ -72,7 +91,7 @@ ScrollColumn {
         QQC2.Button {
             enabled: !Security.acting
             text: i18nc("@action:button", "Restart…")
-            onClicked: restarting.open()
+            onClicked: Security.fix("reboot-firmware")
         }
     }
 
@@ -90,12 +109,21 @@ ScrollColumn {
     Repeater {
         model: part.open.length
         SettingRow {
+            id: item
             required property int index
             readonly property var check: part.open[index] ?? {}
             title: check.title ?? ""
             detail: check.detail ?? ""
             severity: part.severityOf(check.status ?? "")
             status: severity === "unknown" ? i18nc("@info status", "Not verified") : i18nc("@info status", "To review")
+
+            QQC2.Button {
+                visible: Boolean(item.check.fix)
+                enabled: !Security.acting
+                text: item.check.fix === "reboot-firmware" ? i18nc("@action:button", "Open settings…") : i18nc("@action:button", "Fix…")
+                Accessible.description: item.title
+                onClicked: Security.fix(item.check.fix)
+            }
         }
     }
     Expander {
@@ -118,16 +146,6 @@ ScrollColumn {
                     status: severity === "ok" ? i18nc("@info status", "Right") : i18nc("@info status", "Not applicable")
                 }
             }
-        }
-    }
-
-    Later {
-        id: restarting
-        sourceComponent: Confirm {
-            title: i18nc("@title:window", "Restart in the settings of the board?")
-            subtitle: i18nc("@info", "The computer restarts now. Save your work before going on.")
-            action: i18nc("@action:button", "Restart")
-            onConfirmed: Security.run("reboot-firmware")
         }
     }
 }

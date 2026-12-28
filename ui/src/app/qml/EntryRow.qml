@@ -70,7 +70,7 @@ T.AbstractButton {
             visible: Boolean(root.entry.fix)
             enabled: !Security.acting
             text: root.entry.fixText ?? ""
-            onClicked: Security.run(root.entry.fix)
+            onClicked: Security.fix(root.entry.fix)
         }
         Item {
             visible: !root.leads

@@ -110,6 +110,43 @@ QQC2.ApplicationWindow {
         }
     }
 
+    // Here and not beside each button: the rows are made again with every reading.
+    Later {
+        id: asking
+        property string fix
+        readonly property var question: fix === "reboot-firmware" ? {
+            title: i18nc("@title:window", "Restart in the settings of the board?"),
+            text: i18nc("@info", "The computer restarts now. Save your work before going on."),
+            action: i18nc("@action:button", "Restart"),
+        } : fix === "restart" ? {
+            title: i18nc("@title:window", "Restart the computer?"),
+            text: i18nc("@info", "Save your work before going on."),
+            action: i18nc("@action:button", "Restart"),
+        } : fix === "repair-selinux" ? {
+            title: i18nc("@title:window", "Turn on SELinux?"),
+            text: i18nc("@info", "From now on it stops what programs should not do, also after restarting. If any of them needs it, it can stop working."),
+            action: i18nc("@action:button", "Turn on"),
+        } : {
+            title: i18nc("@title:window", "Change this setting of the board?"),
+            text: i18nc("@info", "It is changed with fwupd, and needs a restart. If anything goes wrong, it can be changed back in the settings of the board."),
+            action: i18nc("@action:button", "Change"),
+        }
+
+        sourceComponent: Confirm {
+            title: asking.question.title
+            subtitle: asking.question.text
+            action: asking.question.action
+            onConfirmed: Security.run(asking.fix)
+        }
+    }
+    Connections {
+        target: Security
+        function onFixAsked(action) {
+            asking.fix = action;
+            asking.open();
+        }
+    }
+
     Kirigami.InlineMessage {
         id: notice
         anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 24 }

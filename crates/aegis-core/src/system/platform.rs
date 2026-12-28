@@ -2,6 +2,11 @@ use super::{Plan, Request, checked};
 use crate::{coredumps, env::SystemEnv, hardening::*};
 use anyhow::Result;
 
+/// The same as [`Request::Coredumps`], for who is already in the administration helper.
+pub(crate) fn turn_off_dumps(env: &dyn SystemEnv) -> Result<()> {
+    hardening(env, Request::Coredumps)
+}
+
 pub(super) fn hardening(env: &dyn SystemEnv, request: Request) -> Result<()> {
     use Request::*;
     let kernel = matches!(request, Sysctl | Harden | Unharden);

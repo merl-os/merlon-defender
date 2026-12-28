@@ -17,6 +17,7 @@ use crate::{
 };
 use anyhow::{Context, Result, bail, ensure};
 pub(crate) use network::{dns as apply_dns, switch_firewall};
+pub(crate) use platform::turn_off_dumps;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 pub(crate) use transaction::Plan;
@@ -56,6 +57,7 @@ operations! {
     AuditOff => "audit-off", mark("Remove the Security audit rules");
     Tetragon { enforce:bool, block:Option<String>, token:String } => "tetragon", mark("Set up Tetragon, process blocking and the event bridge");
     Setup { dns:Option<DnsSettings>, vpn:Option<VpnChange>, firewall:Option<bool>, audit:bool, sensor:Option<String> } => "setup", mark("Set up the protections that you have chosen: DNS, VPN, firewall and sensors");
+    Repair { checks:Vec<crate::repair::Repair> } => "repair", mark("Fix what the checks of the computer have found");
     Bootstrap { skip_packages:bool } => "bootstrap", mark("Provision the system with packages, network, firewall, services and boot settings");
 }
 
@@ -271,6 +273,10 @@ impl Request {
             } => {
                 let results = crate::setup::run(env, user()?, dns, vpn, firewall, audit, sensor);
                 return Ok(serde_json::to_string(&results)?);
+            }
+            Repair { checks } => {
+                let failures = crate::repair::run_as_administrator(&checks, env);
+                return Ok(serde_json::to_string(&failures)?);
             }
             Bootstrap { skip_packages } => {
                 use crate::provisioner::{AegisProvisioner, ProvisionOptions};

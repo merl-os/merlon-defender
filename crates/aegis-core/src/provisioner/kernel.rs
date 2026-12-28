@@ -15,7 +15,7 @@ pub(super) fn step_kernel_hardening(
 
     changed |= write_managed(
         env,
-        Path::new("/etc/sysctl.d/99-hardening.conf"),
+        Path::new(SYSCTL_HARDENING_PATH),
         SYSCTL_HARDENING_CONF,
         0o644,
         opts.dry_run,
@@ -35,7 +35,26 @@ pub(super) fn step_kernel_hardening(
         }
     }
 
-    // Boot kernel hardening parameters (`init_on_alloc=1`, `slab_nomerge`) per distro
+    changed |= stage_kargs(profile, env, opts)?;
+
+    Ok(ExecutedStep {
+        id: "kernel-hardening".into(),
+        module: "system-updates".into(),
+        description: "Apply sysctl hardening, disable coredumps, and stage kernel boot kargs"
+            .into(),
+        changed: changed || opts.dry_run,
+        skipped: false,
+        note: None,
+    })
+}
+
+/// Boot kernel hardening parameters ([`KARGS`]) per distro, for the next boot.
+pub(super) fn stage_kargs(
+    profile: &DistroProfile,
+    env: &dyn SystemEnv,
+    opts: &ProvisionOptions,
+) -> Result<bool> {
+    let mut changed = false;
     match profile.kind {
         DistroKind::BluefinClassic | DistroKind::FedoraKinoite => {
             if !opts.dry_run {
@@ -84,11 +103,7 @@ pub(super) fn step_kernel_hardening(
                 let cur = env
                     .read_file(Path::new("/etc/sdboot-manage.conf"))
                     .unwrap_or_else(|_| "LINUX_OPTIONS=\"\"\n".into());
-                let updated = ensure_kargs_in_option_line(
-                    &cur,
-                    "LINUX_OPTIONS",
-                    &["init_on_alloc=1", "slab_nomerge"],
-                );
+                let updated = ensure_kargs_in_option_line(&cur, "LINUX_OPTIONS", &KARGS);
                 changed |= write_managed(
                     env,
                     Path::new("/etc/sdboot-manage.conf"),
@@ -103,11 +118,7 @@ pub(super) fn step_kernel_hardening(
                 let cur = env
                     .read_file(Path::new("/etc/default/limine"))
                     .unwrap_or_default();
-                let updated = ensure_kargs_in_option_line(
-                    &cur,
-                    "KERNEL_CMDLINE[default]",
-                    &["init_on_alloc=1", "slab_nomerge"],
-                );
+                let updated = ensure_kargs_in_option_line(&cur, "KERNEL_CMDLINE[default]", &KARGS);
                 changed |= write_managed(
                     env,
                     Path::new("/etc/default/limine"),
@@ -130,26 +141,14 @@ pub(super) fn step_kernel_hardening(
         }
     }
 
-    Ok(ExecutedStep {
-        id: "kernel-hardening".into(),
-        module: "system-updates".into(),
-        description: "Apply sysctl hardening, disable coredumps, and stage kernel boot kargs"
-            .into(),
-        changed: changed || opts.dry_run,
-        skipped: false,
-        note: None,
-    })
+    Ok(changed)
 }
 
 fn append_grub_kargs(env: &dyn SystemEnv, dry_run: bool) -> Result<bool> {
     let cur = env
         .read_file(Path::new("/etc/default/grub"))
         .unwrap_or_else(|_| "GRUB_CMDLINE_LINUX_DEFAULT=\"quiet\"\n".into());
-    let updated = ensure_kargs_in_option_line(
-        &cur,
-        "GRUB_CMDLINE_LINUX_DEFAULT",
-        &["init_on_alloc=1", "slab_nomerge"],
-    );
+    let updated = ensure_kargs_in_option_line(&cur, "GRUB_CMDLINE_LINUX_DEFAULT", &KARGS);
     write_managed(
         env,
         Path::new("/etc/default/grub"),
@@ -185,7 +184,12 @@ fn ensure_kargs_in_option_line(content: &str, key: &str, kargs: &[&str]) -> Stri
     format!("{}\n", lines.join("\n"))
 }
 
-const SYSCTL_HARDENING_CONF: &str = r#"kernel.yama.ptrace_scope = 1
+/// Those that [`stage_kargs`] sets.
+pub(crate) const KARGS: [&str; 2] = ["init_on_alloc=1", "slab_nomerge"];
+
+pub(super) const SYSCTL_HARDENING_PATH: &str = "/etc/sysctl.d/99-hardening.conf";
+
+pub(super) const SYSCTL_HARDENING_CONF: &str = r#"kernel.yama.ptrace_scope = 1
 kernel.kptr_restrict = 2
 kernel.dmesg_restrict = 1
 fs.suid_dumpable = 0
