@@ -1,5 +1,6 @@
 use super::browser::ProfileOwners;
 use super::policy::is_benign_tetragon_event;
+use super::readers::{KnownReaders, Run};
 use super::{EdrAlert, EdrConfig, EdrSource};
 use crate::model::Severity;
 use crate::trf;
@@ -9,7 +10,7 @@ use std::path::Path;
 
 /// Parses Cilium Tetragon JSONL events (`/var/log/aegis/tetragon-events.json`) into Aegis `EdrAlert`s.
 pub fn parse_tetragon_events(jsonl: &str, limit: usize) -> Vec<EdrAlert> {
-    parse_tetragon_events_filtered(jsonl, limit, None, None, None)
+    parse_tetragon_events_filtered(jsonl, limit, None, None, None, &mut KnownReaders::default())
 }
 
 /// Parses Cilium Tetragon JSONL events while honoring `EdrConfig::ignored_processes`
@@ -20,10 +21,13 @@ pub(super) fn parse_tetragon_events_filtered(
     cfg: Option<&EdrConfig>,
     owners: Option<&ProfileOwners>,
     boot_time: Option<i64>,
+    known: &mut KnownReaders,
 ) -> Vec<EdrAlert> {
-    let mut alerts = Vec::new();
+    // With what a browser process without a name opened: an event before it may still tell who it is.
+    let mut alerts: Vec<(EdrAlert, Option<Run>)> = Vec::new();
+    let mut named = 0;
     for line in jsonl.lines().rev() {
-        if alerts.len() >= limit {
+        if named >= limit {
             break;
         }
         let trimmed = line.trim();
@@ -89,12 +93,26 @@ pub(super) fn parse_tetragon_events_filtered(
             .and_then(Value::as_u64);
         // Filter routine POSTs before counting towards the alert limit. Keep
         // all enforcement events and any ambiguous or privileged identities.
-        if browser
+        let observed = browser
             && policy == "aegis-vault-edr"
-            && kp.get("action").and_then(Value::as_str) == Some("KPROBE_ACTION_POST")
+            && kp.get("action").and_then(Value::as_str) == Some("KPROBE_ACTION_POST");
+        let owns =
+            |exe: &str, uid| owners.is_some_and(|o| o.owns(exe, Path::new(target_path), uid));
+        let run = proc_obj.and_then(Run::of);
+        if observed
             && kp.pointer("/process/uid").and_then(Value::as_u64) == uid
-            && owners.is_some_and(|o| o.owns(binary, Path::new(target_path), uid))
+            && owns(binary, uid)
         {
+            if let (Some(run), Some(uid)) = (run, uid) {
+                known.learn(run, binary, uid);
+            }
+            continue;
+        }
+        // Only if the sensor says nothing at all about the process.
+        let nameless = run.filter(|_| {
+            observed && uid.is_none() && proc_obj.is_some_and(|p| p.get("binary").is_none())
+        });
+        if nameless.is_some_and(|run| is_routine(known, owners, &run, target_path)) {
             continue;
         }
         let parent = field("/parent/binary");
@@ -144,7 +162,8 @@ pub(super) fn parse_tetragon_events_filtered(
                 if killed { " [BLOCKED · SIGKILL]" } else { "" }
             )
         };
-        alerts.push(EdrAlert {
+        named += usize::from(nameless.is_none());
+        let alert = EdrAlert {
             id: format!(
                 "edr-tetra-{policy}-{}-{target_path}-{event_time}",
                 pid.unwrap_or(0)
@@ -162,7 +181,9 @@ pub(super) fn parse_tetragon_events_filtered(
             exe_path: binary.to_string(),
             target_path: target_path.to_string(),
             summary,
-            detail: format!("action={action} binary={binary} target={target_path} uid={uid_text} parent={parent} service={service} profile_flatpak={flatpak}"),
+            detail: format!(
+                "action={action} binary={binary} target={target_path} uid={uid_text} parent={parent} service={service} profile_flatpak={flatpak}"
+            ),
             recommended_action: if killed {
                 "Process already terminated by kernel eBPF policy".into()
             } else {
@@ -171,9 +192,24 @@ pub(super) fn parse_tetragon_events_filtered(
                     pid.map(|p| p.to_string()).unwrap_or_else(|| "?".into())
                 )
             },
-        });
+        };
+        alerts.push((alert, nameless));
     }
     alerts
+        .into_iter()
+        .filter(|(alert, nameless)| {
+            !nameless.is_some_and(|run| is_routine(known, owners, &run, &alert.target_path))
+        })
+        .map(|(alert, _)| alert)
+        .take(limit)
+        .collect()
+}
+
+/// Whether a process that the sensor has forgotten is a browser with its own profile.
+fn is_routine(known: &KnownReaders, owners: Option<&ProfileOwners>, run: &Run, path: &str) -> bool {
+    known.find(run).is_some_and(|reader| {
+        owners.is_some_and(|o| o.owns(&reader.exe, Path::new(path), Some(reader.uid)))
+    })
 }
 
 pub(super) fn is_browser_secret(path: &str) -> bool {

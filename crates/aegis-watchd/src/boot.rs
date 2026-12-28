@@ -111,6 +111,7 @@ mod tests {
             resolved_at: None,
             read: true,
             edr_ids: vec![],
+            repeated: None,
         }
     }
 

@@ -42,8 +42,6 @@ target/release/aegis-admin --print-policy >"$stage/usr/share/polkit-1/actions/io
 for package in aegis aegis-admin aegis-defaults; do
     install -Dm 644 LICENSE "$stage/usr/share/licenses/$package/LICENSE"
 done
-# The licence of the icons of the interface asks for it to go with every copy.
-install -m 644 ui/src/app/icons/LICENSE "$stage/usr/share/licenses/aegis/fluentui-system-icons.txt"
 chmod -R u=rwX,go=rX "$stage"
 
 cp packaging/aegis.spec "$top/SPECS/"

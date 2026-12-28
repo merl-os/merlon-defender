@@ -1,10 +1,9 @@
-use crate::tray;
+use crate::{popups, tray};
 use aegis_core::icons;
 use aegis_core::l10n::tr;
 use aegis_core::notices::{self, Notice};
 use aegis_core::sys::run_cmd;
 use std::os::unix::net::UnixDatagram;
-use std::thread;
 
 fn ping_foreground(time: i64) -> bool {
     let Some(dir) = notices::runtime_directory() else {
@@ -56,14 +55,23 @@ fn record_with_meta(
         resolved_at: None,
         read: !review,
         edr_ids,
+        repeated: None,
     };
 
     let Some(dir) = notices::state_directory() else {
         return (notice, false);
     };
-    if let Err(err) = notices::save(&dir, notice.clone()) {
-        eprintln!("Aegis: {err}");
-        return (notice, false);
+    match notices::save(&dir, notice.clone()) {
+        Ok(true) => {}
+        Ok(false) => {
+            // Told already, and nobody has looked at it yet: an open window only counts one more.
+            ping_foreground(0);
+            return (notice, true);
+        }
+        Err(err) => {
+            eprintln!("Aegis: {err}");
+            return (notice, false);
+        }
     }
     let delivered = ping_foreground(notice.time);
     (notice, delivered)
@@ -86,6 +94,7 @@ pub(super) fn record_silent(title: &str, body: &str, page: &str, check_id: Optio
         resolved_at: Some(time),
         read: true,
         edr_ids: Vec::new(),
+        repeated: None,
     };
     let Some(dir) = notices::state_directory() else {
         return;
@@ -215,36 +224,21 @@ pub(super) fn notify_full(
         return;
     }
 
-    let urgency = urgency.to_string();
-    let icon = icon.to_string();
-
-    thread::spawn(move || {
-        let Ok(out) = run_cmd(
-            "notify-send",
-            &[
-                "-a",
-                tr("Security"),
-                "-u",
-                &urgency,
-                "-i",
-                &icon,
-                "-A",
-                &format!("default={}", tr("Open Security")),
-                "-A",
-                &format!("open={}", tr("See details")),
-                "--",
-                &title,
-                &body,
-            ],
-        ) else {
-            return;
-        };
-
-        let clicked = out.stdout.trim();
-        if clicked == "default" || clicked == "open" {
-            tray::open_notice(notice.time, page);
-        }
-    });
+    popups::ask(
+        urgency,
+        icon,
+        &title,
+        &body,
+        &[
+            ("default", tr("Open Security")),
+            ("open", tr("See details")),
+        ],
+        move |button| {
+            if matches!(button, "default" | "open") {
+                tray::open_notice(notice.time, page);
+            }
+        },
+    );
 }
 
 pub(super) fn notify(urgency: &str, icon: &str, title: &str, body: &str) {

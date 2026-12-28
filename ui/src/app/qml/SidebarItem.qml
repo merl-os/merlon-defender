@@ -50,7 +50,7 @@ T.AbstractButton {
         spacing: 12
 
         Glyph {
-            Layout.leftMargin: root.compact ? 10 : 12
+            Layout.leftMargin: 12
             name: root.glyph
         }
         Label {

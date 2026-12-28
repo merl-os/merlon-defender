@@ -408,7 +408,7 @@ Item {
                             status: i18nc("@info status", "It failed")
                         }
                         SettingRow {
-                            glyph: "globe_search"
+                            icon: "preferences-system-network-server-dns"
                             title: Security.pageTitle("dns")
                             detail: ({
                                 filtered: i18nc("@option:radio", "Encrypted and with a filter"),
@@ -416,7 +416,7 @@ Item {
                             })[setup.dns] ?? i18nc("@option:radio", "Leave it as it is")
                         }
                         SettingRow {
-                            glyph: "globe_shield"
+                            icon: "preferences-system-network-vpn"
                             title: Security.pageTitle("vpn")
                             detail: ({
                                 warp: i18nc("@option:radio", "Cloudflare WARP"),
@@ -424,12 +424,12 @@ Item {
                             })[setup.vpn] ?? (setup.now.vpn ? i18nc("@option:radio", "Leave it as it is") : i18nc("@option:radio", "Without a VPN"))
                         }
                         SettingRow {
-                            glyph: "window_shield"
+                            icon: "preferences-security-firewall"
                             title: Security.pageTitle("opensnitch")
                             detail: setup.asks ? i18nc("@option:radio", "Ask me about each program") : i18nc("@option:radio", "Without this firewall")
                         }
                         SettingRow {
-                            glyph: "shield_checkmark"
+                            icon: "preferences-security"
                             title: Security.pageTitle("edr")
                             detail: [setup.sensor || setup.now.sensor ? "Tetragon" : "", setup.audit || setup.now.audit ? "auditd" : ""].filter(Boolean).join(", ")
                                 || i18nc("@info", "Without Tetragon or auditd")

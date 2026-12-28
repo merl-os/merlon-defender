@@ -8,9 +8,7 @@ Item {
 
     property string title
     property string detail
-    /** Name of a file in src/app/icons, or empty. */
-    property string glyph
-    /** Icon of an application, by its name or its file, and the one to show without it. */
+    /** From the icon theme or, that of an application, also a file; and the one to show without it. */
     property string icon
     property string fallbackIcon: "application-x-executable"
     /** Status to show beside the controls: a severity (severityName in report.h) and its text. */
@@ -33,10 +31,6 @@ Item {
         anchors { fill: parent; leftMargin: 18; rightMargin: 16 }
         spacing: 14
 
-        Glyph {
-            visible: setting.glyph.length > 0
-            name: setting.glyph
-        }
         Kirigami.Icon {
             implicitWidth: 24
             implicitHeight: 24

@@ -6,7 +6,7 @@ import org.merlon.security.core
 
 /** The alerts that nobody has dismissed yet and, apart, everything that has happened, by days. */
 PartedPage {
-    id: page
+    id: activityPage
 
     signal opened(string page)
 
@@ -64,7 +64,7 @@ PartedPage {
     Connections {
         target: Activity
         function onFilterChanged() {
-            page.turnTo(Activity.history ? "history" : "pending");
+            activityPage.turnTo(Activity.history ? "history" : "pending");
         }
     }
     ColumnLayout {
@@ -106,10 +106,10 @@ PartedPage {
             }
             QQC2.ComboBox {
                 Layout.preferredWidth: 210
-                model: page.kinds
+                model: activityPage.kinds
                 textRole: "text"
                 valueRole: "value"
-                currentIndex: page.kinds.findIndex(kind => kind.value === Activity.kind)
+                currentIndex: activityPage.kinds.findIndex(kind => kind.value === Activity.kind)
                 Accessible.name: i18nc("@label:listbox", "Events to show")
                 onActivated: Activity.kind = currentValue
             }
@@ -144,7 +144,7 @@ PartedPage {
                 }
                 delegate: EventRow {
                     width: list.width
-                    onOpened: where => page.opened(where)
+                    onOpened: where => activityPage.opened(where)
                     onEnding: {
                         ending.eventId = eventId;
                         ending.process = process;

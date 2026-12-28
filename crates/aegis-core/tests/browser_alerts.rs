@@ -154,3 +154,94 @@ fn live_view_does_not_replay_previous_boot_when_browser_noise_disappears() {
     assert_eq!(parse_tetragon_events(&log, 20).len(), 4);
     fs::remove_dir_all(env.root()).unwrap();
 }
+
+/// As the sensor writes it when it has forgotten the process.
+fn nameless(pid: u32, start: &str, file: &str) -> Value {
+    json!({"process_kprobe":{
+        "policy_name":"aegis-vault-edr","function_name":"security_file_open",
+        "action":"KPROBE_ACTION_POST","process":{"pid":pid,"start_time":start},
+        "args":[{"file_arg":{"path":file}}]
+    }})
+}
+
+fn named(pid: u32, start: &str, binary: &str, file: &str) -> Value {
+    let mut event = event(pid, binary, file);
+    event["process_kprobe"]["process"]["start_time"] = json!(start);
+    event
+}
+
+fn write_log(env: &ChrootFsEnv, rows: &[Value]) {
+    let log: Vec<_> = rows.iter().map(Value::to_string).collect();
+    env.write_file(Path::new(TETRAGON_EVENTS_LOG), &log.join("\n"), 0o600)
+        .unwrap();
+}
+
+const START: &str = "2026-12-27T10:00:00.100000000Z";
+/// The same one, as it is worked out again later.
+const START_AGAIN: &str = "2026-12-27T10:00:00.350000000Z";
+
+#[test]
+fn a_browser_that_the_sensor_forgot_is_still_the_same_browser() {
+    let env = setup("forgotten");
+    let pids = |limit| -> Vec<u32> {
+        let alerts = collect_edr_alerts_with_env(limit, &env);
+        alerts.iter().map(|a| a.pid.unwrap()).collect()
+    };
+
+    // Nobody has said who it is.
+    write_log(&env, &[nameless(40, START_AGAIN, COOKIE)]);
+    assert_eq!(pids(20), [40]);
+
+    // The event that tells it is before more nameless ones than the limit.
+    let mut rows = vec![named(40, START, CHROME, COOKIE)];
+    rows.extend((0..30).map(|_| nameless(40, START_AGAIN, COOKIE)));
+    write_log(&env, &rows);
+    assert!(pids(20).is_empty());
+
+    // It is remembered when that event is no longer in the log.
+    let mut killed = nameless(40, START_AGAIN, COOKIE);
+    killed["process_kprobe"]["action"] = json!("KPROBE_ACTION_SIGKILL");
+    let mut other_user = nameless(40, START_AGAIN, COOKIE);
+    other_user["process_kprobe"]["process"]["uid"] = json!(0);
+    let mut other_program = nameless(40, START_AGAIN, COOKIE);
+    other_program["process_kprobe"]["process"]["binary"] = json!("/tmp/chrome");
+    let without_start = event(40, "", COOKIE);
+    let still_alerts = [
+        nameless(41, START_AGAIN, COOKIE),
+        nameless(40, "2026-12-27T10:00:05Z", COOKIE),
+        nameless(40, START_AGAIN, "/home/tester/.ssh/id_ed25519"),
+        nameless(
+            40,
+            START_AGAIN,
+            "/home/tester/.var/app/org.mozilla.firefox/p/cookies.sqlite",
+        ),
+        killed,
+        other_user,
+        other_program,
+        without_start,
+    ];
+    let mut rows = still_alerts.to_vec();
+    rows.push(nameless(40, START_AGAIN, COOKIE));
+    write_log(&env, &rows);
+    assert_eq!(pids(20), [40, 40, 40, 40, 40, 40, 40, 41]);
+    fs::remove_dir_all(env.root()).unwrap();
+}
+
+#[test]
+fn only_a_browser_with_its_own_profile_is_remembered() {
+    let env = setup("strangers");
+    write_log(
+        &env,
+        &[
+            named(50, START, "/usr/bin/backup", COOKIE),
+            named(51, START, "/tmp/chrome", COOKIE),
+        ],
+    );
+    assert_eq!(collect_edr_alerts_with_env(20, &env).len(), 2);
+    write_log(
+        &env,
+        &[nameless(50, START, COOKIE), nameless(51, START, COOKIE)],
+    );
+    assert_eq!(collect_edr_alerts_with_env(20, &env).len(), 2);
+    fs::remove_dir_all(env.root()).unwrap();
+}

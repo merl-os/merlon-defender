@@ -63,6 +63,17 @@ private Q_SLOTS:
         QCOMPARE(told.mark, alertKey(alert(u"1"_s)));
     }
 
+    void whatWasSeenSeveralTimesSaysHowMany()
+    {
+        const qint64 last = QDateTime::currentMSecsSinceEpoch() * 1000;
+        QJsonObject seen = notice(2'000'000, u"edr"_s);
+        seen[u"repeated"_s] = QJsonObject{{u"times"_s, 491}, {u"last"_s, last}};
+        const QList<Event> events = timelineFrom({{u"notices"_s, QJsonArray{seen, notice(1'000'000, u"edr"_s)}}}, {});
+        QCOMPARE(events[0].summary, u"491 times, the last one: %1 · helper opened data"_s.arg(shortTime(last)));
+        QCOMPARE(events[0].time, 2'000'000); // it is still the same notice
+        QCOMPARE(events[1].summary, u"helper opened data"_s);
+    }
+
     void whatServicesWriteIsOnlyShownWhenAskedFor()
     {
         const QJsonObject query{{u"source"_s, u"blocky"_s},

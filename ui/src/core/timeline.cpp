@@ -53,6 +53,14 @@ Event fromNotice(const Notice &notice)
     if (!details.startsWith(notice.title)) {
         details.prepend(notice.title + u'\n');
     }
+    // How many goes first: the row cuts what does not fit.
+    QStringList summary;
+    if (notice.times > 1) {
+        summary.append(i18ncp("@info %2 is a time, with its date if it was not today", "%1 time, the last one: %2", "%1 times, the last one: %2", notice.times, shortTime(notice.last)));
+    }
+    if (notice.body != notice.title) {
+        summary.append(notice.body);
+    }
     return {.id = u"notice:%1"_s.arg(notice.time),
             .time = notice.time,
             .severity = notice.critical ? Severity::Critical
@@ -61,7 +69,7 @@ Event fromNotice(const Notice &notice)
                                         : Severity::None,
             .source = sourceOf(notice.page),
             .title = notice.title,
-            .summary = notice.body == notice.title ? QString() : notice.body,
+            .summary = summary.join(u" · "_s),
             .details = details,
             .page = notice.page == "overview"_L1 ? QString() : notice.page,
             .pending = notice.pending(),

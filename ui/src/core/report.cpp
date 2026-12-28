@@ -74,19 +74,19 @@ struct About {
 About about(const QString &area, const QString &name)
 {
     if (area == "network-dns"_L1) {
-        return {i18nc("@title area", "Network, DNS and VPN"), u"globe_shield"_s, {u"dns"_s, u"vpn"_s}};
+        return {i18nc("@title area", "Network, DNS and VPN"), u"preferences-system-network-vpn"_s, {u"dns"_s, u"vpn"_s}};
     } else if (area == "firewalls"_L1) {
-        return {i18nc("@title area", "Firewall"), u"shield_lock"_s, {u"opensnitch"_s}};
+        return {i18nc("@title area", "Firewall"), u"preferences-security-firewall"_s, {u"opensnitch"_s}};
     } else if (area == "hardware-firmware"_L1) {
-        return {i18nc("@title area", "Hardware and firmware"), u"developer_board"_s, {u"firmware"_s}};
+        return {i18nc("@title area", "Hardware and firmware"), u"preferences-devices-cpu"_s, {u"firmware"_s}};
     } else if (area == "vaults"_L1) {
-        return {i18nc("@title area", "Vaults and data"), u"lock_closed"_s, {u"vaults"_s}};
+        return {i18nc("@title area", "Vaults and data"), u"preferences-desktop-cryptography"_s, {u"vaults"_s}};
     } else if (area == "isolation"_L1) {
-        return {i18nc("@title area", "Application isolation"), u"window_shield"_s, {u"plan"_s}};
+        return {i18nc("@title area", "Application isolation"), u"preferences-desktop-default-applications"_s, {u"plan"_s}};
     } else if (area == "system-updates"_L1) {
-        return {i18nc("@title area", "System and updates"), u"arrow_sync"_s, {u"services"_s, u"firmware"_s}};
+        return {i18nc("@title area", "System and updates"), u"system-software-update"_s, {u"services"_s, u"firmware"_s}};
     }
-    return {name, u"shield_checkmark"_s, {}};
+    return {name, u"preferences-security"_s, {}};
 }
 
 Check checkFrom(const QJsonObject &json)
@@ -114,7 +114,7 @@ Check checkFrom(const QJsonObject &json)
 /** A sensor that is not installed is not a problem: only those that are and do not work. */
 Area sensorsFrom(const QJsonObject &json)
 {
-    Area area{.id = u"sensors"_s, .name = pageTitle(u"edr"_s), .glyph = u"shield_checkmark"_s, .pages = {u"edr"_s}};
+    Area area{.id = u"sensors"_s, .name = pageTitle(u"edr"_s), .glyph = u"preferences-security"_s, .pages = {u"edr"_s}};
     const auto add = [&area](Severity severity, const QString &title, const QString &detail, const QString &fix = {}, const QString &fixText = {}) {
         area.checks.append({.severity = severity, .title = title, .detail = detail, .page = u"edr"_s, .fix = fix, .fixText = fixText});
     };
@@ -286,7 +286,9 @@ Notice Notice::from(const QJsonObject &json)
             .read = json["read"_L1].toBool(),
             .resolved = json["resolved_at"_L1].toInteger(),
             .rules = strings(json["rules"_L1]),
-            .alerts = strings(json["edr_ids"_L1])};
+            .alerts = strings(json["edr_ids"_L1]),
+            .times = json["repeated"_L1]["times"_L1].toInt(),
+            .last = json["repeated"_L1]["last"_L1].toInteger()};
 }
 
 Alert Alert::from(const QJsonObject &json)

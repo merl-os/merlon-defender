@@ -34,7 +34,7 @@ RowLayout {
         Layout.topMargin: 4
         visible: header.parentTitle.length > 0
         opacity: 0.65
-        name: "chevron_right"
+        name: "go-next-symbolic"
     }
     Label {
         Layout.fillWidth: true

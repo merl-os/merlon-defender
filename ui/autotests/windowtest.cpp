@@ -4,6 +4,7 @@
 #include <QClipboard>
 #include <QDir>
 #include <QJsonArray>
+#include <QIcon>
 #include <QJsonDocument>
 #include <QGuiApplication>
 #include <QQuickItem>
@@ -48,6 +49,10 @@ private Q_SLOTS:
         for (const char *name : {"HOME", "XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR"}) {
             qputenv(name, m_folder.path().toUtf8());
         }
+        // Breeze has all the names, so any other theme does: it is where KDE looks for what is missing.
+        QIcon::setThemeSearchPaths({u"/usr/share/icons"_s}); // without a desktop, Qt does not know where they are
+        QIcon::setThemeName(u"breeze"_s);
+        QVERIFY(QIcon::hasThemeIcon(u"folder"_s));
     }
 
     void names()
@@ -63,12 +68,27 @@ private Q_SLOTS:
     void pages()
     {
         QTest::failOnWarning(QRegularExpression(u"qrc:.*"_s));
+        const auto missingIcons = [](Application &application) {
+            QStringList missing;
+            const QList<QQuickItem *> items = everythingIn(application.window()->contentItem());
+            for (const QQuickItem *item : items) {
+                if (!item->inherits("Icon") || item->property("name").toString().isEmpty()) {
+                    continue;
+                }
+                const QString name = item->property("name").toString();
+                if (!QIcon::hasThemeIcon(name) && !QIcon::hasThemeIcon(item->property("fallback").toString())) {
+                    missing.append(name);
+                }
+            }
+            return missing;
+        };
         Application application;
         QVERIFY(application.load());
         for (const QString &page : {u"home"_s, u"activity"_s, u"edr"_s, u"vaults"_s, u"connections"_s, u"dns"_s, u"vpn"_s, u"opensnitch"_s, u"system"_s, u"setup"_s}) {
             application.show(page);
             QCOMPARE(application.window()->property("page").toString(), page);
             QTest::qWait(150); // what the engine answers in here has nothing in it, but it has its shape
+            QCOMPARE(missingIcons(application), QStringList());
         }
         for (const QString &part : {u"system/services"_s, u"system/plan"_s, u"system/firmware"_s, u"vaults/apps"_s, u"vaults/wallet"_s, u"vaults/nothing"_s}) {
             application.show(part);
@@ -79,7 +99,7 @@ private Q_SLOTS:
         Report report{.computer = u"test"_s};
         report.areas = {{.id = u"vpn"_s,
                          .name = u"VPN"_s,
-                         .glyph = u"globe_shield"_s,
+                         .glyph = u"preferences-system-network-vpn"_s,
                          .pages = {u"vpn"_s},
                          .checks = {{.severity = Severity::Critical, .title = u"<b>Tunnel</b>"_s, .page = u"vpn"_s, .fix = u"x"_s, .fixText = u"Fix"_s}}}};
         report.alerts = QList<PendingAlert>(5, {.title = u"Alert"_s, .time = 1});
@@ -88,6 +108,7 @@ private Q_SLOTS:
         QCOMPARE(application.security().badges()[u"activity"_s].toMap()[u"count"_s].toInt(), 5);
         application.show(u"home"_s);
         QTest::qWait(50);
+        QCOMPARE(missingIcons(application), QStringList());
     }
 
     /** With made-up vaults, and a wallet that is made with the keyboard. */
@@ -259,6 +280,10 @@ private Q_SLOTS:
         QVERIFY(click(u"Next"_s));
         QTest::qWait(100);
         shot(window, u"setup-summary"_s);
+        for (const QString &icon : {u"preferences-system-network-server-dns"_s, u"preferences-system-network-vpn"_s, u"preferences-security-firewall"_s, u"preferences-security"_s}) {
+            QVERIFY(find("icon", icon));
+            QVERIFY(QIcon::hasThemeIcon(icon));
+        }
 
         const auto result = [](const QString &part, const QVariant &error) {
             return QVariantMap{{u"part"_s, part}, {u"error"_s, error}};
@@ -454,6 +479,19 @@ private Q_SLOTS:
         activity.toggle(pending.id);
         QCOMPARE(activity.open(), pending.id);
         QCOMPARE(activity.pending(), 1);
+        // Its button leads to the page where it is managed.
+        const QString text = u"Open "_s + application.security().pageTitle(pending.page);
+        const auto button = [&application, &text]() -> QQuickItem * {
+            const QList<QQuickItem *> items = everythingIn(application.window()->contentItem());
+            const auto found = std::ranges::find_if(items, [&text](const QQuickItem *item) {
+                return item->isVisible() && item->inherits("QQuickAbstractButton") && item->property("text").toString() == text;
+            });
+            return found == items.end() ? nullptr : *found;
+        };
+        QTRY_VERIFY(button());
+        QVERIFY(QMetaObject::invokeMethod(button(), "click"));
+        QCOMPARE(application.window()->property("page").toString(), pending.page);
+        application.show(u"activity/pending"_s);
         activity.dismiss(pending.id);
         QVERIFY(activity.open().isEmpty());
         QCOMPARE(activity.pending(), 0);

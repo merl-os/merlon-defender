@@ -32,7 +32,7 @@ Rectangle {
         width: Math.round(badge.width * 0.8)
         height: width
         visible: badge.severity === "ok" || badge.severity === "critical"
-        name: badge.severity === "ok" ? "checkmark" : "dismiss"
+        name: badge.severity === "ok" ? "dialog-ok-apply-symbolic" : "window-close-symbolic"
         color: Kirigami.Theme.backgroundColor
     }
     Text {

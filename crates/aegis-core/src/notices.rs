@@ -11,6 +11,16 @@ use std::path::{Path, PathBuf};
 
 pub const LOG_LIMIT: usize = 500;
 const EVENTS_FILE: &str = "events.json";
+/// Events that a notice remembers.
+const MAX_EVENTS: usize = 200;
+
+/// The same thing seen more than once while its notice was pending.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Repeated {
+    pub times: usize,
+    /// When it was seen last, like [`Notice::time`].
+    pub last: i64,
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Notice {
@@ -32,9 +42,24 @@ pub struct Notice {
     pub read: bool,
     #[serde(default)]
     pub edr_ids: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeated: Option<Repeated>,
 }
 
 impl Notice {
+    /// Counts the events of `other`, which says the same as this one, that is still pending.
+    fn repeat(&mut self, other: &Notice) {
+        let before = self.repeated.map_or(self.edr_ids.len(), |r| r.times);
+        self.repeated = Some(Repeated {
+            times: before + other.edr_ids.len(),
+            last: other.time,
+        });
+        self.edr_ids.extend_from_slice(&other.edr_ids);
+        // The sensors only give the last ones.
+        let extra = self.edr_ids.len().saturating_sub(MAX_EVENTS);
+        self.edr_ids.drain(..extra);
+    }
+
     /// Whether it waits for somebody: neither dismissed nor solved.
     pub fn pending(&self) -> bool {
         self.review && !self.read && self.resolved_at.is_none()
@@ -120,7 +145,9 @@ pub fn recent(limit: usize) -> Vec<Notice> {
     items
 }
 
-pub fn save(dir: &Path, notice: Notice) -> io::Result<()> {
+/// Saves a notice in its place. If one of the sensors that is still pending says exactly the same,
+/// with the same process, program and file, that one counts it instead: then it returns `false`.
+pub fn save(dir: &Path, notice: Notice) -> io::Result<bool> {
     fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
@@ -128,14 +155,33 @@ pub fn save(dir: &Path, notice: Notice) -> io::Result<()> {
     let lock = fs::File::open(dir)?;
     lock.lock()?;
     let mut items = read(dir)?;
-    let place = items.partition_point(|item| item.time > notice.time);
-    items.insert(place, notice);
+    let same = items.iter_mut().find(|item| {
+        !notice.edr_ids.is_empty()
+            && notice.pending()
+            && item.pending()
+            && !item.edr_ids.is_empty()
+            && (&item.page, &item.title, &item.details, item.critical)
+                == (
+                    &notice.page,
+                    &notice.title,
+                    &notice.details,
+                    notice.critical,
+                )
+    });
+    let is_new = same.is_none();
+    if let Some(item) = same {
+        item.repeat(&notice);
+    } else {
+        let place = items.partition_point(|item| item.time > notice.time);
+        items.insert(place, notice);
+    }
     // The history gives way first, so that nothing pending goes away by itself.
     while items.len() > LOG_LIMIT {
         let oldest = items.iter().rposition(|item| !item.pending());
         items.remove(oldest.unwrap_or(items.len() - 1));
     }
-    crate::local_file::replace(&dir.join(EVENTS_FILE), &serde_json::to_vec(&items)?)
+    crate::local_file::replace(&dir.join(EVENTS_FILE), &serde_json::to_vec(&items)?)?;
+    Ok(is_new)
 }
 
 /// Marks active unresolved notices matching `check_id` (or `page` if `check_id` is None)
@@ -226,6 +272,51 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
 
     #[test]
+    fn a_pending_notice_counts_what_repeats_it() {
+        let dir = std::env::temp_dir().join(format!("aegis-repeated-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir(&dir).unwrap();
+        let seen = |time: i64, details: &str, ids: usize| Notice {
+            title: "Cookies".into(),
+            body: "opened".into(),
+            page: "edr".into(),
+            critical: true,
+            review: true,
+            rules: Vec::new(),
+            details: details.into(),
+            time,
+            check_id: None,
+            resolved_at: None,
+            read: false,
+            edr_ids: (0..ids).map(|n| format!("{time}-{n}")).collect(),
+            repeated: None,
+        };
+        assert!(save(&dir, seen(1, "PID 1", 2)).unwrap());
+        assert!(!save(&dir, seen(2, "PID 1", 1)).unwrap());
+        assert!(!save(&dir, seen(3, "PID 1", MAX_EVENTS)).unwrap());
+        assert!(save(&dir, seen(4, "PID 2", 1)).unwrap());
+
+        let items = read(&dir).unwrap();
+        assert_eq!(items.iter().map(|n| n.time).collect::<Vec<_>>(), [4, 1]);
+        assert_eq!(items[0].repeated, None);
+        let expected = Repeated {
+            times: MAX_EVENTS + 3,
+            last: 3,
+        };
+        assert_eq!(items[1].repeated, Some(expected));
+        assert_eq!(items[1].edr_ids.len(), MAX_EVENTS);
+        assert_eq!(items[1].edr_ids[0], "3-0");
+
+        // Once it is dismissed, the next one is news. Without a sensor behind, always.
+        mark_read(&dir, &[1], true).unwrap();
+        assert!(save(&dir, seen(5, "PID 1", 1)).unwrap());
+        assert!(save(&dir, seen(6, "Wi-Fi", 0)).unwrap());
+        assert!(save(&dir, seen(7, "Wi-Fi", 0)).unwrap());
+        assert_eq!(read(&dir).unwrap().len(), 5);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn persistent_log_rotates_resolves_marks_read_and_clears() {
         assert_eq!(brief("  áé\n  hola", 5), "áé h…");
         let dir = std::env::temp_dir().join(format!("aegis-events-{}", std::process::id()));
@@ -249,6 +340,7 @@ mod tests {
                     resolved_at: None,
                     read: false,
                     edr_ids: Vec::new(),
+                    repeated: None,
                 },
             )
             .unwrap();
@@ -297,6 +389,7 @@ mod tests {
             resolved_at: None,
             read,
             edr_ids: Vec::new(),
+            repeated: None,
         };
         let times =
             |dir: &Path| -> Vec<i64> { read(dir).unwrap().iter().map(|item| item.time).collect() };

@@ -58,7 +58,12 @@ pub(super) fn check_edr_alerts(
     if let Some(alert) = new.next() {
         let message = alert.message();
         let all = std::iter::once(alert).chain(new).collect::<Vec<_>>();
-        let edr::AlertMessage { title, mut body } = message.grouped(all.len());
+        let blocks = blocks(&all);
+        let edr::AlertMessage { title, mut body } = message.grouped(blocks.len());
+        for block in blocks {
+            body.push_str("\n\n");
+            body.push_str(&block);
+        }
 
         let is_critical = all
             .iter()
@@ -68,29 +73,13 @@ pub(super) fn check_edr_alerts(
         } else {
             ("normal", icons::WARNING)
         };
-        let rules = all.iter().map(|a| a.rule_id.clone()).collect();
-        let edr_ids = all.iter().map(|a| a.id.clone()).collect();
-        for entry in all {
-            let edr::AlertMessage {
-                title: kind,
-                body: message,
-            } = entry.message();
-            let pid = entry
-                .pid
-                .map(|pid| format!(" · PID {pid}"))
-                .unwrap_or_default();
-            body.push_str(&format!(
-                "\n\n{kind} · {}{pid}\n{message}\n{}\n{}",
-                entry.rule_id, entry.exe_path, entry.target_path
-            ));
-            if entry.rule_id.starts_with("TETRAGON:") {
-                body.push_str(if entry.tetragon_killed() {
-                    tr("\nTetragon reported that it ended the process.")
-                } else {
-                    tr("\nEvent recorded by Tetragon.")
-                });
+        let mut rules: Vec<String> = Vec::new();
+        for alert in &all {
+            if !rules.contains(&alert.rule_id) {
+                rules.push(alert.rule_id.clone());
             }
         }
+        let edr_ids = all.iter().map(|a| a.id.clone()).collect();
         crate::notifications::notify_edr(
             urgency,
             icon,
@@ -103,6 +92,33 @@ pub(super) fn check_edr_alerts(
         );
     }
     (count, first_summary)
+}
+
+/// What the notice tells about each alert. Those that a person could not tell apart are told once.
+fn blocks(alerts: &[edr::EdrAlert]) -> Vec<String> {
+    let mut blocks: Vec<String> = Vec::new();
+    for alert in alerts {
+        let edr::AlertMessage { title, body } = alert.message();
+        let pid = alert
+            .pid
+            .map(|pid| format!(" · PID {pid}"))
+            .unwrap_or_default();
+        let mut block = format!(
+            "{title} · {}{pid}\n{body}\n{}\n{}",
+            alert.rule_id, alert.exe_path, alert.target_path
+        );
+        if alert.rule_id.starts_with("TETRAGON:") {
+            block.push_str(if alert.tetragon_killed() {
+                tr("\nTetragon reported that it ended the process.")
+            } else {
+                tr("\nEvent recorded by Tetragon.")
+            });
+        }
+        if !blocks.contains(&block) {
+            blocks.push(block);
+        }
+    }
+    blocks
 }
 
 /// 8. Lightweight File Integrity Monitoring (FIM) for user persistence locations:
@@ -237,6 +253,19 @@ mod tests {
         .unwrap();
         let body = alert.message().body;
         assert_eq!(body, "helper opened data of org.example.App.");
+    }
+    #[test]
+    fn the_same_thing_seen_twice_is_told_once() {
+        let alert = |pid, file: &str| {
+            let path = format!("/home/me/.var/app/org.example.App/{file}");
+            edr::evaluate_fd_access(pid, "helper", "/usr/bin/helper", "", &path, "/home/me")
+                .unwrap()
+        };
+        let mut again = alert(1, "a");
+        again.id = "another".into();
+        let told = blocks(&[alert(1, "a"), again, alert(2, "a"), alert(1, "b")]);
+        assert_eq!(told.len(), 3, "{told:?}");
+        assert!(told.iter().all(|block| !block.contains("\n\n")));
     }
     #[test]
     fn report_log_loss_once_and_rearm_on_recovery() {

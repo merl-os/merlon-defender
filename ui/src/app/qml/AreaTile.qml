@@ -36,7 +36,6 @@ T.AbstractButton {
             Glyph {
                 width: 40
                 height: 40
-                color: Kirigami.Theme.focusColor
                 name: tile.area.glyph
             }
             StatusBadge {
