@@ -143,6 +143,7 @@ echo '{"HostSecurityAttributes": [
             return found;
         };
         const auto click = [window](QQuickItem *button) {
+            window->grabWindow(); // the rows get their place when they are drawn
             QTest::mouseClick(window, Qt::LeftButton, {}, button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint());
         };
         QTRY_COMPARE(buttons(u"Fix…"_s).size(), 1); // the maker of the board has to fix the other one
