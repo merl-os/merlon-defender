@@ -9,7 +9,6 @@ FocusScope {
 
     property alias title: head.title
     property alias detail: head.detail
-    property alias glyph: head.glyph
     property alias icon: head.icon
     property alias fallbackIcon: head.fallbackIcon
     property alias severity: head.severity
@@ -77,7 +76,7 @@ FocusScope {
             implicitWidth: 20
             implicitHeight: 20
             opacity: 0.8
-            name: "chevron_down"
+            name: "go-down-symbolic"
             rotation: expander.expanded ? 180 : 0
 
             Behavior on rotation {
@@ -87,7 +86,7 @@ FocusScope {
     }
     Loader {
         id: body
-        anchors { top: head.bottom; left: parent.left; right: parent.right; leftMargin: expander.nested || head.glyph ? 20 : 0 }
+        anchors { top: head.bottom; left: parent.left; right: parent.right; leftMargin: expander.nested ? 20 : 0 }
         active: false
         visible: expander.expanded
         sourceComponent: expander.content

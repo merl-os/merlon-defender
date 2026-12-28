@@ -88,7 +88,7 @@ T.AbstractButton {
             implicitHeight: 20
             visible: root.leads
             opacity: 0.8
-            name: "chevron_right"
+            name: "go-next-symbolic"
         }
     }
 }

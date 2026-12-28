@@ -5,8 +5,7 @@ Name:           aegis
 Version:        0.1.0
 Release:        2%{?dist}
 Summary:        Security center for the Linux desktop
-# MIT: the icons of the interface.
-License:        GPL-3.0-or-later AND MIT
+License:        GPL-3.0-or-later
 URL:            https://github.com/merl-os/merlon-defender
 
 Requires:       hicolor-icon-theme

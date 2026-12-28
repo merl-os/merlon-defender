@@ -1,6 +1,5 @@
 # Everything but main(), so that the tests can use it too.
 qt_add_library(aegis_ui STATIC activity.cpp application.cpp noticelistener.cpp security.cpp source.cpp vaults.cpp)
-file(GLOB icons RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS icons/*.svg)
 file(GLOB pages RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS qml/*.qml)
 foreach(page ${pages})
     get_filename_component(name ${page} NAME)
@@ -16,7 +15,7 @@ qt_add_qml_module(aegis_ui
     VERSION 1.0
     NO_PLUGIN
     QML_FILES ${pages}
-    RESOURCES ${icons} ${shields}
+    RESOURCES ${shields}
 )
 target_include_directories(aegis_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(aegis_ui PUBLIC
