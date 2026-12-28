@@ -1,6 +1,8 @@
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::{BiosReport, FirmwareAttribute, HsiItem, Severity};
+use crate::repair;
 use crate::sys::{read_file_trimmed, run_cmd};
+use serde_json::Value;
 use std::fs;
 use std::path::Path;
 
@@ -89,10 +91,14 @@ fn read_fwupd_hsi() -> (Option<String>, Vec<HsiItem>) {
     if out.stdout.trim().is_empty() {
         return (None, Vec::new());
     }
-    let Ok(val) = serde_json::from_str::<serde_json::Value>(&out.stdout) else {
+    let Ok(val) = serde_json::from_str::<Value>(&out.stdout) else {
         return (None, Vec::new());
     };
 
+    parse_hsi(&val)
+}
+
+fn parse_hsi(val: &Value) -> (Option<String>, Vec<HsiItem>) {
     let mut items = Vec::new();
     let mut max_hsi = 0u64;
 
@@ -110,13 +116,19 @@ fn read_fwupd_hsi() -> (Option<String>, Vec<HsiItem>) {
                 .unwrap_or("unknown")
                 .to_string();
             let hsi_level = attr.get("HsiLevel").and_then(|v| v.as_u64()).unwrap_or(0);
-            let flags = attr.get("Flags").and_then(|v| v.as_u64()).unwrap_or(0);
-
-            let is_success = (flags & 1) != 0
-                || matches!(
-                    result.as_str(),
-                    "enabled" | "locked" | "valid" | "encrypted" | "found" | "supported"
-                );
+            let has = |flag: &str| {
+                let mut flags = attr["Flags"].as_array().into_iter().flatten();
+                flags.any(|other| other == flag)
+            };
+            // The good result of some of them is a “not”, such as a kernel that is not tainted.
+            let is_success = has("success")
+                || match attr["HsiResultSuccess"].as_str() {
+                    Some(good) => good == result,
+                    None => matches!(
+                        result.as_str(),
+                        "enabled" | "locked" | "valid" | "encrypted" | "found" | "supported"
+                    ),
+                };
             if is_success && hsi_level > max_hsi {
                 max_hsi = hsi_level;
             }
@@ -129,10 +141,18 @@ fn read_fwupd_hsi() -> (Option<String>, Vec<HsiItem>) {
                 Severity::NotApplicable
             };
 
+            let fix = match attr["AppstreamId"].as_str() {
+                _ if is_success => None,
+                Some(id) if has("can-fix") => repair::firmware_action(id),
+                _ if has("action-config-fw") => Some(repair::OPEN_FIRMWARE.into()),
+                _ => None,
+            };
+
             items.push(HsiItem {
                 title,
                 status,
                 detail: format!("HSI:{hsi_level} · {result}"),
+                fix,
             });
         }
     }
@@ -146,4 +166,40 @@ fn read_fwupd_hsi() -> (Option<String>, Vec<HsiItem>) {
         ))
     };
     (summary, items)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn what_fwupd_can_fix_or_the_board_can_change_has_its_action() {
+        let (_, items) = parse_hsi(&json!({ "HostSecurityAttributes": [
+            { "AppstreamId": "org.fwupd.hsi.Iommu", "Name": "IOMMU", "HsiLevel": 2,
+              "HsiResult": "not-found", "HsiResultSuccess": "enabled",
+              "Flags": ["action-config-fw", "can-fix"] },
+            { "AppstreamId": "org.fwupd.hsi.Uefi.SecureBoot", "Name": "Secure Boot", "HsiLevel": 1,
+              "HsiResult": "not-enabled", "HsiResultSuccess": "enabled",
+              "Flags": ["action-config-fw"] },
+            { "AppstreamId": "org.fwupd.hsi.Tpm", "Name": "TPM", "HsiLevel": 1,
+              "HsiResult": "not-found", "Flags": ["action-contact-oem"] },
+            { "AppstreamId": "org.fwupd.hsi.Kernel.Tainted", "Name": "Kernel", "HsiLevel": 0,
+              "HsiResult": "not-tainted", "HsiResultSuccess": "not-tainted", "Flags": ["success"] },
+            { "AppstreamId": "x; id", "Name": "Other", "HsiResult": "not-valid", "Flags": ["can-fix"] },
+        ] }));
+        let fixes: Vec<_> = items.iter().map(|item| item.fix.as_deref()).collect();
+        assert_eq!(
+            fixes,
+            [
+                Some("repair-firmware-org.fwupd.hsi.Iommu"),
+                Some("reboot-firmware"),
+                None,
+                None,
+                None
+            ]
+        );
+        assert_eq!(items[3].status, Severity::Ok);
+        assert_eq!(items[2].status, Severity::Warn);
+    }
 }

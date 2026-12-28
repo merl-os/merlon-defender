@@ -65,6 +65,18 @@ pub fn check_title<'a>(check_id: &str, fallback: &'a str) -> &'a str {
         "opensnitch-warp-excl" => tr("The VPN can be blocked"),
         "inbound-firewall" | "firewalld-zone" => tr("Incoming firewall of the system"),
         "secure-boot" => tr("Secure Boot"),
+        "kernel-lockdown" => tr("Locked kernel (lockdown)"),
+        "nvidia-signing" => tr("Signed NVIDIA driver"),
+        "nvidia-flatpak-gl" => tr("NVIDIA driver of the Flatpak applications"),
+        "selinux" => tr("Mandatory access control (SELinux or AppArmor)"),
+        "sysctl-hardening" => tr("Kernel protections"),
+        "kernel-kargs" => tr("Memory protections at startup"),
+        "webrtc-guards" => tr("Your address hidden in the browsers"),
+        "game-sandbox" => tr("Isolation of games and other programs"),
+        "coredumps-disabled" => tr("Memory of the programs that crash"),
+        "vault-inventory" => tr("Encrypted vaults"),
+        "flatpak-browsers" => tr("Isolation of the Flatpak browsers"),
+        "flatpak-apps" => tr("Isolation of the Flatpak applications"),
         "fwupd-hsi" => tr("Hardware security (fwupd HSI)"),
         _ => fallback,
     }
@@ -160,6 +172,48 @@ pub fn check_detail(check: &CheckResult) -> String {
         "firewalld-zone" if d.starts_with("Default zone is") && d.contains("(expected") => {
             tr("Other computers on the network can reach some services of this one.").into()
         }
+        "secure-boot" if check.status == Severity::Critical => {
+            tr("The board does not check what starts the computer.").into()
+        }
+        "secure-boot" if check.status == Severity::Warn => {
+            tr("The board lets anybody change the keys that it trusts.").into()
+        }
+        "kernel-lockdown" if check.status == Severity::Warn => {
+            tr("A program with administrator permissions can change the running kernel.").into()
+        }
+        "selinux" if d.contains("`Permissive`") => {
+            tr("SELinux only writes down what programs should not do, but lets them.").into()
+        }
+        "sysctl-hardening" if check.status == Severity::Warn => {
+            tr("Some settings of the kernel tell programs more than they need, or trust the network too much.")
+                .into()
+        }
+        "kernel-kargs" if d.starts_with("Staged") => {
+            tr("They are ready, and will be turned on when the computer restarts.").into()
+        }
+        "kernel-kargs" if check.status == Severity::Warn => {
+            tr("The kernel does not erase its own memory before using it again.").into()
+        }
+        "webrtc-guards" if check.status == Severity::Warn => {
+            tr("With a VPN, a website can still find out your real address through video calls (WebRTC).")
+                .into()
+        }
+        "game-sandbox" if check.status == Severity::Warn => {
+            tr("The command that opens a program without access to your files is missing.").into()
+        }
+        "coredumps-disabled" if check.status == Severity::Ok => {
+            tr("It is not saved, so what the program had open does not end up on the disk.").into()
+        }
+        "coredumps-disabled" => {
+            tr("A copy of it can end up on the disk, with passwords or with what was open from your vaults.")
+                .into()
+        }
+        "vault-inventory" if check.status == Severity::NotApplicable => {
+            tr("There are none yet. They are optional.").into()
+        }
+        "flatpak-browsers" if d.contains("No Flatpak browser") => {
+            tr("There is no Flatpak browser installed.").into()
+        }
         _ => check.detail.clone(),
     }
 }
@@ -172,9 +226,6 @@ pub fn check_remediation(check: &CheckResult) -> Option<String> {
         "chrony-nts" if d.contains("cannot reach") || d.contains("not yet locked") => tr(
             "Check your internet connection, or whether the firewall blocks time synchronization.",
         ),
-        "chrony-nts" if d.contains("not using NTS") => {
-            tr("Turn on Chrony NTS from the hardening plan to protect the system clock.")
-        }
         "blocky-status" if d.contains("PAUSED") => {
             tr("Resume the Blocky block from the DNS section or with the quick button.")
         }
@@ -203,6 +254,30 @@ pub fn check_remediation(check: &CheckResult) -> Option<String> {
         "firewalld-zone" if d.starts_with("Default zone is") && d.contains("(expected") => {
             tr("Use a zone that ignores what has not been asked for, such as “drop”.")
         }
+        "secure-boot" => tr("Turn on Secure Boot in the settings of the board (UEFI)."),
+        "kernel-lockdown" => tr("It is turned on by itself with Secure Boot."),
+        "nvidia-signing" => {
+            tr("Sign the driver with a key of your own, and add that key to the board (MOK).")
+        }
+        "nvidia-flatpak-gl" => {
+            tr("Update the Flatpak applications, which brings the driver that they need.")
+        }
+        "selinux" if d.contains("`Permissive`") => tr(
+            "Turn it on. If any program stops working, look for it in the journal of the system.",
+        ),
+        "sysctl-hardening" => tr("Apply the recommended settings."),
+        "kernel-kargs" if d.starts_with("Staged") => tr("Restart when it suits you."),
+        "kernel-kargs" => tr("Add them to the startup. They are turned on at the next restart."),
+        "chrony-nts" => tr("Use time servers that prove who they are."),
+        "flatpak-browsers" => {
+            tr("Leave them only the downloads folder, and the modern window system (Wayland).")
+        }
+        "flatpak-apps" => tr("Leave them only the downloads folder."),
+        "webrtc-guards" => tr("Add the setting that prevents it to Firefox and Chromium."),
+        "game-sandbox" => tr("Install the command “juego-aislado” in your account."),
+        "coredumps-disabled" => {
+            tr("Turn the copies off. The reports of a crash will have less detail.")
+        }
         _ => rem,
     };
     Some(translated.to_string())
@@ -223,6 +298,10 @@ mod tests {
         );
         assert_eq!(check_target_page("system-updates", "selinux"), "system");
         assert_eq!(check_target_page("vaults", "vault-autolock"), "vaults");
+        assert_eq!(
+            check_target_page("system-updates", "coredumps-disabled"),
+            "system"
+        );
         assert_eq!(shield_target_page("isolation"), "system");
     }
 

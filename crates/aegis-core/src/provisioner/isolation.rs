@@ -18,13 +18,7 @@ pub(super) fn step_isolation_vaults(
     if phase.user() {
         let home = env.home_dir();
 
-        changed |= write_if_missing(
-            env,
-            &home.join(".local/bin/juego-aislado"),
-            JUEGO_AISLADO_SCRIPT,
-            0o755,
-            opts.dry_run,
-        )?;
+        changed |= install_game_sandbox(env, opts.dry_run)?;
         changed |= write_if_missing(
             env,
             &home.join(".local/bin/lanzar-con-boveda"),
@@ -108,20 +102,9 @@ pub(super) fn step_isolation_vaults(
     }
     if phase.system() {
         // Browser WebRTC anti-leak policies & Chromium Flatpak flags
-        changed |= write_managed(
-            env,
-            Path::new("/etc/chromium/policies/managed/10-privacy-webrtc.json"),
-            CHROMIUM_WEBRTC_POLICY,
-            0o644,
-            opts.dry_run,
-        )?;
-        changed |= write_managed(
-            env,
-            Path::new("/etc/firefox/policies/policies.json"),
-            FIREFOX_WEBRTC_POLICY,
-            0o644,
-            opts.dry_run,
-        )?;
+        for (path, policy) in BROWSER_POLICIES {
+            changed |= write_managed(env, Path::new(path), policy, 0o644, opts.dry_run)?;
+        }
         // Write /etc/aegis/aegis.toml with distro defaults
         let mut distro_cfg = cfg.clone();
         distro_cfg.distro_name = format!("Aegis Security Center ({})", profile.kind.label());
@@ -150,6 +133,19 @@ pub(super) fn step_isolation_vaults(
         note: None,
     })
 }
+
+pub(super) fn install_game_sandbox(env: &dyn SystemEnv, dry_run: bool) -> Result<bool> {
+    let path = env.home_dir().join(".local/bin/juego-aislado");
+    write_if_missing(env, &path, JUEGO_AISLADO_SCRIPT, 0o755, dry_run)
+}
+
+pub(super) const BROWSER_POLICIES: [(&str, &str); 2] = [
+    (
+        "/etc/chromium/policies/managed/10-privacy-webrtc.json",
+        CHROMIUM_WEBRTC_POLICY,
+    ),
+    ("/etc/firefox/policies/policies.json", FIREFOX_WEBRTC_POLICY),
+];
 
 fn render_vault_autolockd_service(home: &Path) -> String {
     format!(

@@ -44,6 +44,11 @@ requires the action to match the request it receives on standard input. It rebui
 the options it accepts. The identity of the account is looked up through the UID from Polkit or sudo. The system phase of
 provisioning only reads `/etc/aegis/aegis.toml`.
 
+`repair` takes the names of the checks to fix from a closed list. It writes the same files as provisioning, with the same
+manifest to undo them, and only those of the checks it was asked for. It does not lower a kernel value that is already
+stricter. The settings that `fwupd` can change in the board do not go through the helper: `fwupdmgr` asks for its own
+authorization.
+
 The change plan for DNS, OpenSnitch, CIDR exceptions, auditing and boot settings verifies the files before and after
 publishing them. It keeps the originals during the operation and puts them back if applying the change fails. If it finds
 a later edit, it keeps the copy and tells you so that you can review it. This is a rollback for errors detected while

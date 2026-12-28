@@ -8,6 +8,8 @@ mod environment;
 mod firewall;
 #[path = "distro_from_scratch/network.rs"]
 mod network;
+#[path = "distro_from_scratch/nothing_installed.rs"]
+mod nothing_installed;
 #[path = "distro_from_scratch/services.rs"]
 mod services;
 #[path = "distro_from_scratch/setup.rs"]

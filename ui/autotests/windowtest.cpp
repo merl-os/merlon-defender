@@ -111,6 +111,84 @@ private Q_SLOTS:
         QCOMPARE(missingIcons(application), QStringList());
     }
 
+    /** Each thing that was found has its button. What restarts the computer asks first, and the rest is done. */
+    void fixes()
+    {
+        QTest::failOnWarning(QRegularExpression(u"qrc:.*"_s));
+        QFile tool(m_folder.filePath(u"fwupdmgr"_s));
+        QVERIFY(tool.open(QFile::WriteOnly));
+        QVERIFY(tool.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        tool.write(R"(#!/bin/sh
+echo '{"HostSecurityAttributes": [
+  {"AppstreamId": "org.fwupd.hsi.Iommu", "Name": "IOMMU", "HsiLevel": 1, "HsiResult": "not-found", "Flags": ["can-fix"]},
+  {"AppstreamId": "org.fwupd.hsi.Tpm", "Name": "TPM", "HsiLevel": 1, "HsiResult": "not-found", "Flags": ["action-contact-oem"]}]}'
+)");
+        tool.close();
+        const QByteArray path = qgetenv("PATH");
+        qputenv("PATH", QByteArray(m_folder.path().toUtf8() + ':' + path));
+
+        Application application;
+        QVERIFY(application.load());
+        application.show(u"system/firmware"_s);
+        QQuickWindow *window = application.window();
+        window->resize(1000, 1300);
+        const auto buttons = [window](const QString &text) {
+            QList<QQuickItem *> found;
+            const QList<QQuickItem *> items = everythingIn(window->contentItem());
+            for (QQuickItem *item : items) {
+                if (item->isVisible() && item->inherits("QQuickAbstractButton") && item->property("text").toString() == text) {
+                    found.append(item);
+                }
+            }
+            return found;
+        };
+        const auto click = [window](QQuickItem *button) {
+            window->grabWindow(); // the rows get their place when they are drawn
+            QTest::mouseClick(window, Qt::LeftButton, {}, button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint());
+        };
+        QTRY_COMPARE(buttons(u"Fix…"_s).size(), 1); // the maker of the board has to fix the other one
+        QTRY_VERIFY(application.security().isLoaded() && !application.security().isBusy());
+
+        const auto check = [](const QString &id, const QString &title, const QString &fix, const QString &text) {
+            return Check{.id = id, .severity = Severity::Warning, .title = title, .detail = u"What is wrong."_s, .suggestion = u"What the button does."_s, .page = u"system"_s, .fix = fix, .fixText = text};
+        };
+        Report report;
+        report.areas = {{.id = u"isolation"_s,
+                         .checks = {check(u"secure-boot"_s, u"Secure Boot"_s, u"reboot-firmware"_s, u"Open settings…"_s),
+                                    check(u"selinux"_s, u"SELinux"_s, u"repair-selinux"_s, u"Turn on…"_s),
+                                    check(u"sysctl-hardening"_s, u"Kernel protections"_s, u"repair-sysctl-hardening"_s, u"Fix"_s),
+                                    check(u"game-sandbox"_s, u"Isolation of games"_s, u"repair-game-sandbox"_s, u"Fix"_s),
+                                    check(u"nvidia-signing"_s, u"Signed NVIDIA driver"_s, {}, {})}}};
+        application.security().setReport(report);
+        QTRY_COMPARE(buttons(u"Fix"_s).size(), 2);
+        QCOMPARE(buttons(u"Fix everything"_s).size(), 1);
+        shot(window, u"fixes"_s);
+
+        QSignalSpy acted(&application.security(), &Security::acted);
+        for (const auto &[text, answer] : {std::pair(u"Open settings…"_s, u"Restart"_s), std::pair(u"Turn on…"_s, u"Turn on"_s), std::pair(u"Fix…"_s, u"Change"_s)}) {
+            click(buttons(text).constFirst());
+            QTRY_COMPARE(buttons(answer).size(), 1);
+            QTest::qWait(300);
+            shot(window, u"fix-"_s + answer);
+            // In the middle of the window, and not squeezed in a corner.
+            QVERIFY(buttons(answer).constFirst()->mapToScene(QPointF()).y() > window->height() / 3);
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(buttons(answer).isEmpty());
+        }
+        QVERIFY(acted.isEmpty() && !application.security().isActing());
+
+        if (geteuid() != 0) { // nothing is written in a home as root
+            application.security().fix(u"repair-game-sandbox"_s);
+            QVERIFY(application.security().isActing());
+            QTRY_COMPARE_WITH_TIMEOUT(acted.size(), 1, 20000);
+            QVERIFY(acted.constFirst()[1].toBool());
+            QVERIFY(QFile::exists(m_folder.filePath(u".local/bin/juego-aislado"_s)));
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(!application.security().isBusy(), 20000);
+        qputenv("PATH", path);
+        QVERIFY(tool.remove());
+    }
+
     /** With made-up vaults, and a wallet that is made with the keyboard. */
     void vaults()
     {

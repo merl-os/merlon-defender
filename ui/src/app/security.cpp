@@ -31,6 +31,7 @@ QVariantMap row(const Check &check)
         {u"place"_s, pageTitle(check.page)},
         {u"fix"_s, check.fix},
         {u"fixText"_s, check.fixText},
+        {u"together"_s, fixesTogether(check.fix)},
     };
 }
 
@@ -266,6 +267,27 @@ void Security::announce(qint64 notice)
 void Security::run(const QString &action)
 {
     act(u"action"_s, {{u"id"_s, action}});
+}
+
+void Security::fix(const QString &action)
+{
+    if (fixAsksFirst(action)) {
+        Q_EMIT fixAsked(action);
+    } else {
+        run(action);
+    }
+}
+
+void Security::fixAll(const QString &page)
+{
+    QStringList ids;
+    const QList<Check> checks = m_report.pending();
+    for (const Check &check : checks) {
+        if (check.page == page && fixesTogether(check.fix)) {
+            ids.append(check.id);
+        }
+    }
+    act(u"repair"_s, {{u"checks"_s, ids}});
 }
 
 void Security::act(const QString &method, const QVariantMap &arguments)

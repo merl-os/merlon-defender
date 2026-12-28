@@ -53,6 +53,10 @@ public:
     void announce(qint64 notice);
     /** Runs an action of the engine, which may ask for the password of an administrator. */
     Q_INVOKABLE void run(const QString &action);
+    /** Runs what fixes something. What can bring trouble is asked about first, with fixAsked(). */
+    Q_INVOKABLE void fix(const QString &action);
+    /** Fixes at once everything in a page that needs no question. */
+    Q_INVOKABLE void fixAll(const QString &page);
     /** Asks the engine for a change, tells how it went, and reads everything again. */
     Q_INVOKABLE void act(const QString &method, const QVariantMap &arguments = {});
     /** Tells something for a while. */
@@ -68,6 +72,8 @@ Q_SIGNALS:
     void actingChanged();
     /** A change has ended, well or not. @param value what the engine answered */
     void acted(const QString &method, bool done, const QVariant &value);
+    /** The window has to ask whether to run this action. */
+    void fixAsked(const QString &action);
     /** Something to tell for a while. */
     void message(const QString &text, bool failed);
     /** A new notice, with its time to open it. */

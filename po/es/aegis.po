@@ -1524,9 +1524,6 @@ msgstr "Reloj sincronizado con servidores autenticados por TLS (NTS)."
 msgid "Check your internet connection, or whether the firewall blocks time synchronization."
 msgstr "Comprueba tu conexión a internet o si el cortafuegos bloquea la sincronización horaria."
 
-msgid "Turn on Chrony NTS from the hardening plan to protect the system clock."
-msgstr "Activa Chrony NTS desde el plan de endurecimiento para proteger el reloj del sistema."
-
 msgid "Resume the Blocky block from the DNS section or with the quick button."
 msgstr "Reanuda el bloqueo de Blocky desde la sección DNS o con el botón rápido."
 
@@ -3298,6 +3295,156 @@ msgstr "Para usar WARP tienes que aceptar las condiciones de Cloudflare: {addres
 
 msgid "“{address}” is not a valid address"
 msgstr "«{address}» no es una dirección válida"
+
+msgid "A program with administrator permissions can change the running kernel."
+msgstr "Un programa con permisos de administrador puede cambiar el kernel en marcha."
+
+msgid "Add the setting that prevents it to Firefox and Chromium."
+msgstr "Añade a Firefox y Chromium el ajuste que lo impide."
+
+msgid "Add them to the startup. They are turned on at the next restart."
+msgstr "Añádelas al arranque. Se activan en el próximo reinicio."
+
+msgid "Apply the recommended settings."
+msgstr "Aplica los ajustes recomendados."
+
+msgid "Done."
+msgstr "Hecho."
+
+msgid "Done. Restart the computer to finish."
+msgstr "Hecho. Reinicia el equipo para terminar."
+
+msgid "Fix what the checks of the computer have found"
+msgstr "Corregir lo que han encontrado las comprobaciones del equipo"
+
+msgid "Fixing what the checks have found"
+msgstr "Corrigiendo lo que han encontrado las comprobaciones"
+
+msgid "Install the command “juego-aislado” in your account."
+msgstr "Instala la orden «juego-aislado» en tu cuenta."
+
+msgid "Invalid firmware attribute"
+msgstr "Atributo de firmware no válido"
+
+msgid "Isolation of games and other programs"
+msgstr "Aislamiento de juegos y otros programas"
+
+msgid "It is turned on by itself with Secure Boot."
+msgstr "Se activa solo con el arranque seguro."
+
+msgid "Kernel protections"
+msgstr "Protecciones del kernel"
+
+msgid "Leave them only the downloads folder, and the modern window system (Wayland)."
+msgstr "Déjales solo la carpeta de descargas y el sistema de ventanas moderno (Wayland)."
+
+msgid "Leave them only the downloads folder."
+msgstr "Déjales solo la carpeta de descargas."
+
+msgid "Locked kernel (lockdown)"
+msgstr "Kernel bloqueado (lockdown)"
+
+msgid "Mandatory access control (SELinux or AppArmor)"
+msgstr "Control de acceso obligatorio (SELinux o AppArmor)"
+
+msgid "Memory protections at startup"
+msgstr "Protecciones de memoria en el arranque"
+
+msgid "NVIDIA driver of the Flatpak applications"
+msgstr "Controlador de NVIDIA de las aplicaciones Flatpak"
+
+msgid "Restart when it suits you."
+msgstr "Reinicia cuando te venga bien."
+
+msgid "SELinux only writes down what programs should not do, but lets them."
+msgstr "SELinux solo anota lo que los programas no deberían hacer, pero se lo permite."
+
+msgid "Sign the driver with a key of your own, and add that key to the board (MOK)."
+msgstr "Firma el controlador con una clave tuya y añade esa clave a la placa (MOK)."
+
+msgid "Signed NVIDIA driver"
+msgstr "Controlador de NVIDIA firmado"
+
+msgid "Some settings of the kernel tell programs more than they need, or trust the network too much."
+msgstr "Algunos ajustes del kernel cuentan a los programas más de lo que necesitan o se fían demasiado de la red."
+
+msgid "The board does not check what starts the computer."
+msgstr "La placa no comprueba lo que arranca el equipo."
+
+msgid "The board lets anybody change the keys that it trusts."
+msgstr "La placa deja que cualquiera cambie las claves en las que confía."
+
+msgid "The check still finds the same."
+msgstr "La comprobación sigue encontrando lo mismo."
+
+msgid "The command that opens a program without access to your files is missing."
+msgstr "Falta la orden que abre un programa sin acceso a tus archivos."
+
+msgid "The configuration of SELinux is missing"
+msgstr "Falta la configuración de SELinux"
+
+msgid "The kernel does not erase its own memory before using it again."
+msgstr "El kernel no borra su propia memoria antes de volver a usarla."
+
+msgid "They are ready, and will be turned on when the computer restarts."
+msgstr "Están listas y se activarán cuando se reinicie el equipo."
+
+msgid "Turn it on. If any program stops working, look for it in the journal of the system."
+msgstr "Actívalo. Si algún programa deja de funcionar, búscalo en el registro del sistema."
+
+msgid "Turn on Secure Boot in the settings of the board (UEFI)."
+msgstr "Activa el arranque seguro en los ajustes de la placa (UEFI)."
+
+msgid "Update the Flatpak applications, which brings the driver that they need."
+msgstr "Actualiza las aplicaciones Flatpak, lo que trae el controlador que necesitan."
+
+msgid "Use time servers that prove who they are."
+msgstr "Usa servidores de hora que demuestren quiénes son."
+
+msgid "With a VPN, a website can still find out your real address through video calls (WebRTC)."
+msgstr "Aun con una VPN, una página web puede averiguar tu dirección real mediante las videollamadas (WebRTC)."
+
+msgid "Your address hidden in the browsers"
+msgstr "Tu dirección oculta en los navegadores"
+
+msgid "fwupd could not change it. {error}"
+msgstr "fwupd no ha podido cambiarlo. {error}"
+
+msgid "A copy of it can end up on the disk, with passwords or with what was open from your vaults."
+msgstr "Puede quedar una copia en el disco, con contraseñas o con lo que tenías abierto de tus bóvedas."
+
+msgid "Encrypted vaults"
+msgstr "Bóvedas cifradas"
+
+msgid "Isolation of the Flatpak applications"
+msgstr "Aislamiento de las aplicaciones Flatpak"
+
+msgid "Isolation of the Flatpak browsers"
+msgstr "Aislamiento de los navegadores Flatpak"
+
+msgid "It is not saved, so what the program had open does not end up on the disk."
+msgstr "No se guarda, así que lo que el programa tenía abierto no acaba en el disco."
+
+msgid "Memory of the programs that crash"
+msgstr "Memoria de los programas que fallan"
+
+msgid "Stop saving the memory of the programs that crash"
+msgstr "Dejar de guardar la memoria de los programas que fallan"
+
+msgid "The memory dumps could not be turned off: {error}"
+msgstr "No se han podido desactivar los volcados de memoria: {error}"
+
+msgid "The memory of the programs that crash is no longer saved."
+msgstr "Ya no se guarda la memoria de los programas que fallan."
+
+msgid "There are none yet. They are optional."
+msgstr "Todavía no hay ninguna. Son opcionales."
+
+msgid "There is no Flatpak browser installed."
+msgstr "No hay ningún navegador Flatpak instalado."
+
+msgid "Turn the copies off. The reports of a crash will have less detail."
+msgstr "Desactiva las copias. Los informes de un fallo tendrán menos detalle."
 
 msgid "You chose not to use it."
 msgstr "Has elegido no usarlo."

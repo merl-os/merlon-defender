@@ -1,4 +1,5 @@
 use crate::config::AegisConfig;
+use crate::coredumps;
 use crate::distro::DistroProfile;
 use crate::env::SystemEnv;
 use crate::model::{ActionOutcome, ActionSpec, CheckResult, MacSystem, PlatformInfo, ShieldReport};
@@ -209,6 +210,9 @@ impl Shield for SystemUpdatesShield {
             ));
         }
 
+        // Not in the vaults: it is a setting of the system, and protects any program.
+        checks.push(coredumps::check(env));
+
         // 3. Boot kargs (init_on_alloc=1, slab_nomerge)
         let cmdline = env
             .read_file_trimmed(Path::new("/proc/cmdline"))
@@ -310,23 +314,33 @@ impl Shield for SystemUpdatesShield {
         _platform: &PlatformInfo,
         _env: &dyn SystemEnv,
     ) -> Vec<ActionSpec> {
-        vec![ActionSpec {
-            id: "check-fwupd".into(),
-            shield_id: self.id().into(),
-            label: "Check Firmware Updates".into(),
-            description: "Query fwupdmgr for pending UEFI / NVMe firmware updates".into(),
-            requires_root: false,
-        }]
+        vec![
+            ActionSpec {
+                id: "check-fwupd".into(),
+                shield_id: self.id().into(),
+                label: "Check Firmware Updates".into(),
+                description: "Query fwupdmgr for pending UEFI / NVMe firmware updates".into(),
+                requires_root: false,
+            },
+            ActionSpec {
+                id: coredumps::ACTION.into(),
+                shield_id: self.id().into(),
+                label: "Disable Memory Dumps".into(),
+                description: "Stop saving the memory of the programs that crash".into(),
+                requires_root: true,
+            },
+        ]
     }
 
     fn execute_action_with_env(
         &self,
         action_id: &str,
         _cfg: &AegisConfig,
-        _prefer_pkexec: bool,
+        prefer_pkexec: bool,
         env: &dyn SystemEnv,
     ) -> Option<ActionOutcome> {
         match action_id {
+            coredumps::ACTION => Some(coredumps::disable(prefer_pkexec, env)),
             "check-fwupd" => {
                 let res = env.run_cmd("fwupdmgr", &["get-updates"]);
                 Some(match res {

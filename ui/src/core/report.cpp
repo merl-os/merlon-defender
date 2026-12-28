@@ -18,6 +18,12 @@ namespace
 {
 /** How many marks are kept. */
 constexpr qsizetype s_marks = 1000;
+/** Actions of the engine that restart the computer: in the settings of the board, or as usual. */
+constexpr auto s_openFirmware = "reboot-firmware"_L1;
+constexpr auto s_restart = "restart"_L1;
+/** What those that repair a check start with, and then those that change the board. */
+constexpr auto s_repair = "repair-"_L1;
+constexpr auto s_repairFirmware = "repair-firmware-"_L1;
 
 Severity severityFrom(const QString &status)
 {
@@ -101,7 +107,13 @@ Check checkFrom(const QJsonObject &json)
     if (!needsReview(check.severity)) {
         return check;
     }
-    if (check.id == "warp-tunnel"_L1) {
+    if (const QString fix = json["fix"_L1].toString(); !fix.isEmpty()) {
+        check.fix = fix;
+        check.fixText = fix == s_openFirmware ? i18nc("@action:button", "Open settings…")
+            : fix == s_restart                ? i18nc("@action:button", "Restart…")
+            : fixAsksFirst(fix)               ? i18nc("@action:button", "Turn on…")
+                                              : i18nc("@action:button", "Fix");
+    } else if (check.id == "warp-tunnel"_L1) {
         check.fix = u"warp-toggle"_s;
         check.fixText = i18nc("@action:button", "Turn on WARP");
     } else if (check.id == "blocky-status"_L1 && json["detail"_L1].toString().contains("PAUSED"_L1)) {
@@ -250,6 +262,16 @@ QString severityName(Severity severity)
 bool needsReview(Severity severity)
 {
     return severity <= Severity::Warning;
+}
+
+bool fixAsksFirst(const QString &fix)
+{
+    return fix == s_openFirmware || fix == s_restart || fix == "repair-selinux"_L1 || fix.startsWith(s_repairFirmware);
+}
+
+bool fixesTogether(const QString &fix)
+{
+    return fix.startsWith(s_repair) && !fixAsksFirst(fix);
 }
 
 Severity Area::severity() const

@@ -8,6 +8,16 @@ use std::path::Path;
 
 pub struct NetworkDnsShield;
 
+/// Whether this configuration of chrony has some server that proves who it is.
+pub(crate) fn uses_nts(chrony_conf: &str) -> bool {
+    chrony_conf.lines().any(|l| {
+        let t = l.trim();
+        !t.starts_with('#')
+            && (t.starts_with("server ") || t.starts_with("pool "))
+            && t.split_whitespace().skip(2).any(|w| w == "nts")
+    })
+}
+
 impl Shield for NetworkDnsShield {
     fn id(&self) -> &'static str {
         "network-dns"
@@ -246,12 +256,7 @@ impl Shield for NetworkDnsShield {
         let chrony_conf = env
             .read_file_trimmed(Path::new(chrony_conf_path))
             .unwrap_or_default();
-        let has_nts = chrony_conf.lines().any(|l| {
-            let t = l.trim();
-            !t.starts_with('#')
-                && (t.starts_with("server ") || t.starts_with("pool "))
-                && t.split_whitespace().skip(2).any(|w| w == "nts")
-        });
+        let has_nts = uses_nts(&chrony_conf);
         let sources = env
             .run_cmd("chronyc", &["-N", "sources"])
             .ok()

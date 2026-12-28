@@ -205,6 +205,28 @@ private Q_SLOTS:
         QVERIFY(mixed.checks.constLast().fix.isEmpty()); // that one is fine
     }
 
+    /** The engine says what fixes each check. What restarts the computer, or can bring trouble, asks first. */
+    void fixes()
+    {
+        const auto fixed = [](const QString &status, const QString &fix) {
+            QJsonObject json = check(u"x"_s, status);
+            json[u"fix"_s] = fix;
+            return Report::from(audit({json}), healthySensors(), {}, {}).areas.constFirst().checks.constFirst();
+        };
+        const Check dumps = fixed(u"warn"_s, u"repair-coredumps-disabled"_s);
+        QCOMPARE(dumps.fix, u"repair-coredumps-disabled"_s);
+        QCOMPARE(dumps.fixText, u"Fix"_s);
+        QVERIFY(fixesTogether(dumps.fix));
+        for (const QString &fix : {u"reboot-firmware"_s, u"restart"_s, u"repair-selinux"_s, u"repair-firmware-org.fwupd.hsi.Iommu"_s}) {
+            QVERIFY(fixed(u"critical"_s, fix).fixText.endsWith(u'…'));
+            QVERIFY(fixAsksFirst(fix));
+            QVERIFY(!fixesTogether(fix));
+        }
+        QVERIFY(!fixesTogether(u"warp-toggle"_s) && !fixesTogether({}));
+        QVERIFY(fixed(u"warn"_s, {}).fixText.isEmpty());
+        QVERIFY(fixed(u"ok"_s, u"repair-selinux"_s).fix.isEmpty());
+    }
+
     /** The one that the GTK interface wrote in edr-read.json for this alert. */
     void keyOfAnAlert()
     {

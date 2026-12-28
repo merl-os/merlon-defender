@@ -4,6 +4,7 @@ pub mod bios;
 pub mod boot_trust;
 pub mod choices;
 pub mod config;
+pub mod coredumps;
 pub mod desktop_menus;
 pub mod distro;
 pub mod dns_config;
@@ -28,6 +29,7 @@ pub mod presentation;
 pub mod privacy;
 pub mod provision;
 pub mod provisioner;
+pub mod repair;
 pub mod report;
 pub mod services;
 pub mod setup;
@@ -136,6 +138,9 @@ impl AegisEngine {
             &trf!("Security action: {id}", id = action_id),
             env,
         );
+        if let Some(outcome) = repair::execute(self, action_id, prefer_pkexec, env) {
+            return outcome;
+        }
         for shield in &self.shields {
             if let Some(outcome) =
                 shield.execute_action_with_env(action_id, &self.config, prefer_pkexec, env)

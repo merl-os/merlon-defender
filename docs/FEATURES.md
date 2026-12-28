@@ -13,11 +13,11 @@ Kirigami). The interface is in English and Spanish.
    application firewall **OpenSnitch** (`deny`), and a check that the tunnel is safely excluded.
 3. `hardware-firmware`: UEFI Secure Boot, kernel lockdown, module signatures (NVIDIA/akmods), `fwupd` HSI and
    `/sys/class/firmware-attributes/`.
-4. `vaults`: state of the encrypted vaults (`gocryptfs`), auto-lock monitor, `oo7` master wallet and protection against core dumps.
+4. `vaults`: state of the encrypted vaults (`gocryptfs`), auto-lock monitor, `oo7` master wallet. Without vaults there is nothing to review.
 5. `isolation`: hardening of browsers and Flatpak apps (`!x11`, `!home`, `!host`), Wayland isolation, game sandbox (`bwrap` or the
    Steam Flatpak).
-6. `system-updates`: SELinux enforcing or AppArmor, `sysctl` hardening and kernel arguments (`init_on_alloc=1`, `slab_nomerge`), unattended
-   updates.
+6. `system-updates`: SELinux enforcing or AppArmor, `sysctl` hardening and kernel arguments (`init_on_alloc=1`, `slab_nomerge`), memory
+   dumps of the programs that crash, unattended updates.
 
 **Five distribution profiles**, with integration tests from scratch in containers:
 
@@ -143,7 +143,8 @@ options applied with commands, Flatpak permissions and the state of services hav
   AppImages in a temporary space; to open PDFs, images and videos read-only in a Flatpak viewer without network, or in a system viewer under
   `aegis-run` with the `media` profile if there is none; and to manage vaults and VPN exceptions in one click.
 - **Kernel and network hardening** (`hardening.rs`, `aegisctl harden`): a `sysctl` profile in `/etc/sysctl.d/99-aegis-hardening.conf`
-  (`yama.ptrace_scope=2`, `kptr_restrict=2`, `dmesg_restrict=1`, `unprivileged_bpf_disabled=1`, `bpf_jit_harden=2`, `io_uring_disabled=2`), an IPv6
+  (`yama.ptrace_scope=2`, `kptr_restrict=2`, `dmesg_restrict=1`, `unprivileged_bpf_disabled=1`, `bpf_jit_harden=2`, `io_uring_disabled=2`), no memory dumps on
+  the disk (`coredumps.rs`, `99-aegis-coredump.conf`, also alone with `aegisctl action disable-coredumps`), an IPv6
   leak detector (`aegisctl harden ipv6-check`) and a random Wi-Fi MAC that keeps the Ethernet one (`aegisctl harden mac-randomization on|off`).
 - **Privacy** (`privacy.rs`, `aegisctl privacy`, `aegis-watchd`): automatic clearing of the clipboard and of the KDE Klipper history, without
   storing plain text on disk, and Bluetooth on demand that turns itself off after some minutes without connected devices.
@@ -206,6 +207,10 @@ already open are only covered after restarting them. The records are in the syst
 
 - **Services** (`services.rs`, `aegisctl services`): a view of the `systemd` units of the system and the user in the style of Windows
   `services.msc`, with filters, search and full control through Polkit.
+- **Fixes** (`repair.rs`, `aegisctl action repair-<check>`): System → Computer has a button for each check that can be fixed from there, and
+  “Fix everything” for those that need no questions, with a single authorization. Only that check is changed, and it is read again afterwards.
+  Restarting, the settings of the board and SELinux ask first. What has no safe way to be done alone (signing the NVIDIA driver, SELinux when it
+  is off, what only the maker of the board can change) only says how to do it.
 - **BIOS, UEFI and hardware** (`bios.rs`, `aegisctl bios`): DMI data, Secure Boot, `fwupd` HSI and `/sys/class/firmware-attributes/`.
 - **Desktop watchdog and tray icon** (`aegis-watchd`):
   - **Native Plasma tray icon** (`StatusNotifierItem` and `DBusMenu` over `zbus`): a shield that follows the state, a tooltip with what needs a

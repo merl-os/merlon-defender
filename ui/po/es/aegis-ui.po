@@ -144,6 +144,18 @@ msgid "Finish…"
 msgstr "Terminar…"
 
 msgctxt "@action:button"
+msgid "Fix"
+msgstr "Corregir"
+
+msgctxt "@action:button"
+msgid "Fix everything"
+msgstr "Corregir todo"
+
+msgctxt "@action:button"
+msgid "Fix…"
+msgstr "Corregir…"
+
+msgctxt "@action:button"
 msgid "Install"
 msgstr "Instalar"
 
@@ -194,6 +206,10 @@ msgstr "Abrir en privado"
 msgctxt "@action:button"
 msgid "Open its window"
 msgstr "Abrir su ventana"
+
+msgctxt "@action:button"
+msgid "Open settings…"
+msgstr "Abrir ajustes…"
 
 msgctxt "@action:button"
 msgid "Pause"
@@ -366,6 +382,10 @@ msgstr "Activar"
 msgctxt "@action:button"
 msgid "Turn on WARP"
 msgstr "Activar WARP"
+
+msgctxt "@action:button"
+msgid "Turn on…"
+msgstr "Activar…"
 
 msgctxt "@action:button"
 msgid "Unlink"
@@ -544,6 +564,10 @@ msgid "After an update, you will have to allow its programs again"
 msgstr "Tras una actualización, tendrás que volver a permitir sus programas"
 
 msgctxt "@info"
+msgid "All at once, and it asks for the password only one time. It can take a few minutes."
+msgstr "Todo a la vez, y pide la contraseña una sola vez. Puede tardar unos minutos."
+
+msgctxt "@info"
 msgid "All of them use the VPN"
 msgstr "Todas usan la VPN"
 
@@ -680,6 +704,10 @@ msgid "Free and without giving your data, with WireGuard. It does not let you ch
 msgstr "Gratis y sin dar tus datos, con WireGuard. No permite elegir el país."
 
 msgctxt "@info"
+msgid "From now on it stops what programs should not do, also after restarting. If any of them needs it, it can stop working."
+msgstr "Desde ahora impide lo que los programas no deberían hacer, también después de reiniciar. Si alguno lo necesita, puede dejar de funcionar."
+
+msgctxt "@info"
 msgid "How the vaults are is not known"
 msgstr "No se sabe cómo están las bóvedas"
 
@@ -694,6 +722,10 @@ msgstr "Si lo activas, el cortafuegos también se inicia ahora"
 msgctxt "@info"
 msgid "It encrypts everything that leaves your computer, so that your network and your provider do not see it. Whoever gives you the VPN takes their place: choose one that you trust."
 msgstr "Cifra todo lo que sale de tu equipo, para que no lo vean ni tu red ni tu operador. Quien te da la VPN ocupa su lugar: elige una de confianza."
+
+msgctxt "@info"
+msgid "It is changed with fwupd, and needs a restart. If anything goes wrong, it can be changed back in the settings of the board."
+msgstr "Se cambia con fwupd y hace falta reiniciar. Si algo va mal, se puede volver a cambiar en los ajustes de la placa."
 
 msgctxt "@info"
 msgid "It is not available: the program that registers this computer in it, wgcf, is not installed."
@@ -2700,6 +2732,12 @@ msgid "Without a VPN"
 msgstr "Sin VPN"
 
 msgctxt "@title"
+msgid "%1 thing can be fixed from here"
+msgid_plural "%1 things can be fixed from here"
+msgstr[0] "%1 cosa se puede corregir desde aquí"
+msgstr[1] "%1 cosas se pueden corregir desde aquí"
+
+msgctxt "@title"
 msgid "Activity log (auditd)"
 msgstr "Registro de actividad (auditd)"
 
@@ -3154,6 +3192,10 @@ msgid "Change the master key"
 msgstr "Cambiar la clave maestra"
 
 msgctxt "@title:window"
+msgid "Change this setting of the board?"
+msgstr "¿Cambiar este ajuste de la placa?"
+
+msgctxt "@title:window"
 msgid "Changes since the reference"
 msgstr "Cambios desde la referencia"
 
@@ -3460,6 +3502,10 @@ msgstr "¿Borrar el historial?"
 msgctxt "@title:window"
 msgid "New connection"
 msgstr "Conexión nueva"
+
+msgctxt "@title:window"
+msgid "Turn on SELinux?"
+msgstr "¿Activar SELinux?"
 
 msgctxt "@action:button"
 msgid "Choose"
