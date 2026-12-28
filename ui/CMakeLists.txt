@@ -14,6 +14,7 @@ include(FeatureSummary)
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS Concurrent Core DBus Gui Qml Quick QuickControls2 Test Widgets)
 find_package(KF6 6.18 REQUIRED COMPONENTS CoreAddons Crash DBusAddons I18n IconThemes Kirigami WindowSystem)
+find_package(LayerShellQt 6.4 REQUIRED)
 find_program(CARGO cargo REQUIRED)
 qt_policy(SET QTP0001 NEW)
 qt_policy(SET QTP0004 NEW)

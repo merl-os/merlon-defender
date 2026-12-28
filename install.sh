@@ -196,7 +196,7 @@ fi
 build_aegis() {
   echo -e "    Building Aegis Security Center in release mode (this may take a while)..."
   if [[ -x "${SCRIPT_DIR}/scripts/dev-container.sh" ]] && command -v podman >/dev/null 2>&1; then
-    if podman image exists localhost/aegis-devcontainer:f45-qt 2>/dev/null; then
+    if podman image exists localhost/aegis-devcontainer:f45-qt-layershell 2>/dev/null; then
       echo -e "    ${DIM}Using the isolated Podman dev container (without access to \$HOME)...${RESET}"
       log_verbose "\$ ${SCRIPT_DIR}/scripts/dev-container.sh release --offline"
       if "${SCRIPT_DIR}/scripts/dev-container.sh" release --offline; then

@@ -1,4 +1,5 @@
 #include "application.h"
+#include "connectionprompt.h"
 
 #include <QClipboard>
 #include <QDir>
@@ -261,6 +262,112 @@ private Q_SLOTS:
         QCOMPARE(window->property("page").toString(), u"home"_s);
         QTRY_VERIFY(QFile::exists(m_folder.filePath(u"aegis-setuprc"_s)));
         qputenv("PATH", path);
+    }
+
+    /** The firewall asks, and each answer goes back to the monitor once. */
+    void connections()
+    {
+        QTest::failOnWarning(QRegularExpression(u"qrc:.*"_s));
+        int input[2];
+        int output[2];
+        QVERIFY(::pipe(input) == 0 && ::pipe(output) == 0);
+        ConnectionPrompt prompt(input[0], output[1]);
+        QVERIFY(prompt.load());
+        QQuickWindow *window = prompt.window();
+        QVERIFY(!window->isVisible());
+        const auto ask = [&input](const QByteArray &text) {
+            return ::write(input[1], text.constData(), text.size()) == text.size();
+        };
+        const auto answered = [&output] {
+            char bytes[512];
+            return QJsonDocument::fromJson(QByteArray(bytes, qMax<ssize_t>(0, ::read(output[0], bytes, sizeof bytes)))).object();
+        };
+        const auto find = [window](const QString &text) -> QQuickItem * {
+            const QList<QQuickItem *> items = everythingIn(window->contentItem());
+            const auto item = std::ranges::find_if(items, [&](QQuickItem *item) {
+                return item->isVisible() && item->property("text").toString() == text;
+            });
+            return item == items.end() ? nullptr : *item;
+        };
+        const auto click = [&](const QString &text) {
+            QQuickItem *button = find(text);
+            if (button) {
+                QTest::mouseClick(window, Qt::LeftButton, {}, button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint());
+            }
+            return button != nullptr;
+        };
+
+        const auto question = [](int id, int more, const QString &name, const QJsonObject &details) {
+            QJsonObject question{{u"id"_s, id}, {u"own"_s, false}, {u"errands"_s, false}, {u"process"_s, 42}, {u"root"_s, false}, {u"protocol"_s, u"tcp"_s}};
+            question[u"program"_s] = QJsonObject{{u"name"_s, name}, {u"icon"_s, QJsonValue()}, {u"from"_s, u"Files"_s}};
+            for (auto it = details.begin(); it != details.end(); ++it) {
+                question[it.key()] = it.value();
+            }
+            const QJsonObject message{{u"question"_s, question}, {u"more"_s, more}, {u"default"_s, u"deny"_s}};
+            return QJsonDocument(message).toJson(QJsonDocument::Compact) + '\n';
+        };
+
+        // It can arrive in parts.
+        const QByteArray mail = question(7, 2, u"<b>Mail</b>"_s,
+                                         {{u"path"_s, u"/usr/bin/mail"_s}, {u"command"_s, u"mail --all"_s}, {u"root"_s, true},
+                                          {u"host"_s, u"mail.example.org"_s}, {u"address"_s, u"192.0.2.7"_s}, {u"port"_s, 993}});
+        QVERIFY(ask(mail.first(60)));
+        QTest::qWait(50);
+        QVERIFY(!window->isVisible());
+        QVERIFY(ask(mail.sliced(60)));
+        QTRY_VERIFY(window->isVisible());
+        QVERIFY(find(u"<b>Mail</b> wants to connect to mail.example.org"_s));
+        QVERIFY(find(u"Started from Files"_s));
+        QVERIFY(find(u"2 more waiting"_s));
+        QVERIFY(click(u"Allow"_s)); // too soon: it was for something else
+        QVERIFY(window->isVisible());
+        QVERIFY(click(u"Details"_s));
+        QTRY_VERIFY(find(u"192.0.2.7, port 993 (TCP)"_s));
+        QVERIFY(find(u"42, as administrator"_s));
+        QTRY_VERIFY(find(u"Allow"_s)->isEnabled());
+        shot(window, u"connection"_s);
+        QVERIFY(click(u"Allow"_s));
+        QCOMPARE(answered(), (QJsonObject{{u"id"_s, 7}, {u"answer"_s, u"allow"_s}, {u"scope"_s, u"program"_s}, {u"duration"_s, u"always"_s}}));
+        QVERIFY(!window->isVisible());
+
+        // Of what connects on behalf of others, only what it asks for.
+        QVERIFY(ask(question(8, 0, u"curl"_s,
+                             {{u"path"_s, u"/usr/bin/curl"_s}, {u"command"_s, u"curl -s https://example.org"_s}, {u"errands"_s, true},
+                              {u"host"_s, u"example.org"_s}, {u"address"_s, u"192.0.2.8"_s}, {u"port"_s, 53}, {u"protocol"_s, u"udp"_s}})));
+        QTRY_VERIFY(find(u"curl wants to connect to example.org"_s));
+        QVERIFY(find(u"curl -s https://example.org"_s));
+        QVERIFY(!find(u"192.0.2.7, port 993 (TCP)"_s));
+        // The longest text does not push the rest out.
+        QTRY_VERIFY([&] {
+            const QQuickItem *button = find(u"Allow"_s);
+            return button->mapToScene(QPointF(button->width(), 0)).x() < window->width() - 14;
+        }());
+        QTRY_VERIFY(find(u"Block"_s)->isEnabled());
+        shot(window, u"connection-errand"_s);
+        // It comes back when the screens change, without an answer.
+        QSignalSpy visible(window, &QWindow::visibleChanged);
+        Q_EMIT qGuiApp->screenAdded(window->screen());
+        QTRY_COMPARE(visible.size(), 2);
+        QVERIFY(window->isVisible());
+        QVERIFY(!find(u"Block"_s)->isEnabled());
+        QTRY_VERIFY(find(u"Block"_s)->isEnabled());
+        QVERIFY(click(u"Block"_s));
+        QCOMPARE(answered(), (QJsonObject{{u"id"_s, 8}, {u"answer"_s, u"block"_s}, {u"scope"_s, u"address"_s}, {u"duration"_s, u"always"_s}}));
+
+        // Closing it is not an answer for ever.
+        QVERIFY(ask(question(9, 0, {}, {{u"path"_s, QString()}, {u"host"_s, QString()}, {u"address"_s, u"192.0.2.9"_s}, {u"port"_s, 80}})));
+        QTRY_VERIFY(find(u"An unknown program wants to connect to 192.0.2.9"_s));
+        QVERIFY(ask(question(10, 0, u"KDE Connect"_s, {{u"path"_s, u"/usr/bin/kdeconnectd"_s}, {u"address"_s, u"224.0.0.251"_s}, {u"nearby"_s, true}})));
+        QTRY_VERIFY(find(u"KDE Connect wants to find devices on your network"_s));
+        window->close();
+        QCOMPARE(answered(), (QJsonObject{{u"id"_s, 10}, {u"answer"_s, u"later"_s}}));
+
+        QSignalSpy ended(&prompt, &ConnectionPrompt::ended);
+        ::close(input[1]);
+        QTRY_COMPARE(ended.size(), 1);
+        ::close(input[0]);
+        ::close(output[0]);
+        ::close(output[1]);
     }
 
     void activity()

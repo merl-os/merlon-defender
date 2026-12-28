@@ -1,5 +1,5 @@
 # Everything but main(), so that the tests can use it too.
-qt_add_library(aegis_ui STATIC activity.cpp application.cpp noticelistener.cpp security.cpp source.cpp vaults.cpp)
+qt_add_library(aegis_ui STATIC activity.cpp application.cpp connectionprompt.cpp noticelistener.cpp security.cpp source.cpp vaults.cpp)
 file(GLOB icons RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS icons/*.svg)
 file(GLOB pages RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS qml/*.qml)
 foreach(page ${pages})
@@ -23,6 +23,7 @@ target_link_libraries(aegis_ui PUBLIC
     aegis_ui_core
     Qt6::DBus Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Widgets
     KF6::I18n KF6::I18nQml KF6::WindowSystem
+    LayerShellQt::Interface
 )
 
 add_executable(aegis-ui main.cpp)

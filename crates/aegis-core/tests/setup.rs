@@ -1,6 +1,8 @@
 //! The choices of the first use, applied to an empty system in a folder.
+use aegis_core::AegisEngine;
 use aegis_core::config::AegisConfig;
 use aegis_core::env::{ChrootFsEnv, SystemEnv};
+use aegis_core::model::Severity;
 use aegis_core::opensnitch_config::inspect_opensnitch_state_with_env;
 use aegis_core::setup::{self, Choices, Part, PartResult, apply_with_env};
 use aegis_core::vpn_config::{VpnSource, WireGuardProfile, inspect_vpn_state_with_env};
@@ -215,7 +217,17 @@ fn the_firewall_lets_out_the_server_of_the_chosen_vpn() {
     let cfg = AegisConfig::default();
     let base = r#"{"SystemRules":[{"Chains":[{"Name":"mangle_output","Rules":[]}]}]}"#;
     env.write_file(Path::new(FIREWALL), base, 0o644).unwrap();
-    assert!(!inspect_opensnitch_state_with_env(&cfg, &env).warp_exclusion_ok);
+    let exclusion = || {
+        let snapshot = AegisEngine::new(cfg.clone()).inspect_with_env(&env);
+        let mut checks = snapshot.shields.iter().flat_map(|shield| &shield.checks);
+        checks
+            .find(|c| c.id == "opensnitch-warp-excl")
+            .unwrap()
+            .status
+    };
+    // Without a VPN there is nothing to let out.
+    assert!(inspect_opensnitch_state_with_env(&cfg, &env).warp_exclusion_ok);
+    assert_eq!(exclusion(), Severity::NotApplicable);
     apply(
         &env,
         Choices {
@@ -226,6 +238,7 @@ fn the_firewall_lets_out_the_server_of_the_chosen_vpn() {
     let rules = env.read_file(Path::new(FIREWALL)).unwrap();
     assert!(rules.contains("198.51.100.7") && rules.contains("51820"));
     assert!(inspect_opensnitch_state_with_env(&cfg, &env).warp_exclusion_ok);
+    assert_eq!(exclusion(), Severity::Ok);
 
     let tunnel = inspect_vpn_state_with_env(&cfg, &env).tunnel.unwrap();
     assert_eq!(tunnel.source, VpnSource::File);

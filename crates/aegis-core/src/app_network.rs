@@ -10,7 +10,7 @@ mod sample;
 mod sockets;
 
 pub(crate) use identify::unescape;
-pub use identify::{AppKey, AppKind};
+pub use identify::{AppKey, AppKind, Program, installed, program};
 pub use queries::Queries;
 pub use report::{AppActivity, Domain, Report, build};
 pub use sample::Sampler;

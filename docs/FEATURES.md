@@ -98,12 +98,24 @@ options applied with commands, Flatpak permissions and the state of services hav
 
 ### OpenSnitch outbound application firewall (`opensnitch_config.rs`, `aegisctl opensnitch`)
 
+- **Questions in Security** (`aegis-watchd/src/firewall/`): `aegis-watchd` takes the place of `opensnitch-ui`. When a program connects to
+  something new, a small window asks whether to allow it, there or anywhere, and until when. It never takes the keyboard. If
+  `opensnitch-ui` is opened, it is the one that asks, and Security comes back when it is closed.
+- **While it asks:** that program is blocked there for up to 18 seconds. Linux tries again by itself, so the answer arrives in time.
+  Without one, the default action is applied, the question stays on the screen, and answering later still adds the rule.
+- **What it warns about:** programs outside the folders of the system, and those that connect on behalf of others, such as `curl` or
+  Python, which are only allowed where they want to connect. A program only shows the name of an application if it is really its own.
+- **Services of the system** (`/system.slice/`) connect without a question. Their rules, for that program and that user, are saved, so that
+  they also work before anybody signs in.
+- **Limits:** the rules are added without a password, because the daemon obeys whoever has its socket, which any program of the same
+  user could take. Temporary rules are not listed: restarting the firewall removes them. With several people logged in, only one of them is
+  asked. The window cannot be used only with the keyboard.
 - **Daemon and interface:** start, stop or restart `opensnitch.service` (or `opensnitchd.service`), turn startup on or off, and launch
   `opensnitch-ui`.
 - **Non-destructive JSON editing** of `/etc/opensnitchd/default-config.json`: `DefaultAction`, `DefaultDuration`, `ProcMonitorMethod`,
   `Firewall`, `InterceptUnknown`, `QueueBypass`, `EnableChecksums`, `FlushConnsOnStart` and `LogLevel`.
-- **WARP safety check:** verifies that `/etc/opensnitchd/system-fw.json` excludes the WireGuard endpoint of Cloudflare WARP before applying
-  `Deny` or `Reject`.
+- **VPN safety check:** if there is a VPN, verifies that `/etc/opensnitchd/system-fw.json` excludes its server, which `Deny` and `Reject`
+  would block. Setting up the VPN from Security adds that rule.
 - **Saved rules:** a filtered list (`All`, `Allow`, `Deny`, `System`) and safe deletion, with system rules protected.
 
 ### Hardened local sharing (LAN)

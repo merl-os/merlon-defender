@@ -25,6 +25,8 @@ ui/scripts/sandbox.sh <folder> <command…>   # anything else in that session
 
 - Nothing is decided in the C library: what the engine says goes to `src/core`, and from there to the pages.
 - A `Source` only reads while it is `active`, so that the pages that are not on screen do no work.
+- `aegis-ui --ask-connections` is only for `aegis-watchd`: it shows the questions of the firewall that arrive in its input, a line of
+  JSON for each, and writes the answers in its output (`src/app/connectionprompt.h`).
 - A change is applied right away. Polkit asks for the password if it is needed.
 - `sandbox.sh` has no system bus, and shows the DNS as read only because of its user namespace. With the real data (`shots.sh`),
   only look: do not click on anything there.

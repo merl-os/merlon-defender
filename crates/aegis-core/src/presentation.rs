@@ -61,6 +61,8 @@ pub fn check_title<'a>(check_id: &str, fallback: &'a str) -> &'a str {
         "warp-tunnel" => tr("VPN tunnel (Cloudflare WARP)"),
         "chrony-nts" => tr("Authenticated clock (Chrony NTS)"),
         "opensnitch-daemon" => tr("OpenSnitch outgoing firewall"),
+        "opensnitch-policy" => tr("New connections without an answer"),
+        "opensnitch-warp-excl" => tr("The VPN can be blocked"),
         "inbound-firewall" | "firewalld-zone" => tr("Incoming firewall of the system"),
         "secure-boot" => tr("Secure Boot"),
         "fwupd-hsi" => tr("Hardware security (fwupd HSI)"),
@@ -138,6 +140,22 @@ pub fn check_detail(check: &CheckResult) -> String {
         "chrony-nts" if d.contains("synchronized") => {
             tr("Clock synchronized with servers authenticated by TLS (NTS).").into()
         }
+        "opensnitch-daemon" if d.contains("nobody asks") => {
+            tr("The firewall is on, but nobody asks about the new connections.").into()
+        }
+        "opensnitch-daemon" if d.contains("STOPPED") => {
+            tr("The firewall is off: any application can connect to anything.").into()
+        }
+        "opensnitch-policy" if d.starts_with("DefaultAction is `allow`") => {
+            tr("When nobody answers, the firewall lets them through.").into()
+        }
+        "opensnitch-warp-excl" if check.status == Severity::Critical => {
+            tr("The firewall does not let the VPN out, which will not connect while new connections are blocked.")
+                .into()
+        }
+        "firewalld-zone" if d.starts_with("Default zone is") && d.contains("(expected") => {
+            tr("Other computers on the network can reach some services of this one.").into()
+        }
         _ => check.detail.clone(),
     }
 }
@@ -164,6 +182,19 @@ pub fn check_remediation(check: &CheckResult) -> Option<String> {
         ),
         "warp-tunnel" if check.status != Severity::Ok && d.contains("inactive") => {
             tr("Turn on the WARP tunnel from the VPN section or with the quick button.")
+        }
+        "opensnitch-daemon" if d.contains("nobody asks") => {
+            tr("Sign out and back in, so that the monitor of Security starts again.")
+        }
+        "opensnitch-daemon" if d.contains("STOPPED") => tr("Turn it on in the Firewall section."),
+        "opensnitch-policy" if d.starts_with("DefaultAction is `allow`") => {
+            tr("When your usual applications have their rules, choose to block them.")
+        }
+        "opensnitch-warp-excl" if check.status == Severity::Critical => {
+            tr("Set up the VPN again from Security, which tells the firewall about it.")
+        }
+        "firewalld-zone" if d.starts_with("Default zone is") && d.contains("(expected") => {
+            tr("Use a zone that ignores what has not been asked for, such as “drop”.")
         }
         _ => rem,
     };

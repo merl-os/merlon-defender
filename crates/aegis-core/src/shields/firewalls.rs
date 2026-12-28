@@ -1,9 +1,9 @@
 use crate::config::AegisConfig;
 use crate::env::SystemEnv;
-use crate::l10n::tr;
 use crate::model::{
     ActionOutcome, ActionSpec, CheckResult, DistroKind, InboundFirewall, PlatformInfo, ShieldReport,
 };
+use crate::opensnitch_config::{vpn_server, who_asks};
 use crate::shields::Shield;
 use std::path::Path;
 
@@ -245,27 +245,27 @@ impl Shield for FirewallsShield {
         // 1. Inbound firewall (distro-aware: firewalld / ufw / nftables)
         checks.push(Self::inspect_inbound(cfg, platform, env));
 
-        // 2. OpenSnitch daemon + UI
+        // 2. OpenSnitch daemon, and who asks about the new connections
         let os_daemon = env.service_is_active("opensnitch.service", false);
-        let os_ui = env.process_runs("opensnitch-ui");
+        let asked = who_asks(env).is_some();
         let rules_count = env
             .list_dir(Path::new("/etc/opensnitchd/rules"))
             .map(|v| v.len())
             .unwrap_or(0);
 
-        if os_daemon && os_ui {
+        if os_daemon && asked {
             checks.push(CheckResult::ok(
                 "opensnitch-daemon",
                 "Outbound App Firewall (OpenSnitch)",
-                format!("Daemon & UI active ({rules_count} saved rules)"),
+                format!("Active, and it asks about new connections ({rules_count} saved rules)"),
                 30,
             ));
         } else if os_daemon {
             checks.push(CheckResult::warn(
                 "opensnitch-daemon",
                 "Outbound App Firewall (OpenSnitch)",
-                format!("Daemon active ({rules_count} rules), but opensnitch-ui is not running"),
-                "Launch OpenSnitch UI to receive interactive prompts",
+                format!("Active ({rules_count} rules), but nobody asks about new connections"),
+                "Keep the monitor of Security running (aegis-watchd), or open the window of OpenSnitch",
                 30,
             ));
         } else if (platform.distro_kind == DistroKind::Bluefin || platform.is_bootc)
@@ -326,43 +326,32 @@ impl Shield for FirewallsShield {
             ));
         }
 
-        // 4. OpenSnitch WireGuard/WARP outer-tunnel exclusion (prevents WARP lockout in deny mode!)
+        // 4. OpenSnitch exclusion of the outer tunnel (without it, deny mode locks the VPN out)
+        let id = "opensnitch-warp-excl";
+        let title = "OpenSnitch VPN Tunnel Exclusion";
         let sys_fw_path = Path::new("/etc/opensnitchd/system-fw.json");
-        if env.path_exists(sys_fw_path) {
-            let fw_text = env.read_file_trimmed(sys_fw_path).unwrap_or_default();
-            let port_str = cfg.warp_endpoint_port.to_string();
-            let warp_excluded =
-                check_opensnitch_warp_exclusion(&fw_text, &cfg.warp_endpoint_ip, &port_str);
-
-            if warp_excluded {
-                checks.push(CheckResult::ok(
-                    "opensnitch-warp-excl",
-                    "OpenSnitch WARP Tunnel Exclusion",
-                    format!(
-                        "Outer WireGuard transport ({}:{}/udp) excluded in system-fw.json",
-                        cfg.warp_endpoint_ip, cfg.warp_endpoint_port
-                    ),
-                    20,
-                ));
-            } else {
-                checks.push(CheckResult::critical(
-                    "opensnitch-warp-excl",
-                    "OpenSnitch WARP Tunnel Exclusion",
-                    format!(
-                        "WARP outer UDP ({}:{}/udp) is NOT excluded in system-fw.json — deny mode will drop WARP handshakes",
-                        cfg.warp_endpoint_ip, cfg.warp_endpoint_port
-                    ),
-                    tr("Check with the system administrator that system-fw.json excludes the UDP traffic of WARP."),
-                    20,
-                ));
+        let server = vpn_server(cfg, env);
+        checks.push(match server {
+            _ if !env.path_exists(sys_fw_path) => {
+                CheckResult::na(id, title, "/etc/opensnitchd/system-fw.json not present")
             }
-        } else {
-            checks.push(CheckResult::na(
-                "opensnitch-warp-excl",
-                "OpenSnitch WARP Tunnel Exclusion",
-                "/etc/opensnitchd/system-fw.json not present",
-            ));
-        }
+            None => CheckResult::na(id, title, "There is no VPN"),
+            Some((ip, port)) => {
+                let rules = env.read_file_trimmed(sys_fw_path).unwrap_or_default();
+                if check_opensnitch_warp_exclusion(&rules, &ip, &port.to_string()) {
+                    let detail = format!("The VPN server ({ip}:{port}/udp) is excluded in system-fw.json");
+                    CheckResult::ok(id, title, detail, 20)
+                } else {
+                    CheckResult::critical(
+                        id,
+                        title,
+                        format!("The VPN server ({ip}:{port}/udp) is NOT excluded in system-fw.json — deny mode will drop its handshakes"),
+                        "Set up the VPN again from Security, which excludes its server",
+                        20,
+                    )
+                }
+            }
+        });
 
         ShieldReport::from_checks(
             self.id(),

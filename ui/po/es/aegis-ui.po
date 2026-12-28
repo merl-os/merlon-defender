@@ -32,6 +32,10 @@ msgid "Back"
 msgstr "Atrás"
 
 msgctxt "@action:button"
+msgid "Block"
+msgstr "Bloquear"
+
+msgctxt "@action:button"
 msgid "Change"
 msgstr "Cambiar"
 
@@ -506,12 +510,6 @@ msgstr[0] "%1 revocación"
 msgstr[1] "%1 revocaciones"
 
 msgctxt "@info"
-msgid "%1 rule. Its conditions are changed in the window of the firewall"
-msgid_plural "%1 rules. Their conditions are changed in the window of the firewall"
-msgstr[0] "%1 regla. Sus condiciones se cambian en la ventana del cortafuegos"
-msgstr[1] "%1 reglas. Sus condiciones se cambian en la ventana del cortafuegos"
-
-msgctxt "@info"
 msgid "%1 service"
 msgid_plural "%1 services"
 msgstr[0] "%1 servicio"
@@ -810,6 +808,10 @@ msgid "It asks you about each application that connects to something new"
 msgstr "Te pregunta por cada aplicación que se conecta a algo nuevo"
 
 msgctxt "@info"
+msgid "It asks you about each application that connects to something new, but not about the services of the system"
+msgstr "Te pregunta por cada aplicación que se conecta a algo nuevo, pero no por los servicios del sistema"
+
+msgctxt "@info"
 msgid "It can close applications without saving their changes."
 msgstr "Puede cerrar aplicaciones sin guardar los cambios."
 
@@ -918,10 +920,6 @@ msgstr "Solo un administrador puede comprobar sus reglas"
 msgctxt "@info"
 msgid "Its service is running, but it does not say whether it is filtering"
 msgstr "Su servicio está en marcha, pero no dice si está filtrando"
-
-msgctxt "@info"
-msgid "Its window is closed, so it does not ask: new connections get the default answer"
-msgstr "Su ventana está cerrada y no pregunta: las conexiones nuevas reciben la respuesta predeterminada"
 
 msgctxt "@info"
 msgid "Limits the files and services that each process can use."
@@ -1380,10 +1378,6 @@ msgid "The router or the provider can see every name that you look up, and nothi
 msgstr "El router o el proveedor pueden ver todos los nombres que consultas, y no se filtra nada"
 
 msgctxt "@info"
-msgid "The rules of the system (/etc/opensnitchd/system-fw.json) do not seem to let the VPN out. If the firewall denies by default, the VPN may not connect."
-msgstr "Las reglas del sistema (/etc/opensnitchd/system-fw.json) no parecen dejar salir a la VPN. Si el cortafuegos bloquea de forma predeterminada, es posible que la VPN no se conecte."
-
-msgctxt "@info"
 msgid "The sensor is active, but it has not created its log yet."
 msgstr "El sensor está activo, pero aún no ha creado su registro."
 
@@ -1530,10 +1524,6 @@ msgstr "Avisa de los accesos sospechosos"
 msgctxt "@info"
 msgid "Watches the checks, the vaults and the programs all the time"
 msgstr "Vigila las comprobaciones, las bóvedas y los programas en todo momento"
-
-msgctxt "@info"
-msgid "What is done with a connection that has no rule when the window is closed or nobody answers"
-msgstr "Qué se hace con una conexión sin regla cuando la ventana está cerrada o nadie contesta"
 
 msgctxt "@info"
 msgid "What is left out connects directly, for example because it does not work with a VPN. The local network is always out. An application that is open has to be opened again."
@@ -2252,10 +2242,6 @@ msgid "Allow it"
 msgstr "Permitirla"
 
 msgctxt "@item:inlistbox"
-msgid "Always"
-msgstr "Siempre"
-
-msgctxt "@item:inlistbox"
 msgid "Another one…"
 msgstr "Otro…"
 
@@ -2296,10 +2282,6 @@ msgid "Only errors"
 msgstr "Solo errores"
 
 msgctxt "@item:inlistbox"
-msgid "Only that time"
-msgstr "Solo esa vez"
-
-msgctxt "@item:inlistbox"
 msgid "Only TLS (DoT, port 853)"
 msgstr "Solo TLS (DoT, puerto 853)"
 
@@ -2322,10 +2304,6 @@ msgstr "El filtro de este equipo"
 msgctxt "@item:inlistbox"
 msgid "The system, encrypted"
 msgstr "El sistema, cifrado"
-
-msgctxt "@item:inlistbox"
-msgid "Until it restarts"
-msgstr "Hasta que se reinicie"
 
 msgctxt "@item:inlistbox"
 msgid "Warnings"
@@ -2558,10 +2536,6 @@ msgstr "Modo"
 msgctxt "@label:listbox"
 msgid "Packet filter"
 msgstr "Filtro de paquetes"
-
-msgctxt "@label:listbox"
-msgid "Remember that answer"
-msgstr "Recordar esa respuesta"
 
 msgctxt "@label:listbox"
 msgid "Second server"
@@ -2874,10 +2848,6 @@ msgstr "El filtro de este equipo no está en uso"
 msgctxt "@title"
 msgid "The names of the domains are hidden"
 msgstr "Los nombres de los dominios están ocultos"
-
-msgctxt "@title"
-msgid "The VPN can be blocked"
-msgstr "La VPN puede quedar bloqueada"
 
 msgctxt "@title"
 msgid "There are no DNS queries in the log"
@@ -3298,8 +3268,30 @@ msgid "Dismiss %1"
 msgstr "Descartar %1"
 
 msgctxt "@info"
+msgid "%1 rule"
+msgid_plural "%1 rules"
+msgstr[0] "%1 regla"
+msgstr[1] "%1 reglas"
+
+msgctxt "@info"
+msgid "An unknown program"
+msgstr "Un programa desconocido"
+
+msgctxt "@info"
+msgid "It is not known which program it is"
+msgstr "No se sabe qué programa es"
+
+msgctxt "@info"
+msgid "It is open. If you quit it, Security asks from then on"
+msgstr "Está abierto. Si sales de él, a partir de entonces pregunta Seguridad"
+
+msgctxt "@info"
 msgid "Nothing pending. What you dismiss stays in the history."
 msgstr "No hay nada pendiente. Lo que descartas queda en el historial."
+
+msgctxt "@info"
+msgid "Other programs use it to connect: allow only what you know"
+msgstr "Otros programas lo usan para conectarse: permite solo lo que conozcas"
 
 msgctxt "@info"
 msgid "The alerts could not be dismissed"
@@ -3313,9 +3305,139 @@ msgctxt "@info"
 msgid "The history is empty"
 msgstr "El historial está vacío"
 
+msgctxt "@info"
+msgid "The monitor of Security is not answering, so nobody asks: new connections get the default answer"
+msgstr "El vigilante de Seguridad no responde, así que nadie pregunta: las conexiones nuevas reciben la respuesta predeterminada"
+
+msgctxt "@info"
+msgid "The system did not install it: it is in a folder of yours"
+msgstr "No lo ha instalado el sistema: está en una carpeta tuya"
+
+msgctxt "@info"
+msgid "What is done with a connection that has no rule when nobody answers"
+msgstr "Qué se hace con una conexión que no tiene regla cuando nadie responde"
+
+msgctxt "@info %1 is a name, an address or a network"
+msgid "Only to %1"
+msgstr "Solo a %1"
+
+msgctxt "@info %1 is an address, %2 a port and %3 a protocol"
+msgid "%1, port %2 (%3)"
+msgstr "%1, puerto %2 (%3)"
+
+msgctxt "@info %1 is an application or a service"
+msgid "Started from %1"
+msgstr "Abierto desde %1"
+
+msgctxt "@info %1 is the number of a process"
+msgid "%1, as administrator"
+msgstr "%1, como administrador"
+
+msgctxt "@info of a rule"
+msgid "not in use"
+msgstr "sin usar"
+
+msgctxt "@info of a rule"
+msgid "Service of the system"
+msgstr "Servicio del sistema"
+
+msgctxt "@info of a rule"
+msgid "with other conditions"
+msgstr "con otras condiciones"
+
+msgctxt "@info questions"
+msgid "%1 more waiting"
+msgid_plural "%1 more waiting"
+msgstr[0] "%1 más en espera"
+msgstr[1] "%1 más en espera"
+
+msgctxt "@info where a program can connect"
+msgid "Anywhere"
+msgstr "A cualquier sitio"
+
+msgctxt "@info:shell"
+msgid "Ask about the connections of the firewall, for the monitor that opens it"
+msgstr "Preguntar por las conexiones del cortafuegos, para el vigilante que lo abre"
+
+msgctxt "@info:tooltip"
+msgid "Allows it for five minutes and then asks again"
+msgstr "Lo permite durante cinco minutos y después vuelve a preguntar"
+
+msgctxt "@info:tooltip"
+msgid "Blocks it for five minutes and then asks again"
+msgstr "Lo bloquea durante cinco minutos y después vuelve a preguntar"
+
 msgctxt "@info:tooltip"
 msgid "Dismiss: it stays in the history"
 msgstr "Descartar: queda en el historial"
+
+msgctxt "@item:inlistbox %1 is a name or an address"
+msgid "Only %1"
+msgstr "Solo a %1"
+
+msgctxt "@item:inlistbox until when"
+msgid "Always"
+msgstr "Siempre"
+
+msgctxt "@item:inlistbox until when"
+msgid "For an hour"
+msgstr "Durante una hora"
+
+msgctxt "@item:inlistbox until when"
+msgid "Only this time"
+msgstr "Solo esta vez"
+
+msgctxt "@item:inlistbox until when"
+msgid "Until the firewall restarts"
+msgstr "Hasta que se reinicie el cortafuegos"
+
+msgctxt "@item:inlistbox where a program can connect"
+msgid "Anywhere it wants"
+msgstr "A donde quiera"
+
+msgctxt "@label"
+msgid "Address"
+msgstr "Dirección"
+
+msgctxt "@label"
+msgid "Command"
+msgstr "Orden"
+
+msgctxt "@label"
+msgid "Process"
+msgstr "Proceso"
+
+msgctxt "@label"
+msgid "Program"
+msgstr "Programa"
+
+msgctxt "@label:listbox for how long"
+msgid "Until when"
+msgstr "Hasta cuándo"
+
+msgctxt "@label:listbox where a program can connect"
+msgid "Where"
+msgstr "A dónde"
+
+msgctxt "@title"
+msgid "OpenSnitch asks with its own window"
+msgstr "OpenSnitch pregunta con su propia ventana"
+
+msgctxt "@title %1 is a program and %2 a name or an address"
+msgid "%1 wants to connect to %2"
+msgstr "%1 quiere conectarse a %2"
+
+msgctxt "@title %1 is a program"
+msgid "%1 wants to find devices on your network"
+msgstr "%1 quiere buscar dispositivos en tu red"
+
+msgctxt "@title of a rule"
+msgid "Any program"
+msgstr "Cualquier programa"
+
+msgctxt "@title who asks"
+msgid "Security · Firewall"
+msgstr "Seguridad · Cortafuegos"
 
 msgctxt "@title:tab"
 msgid "History"
@@ -3328,3 +3450,7 @@ msgstr "Pendientes"
 msgctxt "@title:window"
 msgid "Clear the history?"
 msgstr "¿Borrar el historial?"
+
+msgctxt "@title:window"
+msgid "New connection"
+msgstr "Conexión nueva"

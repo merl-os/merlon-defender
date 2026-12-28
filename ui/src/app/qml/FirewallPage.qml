@@ -13,8 +13,16 @@ Page {
     readonly property var settings: state.settings ?? {}
     readonly property var rules: state.rules ?? []
     readonly property bool ready: firewall.loaded && !Security.acting
-    /** Without its window, only the default action decides about new connections. */
-    readonly property bool unattended: Boolean(state.daemon_active) && !state.ui_running
+    /** With nobody to ask, only the default action decides about new connections. */
+    readonly property bool unattended: Boolean(state.daemon_active) && !state.asked_by
+    /** The program of OpenSnitch asks in our place while it is open. */
+    readonly property bool otherAsks: state.asked_by === "opensnitch"
+
+    function describe(rule: var): string {
+        const where = rule.address ? i18nc("@info %1 is a name, an address or a network", "Only to %1", rule.address) : i18nc("@info where a program can connect", "Anywhere");
+        return [rule.service ? i18nc("@info of a rule", "Service of the system") : where, rule.path, rule.flatpak, rule.more ? i18nc("@info of a rule", "with other conditions") : "",
+            rule.enabled ? "" : i18nc("@info of a rule", "not in use")].filter(Boolean).join(" · ");
+    }
 
     function set(name: string, value: var) {
         Security.act("set-firewall", {[name]: value});
@@ -60,15 +68,10 @@ Page {
             : page.state.daemon_active ? i18nc("@info", "The firewall is on") : i18nc("@info", "The firewall is off")
         detail: !firewall.loaded ? ""
             : !page.state.daemon_active ? i18nc("@info", "Any application can connect to anything")
-            : page.unattended ? i18nc("@info", "Its window is closed, so it does not ask: new connections get the default answer")
-            : i18nc("@info", "It asks you about each application that connects to something new")
+            : page.unattended ? i18nc("@info", "The monitor of Security is not answering, so nobody asks: new connections get the default answer")
+            : page.otherAsks ? i18nc("@info", "It asks you about each application that connects to something new")
+            : i18nc("@info", "It asks you about each application that connects to something new, but not about the services of the system")
 
-        QQC2.Button {
-            visible: page.unattended
-            enabled: page.ready
-            text: i18nc("@action:button", "Open its window")
-            onClicked: Security.act("open-firewall")
-        }
         QQC2.Button {
             enabled: page.ready
             text: page.state.daemon_active ? i18nc("@action:button", "Turn off") : i18nc("@action:button", "Turn on")
@@ -79,11 +82,15 @@ Page {
         page: "opensnitch"
     }
     SettingRow {
-        visible: firewall.loaded && !page.state.warp_exclusion_ok && page.settings.default_action !== "allow"
-        severity: "critical"
-        status: i18nc("@info status", "To review")
-        title: i18nc("@title", "The VPN can be blocked")
-        detail: i18nc("@info", "The rules of the system (/etc/opensnitchd/system-fw.json) do not seem to let the VPN out. If the firewall denies by default, the VPN may not connect.")
+        visible: page.otherAsks
+        title: i18nc("@title", "OpenSnitch asks with its own window")
+        detail: i18nc("@info", "It is open. If you quit it, Security asks from then on")
+
+        QQC2.Button {
+            enabled: page.ready
+            text: i18nc("@action:button", "Open its window")
+            onClicked: Security.act("open-firewall")
+        }
     }
     SettingRow {
         id: boot
@@ -104,20 +111,11 @@ Page {
     Choice {
         name: "default_action"
         title: i18nc("@label:listbox", "If you do not answer")
-        detail: i18nc("@info", "What is done with a connection that has no rule when the window is closed or nobody answers")
+        detail: i18nc("@info", "What is done with a connection that has no rule when nobody answers")
         choices: [
             {value: "deny", text: i18nc("@item:inlistbox", "Block it")},
             {value: "reject", text: i18nc("@item:inlistbox", "Block it and tell the program")},
             {value: "allow", text: i18nc("@item:inlistbox", "Allow it")},
-        ]
-    }
-    Choice {
-        name: "default_duration"
-        title: i18nc("@label:listbox", "Remember that answer")
-        choices: [
-            {value: "once", text: i18nc("@item:inlistbox", "Only that time")},
-            {value: "until-restart", text: i18nc("@item:inlistbox", "Until it restarts")},
-            {value: "always", text: i18nc("@item:inlistbox", "Always")},
         ]
     }
     Option {
@@ -131,14 +129,7 @@ Page {
     }
     Expander {
         title: i18nc("@title", "Rules")
-        detail: page.rules.length > 0 ? i18ncp("@info", "%1 rule. Its conditions are changed in the window of the firewall", "%1 rules. Their conditions are changed in the window of the firewall", page.rules.length)
-            : i18nc("@info", "There are none yet")
-        controls: QQC2.Button {
-            enabled: page.ready
-            text: i18nc("@action:button", "Open its window")
-            visible: !page.unattended
-            onClicked: Security.act("open-firewall")
-        }
+        detail: page.rules.length > 0 ? i18ncp("@info", "%1 rule", "%1 rules", page.rules.length) : i18nc("@info", "There are none yet")
 
         content: ColumnLayout {
             spacing: 0
@@ -149,8 +140,10 @@ Page {
                     id: rule
                     required property var modelData
                     nested: true
-                    title: modelData.display_name
-                    detail: modelData.filename
+                    /** What it says, if it is Security that asks. */
+                    readonly property var known: modelData.rule
+                    title: known ? known.path?.split("/").pop() || i18nc("@title of a rule", "Any program") : modelData.display_name
+                    detail: known ? page.describe(known) : modelData.filename
                     severity: "none"
                     status: ({
                         allow: i18nc("@info status of a rule", "Allows"),
