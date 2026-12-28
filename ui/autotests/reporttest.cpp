@@ -136,6 +136,54 @@ private Q_SLOTS:
         QCOMPARE(problems(sensors), (QStringList{u"Monitor stopped"_s, u"Process monitoring stopped"_s, u"Incomplete activity log"_s}));
     }
 
+    /** Every state of the optional sensors, with what the person has decided. */
+    void sensorsThatAreNotWanted_data()
+    {
+        QTest::addColumn<bool>("active");
+        QTest::addColumn<bool>("installed");
+        QTest::addColumn<bool>("leftOut");
+        QTest::addColumn<int>("rules");
+        QTest::addColumn<bool>("sensor");
+        QTest::addColumn<bool>("running");
+        for (int state = 0; state < 64; ++state) {
+            const auto bit = [state](int bit) {
+                return (state >> bit & 1) != 0;
+            };
+            if (bit(1) && bit(2)) {
+                continue; // the engine only says that it is left out if it is not there
+            }
+            QTest::addRow("audit %d%d%d, detections %d, sensor %d%d", bit(0), bit(1), bit(2), bit(3), bit(4), bit(5))
+                << bit(0) << bit(1) << bit(2) << (bit(3) ? 7 : 0) << bit(4) << bit(5);
+        }
+    }
+
+    void sensorsThatAreNotWanted()
+    {
+        QFETCH(bool, active);
+        QFETCH(bool, installed);
+        QFETCH(bool, leftOut);
+        QFETCH(int, rules);
+        QFETCH(bool, sensor);
+        QFETCH(bool, running);
+        QJsonObject sensors = healthySensors();
+        sensors[u"auditd_active"_s] = active;
+        sensors[u"auditd_rules_installed"_s] = installed;
+        sensors[u"audit_left_out"_s] = leftOut;
+        sensors[u"enabled_rules"_s] = rules;
+        sensors[u"tetragon_policy_installed"_s] = sensor;
+        sensors[u"tetragon_active"_s] = sensor && running;
+        sensors[u"tetragon_log"_s] = u"readable"_s;
+
+        QStringList expected;
+        if (sensor && !running) {
+            expected.append(u"Process monitoring stopped"_s); // it was installed, and it does not work
+        }
+        if (active && !installed && !leftOut) {
+            expected.append(u"Incomplete activity log"_s);
+        }
+        QCOMPARE(problems(sensors), expected);
+    }
+
     void areas()
     {
         const auto area = [](const QStringList &statuses) {

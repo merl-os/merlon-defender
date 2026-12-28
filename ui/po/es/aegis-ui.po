@@ -3504,3 +3504,7 @@ msgstr "Sin este cortafuegos"
 msgctxt "@title"
 msgid "Do you want to decide which programs connect?"
 msgstr "¿Quieres decidir qué programas se conectan?"
+
+msgctxt "@info"
+msgid "Without the rules of Security, as you chose"
+msgstr "Sin las reglas de Seguridad, como has elegido"

@@ -1,6 +1,7 @@
 //! What is chosen the first time that somebody uses the computer: the DNS, the VPN, the firewall
 //! and the sensors, applied with a single authorization. Each part is the same operation that its page
 //! uses to change it later, and one that fails does not stop the others.
+use crate::choices::{self, Protection};
 use crate::config::AegisConfig;
 use crate::dns_config::{
     CuratedBlocklist, CuratedDnsProvider, DnsApplyScope, DnsFilteringSettings, DnsMode,
@@ -176,7 +177,25 @@ pub fn apply_with_env(
             error = out.stderr.trim()
         ));
     }
-    serde_json::from_str(&out.stdout).map_err(|error| error.to_string())
+    let results: Vec<PartResult> =
+        serde_json::from_str(&out.stdout).map_err(|error| error.to_string())?;
+    for result in results.iter().filter(|result| result.error.is_none()) {
+        let decide = |protection, wanted| choices::decide(protection, wanted, env);
+        match result.part {
+            Part::Dns => decide(Protection::Dns, true),
+            Part::Vpn => decide(Protection::Vpn, true),
+            Part::Audit => decide(Protection::Audit, true),
+            Part::Sensor => {}
+            Part::Firewall => {
+                let on = firewall == Some(true);
+                decide(Protection::Firewall, on);
+                if on {
+                    decide(Protection::Blocking, true);
+                }
+            }
+        }
+    }
+    Ok(results)
 }
 
 /// auditd only watches the contents of the folders that already exist, and in a new account

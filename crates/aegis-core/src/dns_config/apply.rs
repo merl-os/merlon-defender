@@ -1,7 +1,8 @@
 use super::{
-    DnsApplyScope, DnsFilteringSettings, DnsResolutionSettings, DnsSettings,
+    DnsApplyScope, DnsFilteringSettings, DnsMode, DnsResolutionSettings, DnsSettings,
     inspect_dns_state_with_env, validate_dns_settings, validate_domain_entry,
 };
+use crate::choices::{Protection, decide};
 use crate::config::AegisConfig;
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;
@@ -179,14 +180,20 @@ pub fn apply_dns_settings_with_scope_and_env(
     };
     crate::watch_guard::begin_maintenance_window_with_env(30, &window_msg, env);
 
-    match (crate::system::Request::Dns {
+    let res = (crate::system::Request::Dns {
         settings: settings.clone(),
         scope,
         dns: cfg.blocky_dns_server.clone(),
         api: cfg.blocky_api_addr.clone(),
     })
-    .submit(prefer_pkexec, env)
+    .submit(prefer_pkexec, env);
+    if matches!(scope, DnsApplyScope::Full | DnsApplyScope::ResolutionOnly)
+        && res.as_ref().is_ok_and(|out| out.success)
     {
+        let encrypted = settings.resolution.mode != DnsMode::SystemDhcp;
+        decide(Protection::Dns, encrypted, env);
+    }
+    match res {
         Ok(o) if o.success => ActionOutcome {
             action_id,
             success: true,

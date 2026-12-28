@@ -41,7 +41,7 @@ Page {
         readonly property bool up: Boolean(page.state.active) && Boolean(page.state.interface_up)
 
         busy: !vpn.loaded
-        severity: !vpn.loaded || up ? "ok" : "warning"
+        severity: !vpn.loaded || up ? "ok" : page.state.left_out ? "none" : "warning"
         title: !vpn.loaded ? i18nc("@info", "Looking at the VPN…")
             : up ? i18nc("@info", "The VPN is on")
             : page.state.active ? i18nc("@info", "The VPN is starting") : i18nc("@info", "The VPN is off")

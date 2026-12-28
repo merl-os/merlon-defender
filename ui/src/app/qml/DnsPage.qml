@@ -27,7 +27,7 @@ Page {
         if (!dns.loaded) {
             return ["ok", i18nc("@info", "Looking at the DNS…"), ""];
         } else if (mode === "system-dhcp") {
-            return ["warning", i18nc("@info", "The DNS is that of your network"), i18nc("@info", "The router or the provider can see every name that you look up, and nothing is filtered")];
+            return [state.left_out ? "none" : "warning", i18nc("@info", "The DNS is that of your network"), i18nc("@info", "The router or the provider can see every name that you look up, and nothing is filtered")];
         } else if (mode === "direct-dot") {
             return state.resolved_active ? ["ok", i18nc("@info", "The DNS is encrypted"), i18nc("@info %1 is a DNS server", "%1 · Nothing is filtered", state.server)]
                 : ["critical", i18nc("@info", "The DNS is stopped"), i18nc("@info", "The service that looks up the names (systemd-resolved) is not running")];
@@ -49,7 +49,7 @@ Page {
         if (!dns.loaded) {
             return ["", "", ""];
         } else if (mode === "system-dhcp") {
-            return ["warning", i18nc("@info status", "Not encrypted"), i18nc("@info", "The names are looked up in the server that the router gives.")];
+            return [state.left_out ? "none" : "warning", i18nc("@info status", "Not encrypted"), i18nc("@info", "The names are looked up in the server that the router gives.")];
         } else if (runtime.leaked_links?.length > 0) {
             return ["critical", i18nc("@info status", "It leaks"), i18nc("@info %1 is a list of network interfaces", "Some networks still use their own server: %1", runtime.leaked_links.join(", "))];
         } else if (!runtime.nm_leak_protection) {

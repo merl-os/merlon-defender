@@ -500,6 +500,9 @@ pub fn control_service_with_env(
         ServiceScope::System => env.run_privileged("systemctl", &args, prefer_pkexec),
     };
 
+    if scope == ServiceScope::System && res.as_ref().is_ok_and(|out| out.success) {
+        crate::choices::service_changed(unit, action.systemctl_args(unit)[0], env);
+    }
     match res {
         Ok(o) if o.success => ActionOutcome {
             action_id,

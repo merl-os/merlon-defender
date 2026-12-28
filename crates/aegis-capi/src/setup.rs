@@ -1,6 +1,7 @@
 //! What is chosen the first time that somebody uses the computer.
 use crate::{Answer, flag, text, to_json};
 use aegis_core::AegisEngine;
+use aegis_core::choices::{self, Protection};
 use aegis_core::env::{RealEnv, SystemEnv};
 use aegis_core::history::{self, Origin};
 use aegis_core::opensnitch_config::{OpenSnitchAction, OpenSnitchLiveState};
@@ -18,11 +19,22 @@ pub fn dispatch(engine: &AegisEngine, method: &str, args: &Value) -> Option<Answ
             .and_then(read_file)
             .map(|read| shown(&read, args)),
         "setup" => set_up(engine, args),
-        "setup-seen" => setup::mark_seen(&RealEnv)
-            .map(|()| Value::Null)
-            .map_err(|error| error.to_string()),
+        "setup-seen" => left_out(args).and_then(|protections| {
+            choices::leave_out(&protections, &engine.config, &RealEnv);
+            setup::mark_seen(&RealEnv)
+                .map(|()| Value::Null)
+                .map_err(|error| error.to_string())
+        }),
         _ => return None,
     })
+}
+
+/// What was not chosen, if the assistant got to the end. Closing it before decides nothing.
+fn left_out(args: &Value) -> Result<Vec<Protection>, String> {
+    match args.get("left_out") {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(names) => serde_json::from_value(names.clone()).map_err(|error| error.to_string()),
+    }
 }
 
 /// What can be chosen, and what there is already.
@@ -70,7 +82,7 @@ fn shown(read: &ImportedProfile, args: &Value) -> Value {
 
 /// `dns` is "filtered", "encrypted" or null, `vpn` is "warp", "file" or null, and `firewall` is
 /// whether to turn it on, or null to leave it as it is.
-fn choices(engine: &AegisEngine, args: &Value) -> Result<Choices, String> {
+fn chosen(engine: &AegisEngine, args: &Value) -> Result<Choices, String> {
     let dns = match args["dns"].as_str() {
         None => None,
         Some("filtered") => Some(setup::filtered_dns()),
@@ -103,7 +115,7 @@ fn choices(engine: &AegisEngine, args: &Value) -> Result<Choices, String> {
 }
 
 fn set_up(engine: &AegisEngine, args: &Value) -> Answer {
-    let results = setup::apply(choices(engine, args)?, &engine.config, true)?;
+    let results = setup::apply(chosen(engine, args)?, &engine.config, true)?;
     for result in &results {
         history::record_outcome(Origin::Window, &result.outcome());
     }
@@ -118,15 +130,15 @@ mod tests {
     fn nothing_is_chosen_unless_it_is_said() {
         let engine = AegisEngine::default();
         let none = json!({ "dns": null, "vpn": null, "audit": false, "sensor": false });
-        let read = choices(&engine, &none).unwrap();
+        let read = chosen(&engine, &none).unwrap();
         assert!(read.dns.is_none() && read.vpn.is_none() && !read.audit && !read.sensor);
         assert!(read.firewall.is_none());
-        assert!(choices(&engine, &json!({})).is_err());
+        assert!(chosen(&engine, &json!({})).is_err());
         let unknown = json!({ "dns": "other", "vpn": null, "audit": false, "sensor": false });
-        assert!(choices(&engine, &unknown).is_err());
-        let firewall = |chosen: Value| {
-            let args = json!({ "audit": false, "sensor": false, "firewall": chosen });
-            choices(&engine, &args).map(|read| read.firewall)
+        assert!(chosen(&engine, &unknown).is_err());
+        let firewall = |on: Value| {
+            let args = json!({ "audit": false, "sensor": false, "firewall": on });
+            chosen(&engine, &args).map(|read| read.firewall)
         };
         assert_eq!(firewall(json!(false)), Ok(Some(false)));
         assert_eq!(firewall(json!(true)), Ok(Some(true)));
@@ -134,11 +146,25 @@ mod tests {
     }
 
     #[test]
+    fn only_the_end_of_the_assistant_decides_what_is_left_out() {
+        assert_eq!(left_out(&json!({})), Ok(vec![]));
+        let ended = json!({ "left_out": ["dns", "vpn", "firewall", "audit"] });
+        let all = [
+            Protection::Dns,
+            Protection::Vpn,
+            Protection::Firewall,
+            Protection::Audit,
+        ];
+        assert_eq!(left_out(&ended).unwrap(), all);
+        assert!(left_out(&json!({ "left_out": ["nothing"] })).is_err());
+    }
+
+    #[test]
     fn warp_is_not_registered_without_accepting_its_terms() {
         let args = json!({
             "dns": null, "vpn": "warp", "audit": false, "sensor": false, "accepted_terms": false,
         });
-        let error = choices(&AegisEngine::default(), &args).unwrap_err();
+        let error = chosen(&AegisEngine::default(), &args).unwrap_err();
         assert!(error.contains(WARP_TERMS_URL));
     }
 

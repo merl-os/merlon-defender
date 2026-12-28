@@ -135,8 +135,8 @@ Area sensorsFrom(const QJsonObject &json)
     } else {
         add(Severity::Warning, i18nc("@label sensor", "Monitor stopped"), i18nc("@info", "Start the monitor to receive alerts in the background."), u"start-monitor"_s, i18nc("@action:button", "Start"));
     }
-    if (json["enabled_rules"_L1].toInt() == 0) {
-        add(Severity::Warning, i18nc("@label sensor", "Detections off"), i18nc("@info", "Select the activity that you want to watch."));
+    if (json["enabled_rules"_L1].toInt() == 0) { // all of them come on: somebody has turned them off
+        add(Severity::None, i18nc("@label sensor", "Detections off"), i18nc("@info", "Select the activity that you want to watch."));
     }
 
     const bool policy = is("tetragon_policy_installed"_L1);
@@ -165,6 +165,8 @@ Area sensorsFrom(const QJsonObject &json)
         add(Severity::None, audit, i18nc("@info", "Not active (optional)"));
     } else if (is("auditd_rules_installed"_L1)) {
         add(Severity::Ok, audit, i18nc("@info", "With the rules of Security"));
+    } else if (is("audit_left_out"_L1)) {
+        add(Severity::None, audit, i18nc("@info", "Without the rules of Security, as you chose"));
     } else if (is("auditd_rules_verifiable"_L1)) {
         addChange(i18nc("@label sensor", "Incomplete activity log"), i18nc("@info", "Install the Security rules to record the accesses."), u"install-audit-rules"_s, i18nc("@action:button", "Install"));
     } else {

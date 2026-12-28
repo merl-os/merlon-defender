@@ -10,7 +10,7 @@ pub fn build_provision_plan(snapshot: &SystemSnapshot) -> Vec<ProvisionStep> {
             .iter()
             .find(|s| s.id == shield_id)
             .and_then(|s| s.checks.iter().find(|c| c.id == check_id))
-            .map(|c| c.status == Severity::Ok)
+            .map(|c| matches!(c.status, Severity::Ok | Severity::NotApplicable))
             .unwrap_or(false)
     };
 

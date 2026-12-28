@@ -3298,3 +3298,9 @@ msgstr "Para usar WARP tienes que aceptar las condiciones de Cloudflare: {addres
 
 msgid "“{address}” is not a valid address"
 msgstr "«{address}» no es una dirección válida"
+
+msgid "You chose not to use it."
+msgstr "Has elegido no usarlo."
+
+msgid "You have turned the automatic closing off."
+msgstr "Has desactivado el cierre automático."

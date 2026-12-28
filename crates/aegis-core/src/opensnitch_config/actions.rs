@@ -1,7 +1,11 @@
-use super::{OpenSnitchSettings, detect_opensnitch_unit, validate_rule_filename};
+use super::{
+    OPENSNITCH_CONFIG_PATH, OpenSnitchSettings, detect_opensnitch_unit, parse_opensnitch_settings,
+    validate_rule_filename,
+};
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;
 use crate::{l10n::tr, trf};
+use std::path::Path;
 
 /// Immediately starts, stops, or restarts the OpenSnitch daemon.
 pub fn control_opensnitch_service(verb: &str, prefer_pkexec: bool) -> ActionOutcome {
@@ -36,7 +40,11 @@ pub fn control_opensnitch_service_with_env(
         }
     };
 
-    match env.run_privileged("systemctl", &args, prefer_pkexec) {
+    let res = env.run_privileged("systemctl", &args, prefer_pkexec);
+    if res.as_ref().is_ok_and(|out| out.success) {
+        crate::choices::service_changed(&unit, args[0], env);
+    }
+    match res {
         Ok(o) if o.success => ActionOutcome {
             action_id,
             success: true,
@@ -88,11 +96,19 @@ pub fn apply_opensnitch_settings_with_env(
         env,
     );
     let action_id = "opensnitch-apply-settings".to_string();
-    match (crate::system::Request::OpenSnitch {
+    let before = env
+        .read_file(Path::new(OPENSNITCH_CONFIG_PATH))
+        .map(|raw| parse_opensnitch_settings(&raw).default_action);
+    let res = (crate::system::Request::OpenSnitch {
         settings: settings.clone(),
     })
-    .submit(prefer_pkexec, env)
+    .submit(prefer_pkexec, env);
+    if let Ok(before) = before
+        && res.as_ref().is_ok_and(|out| out.success)
     {
+        crate::choices::answers_changed(before, settings, env);
+    }
+    match res {
         Ok(o) if o.success => ActionOutcome {
             action_id,
             success: true,
