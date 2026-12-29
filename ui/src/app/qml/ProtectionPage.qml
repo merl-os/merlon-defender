@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls as QQC2
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import org.merlon.security.core
 
@@ -12,6 +13,7 @@ Item {
     readonly property var state: sensors.value ?? {}
     readonly property var config: state.config ?? {}
     readonly property list<string> allowed: config.ignored_processes ?? []
+    readonly property list<string> projects: config.project_folders ?? []
     readonly property var problems: Security.pending.filter(entry => entry.page === "edr")
     readonly property var detections: [
         {id: "rule_cross_vault", title: i18nc("@option:check detection", "Data of other applications"), detail: i18nc("@info detection", "An application tries to read the vault of another one.")},
@@ -130,6 +132,41 @@ Item {
             }
         }
 
+        Expander {
+            title: i18nc("@title", "Your projects")
+            detail: page.projects.length > 0 ? i18ncp("@info", "Installing what you build in %1 folder gives no alert", "Installing what you build in %1 folders gives no alert", page.projects.length)
+                : i18nc("@info", "If you write programs, add the folder where you build them")
+            controls: QQC2.Button {
+                enabled: sensors.loaded && !Security.acting
+                text: i18nc("@action:button", "Add folder…")
+                onClicked: choosing.open()
+            }
+
+            content: ColumnLayout {
+                spacing: 0
+
+                Repeater {
+                    model: page.projects
+                    SettingRow {
+                        id: project
+                        required property string modelData
+                        nested: true
+                        title: modelData
+
+                        QQC2.Button {
+                            enabled: !Security.acting
+                            text: i18nc("@action:button", "Remove")
+                            onClicked: Security.act("remove-project", {folder: project.modelData})
+                        }
+                    }
+                }
+                SettingRow {
+                    nested: true
+                    detail: i18nc("@info", "Only what is identical to the program that you have just built, and only in ~/.local/bin. It is still written down in the history. Any program that can write in these folders could use them to go unnoticed.")
+                }
+            }
+        }
+
         SectionTitle {
             text: i18nc("@title:group", "Browser data")
         }
@@ -176,6 +213,13 @@ Item {
             placeholder: i18nc("@info:placeholder", "For example, backup-tool")
             action: i18nc("@action:button", "Allow")
             onGiven: text => Security.act("allow-process", {name: text})
+        }
+    }
+    Later {
+        id: choosing
+        sourceComponent: FolderDialog {
+            title: i18nc("@title:window", "Choose the folder of your projects")
+            onAccepted: Security.act("add-project", {folder: decodeURIComponent(selectedFolder.toString().replace(/^file:\/\//, ""))})
         }
     }
     Later {

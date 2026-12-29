@@ -58,7 +58,10 @@ pub(super) fn install_watchd_service_step(
         "Writing the systemd unit {path}",
         path = unit_path.display()
     )));
-    env.write_file(&unit_path, &content, 0o644)?;
+    // Written again it would look like a change to the integrity check of the watchdog.
+    if env.read_file(&unit_path).ok().as_deref() != Some(content.as_str()) {
+        env.write_file(&unit_path, &content, 0o644)?;
+    }
 
     let mut note = trf!("Unit written to {path}", path = unit_path.display());
     if !env.is_container_mode() && env.command_exists("systemctl") {

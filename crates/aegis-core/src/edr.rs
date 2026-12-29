@@ -11,6 +11,7 @@ mod message;
 pub use message::AlertMessage;
 pub(crate) use message::present_legacy;
 pub mod policy;
+mod projects;
 mod readers;
 mod response;
 mod scan;
@@ -33,6 +34,10 @@ pub use integration::{
     browser_policy, install_auditd_rules, install_auditd_rules_with_env, stage_tetragon_policy,
     stage_tetragon_policy_with_env, stage_with_browser_block, uninstall_auditd_rules,
     uninstall_auditd_rules_with_env,
+};
+pub use projects::{
+    add_project_folder, add_project_folder_with_env, built_in_project, remove_project_folder,
+    remove_project_folder_with_env,
 };
 pub use response::kill_suspicious_pid;
 pub use scan::scan_live_heuristics_with_env;
@@ -119,6 +124,8 @@ pub struct EdrConfig {
     pub tetragon_enforce_sigkill: bool,
     /// Process names explicitly allowlisted by the user to suppress false positives
     pub ignored_processes: Vec<String>,
+    /// Folders where the user builds programs: installing those in `~/.local/bin` gives no alert
+    pub project_folders: Vec<String>,
 }
 
 impl Default for EdrConfig {
@@ -133,6 +140,7 @@ impl Default for EdrConfig {
             rule_dns_exfil: true,
             tetragon_enforce_sigkill: false,
             ignored_processes: Vec::new(),
+            project_folders: Vec::new(),
         }
     }
 }

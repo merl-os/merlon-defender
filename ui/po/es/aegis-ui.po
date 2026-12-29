@@ -8,6 +8,10 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
 
 msgctxt "@action:button"
+msgid "Add folder…"
+msgstr "Añadir carpeta…"
+
+msgctxt "@action:button"
 msgid "Add"
 msgstr "Añadir"
 
@@ -426,6 +430,20 @@ msgstr "Para otros programas (JSON)"
 msgctxt "@action:inmenu"
 msgid "To read (Markdown)"
 msgstr "Para leer (Markdown)"
+
+msgctxt "@info"
+msgid "Installing what you build in %1 folder gives no alert"
+msgid_plural "Installing what you build in %1 folders gives no alert"
+msgstr[0] "Instalar lo que compilas en %1 carpeta no da aviso"
+msgstr[1] "Instalar lo que compilas en %1 carpetas no da aviso"
+
+msgctxt "@info"
+msgid "Only what is identical to the program that you have just built, and only in ~/.local/bin. It is still written down in the history. Any program that can write in these folders could use them to go unnoticed."
+msgstr "Solo vale para lo que sea idéntico al programa que acabas de compilar, y solo en ~/.local/bin. Se sigue anotando en el historial. Un programa que pueda escribir en estas carpetas podría aprovecharlas para pasar inadvertido."
+
+msgctxt "@info"
+msgid "If you write programs, add the folder where you build them"
+msgstr "Si programas, añade la carpeta donde compilas"
 
 msgctxt "@info"
 msgid "%1 address or network"
@@ -2778,6 +2796,10 @@ msgid "Without a VPN"
 msgstr "Sin VPN"
 
 msgctxt "@title"
+msgid "Your projects"
+msgstr "Tus proyectos"
+
+msgctxt "@title"
 msgid "%1 thing can be fixed from here"
 msgid_plural "%1 things can be fixed from here"
 msgstr[0] "%1 cosa se puede corregir desde aquí"
@@ -3212,6 +3234,10 @@ msgstr "Servicios"
 msgctxt "@title:tab"
 msgid "Wallet and access"
 msgstr "Cartera y acceso"
+
+msgctxt "@title:window"
+msgid "Choose the folder of your projects"
+msgstr "Elige la carpeta de tus proyectos"
 
 msgctxt "@title:window"
 msgid "Add a list"

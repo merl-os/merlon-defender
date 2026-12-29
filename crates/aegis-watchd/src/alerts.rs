@@ -1,6 +1,6 @@
 mod seen;
 
-use crate::notifications::notify_full;
+use crate::notifications::{notify_full, record_silent};
 use crate::state::WatchState;
 use aegis_core::edr;
 use aegis_core::icons;
@@ -8,7 +8,7 @@ use aegis_core::{l10n::tr, trf};
 use seen::{LIVE_WINDOW, prioritize, take_new};
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// 7. Real-time EDR suspicious activity alerts (cross-vault snooping, unauthorized oo7 wallet access,
 ///    fileless execution, and Tetragon eBPF alerts).
@@ -137,6 +137,52 @@ fn file_fingerprint(path: &std::path::Path) -> Option<String> {
     Some(format!("{}:{mtime}", meta.len()))
 }
 
+#[derive(Debug, Default, PartialEq)]
+struct Changes {
+    added: Vec<String>,
+    modified: Vec<String>,
+    /// Those that a project of the user has built, and where.
+    from_projects: BTreeMap<String, PathBuf>,
+}
+
+/// What has changed since the last time. Only what is right inside `programs` can come from a
+/// project: what starts by itself is always told.
+fn changes(
+    before: &BTreeMap<String, String>,
+    now: &BTreeMap<String, String>,
+    programs: &Path,
+    built: impl Fn(&Path) -> Option<PathBuf>,
+) -> Changes {
+    let mut changes = Changes::default();
+    for (path, fingerprint) in now {
+        let previous = before.get(path);
+        if previous == Some(fingerprint) {
+            continue;
+        }
+        let file = Path::new(path);
+        if file.parent() == Some(programs)
+            && let Some(source) = built(file)
+        {
+            changes.from_projects.insert(path.clone(), source);
+        } else if previous.is_none() {
+            changes.added.push(path.clone());
+        } else {
+            changes.modified.push(path.clone());
+        }
+    }
+    changes
+}
+
+/// The first ones, without their folders.
+fn names<'a>(paths: impl IntoIterator<Item = &'a String>) -> String {
+    let names: Vec<&str> = paths
+        .into_iter()
+        .filter_map(|path| Path::new(path).file_name()?.to_str())
+        .take(4)
+        .collect();
+    names.join(", ")
+}
+
 pub(super) fn check_persistence_fim(state: &mut WatchState, interactive: bool) {
     let home = PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/tmp".into()));
     let mut current: BTreeMap<String, String> = BTreeMap::new();
@@ -166,33 +212,39 @@ pub(super) fn check_persistence_fim(state: &mut WatchState, interactive: bool) {
         return;
     }
 
-    let mut added = Vec::new();
-    let mut modified = Vec::new();
-    for (path, fp) in &current {
-        match state.persistence_fingerprints.get(path) {
-            None => added.push(path.clone()),
-            Some(prev) if prev != fp => modified.push(path.clone()),
-            _ => {}
-        }
+    let folders = edr::load_edr_config().project_folders;
+    let changes = changes(
+        &state.persistence_fingerprints,
+        &current,
+        &home.join(".local/bin"),
+        |path| edr::built_in_project(&folders, path),
+    );
+    let Changes {
+        added,
+        modified,
+        from_projects,
+    } = changes;
+
+    if !from_projects.is_empty() {
+        let list: Vec<String> = from_projects
+            .iter()
+            .map(|(path, built)| format!("{path}\n{}", built.display()))
+            .collect();
+        record_silent(
+            tr("Programs installed from your projects"),
+            &format!("{}\n\n{}", names(from_projects.keys()), list.join("\n\n")),
+            "edr",
+            None,
+        );
     }
 
     if !added.is_empty() || !modified.is_empty() {
         let mut details = Vec::new();
         if !added.is_empty() {
-            let names: Vec<&str> = added
-                .iter()
-                .filter_map(|p| std::path::Path::new(p).file_name().and_then(|s| s.to_str()))
-                .take(4)
-                .collect();
-            details.push(trf!("New: {names}", names = names.join(", ")));
+            details.push(trf!("New: {names}", names = names(&added)));
         }
         if !modified.is_empty() {
-            let names: Vec<&str> = modified
-                .iter()
-                .filter_map(|p| std::path::Path::new(p).file_name().and_then(|s| s.to_str()))
-                .take(4)
-                .collect();
-            details.push(trf!("Changed: {names}", names = names.join(", ")));
+            details.push(trf!("Changed: {names}", names = names(&modified)));
         }
         notify_full(
             "normal",
@@ -266,6 +318,44 @@ mod tests {
         let told = blocks(&[alert(1, "a"), again, alert(2, "a"), alert(1, "b")]);
         assert_eq!(told.len(), 3, "{told:?}");
         assert!(told.iter().all(|block| !block.contains("\n\n")));
+    }
+    #[test]
+    fn a_program_of_a_project_is_not_news_but_the_rest_is() {
+        let prints = |list: &[(&str, &str)]| -> BTreeMap<String, String> {
+            list.iter()
+                .map(|(path, print)| (format!("/home/me/{path}"), print.to_string()))
+                .collect()
+        };
+        let before = prints(&[
+            (".bashrc", "1"),
+            (".local/bin/player", "1"),
+            (".local/bin/same", "1"),
+            (".local/bin/tool", "1"),
+        ]);
+        let now = prints(&[
+            (".bashrc", "2"),
+            (".config/autostart/store", "1"),
+            (".local/bin/other", "1"),
+            (".local/bin/player", "2"),
+            (".local/bin/same", "1"),
+            (".local/bin/store", "1"),
+            (".local/bin/tool", "2"),
+        ]);
+        let programs = Path::new("/home/me/.local/bin");
+        // Even if it says that it has built everything, what starts by itself is told.
+        let ours = ["player", "store", ".bashrc"];
+        let built = |path: &Path| {
+            let name = path.file_name()?.to_str()?;
+            ours.contains(&name).then(|| Path::new("/src").join(name))
+        };
+        let found = changes(&before, &now, programs, built);
+        assert_eq!(names(&found.added), "store, other");
+        assert_eq!(names(&found.modified), ".bashrc, tool");
+        assert_eq!(names(found.from_projects.keys()), "player, store");
+        assert_eq!(
+            names(&changes(&before, &now, programs, |_| None).added),
+            "store, other, store"
+        );
     }
     #[test]
     fn report_log_loss_once_and_rearm_on_recovery() {

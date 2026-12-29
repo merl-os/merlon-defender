@@ -3484,3 +3484,18 @@ msgstr "Elige un programa, una dirección o un puerto"
 
 msgid "The rules of the system cannot be changed"
 msgstr "Las reglas del sistema no se pueden cambiar"
+
+msgid "Programs installed from your projects"
+msgstr "Programas instalados desde tus proyectos"
+
+msgid "Write the whole path of the folder."
+msgstr "Escribe la ruta completa de la carpeta."
+
+msgid "That folder does not exist."
+msgstr "Esa carpeta no existe."
+
+msgid "Choose the folder of your projects, not your whole personal folder."
+msgstr "Elige la carpeta de tus proyectos, no toda tu carpeta personal."
+
+msgid "Any program can write in that folder. Choose another one."
+msgstr "Cualquier programa puede escribir en esa carpeta. Elige otra."

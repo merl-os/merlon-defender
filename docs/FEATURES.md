@@ -192,7 +192,9 @@ offers to encrypt them or never ask again (`~/.config/aegis/vault-suggestions.js
 - `AEGIS-EDR-003`: fileless execution (`memfd:`, `/dev/shm/`) or temporary binaries that are `(deleted)`.
 - `AEGIS-EDR-004`: shell or `sudo` hijacking (`alias sudo=`, `LD_PRELOAD`, `curl|sh`, `/dev/tcp/`) in `~/.bashrc`, `~/.zshrc` and `~/.profile`.
 - `AEGIS-EDR-005`: suspicious persistence in `~/.config/autostart` and `~/.config/systemd/user`, plus a light integrity monitor of dotfiles,
-  autostart, user services and `~/.local/bin`.
+  autostart, user services and `~/.local/bin`. Whoever builds programs can add the folder of their projects
+  (`aegisctl edr project <folder>`): what is installed in `~/.local/bin` and is byte for byte what a project has built (`build/stage/bin` or
+  `target/release`) only goes to the history. The name alone is never enough, and startup files always give an alert.
 - `AEGIS-EDR-006`: theft of development and cloud credentials (`~/.ssh`, `~/.aws`, `~/.kube`, `~/.git-credentials`, `~/.cargo/credentials*`,
   `~/.pypirc`, `~/.npmrc`), with an allowlist for each credential.
 - `AEGIS-EDR-007`: possible exfiltration or DNS tunnelling, from high entropy in the Blocky logs. If the user has Radicle, it accepts up to three
