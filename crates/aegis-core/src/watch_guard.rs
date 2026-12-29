@@ -29,6 +29,10 @@ pub const DEFAULT_RESUME_GRACE_SECS: u64 = 90;
 /// Minimum delta between `CLOCK_BOOTTIME` and `CLOCK_MONOTONIC` treated as a suspend/resume jump.
 pub const RESUME_SLEEP_THRESHOLD_SECS: f64 = 5.0;
 
+/// Longest maintenance window. Any program of the account can write the file, and one without an end
+/// would silence the monitor.
+pub const MAX_MAINTENANCE_SECS: u64 = 600;
+
 /// Default confirmation debounce (seconds) before a shield degradation fires a notification.
 pub const DEFAULT_DEBOUNCE_SECS: u64 = 12;
 
@@ -74,7 +78,7 @@ pub fn begin_maintenance_window_with_env(duration_secs: u64, reason: &str, env: 
         return;
     }
     let now = now_unix_secs();
-    let requested_until = now.saturating_add(duration_secs.max(5));
+    let requested_until = now.saturating_add(duration_secs.clamp(5, MAX_MAINTENANCE_SECS));
 
     // Never shorten an already-active longer maintenance window
     let existing_until = active_maintenance_window_with_env(env)
@@ -187,7 +191,7 @@ pub fn active_maintenance_window_with_env(env: &dyn SystemEnv) -> Option<Mainten
     let txt = env.read_file(&path).ok()?;
     let win: MaintenanceWindow = serde_json::from_str(&txt).ok()?;
     let now = now_unix_secs();
-    if now < win.until_unix {
+    if (now + 1..=now + MAX_MAINTENANCE_SECS).contains(&win.until_unix) {
         Some(win)
     } else {
         // Clean up expired lease file quietly

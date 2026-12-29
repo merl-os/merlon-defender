@@ -118,6 +118,18 @@ pub(crate) fn trusted_system_file(
     Ok(path)
 }
 
+/// Whether only the administrator can change it, or what is on the way to it.
+pub(crate) fn is_protected(path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let Ok(real) = path.canonicalize() else {
+        return false;
+    };
+    path.ancestors().chain(real.ancestors()).all(|part| {
+        part.symlink_metadata()
+            .is_ok_and(|meta| meta.uid() == 0 && (meta.is_symlink() || meta.mode() & 0o022 == 0))
+    })
+}
+
 /// Whether another process has `text` in its command line, as `pgrep -f` would tell.
 pub(crate) fn process_runs(text: &str) -> bool {
     let own = std::process::id().to_string();

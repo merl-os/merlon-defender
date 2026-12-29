@@ -1,9 +1,19 @@
 use crate::sys::{self, CmdOutput};
 use anyhow::{Context, Result};
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+
+/// The device and the number of a file in it.
+pub type FileId = (u64, u64);
+
+/// The file of the program that a process runs, and whose it is.
+#[derive(Debug, Clone, Copy)]
+pub struct Running {
+    pub id: FileId,
+    pub uid: u32,
+}
 
 /// Abstraction over filesystem, process execution, and service inspection so
 /// `aegis-core` can run against the live host (`RealEnv`), a sysroot or ephemeral
@@ -140,6 +150,26 @@ pub trait SystemEnv: Send + Sync {
             .with_context(|| format!("symlink {} -> {}", target.display(), link_p.display()))
     }
 
+    /// Which file it is, wherever it is seen from.
+    fn file_id(&self, path: &Path) -> Option<FileId> {
+        let meta = fs::metadata(self.resolve_path(path)).ok()?;
+        Some((meta.dev(), meta.ino()))
+    }
+
+    /// Whether only the administrator can change it, or what is on the way to it.
+    fn is_protected(&self, path: &Path) -> bool {
+        self.path_exists(path)
+    }
+
+    /// The file that a process runs, given its folder in `/proc`.
+    fn running_program(&self, proc_dir: &Path) -> Option<Running> {
+        let path = self.read_link(&proc_dir.join("exe")).ok()?;
+        Some(Running {
+            id: self.file_id(&path)?,
+            uid: 0,
+        })
+    }
+
     fn command_exists(&self, program: &str) -> bool;
     fn run_cmd(&self, program: &str, args: &[&str]) -> Result<CmdOutput>;
     fn run_cmd_with_stdin(
@@ -195,6 +225,19 @@ impl SystemEnv for RealEnv {
 
     fn env_var(&self, key: &str) -> Option<String> {
         std::env::var(key).ok()
+    }
+
+    fn is_protected(&self, path: &Path) -> bool {
+        sys::is_protected(path)
+    }
+
+    fn running_program(&self, proc_dir: &Path) -> Option<Running> {
+        // The link leads to the file itself, also when its path means another thing here.
+        let meta = fs::metadata(proc_dir.join("exe")).ok()?;
+        Some(Running {
+            id: (meta.dev(), meta.ino()),
+            uid: meta.uid(),
+        })
     }
 
     fn command_exists(&self, program: &str) -> bool {

@@ -132,6 +132,40 @@ fn native_descriptor_requires_verified_process_owner() {
     fs::remove_dir_all(env.root()).unwrap();
 }
 
+/// Without the shield, which is what most people have.
+#[test]
+fn an_installed_browser_reads_its_own_profile() {
+    let root = std::env::temp_dir().join(format!("browser-native-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let env = ChrootFsEnv::new(root, true, Some("tester"));
+    let firefox = "/usr/lib64/firefox/firefox";
+    let own = "/home/tester/.mozilla/firefox/p/cookies.sqlite";
+    let other = "/home/tester/.config/chromium/Default/Cookies";
+    for path in [firefox, "/tmp/firefox"] {
+        env.write_file(Path::new(path), "program", 0o755).unwrap();
+    }
+    let alerts = |exe: &str, file: &str| {
+        let proc_dir = env.root().join("proc/599992");
+        let _ = fs::remove_dir_all(&proc_dir);
+        fs::create_dir_all(proc_dir.join("fd")).unwrap();
+        symlink(exe, proc_dir.join("exe")).unwrap();
+        symlink(file, proc_dir.join("fd/4")).unwrap();
+        fs::write(proc_dir.join("comm"), "firefox").unwrap();
+        fs::write(proc_dir.join("status"), "Uid: 1000 1000\n").unwrap();
+        let log = event(7, exe, file).to_string();
+        env.write_file(Path::new(TETRAGON_EVENTS_LOG), &log, 0o600)
+            .unwrap();
+        collect_edr_alerts_with_env(10, &env).len()
+    };
+    // What is open now, and what the sensor has seen.
+    assert_eq!(alerts(firefox, own), 0);
+    assert_eq!(alerts(firefox, other), 2);
+    assert_eq!(alerts("/tmp/firefox", own), 2);
+    fs::remove_file(env.resolve_path(Path::new(firefox))).unwrap();
+    assert_eq!(alerts(firefox, own), 2);
+    fs::remove_dir_all(env.root()).unwrap();
+}
+
 #[test]
 fn live_view_does_not_replay_previous_boot_when_browser_noise_disappears() {
     let env = setup("boot");

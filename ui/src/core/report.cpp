@@ -146,6 +146,13 @@ Area sensorsFrom(const QJsonObject &json)
     } else {
         add(Severity::Warning, i18nc("@label sensor", "Monitor stopped"), i18nc("@info", "Start the monitor to receive alerts in the background."), u"start-monitor"_s, i18nc("@action:button", "Start"));
     }
+    if (const QString error = json["config_error"_L1].toString(); !error.isEmpty()) {
+        add(Severity::Warning,
+            i18nc("@label sensor", "Your detection settings are not being used"),
+            i18nc("@info %1 is where the error is", "Its file has an error, and all the detections are on. %1", error),
+            u"restore-detections"_s,
+            i18nc("@action:button", "Reset"));
+    }
     if (json["enabled_rules"_L1].toInt() == 0) { // all of them come on: somebody has turned them off
         add(Severity::None, i18nc("@label sensor", "Detections off"), i18nc("@info", "Select the activity that you want to watch."));
     }
@@ -168,7 +175,7 @@ Area sensorsFrom(const QJsonObject &json)
     } else if (policy) {
         add(Severity::Warning, i18nc("@label sensor", "Process monitoring stopped"), i18nc("@info", "Start the sensor to receive events again."), u"start-sensor"_s, i18nc("@action:button", "Start"));
     } else {
-        add(Severity::None, i18nc("@label sensor", "Process monitoring (Tetragon)"), i18nc("@info", "Not installed (optional)"));
+        add(Severity::None, i18nc("@label sensor", "Process monitoring (Tetragon)"), i18nc("@info", "Not installed (optional). Without it, a program that opens a file for a moment is not seen."));
     }
 
     const QString audit = i18nc("@label sensor", "Kernel audit (auditd)");

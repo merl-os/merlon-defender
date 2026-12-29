@@ -135,6 +135,12 @@ pub fn edr_alerts_as_activity(limit: usize) -> Vec<ActivityEvent> {
         .collect()
 }
 
+pub(super) fn tetragon_active(env: &dyn SystemEnv) -> bool {
+    ["aegis-tetragon.service", "tetragon.service"]
+        .iter()
+        .any(|unit| env.service_is_active(unit, false))
+}
+
 /// Inspects full EDR subsystem posture (kernel LSMs, auditd, Tetragon, live heuristics).
 pub fn inspect_edr_status() -> EdrStatus {
     inspect_edr_status_with_env(&RealEnv)
@@ -148,8 +154,7 @@ pub fn inspect_edr_status_with_env(env: &dyn SystemEnv) -> EdrStatus {
         .ok();
     let auditd_rules_installed = presence == Some(true);
     let auditd_rules_verifiable = presence.is_some();
-    let tetragon_active = env.service_is_active("aegis-tetragon.service", false)
-        || env.service_is_active("tetragon.service", false);
+    let tetragon_active = tetragon_active(env);
     let tetragon_policy_raw = env
         .read_file(Path::new(TETRAGON_POLICY_PATH))
         .unwrap_or_default();
@@ -193,6 +198,7 @@ pub fn inspect_edr_status_with_env(env: &dyn SystemEnv) -> EdrStatus {
         landlock_available,
         lsm_boot,
         config,
+        config_error: super::config_error(env),
         recent_alerts,
     }
 }

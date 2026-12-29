@@ -9,7 +9,10 @@ use crate::{
     trf,
 };
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, path::Path};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 
 pub const POLICY: &str = "/etc/aegis/tetragon/aegis-browser-shield.yaml";
 pub const NAME: &str = "aegis-browser-shield";
@@ -18,6 +21,8 @@ pub struct Browser {
     pub label: &'static str,
     pub dirs: &'static [&'static str],
     pub example: &'static str,
+    /// Where the distributions and its developer install it, when it is not a Flatpak.
+    pub installed: &'static [&'static str],
 }
 pub const BROWSERS: &[Browser] = &[
     Browser {
@@ -29,30 +34,46 @@ pub const BROWSERS: &[Browser] = &[
             ".var/app/org.mozilla.firefox",
         ],
         example: "/app/lib/firefox/firefox-bin",
+        installed: &[
+            "/usr/lib64/firefox/firefox",
+            "/usr/lib/firefox/firefox",
+            "/usr/lib/firefox-esr/firefox-esr",
+        ],
     },
     Browser {
         id: "chromium",
         label: "Chromium",
         dirs: &[".config/chromium", ".var/app/org.chromium.Chromium"],
         example: "/app/chromium/chrome",
+        installed: &[
+            "/usr/lib64/chromium-browser/chromium-browser",
+            "/usr/lib/chromium/chromium",
+        ],
     },
     Browser {
         id: "chrome",
         label: "Google Chrome",
         dirs: &[".config/google-chrome", ".var/app/com.google.Chrome"],
         example: "/opt/google/chrome/chrome",
+        installed: &["/opt/google/chrome/chrome"],
     },
     Browser {
         id: "brave",
         label: "Brave",
         dirs: &[".config/BraveSoftware", ".var/app/com.brave.Browser"],
         example: "/opt/brave.com/brave/brave",
+        installed: &["/opt/brave.com/brave/brave", "/opt/brave-bin/brave"],
     },
     Browser {
         id: "librewolf",
         label: "LibreWolf",
         dirs: &[".librewolf", ".var/app/io.gitlab.librewolf-community"],
         example: "/usr/lib/librewolf/librewolf",
+        installed: &[
+            "/usr/share/librewolf/librewolf",
+            "/usr/lib64/librewolf/librewolf",
+            "/usr/lib/librewolf/librewolf",
+        ],
     },
 ];
 
@@ -84,7 +105,7 @@ pub struct Shield {
 /// routine reader, and only under the profile roots assigned to that browser.
 pub(super) struct ProfileOwners {
     uid: u32,
-    roots: Vec<(&'static str, std::path::PathBuf)>,
+    roots: Vec<(String, PathBuf)>,
 }
 
 impl ProfileOwners {
@@ -99,8 +120,24 @@ impl ProfileOwners {
                     .is_some_and(|paths| paths.iter().any(|p| p == browser.example))
                 {
                     for dir in browser.dirs {
-                        roots.push((browser.example, home.join(dir)));
+                        roots.push((browser.example.to_owned(), home.join(dir)));
                     }
+                }
+            }
+        }
+        // With its own profile there is nothing to set up: it is known by where it is installed.
+        for browser in BROWSERS {
+            for path in browser.installed.iter().map(Path::new) {
+                if !env.is_protected(path) {
+                    continue;
+                }
+                let real = env.resolve_path(path).canonicalize().ok();
+                let real = real.filter(|_| env.root() == Path::new("/"));
+                for path in std::iter::once(path.to_owned()).chain(real) {
+                    let dirs = browser.dirs.iter().filter(|dir| !dir.starts_with(".var/"));
+                    roots.extend(
+                        dirs.map(|dir| (path.to_string_lossy().into_owned(), home.join(dir))),
+                    );
                 }
             }
         }
@@ -119,7 +156,7 @@ impl ProfileOwners {
             && self
                 .roots
                 .iter()
-                .any(|(binary, root)| exe == *binary && path.starts_with(root))
+                .any(|(binary, root)| exe == binary && path.starts_with(root))
     }
 }
 

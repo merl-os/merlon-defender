@@ -1,6 +1,7 @@
 //! Run the installed CLI against real processes and a private, disposable home.
 //! Only the user's detection settings are copied into that home.
 use super::{EdrAlert, EdrConfig, EdrSource, load_edr_config};
+use crate::env::RealEnv;
 use crate::model::ActionOutcome;
 use crate::{
     l10n::{mark, tr},
@@ -31,14 +32,14 @@ pub struct Check {
 pub const CHECKS: [Check; 7] = [
     Check {
         title: mark("Data of another application"),
-        description: mark("A program opens a private file of another application."),
+        description: mark("A program keeps a private file of another application open."),
         rule: "AEGIS-EDR-001",
         scenario: Scenario::File(".var/app/io.aegis.Test/data.txt"),
         passed: mark("Security identified which program opened the file."),
     },
     Check {
         title: mark("Password wallet"),
-        description: mark("An outside program opens a made-up wallet."),
+        description: mark("An outside program keeps a made-up wallet open."),
         rule: "AEGIS-EDR-002",
         scenario: Scenario::File(".local/share/aegis/keyrings/v1/test.keyring"),
         passed: mark("Security warned of the access to the test wallet."),
@@ -59,7 +60,7 @@ pub const CHECKS: [Check; 7] = [
     },
     Check {
         title: mark("SSH data"),
-        description: mark("A program opens a made-up key to access servers."),
+        description: mark("A program keeps a made-up key to access servers open."),
         rule: "AEGIS-EDR-006",
         scenario: Scenario::File(".ssh/test_key"),
         passed: mark("Security identified the access to the test key."),
@@ -328,12 +329,19 @@ impl Drop for Session {
     }
 }
 
+/// What passing the tests does not prove.
+const LIMIT: &str = mark(
+    "They keep the files open. Without process monitoring, Security looks once a minute, and does not see a program that reads a file and closes it at once.",
+);
+
 pub fn run(update: impl FnMut(usize, Progress)) -> ActionOutcome {
-    run_checks(Session::new(), update)
+    let tetragon = super::status::tetragon_active(&RealEnv);
+    run_checks(Session::new(), tetragon, update)
 }
 
 fn run_checks(
     mut session: Result<Session>,
+    tetragon: bool,
     mut update: impl FnMut(usize, Progress),
 ) -> ActionOutcome {
     let mut passed = 0;
@@ -360,7 +368,14 @@ fn run_checks(
         success: passed == CHECKS.len(),
         message: match session {
             Err(why) => why.into(),
-            Ok(_) if passed == CHECKS.len() => trf!("The {n} tests passed.", n = passed),
+            Ok(_) if passed == CHECKS.len() => {
+                let mut message = trf!("The {n} tests passed.", n = passed);
+                if !tetragon {
+                    message.push(' ');
+                    message.push_str(tr(LIMIT));
+                }
+                message
+            }
             Ok(_) => trf!(
                 "Passed {passed} · Failed {failed} · Skipped {skipped}",
                 passed,
@@ -408,7 +423,7 @@ mod tests {
         let session = Session::prepare("/usr/bin/false".into(), config).unwrap();
         let home = session.home.path().to_owned();
         let mut results = Vec::new();
-        let outcome = run_checks(Ok(session), |_, state| {
+        let outcome = run_checks(Ok(session), true, |_, state| {
             if state != Progress::Running {
                 results.push(state);
             }
@@ -433,7 +448,7 @@ mod tests {
 
     #[test]
     fn missing_cli_has_an_actionable_summary_and_no_passes() {
-        let result = run_checks(Err("aegisctl is missing"), |_, status| {
+        let result = run_checks(Err("aegisctl is missing"), true, |_, status| {
             assert!(matches!(status, Progress::Skipped(_)));
         });
         assert!(!result.success);

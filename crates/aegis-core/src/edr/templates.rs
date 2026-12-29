@@ -1,7 +1,5 @@
 use super::policy::{
-    LOW_SENSITIVITY_SSH_SUFFIXES, TETRAGON_AWS_ALLOWED_BINARIES,
-    TETRAGON_KEYRING_ALLOWED_REL_BINARIES, TETRAGON_KEYRING_ALLOWED_SYS_BINARIES,
-    TETRAGON_SSH_ALLOWED_BINARIES,
+    LOW_SENSITIVITY_SSH_SUFFIXES, TETRAGON_AWS_ALLOWED_BINARIES, TETRAGON_SSH_ALLOWED_BINARIES,
 };
 use std::path::Path;
 
@@ -21,6 +19,9 @@ pub fn render_auditd_rules(home: &Path, uid: u32) -> String {
             "-a always,exit -F arch=b64 -F dir={h}/{dir} -F perm=r -F euid=0 -k aegis-edr-browser\n"
         ));
     }
+    let startup: String = super::startup_files::places()
+        .map(|path| format!("-w {h}/{path} -p wa -k aegis-edr-persist\n"))
+        .collect();
     format!(
         r#"# Managed by Aegis EDR — Kernel Audit Rules (Layer 1, lightweight)
 # Install with: `aegisctl edr install-auditd`
@@ -44,13 +45,7 @@ pub fn render_auditd_rules(home: &Path, uid: u32) -> String {
 -w {h}/.npmrc -p rwa -k aegis-edr-creds
 
 # 4. Monitor User Persistence & Shell Dotfile Tampering
--w {h}/.bashrc -p wa -k aegis-edr-persist
--w {h}/.bash_profile -p wa -k aegis-edr-persist
--w {h}/.zshrc -p wa -k aegis-edr-persist
--w {h}/.profile -p wa -k aegis-edr-persist
--w {h}/.config/autostart -p wa -k aegis-edr-persist
--w {h}/.config/systemd/user -p wa -k aegis-edr-persist
--w {h}/.local/bin -p wa -k aegis-edr-persist
+{startup}-w {h}/.local/bin -p wa -k aegis-edr-persist
 
 # 5. Monitor critical Aegis/security configuration tampering
 -w /etc/opensnitchd/default-config.json -p wa -k aegis-edr-tamper
@@ -82,13 +77,15 @@ pub(super) const BROWSER_FILES: &[&str] = &[
 ];
 
 /// Renders Cilium Tetragon `TracingPolicy` YAML (Layer 2 — CrowdStrike-grade eBPF kernel sensor).
-/// Covers oo7 Master Wallet, SSH/AWS credentials, and `sys_ptrace`.
-pub fn render_tetragon_policy(home: &Path, enforce_sigkill: bool) -> String {
-    render_with_browser_block(home, enforce_sigkill, None)
+/// Covers oo7 Master Wallet, SSH/AWS credentials, and `sys_ptrace`. `own` are the programs of
+/// Security (`policy::own_programs`).
+pub fn render_tetragon_policy(home: &Path, own: &[String], enforce_sigkill: bool) -> String {
+    render_with_browser_block(home, own, enforce_sigkill, None)
 }
 
 pub(super) fn render_with_browser_block(
     home: &Path,
+    own: &[String],
     enforce_sigkill: bool,
     block: Option<&str>,
 ) -> String {
@@ -129,14 +126,9 @@ pub(super) fn render_with_browser_block(
     } else {
         "      # Detect-only mode (re-run with --enforce to enable kernel-level blocking)\n"
     };
-    let keyring_bins = TETRAGON_KEYRING_ALLOWED_REL_BINARIES
+    let keyring_bins = own
         .iter()
-        .map(|rel| format!("                - \"{h}/{rel}\""))
-        .chain(
-            TETRAGON_KEYRING_ALLOWED_SYS_BINARIES
-                .iter()
-                .map(|bin| format!("                - \"{bin}\"")),
-        )
+        .map(|bin| format!("                - \"{bin}\""))
         .collect::<Vec<_>>()
         .join("\n");
     let ssh_excluded_suffixes = LOW_SENSITIVITY_SSH_SUFFIXES

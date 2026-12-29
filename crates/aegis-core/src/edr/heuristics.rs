@@ -121,18 +121,19 @@ pub fn evaluate_shell_dotfile(path: &str, content: &str) -> Vec<EdrAlert> {
     alerts
 }
 
-/// Evaluates user autostart `.desktop` files and `systemd/user/*.service` units for
+/// Evaluates user autostart `.desktop` files, `systemd` user units and what changes them for
 /// suspicious payload launch patterns (`AEGIS-EDR-005`).
 pub fn evaluate_persistence_unit(path: &str, content: &str) -> Option<EdrAlert> {
     let now = Local::now().format("%H:%M:%S").to_string();
     for raw_line in content.lines() {
         let line = raw_line.trim();
-        let exec_val = line
-            .strip_prefix("Exec=")
-            .or_else(|| line.strip_prefix("ExecStart="));
-        let Some(cmd) = exec_val else {
+        // Also `ExecStartPre=`, `ExecStop=`… and with spaces around the sign.
+        let Some((key, cmd)) = line.split_once('=') else {
             continue;
         };
+        if !key.trim_end().starts_with("Exec") {
+            continue;
+        }
         let lower = cmd.to_lowercase();
         let suspicious = lower.contains("/dev/shm/")
             || lower.contains("/tmp/")
@@ -148,8 +149,15 @@ pub fn evaluate_persistence_unit(path: &str, content: &str) -> Option<EdrAlert> 
                 .file_name()
                 .and_then(|s| s.to_str())
                 .unwrap_or(path);
+            // Those that change a service are all called the same.
+            let folder = Path::new(path).parent().and_then(Path::file_name);
+            let service = folder.filter(|name| name.as_encoded_bytes().ends_with(b".d"));
+            let id = match service {
+                Some(service) => format!("edr-persist-{}/{fname}", service.display()),
+                None => format!("edr-persist-{fname}"),
+            };
             return Some(EdrAlert {
-                id: format!("edr-persist-{fname}"),
+                id,
                 timestamp: now,
                 severity: Severity::Critical,
                 source: EdrSource::LiveHeuristic,

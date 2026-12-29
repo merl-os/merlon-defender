@@ -290,6 +290,7 @@ pub(super) fn edr(engine: &AegisEngine, action: EdrCommands) -> ExitCode {
             block_browser_reader,
         } => {
             match browser_policy(
+                &RealEnv,
                 &RealEnv.home_dir(),
                 enforce,
                 block_browser_reader.as_deref(),

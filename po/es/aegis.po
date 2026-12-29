@@ -939,14 +939,14 @@ msgstr "Consulta los detalles del evento."
 msgid "Data of another application"
 msgstr "Datos de otra aplicación"
 
-msgid "A program opens a private file of another application."
-msgstr "Un programa abre un archivo privado de otra aplicación."
+msgid "A program keeps a private file of another application open."
+msgstr "Un programa mantiene abierto un archivo privado de otra aplicación."
 
 msgid "Security identified which program opened the file."
 msgstr "Seguridad identificó qué programa abrió el archivo ajeno."
 
-msgid "An outside program opens a made-up wallet."
-msgstr "Un programa ajeno abre una cartera ficticia."
+msgid "An outside program keeps a made-up wallet open."
+msgstr "Un programa ajeno mantiene abierta una cartera ficticia."
 
 msgid "Security warned of the access to the test wallet."
 msgstr "Seguridad avisó del acceso a la cartera de prueba."
@@ -966,8 +966,8 @@ msgstr "Se crea una entrada de inicio sospechosa sin ejecutarla."
 msgid "Security pointed out the startup entry that we created."
 msgstr "Seguridad señaló la entrada de inicio que creamos."
 
-msgid "A program opens a made-up key to access servers."
-msgstr "Un programa abre una clave ficticia para acceder a servidores."
+msgid "A program keeps a made-up key to access servers open."
+msgstr "Un programa mantiene abierta una clave ficticia para acceder a servidores."
 
 msgid "Security identified the access to the test key."
 msgstr "Seguridad identificó el acceso a la clave de prueba."
@@ -1076,6 +1076,9 @@ msgstr "La prueba no pudo iniciarse."
 
 msgid "The {n} tests passed."
 msgstr "Se superaron las {n} pruebas."
+
+msgid "They keep the files open. Without process monitoring, Security looks once a minute, and does not see a program that reads a file and closes it at once."
+msgstr "En ellas los archivos se quedan abiertos. Sin la vigilancia de procesos, Seguridad mira una vez por minuto y no ve un programa que lee un archivo y lo cierra enseguida."
 
 msgid "Restricts ptrace to root only (prevents stealing the memory of browsers/wallets)"
 msgstr "Restringe ptrace solo a root (evita robo de memoria de navegadores/wallets)"
@@ -3499,3 +3502,12 @@ msgstr "Elige la carpeta de tus proyectos, no toda tu carpeta personal."
 
 msgid "Any program can write in that folder. Choose another one."
 msgstr "Cualquier programa puede escribir en esa carpeta. Elige otra."
+
+msgid "Line {line}: {error}"
+msgstr "Línea {line}: {error}"
+
+msgid "Nothing was changed, because {path} has an error. {error}"
+msgstr "No se ha cambiado nada, porque {path} tiene un error. {error}"
+
+msgid "All the detections are on again. Your previous settings are in {path}."
+msgstr "Todas las detecciones están activadas de nuevo. Tu configuración anterior está en {path}."

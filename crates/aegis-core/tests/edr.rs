@@ -1,5 +1,5 @@
 use aegis_core::edr::{
-    EdrConfig, EdrSource, add_ignored_process_with_env, analyze_dns_exfiltration,
+    EdrConfig, EdrSource, Process, add_ignored_process_with_env, analyze_dns_exfiltration,
     evaluate_exec_path, evaluate_fd_access, evaluate_persistence_unit, evaluate_shell_dotfile,
     load_edr_config_with_env, parse_tetragon_events, remove_ignored_process_with_env,
     render_auditd_rules, render_tetragon_policy, render_tetragon_quadlet, save_edr_config_with_env,
@@ -7,16 +7,35 @@ use aegis_core::edr::{
 use aegis_core::env::ChrootFsEnv;
 use std::path::Path;
 
+fn process<'a>(
+    pid: u32,
+    comm: &'a str,
+    exe: &'a str,
+    flatpak: Option<&'a str>,
+    program: Option<&'a str>,
+) -> Process<'a> {
+    Process {
+        pid,
+        comm,
+        exe,
+        flatpak,
+        program,
+    }
+}
+
 #[test]
 fn cross_vault_and_wallet_heuristics_detect_rogue_processes_without_false_positives() {
     let home = "/var/home/user";
 
     // 1. Legitimate Firefox process inside its own Flatpak cgroup -> NO alert
     let legit_ff = evaluate_fd_access(
-        4001,
-        "firefox-bin",
-        "/app/lib/firefox/firefox-bin",
-        "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-flatpak-org.mozilla.firefox-12345.scope",
+        &process(
+            4001,
+            "firefox-bin",
+            "/app/lib/firefox/firefox-bin",
+            Some("org.mozilla.firefox"),
+            None,
+        ),
         "/var/home/user/.var/app/org.mozilla.firefox/.mozilla/firefox/cookies.sqlite",
         home,
     );
@@ -24,10 +43,13 @@ fn cross_vault_and_wallet_heuristics_detect_rogue_processes_without_false_positi
 
     // 2. Trusted gocryptfs helper touching Firefox vault -> NO alert
     let legit_gocryptfs = evaluate_fd_access(
-        4002,
-        "gocryptfs",
-        "/usr/bin/gocryptfs",
-        "0::/user.slice/user-1000.slice/user@1000.service/background.slice",
+        &process(
+            4002,
+            "gocryptfs",
+            "/usr/bin/gocryptfs",
+            None,
+            Some("gocryptfs"),
+        ),
         "/var/home/user/.var/app/org.mozilla.firefox/data",
         home,
     );
@@ -35,10 +57,13 @@ fn cross_vault_and_wallet_heuristics_detect_rogue_processes_without_false_positi
 
     // 3. Rogue Flatpak opening Firefox cookies -> CRITICAL AEGIS-EDR-001
     let rogue_fp = evaluate_fd_access(
-        5001,
-        "python3",
-        "/usr/bin/python3",
-        "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-flatpak-io.aegis.RedTeamProbe-999.scope",
+        &process(
+            5001,
+            "python3",
+            "/usr/bin/python3",
+            Some("io.aegis.RedTeamProbe"),
+            Some("python3"),
+        ),
         "/var/home/user/.var/app/org.mozilla.firefox/.mozilla/firefox/cookies.sqlite",
         home,
     )
@@ -49,10 +74,7 @@ fn cross_vault_and_wallet_heuristics_detect_rogue_processes_without_false_positi
 
     // 4. Rogue native host script opening Canary vault -> CRITICAL AEGIS-EDR-001
     let rogue_host = evaluate_fd_access(
-        5002,
-        "curl",
-        "/usr/bin/curl",
-        "0::/user.slice/user-1000.slice/user@1000.service/session-2.scope",
+        &process(5002, "curl", "/usr/bin/curl", None, Some("curl")),
         "/var/home/user/.var/app/io.aegis.VaultCanary/canary-secret.txt",
         home,
     )
@@ -62,10 +84,7 @@ fn cross_vault_and_wallet_heuristics_detect_rogue_processes_without_false_positi
 
     // 5. Unauthorized process reading oo7 Master Wallet -> CRITICAL AEGIS-EDR-002
     let wallet_theft = evaluate_fd_access(
-        5003,
-        "python3",
-        "/usr/bin/python3",
-        "0::/user.slice/user-1000.slice/user@1000.service/session-2.scope",
+        &process(5003, "python3", "/usr/bin/python3", None, Some("python3")),
         "/var/home/user/.local/share/aegis/keyrings/v1/aegis-vaults.keyring",
         home,
     )
@@ -74,10 +93,13 @@ fn cross_vault_and_wallet_heuristics_detect_rogue_processes_without_false_positi
 
     // 6. Trusted aegisctl reading oo7 Master Wallet -> NO alert
     let legit_aegis = evaluate_fd_access(
-        5004,
-        "aegisctl",
-        "/var/home/user/.local/bin/aegisctl",
-        "0::/user.slice/user-1000.slice/user@1000.service/session-2.scope",
+        &process(
+            5004,
+            "aegisctl",
+            "/var/home/user/.local/bin/aegisctl",
+            None,
+            Some("aegisctl"),
+        ),
         "/var/home/user/.local/share/aegis/keyrings/v1/aegis-vaults.keyring",
         home,
     );
@@ -90,10 +112,13 @@ fn supply_chain_credential_theft_shell_hijack_persistence_and_dns_exfil_rules_wo
 
     // AEGIS-EDR-006: build-script-build or python3 reading ~/.ssh/id_ed25519 or ~/.aws/credentials
     let ssh_steal = evaluate_fd_access(
-        6001,
-        "build-script-bu",
-        "/tmp/target/build-script-build",
-        "0::/user.slice/session-1.scope",
+        &process(
+            6001,
+            "build-script-bu",
+            "/tmp/target/build-script-build",
+            None,
+            None,
+        ),
         "/var/home/user/.ssh/id_ed25519",
         home,
     )
@@ -101,10 +126,7 @@ fn supply_chain_credential_theft_shell_hijack_persistence_and_dns_exfil_rules_wo
     assert_eq!(ssh_steal.rule_id, "AEGIS-EDR-006");
 
     let aws_steal = evaluate_fd_access(
-        6002,
-        "python3",
-        "/usr/bin/python3",
-        "0::/user.slice/session-1.scope",
+        &process(6002, "python3", "/usr/bin/python3", None, Some("python3")),
         "/var/home/user/.aws/credentials",
         home,
     )
@@ -114,23 +136,17 @@ fn supply_chain_credential_theft_shell_hijack_persistence_and_dns_exfil_rules_wo
     // Legitimate ssh/git reading SSH key or reading .pub -> NO alert
     assert!(
         evaluate_fd_access(
-            6003,
-            "ssh",
-            "/usr/bin/ssh",
-            "0::/user.slice/session-1.scope",
+            &process(6003, "ssh", "/usr/bin/ssh", None, Some("ssh")),
             "/var/home/user/.ssh/id_ed25519",
-            home,
+            home
         )
         .is_none()
     );
     assert!(
         evaluate_fd_access(
-            6004,
-            "python3",
-            "/usr/bin/python3",
-            "0::/user.slice/session-1.scope",
+            &process(6004, "python3", "/usr/bin/python3", None, Some("python3")),
             "/var/home/user/.ssh/id_ed25519.pub",
-            home,
+            home
         )
         .is_none()
     );
@@ -206,7 +222,8 @@ fn fileless_execution_and_tetragon_parser_and_renderers_work() {
     assert!(audit.contains("-w /var/home/user/.bashrc -p wa -k aegis-edr-persist"));
     assert!(audit.contains("-S ptrace"));
 
-    let detect_tp = render_tetragon_policy(Path::new("/var/home/user"), false);
+    let own = ["/usr/bin/aegisctl", "/usr/local/bin/aegisctl"].map(String::from);
+    let detect_tp = render_tetragon_policy(Path::new("/var/home/user"), &own, false);
     assert!(detect_tp.contains("kind: TracingPolicy"));
     assert!(detect_tp.contains("/.ssh/"));
     assert!(detect_tp.contains(r#"operator: "NotPostfix""#));
@@ -239,7 +256,7 @@ fn fileless_execution_and_tetragon_parser_and_renderers_work() {
     assert_eq!(ssh_parsed[1].pid, Some(1004));
     assert!(ssh_parsed[1].target_path.ends_with("/.ssh/id_ed25519"));
 
-    let enforce_tp = render_tetragon_policy(Path::new("/var/home/user"), true);
+    let enforce_tp = render_tetragon_policy(Path::new("/var/home/user"), &own, true);
     assert!(enforce_tp.contains("action: Sigkill"));
 
     let quadlet = render_tetragon_quadlet();

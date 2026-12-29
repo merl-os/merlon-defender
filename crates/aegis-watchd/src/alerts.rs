@@ -3,11 +3,15 @@ mod seen;
 use crate::notifications::{notify_full, record_silent};
 use crate::state::WatchState;
 use aegis_core::edr;
+use aegis_core::env::SystemEnv;
 use aegis_core::icons;
 use aegis_core::{l10n::tr, trf};
 use seen::{LIVE_WINDOW, prioritize, take_new};
+use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::Read;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 /// 7. Real-time EDR suspicious activity alerts (cross-vault snooping, unauthorized oo7 wallet access,
@@ -121,20 +125,48 @@ fn blocks(alerts: &[edr::EdrAlert]) -> Vec<String> {
     blocks
 }
 
-/// 8. Lightweight File Integrity Monitoring (FIM) for user persistence locations:
-///    shell dotfiles, `~/.config/autostart/`, `~/.config/systemd/user/`, and `~/.local/bin/`.
-fn file_fingerprint(path: &std::path::Path) -> Option<String> {
+/// 8. Lightweight File Integrity Monitoring (FIM) for user persistence locations: what starts by
+///    itself (`edr::startup_files`) and `~/.local/bin/`.
+///
+/// What a file says of itself, and its content. The time is that of the last change of any kind,
+/// which a program cannot choose, and the content is only read if something of it is different.
+fn file_fingerprint(path: &Path, before: Option<&String>) -> Option<String> {
     let meta = fs::metadata(path).ok()?;
     if !meta.is_file() {
         return None;
     }
-    let mtime = meta
-        .modified()
-        .ok()
-        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    Some(format!("{}:{mtime}", meta.len()))
+    let stamp = format!(
+        "{}:{}:{}.{}",
+        meta.len(),
+        meta.ino(),
+        meta.ctime(),
+        meta.ctime_nsec()
+    );
+    if let Some(before) = before
+        && before.split_once(' ').is_some_and(|(old, _)| old == stamp)
+    {
+        return Some(before.clone());
+    }
+    let mut file = fs::File::open(path).ok()?;
+    let mut digest = Sha256::new();
+    let mut buffer = vec![0; 65536];
+    loop {
+        match file.read(&mut buffer).ok()? {
+            0 => break,
+            size => digest.update(&buffer[..size]),
+        }
+    }
+    let content: String = digest
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    Some(format!("{stamp} {content}"))
+}
+
+fn same_content(one: &str, other: &str) -> bool {
+    let content = |print: &str| print.split_once(' ').map(|(_, content)| content.to_owned());
+    one == other || (content(one).is_some() && content(one) == content(other))
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -156,7 +188,7 @@ fn changes(
     let mut changes = Changes::default();
     for (path, fingerprint) in now {
         let previous = before.get(path);
-        if previous == Some(fingerprint) {
+        if previous.is_some_and(|previous| same_content(previous, fingerprint)) {
             continue;
         }
         let file = Path::new(path);
@@ -184,31 +216,24 @@ fn names<'a>(paths: impl IntoIterator<Item = &'a String>) -> String {
 }
 
 pub(super) fn check_persistence_fim(state: &mut WatchState, interactive: bool) {
-    let home = PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/tmp".into()));
+    let env = &aegis_core::env::RealEnv;
+    let programs = env.home_dir().join(".local/bin");
+    let mut files = edr::startup_files::shell_files(env);
+    files.extend(edr::startup_files::unit_files(env));
+    files.extend(env.list_dir(&programs).unwrap_or_default());
     let mut current: BTreeMap<String, String> = BTreeMap::new();
-
-    for dotfile in [".bashrc", ".bash_profile", ".zshrc", ".profile"] {
-        let p = home.join(dotfile);
-        if let Some(fp) = file_fingerprint(&p) {
-            current.insert(p.to_string_lossy().to_string(), fp);
+    for path in files {
+        let key = path.to_string_lossy().to_string();
+        if let Some(print) = file_fingerprint(&path, state.persistence_fingerprints.get(&key)) {
+            current.insert(key, print);
         }
     }
 
-    for dir_rel in [".config/autostart", ".config/systemd/user", ".local/bin"] {
-        let dir = home.join(dir_rel);
-        if let Ok(entries) = fs::read_dir(&dir) {
-            for entry in entries.flatten() {
-                let p = entry.path();
-                if let Some(fp) = file_fingerprint(&p) {
-                    current.insert(p.to_string_lossy().to_string(), fp);
-                }
-            }
-        }
-    }
-
-    if state.persistence_fingerprints.is_empty() {
-        // First run: silently capture clean baseline
+    // The first time, or the first one of a version that looks at more, there is nothing to compare.
+    let version = edr::startup_files::VERSION;
+    if state.persistence_fingerprints.is_empty() || state.persistence_version != version {
         state.persistence_fingerprints = current;
+        state.persistence_version = version;
         return;
     }
 
@@ -216,7 +241,7 @@ pub(super) fn check_persistence_fim(state: &mut WatchState, interactive: bool) {
     let changes = changes(
         &state.persistence_fingerprints,
         &current,
-        &home.join(".local/bin"),
+        &programs,
         |path| edr::built_in_project(&folders, path),
     );
     let Changes {
@@ -268,13 +293,15 @@ pub(super) fn protect_autostart(state: &mut WatchState) {
     let known: Vec<String> = state
         .persistence_fingerprints
         .iter()
-        .filter(|(path, fp)| file_fingerprint(std::path::Path::new(path)).as_ref() == Some(fp))
+        .filter(|(path, fp)| {
+            file_fingerprint(Path::new(path), Some(fp)).is_some_and(|now| same_content(&now, fp))
+        })
         .map(|(path, _)| path.clone())
         .collect();
     for path in aegis_core::vault_manager::protect_autostart() {
         let key = path.to_string_lossy().to_string();
         if known.contains(&key)
-            && let Some(fp) = file_fingerprint(&path)
+            && let Some(fp) = file_fingerprint(&path, None)
         {
             state.persistence_fingerprints.insert(key, fp);
         }
@@ -292,13 +319,45 @@ fn lost_log_access(previous: edr::EventLogStatus, current: edr::EventLogStatus) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn helper(pid: u32) -> edr::Process<'static> {
+        edr::Process {
+            pid,
+            comm: "helper",
+            exe: "/usr/bin/helper",
+            flatpak: None,
+            program: Some("helper"),
+        }
+    }
+
+    #[test]
+    fn a_change_is_seen_even_if_its_date_and_size_are_kept() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join(".bashrc");
+        let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000);
+        let write = |text: &str| {
+            fs::write(&path, text).unwrap();
+            let file = fs::File::options().write(true).open(&path).unwrap();
+            file.set_modified(old).unwrap();
+        };
+        write("alias a=b");
+        let before = file_fingerprint(&path, None).unwrap();
+        assert_eq!(file_fingerprint(&path, Some(&before)), Some(before.clone()));
+
+        // Touching it changes nothing.
+        write("alias a=b");
+        let touched = file_fingerprint(&path, Some(&before)).unwrap();
+        assert!(same_content(&before, &touched));
+
+        write("alias c=d");
+        let changed = file_fingerprint(&path, Some(&before)).unwrap();
+        assert!(!same_content(&before, &changed));
+        assert_eq!(file_fingerprint(folder.path(), None), None);
+    }
     #[test]
     fn vault_notice_names_both_sides_without_private_path() {
         let alert = edr::evaluate_fd_access(
-            123,
-            "helper",
-            "/usr/bin/helper",
-            "",
+            &helper(123),
             "/home/me/.var/app/org.example.App/private",
             "/home/me",
         )
@@ -310,8 +369,7 @@ mod tests {
     fn the_same_thing_seen_twice_is_told_once() {
         let alert = |pid, file: &str| {
             let path = format!("/home/me/.var/app/org.example.App/{file}");
-            edr::evaluate_fd_access(pid, "helper", "/usr/bin/helper", "", &path, "/home/me")
-                .unwrap()
+            edr::evaluate_fd_access(&helper(pid), &path, "/home/me").unwrap()
         };
         let mut again = alert(1, "a");
         again.id = "another".into();

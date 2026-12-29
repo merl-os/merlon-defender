@@ -20,8 +20,8 @@ written in Rust, and the interface in C++ with Qt and Kirigami, so that it follo
 - **Isolation.** `aegis-run` runs any program in a Landlock sandbox, also from the Dolphin menus.
 - **Encrypted vaults.** Each Flatpak app can keep its data in its own `gocryptfs` vault, which locks itself, with a
   [single master password](docs/DESKTOP_WALLET.md).
-- **Threat detection.** Live rules for credential theft, persistence and exfiltration, plus optional `auditd` and Tetragon (eBPF)
-  sensors, [boot integrity and a browser credential shield](docs/BOOT_AND_BROWSERS.md).
+- **Threat detection.** Rules for credential theft, persistence and exfiltration, looked at once a minute, plus optional `auditd` and
+  Tetragon (eBPF) sensors, which see everything in between, [boot integrity and a browser credential shield](docs/BOOT_AND_BROWSERS.md).
 - **Network.** Encrypted DNS with filtering, global VPN with exceptions per app, outbound firewall, and which domains each app uses.
 - **Hardening and privacy.** Kernel `sysctl` settings, random Wi-Fi MAC, clipboard clearing and Bluetooth on demand.
 

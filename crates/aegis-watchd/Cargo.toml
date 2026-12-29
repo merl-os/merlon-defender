@@ -12,6 +12,7 @@ chrono.workspace = true
 anyhow.workspace = true
 futures-lite.workspace = true
 zbus = { version = "6.9", default-features = false }
+sha2 = "0.11"
 # The firewall of the applications: the messages of OpenSnitch.
 flate2 = "1"
 loona-hpack = "0.4"

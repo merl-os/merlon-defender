@@ -59,7 +59,9 @@ Item {
                 : page.watching === 0 ? i18nc("@info", "The detection is off")
                 : page.problems.length > 0 ? i18nc("@info", "Protection with warnings") : i18nc("@info", "The protection is on")
             detail: !sensors.loaded ? ""
-                : page.state.tetragon_active && page.state.tetragon_policy_installed && page.state.tetragon_enforce_sigkill
+                : !page.state.tetragon_active || !page.state.tetragon_policy_installed
+                ? i18nc("@info", "Security looks once a minute at what the programs have open")
+                : page.state.tetragon_enforce_sigkill
                 ? i18nc("@info", "Security warns you, and blocks the most dangerous accesses") : i18nc("@info", "Security warns you when it sees something suspicious")
 
             QQC2.Button {

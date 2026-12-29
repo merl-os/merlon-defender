@@ -124,7 +124,7 @@ fn metadata_must_identify_a_single_instance() {
 
 #[test]
 fn private_steam_helpers_only_own_their_confirmed_vault() {
-    use super::access::evaluate_access;
+    use super::access::{Process, evaluate_fd_access};
     use crate::env::ChrootFsEnv;
     use std::fs;
     let root = std::env::temp_dir().join(format!("aegis-instance-{}", std::process::id()));
@@ -158,7 +158,14 @@ fn private_steam_helpers_only_own_their_confirmed_vault() {
     let owner = private_owner(&env, proc_dir).unwrap();
     for comm in ["xalia.exe", "explorer.exe"] {
         let check = |caller: Option<&str>, path: &str| {
-            evaluate_access(45, comm, "/app/wine", caller, path, "/home/user").map(|a| a.rule_id)
+            let process = Process {
+                pid: 45,
+                comm,
+                exe: "/app/wine",
+                flatpak: caller,
+                program: None,
+            };
+            evaluate_fd_access(&process, path, "/home/user").map(|a| a.rule_id)
         };
         let steam = "/home/user/.var/app/com.valvesoftware.Steam/data";
         assert_eq!(check(Some(&owner), steam), None);

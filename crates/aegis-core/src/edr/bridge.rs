@@ -5,7 +5,7 @@
 //! - Clients connect to `/run/aegis-edr/events.sock` (systemd socket-activated).
 //! - Every connection is verified in three independent layers before any log byte is read:
 //!   1. Kernel `SO_PEERCRED` UID matches `allowed_uid`.
-//!   2. Kernel `/proc/<pid>/exe` canonical path matches `allowed_exes`.
+//!   2. The file in kernel `/proc/<pid>/exe` is one of `allowed_exes`.
 //!   3. Client sends `AEGIS-EDR-V1 <64-hex-token>\n` matching the 256-bit pairing secret in constant time.
 use super::status::read_tail;
 use super::{EventLogStatus, TETRAGON_EVENTS_LOG};
@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd};
+use std::os::unix::fs::MetadataExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -137,22 +138,12 @@ pub fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     diff == 0
 }
 
-fn canonicalize_existing(path: &Path) -> PathBuf {
-    fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
-}
-
+/// By the file that it runs, not by its path: a program chooses the files that it sees, and with them
+/// what its own path says.
 fn peer_exe_allowed(pid: u32, allowed_exes: &[String]) -> bool {
-    let Ok(raw_exe) = fs::read_link(format!("/proc/{pid}/exe")) else {
-        return false;
-    };
-    let raw_str = raw_exe.to_string_lossy();
-    if raw_str.ends_with(" (deleted)") {
-        return false;
-    }
-    let peer_canon = canonicalize_existing(&raw_exe);
-    allowed_exes
-        .iter()
-        .any(|allowed| canonicalize_existing(Path::new(allowed)) == peer_canon)
+    let id = |path: &str| fs::metadata(path).ok().map(|meta| (meta.dev(), meta.ino()));
+    let running = id(&format!("/proc/{pid}/exe"));
+    running.is_some() && allowed_exes.iter().any(|allowed| id(allowed) == running)
 }
 
 pub fn handle_connection(mut stream: UnixStream, cfg: &BridgeConfig) -> io::Result<()> {
@@ -370,18 +361,6 @@ RestrictNamespaces=yes
 SystemCallArchitectures=native
 "#
     )
-}
-
-/// Builds the allowed executable paths for a given user home directory.
-pub fn default_allowed_exes(home: &Path) -> Vec<String> {
-    let h = home.to_string_lossy();
-    let mut paths = Vec::new();
-    for bin in ["aegis-watchd", "aegis-ui", "aegisctl"] {
-        paths.push(format!("/usr/bin/{bin}"));
-        paths.push(format!("/usr/local/bin/{bin}"));
-        paths.push(format!("{h}/.local/bin/{bin}"));
-    }
-    paths
 }
 
 #[cfg(test)]

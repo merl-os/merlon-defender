@@ -1,5 +1,5 @@
 use aegis_core::desktop_menus;
-use aegis_core::env::ChrootFsEnv;
+use aegis_core::env::{ChrootFsEnv, SystemEnv};
 use aegis_core::hardening;
 use aegis_core::landlock_sandbox::{
     SandboxPolicy, SandboxProfile, enforce_landlock_self, landlock_abi_version,
@@ -285,6 +285,16 @@ fn watch_guard_boot_grace_and_maintenance_lease_work() {
     watch_guard::begin_maintenance_window_with_env(10, "Short action", &env);
     let extended = watch_guard::active_maintenance_window_with_env(&env).unwrap();
     assert!(extended.until_unix >= active.until_unix);
+
+    // One that never ends is not believed
+    let endless = watch_guard::MaintenanceWindow {
+        until_unix: u64::MAX,
+        reason: "Forever".into(),
+    };
+    let path = watch_guard::maintenance_file_path_with_env(&env);
+    env.write_file(&path, &serde_json::to_string(&endless).unwrap(), 0o600)
+        .unwrap();
+    assert!(watch_guard::active_maintenance_window_with_env(&env).is_none());
 
     // 3. Suspend/resume detection via CLOCK_MONOTONIC vs CLOCK_BOOTTIME delta
     let mut detector = watch_guard::ResumeDetector::new();

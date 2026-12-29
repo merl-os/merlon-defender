@@ -1,9 +1,9 @@
 use super::bridge::{
     BRIDGE_CONFIG_PATH, BRIDGE_SERVICE_UNIT_PATH, BRIDGE_SOCKET_UNIT_PATH, BridgeConfig,
-    client_token_path, default_allowed_exes, generate_pairing_token, render_bridge_service,
-    render_bridge_socket,
+    client_token_path, generate_pairing_token, render_bridge_service, render_bridge_socket,
 };
 use super::config::{load_edr_config_with_env, save_edr_config_with_env};
+use super::policy::own_programs;
 use super::templates::{TETRAGON_IMAGE, render_auditd_rules, render_tetragon_quadlet};
 use super::{
     AUDITD_ENABLE_PATH, AUDITD_RULES_PATH, TETRAGON_EVENTS_LOG, TETRAGON_POLICY_PATH,
@@ -104,7 +104,7 @@ pub fn stage_with_browser_block(
     block: Option<&str>,
 ) -> ActionOutcome {
     let action_id = "edr-stage-tetragon".to_string();
-    if let Err(message) = browser_policy(&env.home_dir(), enforce_sigkill, block) {
+    if let Err(message) = browser_policy(env, &env.home_dir(), enforce_sigkill, block) {
         return ActionOutcome {
             action_id,
             success: false,
@@ -218,7 +218,12 @@ fn load_or_create_pairing_token(path: &Path) -> std::io::Result<String> {
     Ok(token)
 }
 
-pub fn browser_policy(home: &Path, enforce: bool, block: Option<&str>) -> Result<String, String> {
+pub fn browser_policy(
+    env: &dyn SystemEnv,
+    home: &Path,
+    enforce: bool,
+    block: Option<&str>,
+) -> Result<String, String> {
     if let Some(exe) = block
         && (!exe.starts_with('/')
             || exe.len() > 255
@@ -231,7 +236,10 @@ pub fn browser_policy(home: &Path, enforce: bool, block: Option<&str>) -> Result
         return Err(tr("Give the absolute path of an executable without spaces").into());
     }
     Ok(super::templates::render_with_browser_block(
-        home, enforce, block,
+        home,
+        &own_programs(env, home),
+        enforce,
+        block,
     ))
 }
 
@@ -347,10 +355,10 @@ pub(crate) fn tetragon(
         token.len() == 64 && token.bytes().all(|b| b.is_ascii_hexdigit()),
         tr("Invalid pairing secret")
     );
-    let policy = browser_policy(&caller.home, enforce, block).map_err(anyhow::Error::msg)?;
+    let policy = browser_policy(env, &caller.home, enforce, block).map_err(anyhow::Error::msg)?;
     let bridge_cfg = BridgeConfig {
         allowed_uid: caller.uid,
-        allowed_exes: default_allowed_exes(&caller.home),
+        allowed_exes: own_programs(env, &caller.home),
         token,
         log_path: TETRAGON_EVENTS_LOG.to_string(),
     };
