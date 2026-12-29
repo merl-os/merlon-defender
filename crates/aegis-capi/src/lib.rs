@@ -199,6 +199,8 @@ fn dispatch(method: &str, args: &Value) -> Answer {
         }
         "allow-process" => done(edr::add_ignored_process(text(args, "name")?)),
         "forbid-process" => done(edr::remove_ignored_process(text(args, "name")?)),
+        "add-project" => done(edr::add_project_folder(text(args, "folder")?)),
+        "remove-project" => done(edr::remove_project_folder(text(args, "folder")?)),
         "set-detection" => protection::set_option(args),
         "browsers" => protection::browsers(),
         "apply-shield" => protection::apply_shield(args),
@@ -263,6 +265,7 @@ mod tests {
             ("end-process", "{}"),
             ("end-process", r#"{"pid":4294967297}"#),
             ("allow-process", "{}"),
+            ("add-project", "{}"),
             ("dismiss", "{}"),
             ("set-detection", "{}"),
             ("inventory", "{}"),

@@ -68,6 +68,12 @@ pub(crate) enum EdrCommands {
         #[arg(long)]
         remove: bool,
     },
+    /// Give no alert when a program built in this folder is installed in ~/.local/bin
+    Project {
+        folder: std::path::PathBuf,
+        #[arg(long)]
+        remove: bool,
+    },
     /// Run the live 7-test Purple-Team EDR self-test suite
     SelfTest,
     /// Serve the authenticated root read-only Unix socket bridge for Tetragon events (systemd socket-activated)
@@ -77,9 +83,9 @@ pub(crate) enum EdrCommands {
 
 pub(super) fn edr(engine: &AegisEngine, action: EdrCommands) -> ExitCode {
     use aegis_core::edr::{
-        add_ignored_process, browser_policy, collect_edr_alerts, install_auditd_rules,
-        remove_ignored_process, render_auditd_rules, render_tetragon_quadlet, self_test,
-        stage_with_browser_block, uninstall_auditd_rules,
+        add_ignored_process, add_project_folder, browser_policy, collect_edr_alerts,
+        install_auditd_rules, remove_ignored_process, remove_project_folder, render_auditd_rules,
+        render_tetragon_quadlet, self_test, stage_with_browser_block, uninstall_auditd_rules,
     };
     use aegis_core::env::{RealEnv, SystemEnv};
     match action {
@@ -353,6 +359,23 @@ pub(super) fn edr(engine: &AegisEngine, action: EdrCommands) -> ExitCode {
                 remove_ignored_process(&process)
             } else {
                 add_ignored_process(&process)
+            };
+            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &out);
+            if out.success {
+                println!("\x1b[32m[OK]\x1b[0m {}", out.message);
+                ExitCode::SUCCESS
+            } else {
+                eprintln!("\x1b[31m[ERR]\x1b[0m {}", out.message);
+                ExitCode::from(1)
+            }
+        }
+        EdrCommands::Project { folder, remove } => {
+            let folder = std::path::absolute(&folder).unwrap_or(folder);
+            let folder = folder.to_string_lossy();
+            let out = if remove {
+                remove_project_folder(&folder)
+            } else {
+                add_project_folder(&folder)
             };
             aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &out);
             if out.success {
