@@ -42,6 +42,7 @@ pub fn dispatch(engine: &AegisEngine, method: &str, args: &Value) -> Option<Answ
         "control-firewall" => text(args, "verb")
             .and_then(|verb| done(opensnitch_config::control_opensnitch_service(verb, true))),
         "open-firewall" => done(opensnitch_config::launch_opensnitch_ui()),
+        "ask-in-security" => done(opensnitch_config::ask_in_security()),
         "set-firewall" => {
             with_changes(&engine.opensnitch_state().settings, args).and_then(|settings| {
                 done(opensnitch_config::apply_opensnitch_settings(

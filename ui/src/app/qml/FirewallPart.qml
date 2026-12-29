@@ -80,11 +80,19 @@ ScrollColumn {
         page: "opensnitch"
     }
     SettingRow {
-        visible: page.otherAsks
-        title: i18nc("@title", "OpenSnitch asks with its own window")
-        detail: i18nc("@info", "It is open. If you quit it, Security asks from then on")
+        visible: page.otherAsks || Boolean(page.state.window_at_login)
+        title: page.otherAsks ? i18nc("@title", "OpenSnitch asks with its own window") : i18nc("@title", "The window of OpenSnitch opens when you sign in")
+        detail: page.otherAsks ? i18nc("@info", "It is not needed: Security can ask, show the connections and manage the rules")
+            : i18nc("@info", "While it is open, it asks instead of Security")
 
         QQC2.Button {
+            enabled: page.ready
+            highlighted: true
+            text: i18nc("@action:button that closes the window of OpenSnitch for good", "Ask from Security")
+            onClicked: Security.act("ask-in-security")
+        }
+        QQC2.Button {
+            visible: page.otherAsks
             enabled: page.ready
             text: i18nc("@action:button", "Open its window")
             onClicked: Security.act("open-firewall")

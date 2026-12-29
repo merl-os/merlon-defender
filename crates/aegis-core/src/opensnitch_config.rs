@@ -5,6 +5,7 @@ mod inspect;
 mod log;
 mod rules;
 mod settings;
+mod window;
 
 pub use actions::{
     apply_opensnitch_settings, apply_opensnitch_settings_with_env, change_opensnitch_rule,
@@ -29,6 +30,7 @@ pub use settings::{
     OpenSnitchAction, OpenSnitchDuration, OpenSnitchFirewallBackend, OpenSnitchLogLevel,
     OpenSnitchSettings, ProcMonitorMethod,
 };
+pub use window::ask_in_security;
 
 pub const OPENSNITCH_CONFIG_PATH: &str = "/etc/opensnitchd/default-config.json";
 pub const OPENSNITCH_SYSTEM_FW_PATH: &str = "/etc/opensnitchd/system-fw.json";
@@ -61,6 +63,8 @@ pub struct OpenSnitchLiveState {
     pub asked_by: Option<Asker>,
     /// It will ask when the assistant of the first session ends.
     pub waits_for_setup: bool,
+    /// The window of OpenSnitch opens by itself and takes the place of Security.
+    pub window_at_login: bool,
     pub config_present: bool,
     /// The rules of the system let the VPN out, or there is none.
     pub warp_exclusion_ok: bool,

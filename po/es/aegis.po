@@ -3568,3 +3568,18 @@ msgstr "{program} no respondió en {seconds} segundos"
 
 msgid "Flatpak does not say what {app} can do"
 msgstr "Flatpak no dice qué puede hacer {app}"
+
+msgid "The monitor of Security is off, so nobody would ask. Turn it on first."
+msgstr "El monitor de Seguridad está apagado, así que nadie preguntaría. Actívalo antes."
+
+msgid "OpenSnitch is still open. Quit it from its icon in the system tray."
+msgstr "OpenSnitch sigue abierto. Sal de él desde su icono de la bandeja del sistema."
+
+msgid "OpenSnitch is closed and will not open by itself. Security starts asking when the firewall connects to it."
+msgstr "OpenSnitch está cerrado y no se abrirá solo. Seguridad empezará a preguntar cuando el cortafuegos se conecte a ella."
+
+msgid "Security asks from now on. OpenSnitch will not open by itself."
+msgstr "A partir de ahora pregunta Seguridad. OpenSnitch no se abrirá solo."
+
+msgid "{path} could not be written, so OpenSnitch would open again at login"
+msgstr "No se ha podido escribir {path}, así que OpenSnitch volvería a abrirse al iniciar sesión"

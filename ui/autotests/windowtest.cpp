@@ -332,6 +332,11 @@ echo '{"HostSecurityAttributes": [
                        {u"rules"_s, QJsonArray{QJsonObject{{u"name"_s, u"x"_s}, {u"enabled"_s, true}, {u"action"_s, u"allow"_s}, {u"duration"_s, u"until restart"_s},
                                                            {u"path"_s, u"/usr/bin/chat"_s}, {u"flatpak"_s, QJsonValue()}, {u"address"_s, QJsonValue()}, {u"more"_s, false}}}}}));
 
+        QDir(m_folder.path()).mkpath(u"autostart"_s);
+        QFile entry(m_folder.filePath(u"autostart/opensnitch_ui.desktop"_s));
+        QVERIFY(entry.open(QFile::WriteOnly) && entry.write("[Desktop Entry]\nExec=opensnitch-ui\n") > 0);
+        entry.close();
+
         Application application;
         QVERIFY(application.load());
         QQuickWindow *window = application.window();
@@ -352,6 +357,9 @@ echo '{"HostSecurityAttributes": [
         };
         application.show(u"opensnitch"_s);
         QTRY_VERIFY(find("title", u"eBPF could not be loaded"_s));
+        QTRY_VERIFY(find("title", u"The window of OpenSnitch opens when you sign in"_s));
+        QVERIFY(find("text", u"Ask from Security"_s));
+        QVERIFY(!find("text", u"Open its window"_s)); // it is not open
         shot(window, u"firewall"_s);
 
         application.show(u"opensnitch/connections"_s);
@@ -391,6 +399,7 @@ echo '{"HostSecurityAttributes": [
         QTRY_VERIFY_WITH_TIMEOUT(!application.security().isBusy(), 20000);
         process.kill();
         process.waitForFinished();
+        QVERIFY(entry.remove());
         QVERIFY(QDir(m_folder.filePath(u"aegis"_s)).removeRecursively());
     }
 
