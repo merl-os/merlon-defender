@@ -10,7 +10,9 @@ fn browser_dirs() -> impl Iterator<Item = &'static str> {
 }
 
 /// Renders `/etc/audit/rules.d/99-aegis-edr.rules` watching sensitive vaults, keyrings,
-/// SSH/Cloud/Dev credentials, user persistence paths, security configs, and ptrace/memfd syscalls.
+/// SSH/Cloud/Dev credentials, user persistence paths, security configs, and what runs a program from
+/// memory. Not what every application does all the time, such as writing its own data or creating a
+/// `memfd`: it would push everything else out of the log.
 pub fn render_auditd_rules(home: &Path, uid: u32) -> String {
     let h = home.to_string_lossy();
     let mut browser = String::new();
@@ -29,11 +31,7 @@ pub fn render_auditd_rules(home: &Path, uid: u32) -> String {
 # 1. Monitor Aegis oo7 Master Wallet keyring reads/writes
 -w {h}/.local/share/aegis/keyrings -p rwa -k aegis-edr-wallet
 
-# 2. Monitor Flatpak encrypted vaults and ~/Vaults directory
--w {h}/.var/app -p wa -k aegis-edr-vaults
--w {h}/Vaults -p wa -k aegis-edr-vaults
-
-# Privileged browser reads, including sessions (installer skips missing directories)
+# 2. Privileged browser reads, including sessions (installer skips missing directories)
 {browser}
 # 3. Monitor Developer & Cloud Credentials (supply-chain stealer targets)
 -w {h}/.ssh -p rwa -k aegis-edr-creds
@@ -55,7 +53,7 @@ pub fn render_auditd_rules(home: &Path, uid: u32) -> String {
 
 # 6. Monitor process memory injection & fileless execution syscalls for user UID {uid}
 -a always,exit -F arch=b64 -S ptrace -S process_vm_readv -S process_vm_writev -F auid={uid} -k aegis-edr-ptrace
--a always,exit -F arch=b64 -S memfd_create -F auid={uid} -k aegis-edr-fileless
+-a always,exit -F arch=b64 -S execveat -F auid={uid} -k aegis-edr-fileless
 "#
     )
 }

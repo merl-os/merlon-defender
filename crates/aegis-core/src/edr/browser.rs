@@ -107,7 +107,7 @@ pub(super) struct ProfileOwners {
 
 impl ProfileOwners {
     pub fn from_env(env: &dyn SystemEnv) -> Self {
-        let home = env.home_dir();
+        let home = env.real_home();
         let mut roots = Vec::new();
         if let Some(shield) = Shield::configured(env) {
             for browser in BROWSERS {
@@ -254,18 +254,30 @@ impl Shield {
         (cfg.render(home).ok()?.trim() == text.trim()).then_some(cfg)
     }
 
+    /// Also the one of an older version, with the personal folder as the account has it written. That
+    /// one can be changed, but where `/home` is a link it does not watch anything.
+    pub(super) fn parse_written(text: &str, home: &Path) -> Option<Self> {
+        if text.is_empty() {
+            return Some(Self::default());
+        }
+        Self::parse(text, home).or_else(|| {
+            let inside = home.strip_prefix("/var/home").ok()?;
+            Self::parse(text, &Path::new("/home").join(inside))
+        })
+    }
+
     pub(super) fn configured(env: &dyn SystemEnv) -> Option<Self> {
         let path = Path::new(POLICY);
         match env.resolve_path(path).try_exists() {
             Ok(false) => Some(Self::default()),
-            Ok(true) => Self::parse(&env.read_file(path).ok()?, &env.home_dir()),
+            Ok(true) => Self::parse(&env.read_file(path).ok()?, &env.real_home()),
             Err(_) => None,
         }
     }
 
     pub fn installed() -> Result<Self, String> {
         match std::fs::read_to_string(POLICY) {
-            Ok(raw) => Self::parse(&raw, &RealEnv.home_dir()).ok_or_else(|| {
+            Ok(raw) => Self::parse_written(&raw, &RealEnv.real_home()).ok_or_else(|| {
                 tr("Custom policy, or one of another user. Review the file before changing it.")
                     .into()
             }),
@@ -277,7 +289,7 @@ impl Shield {
     pub fn apply(&self, pkexec: bool) -> ActionOutcome {
         let result = (|| -> Result<String, String> {
             // Said here, before asking for the password.
-            self.render(&RealEnv.home_dir())?;
+            self.render(&RealEnv.real_home())?;
             let request = Request::BrowserShield {
                 before: Self::installed()?,
                 after: self.clone(),

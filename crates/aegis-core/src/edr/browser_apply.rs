@@ -5,6 +5,7 @@ use crate::env::SystemEnv;
 use crate::l10n::tr;
 use crate::system::{Caller, Plan, checked};
 use anyhow::{Result, ensure};
+use std::path::Path;
 use std::time::Duration;
 
 const UNIT: &str = "aegis-tetragon.service";
@@ -36,15 +37,17 @@ pub(crate) fn apply(
             tr("This version of Tetragon has not been validated.")
         );
     }
+    let unchanged = env.read_file(Path::new(POLICY)).unwrap_or_default() == new;
     let mut plan = Plan::new(env);
     plan.update(POLICY, 0o644, |current| {
         ensure!(
-            current.unwrap_or_default() == old,
+            Shield::parse_written(current.unwrap_or_default(), &caller.home).as_ref()
+                == Some(before),
             tr("The policy changed. Open Security again.")
         );
         Ok((!new.is_empty()).then(|| new.clone()))
     })?;
-    if old == new {
+    if unchanged {
         return verify(env, !new.is_empty());
     }
     let restart = |expected| {
@@ -98,7 +101,7 @@ mod tests {
     use crate::edr::browser::Mode;
     use crate::env::ChrootFsEnv;
     use crate::sys::CmdOutput;
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
     use std::sync::Mutex;
 
     const HEADER: &str =
@@ -205,6 +208,40 @@ mod tests {
         // It can always be turned off.
         apply(&env, &caller, &first, &off).unwrap();
         assert_eq!(policy(&env), None);
+    }
+
+    #[test]
+    fn one_written_with_the_link_to_the_personal_folder_can_be_changed() {
+        let dir = tempfile::tempdir().unwrap();
+        let env = Tetragon {
+            files: ChrootFsEnv::new(dir.path().into(), true, None),
+            image: TETRAGON_IMAGE,
+            accepts: |_| true,
+            restarts: Mutex::new(0),
+        };
+        let caller = Caller {
+            uid: 1000,
+            gid: 1000,
+            home: "/var/home/tester".into(),
+            name: "tester".into(),
+        };
+        let mut shield = Shield {
+            mode: Mode::Strict,
+            ..Default::default()
+        };
+        let program = "/usr/lib64/firefox/firefox".to_owned();
+        shield.readers.insert("firefox".into(), vec![program]);
+        let write = |home: &str| {
+            let text = shield.render(Path::new(home)).unwrap();
+            env.write_file(Path::new(POLICY), &text, 0o644).unwrap();
+        };
+        write("/home/other");
+        assert!(apply(&env, &caller, &shield, &shield).is_err());
+        write("/home/tester");
+        apply(&env, &caller, &shield, &shield).unwrap();
+        let written = env.read_file(Path::new(POLICY)).unwrap();
+        assert_eq!(written, shield.render(&caller.home).unwrap());
+        assert_eq!(*env.restarts.lock().unwrap(), 1);
     }
 
     #[test]

@@ -29,7 +29,7 @@ pub(super) fn identify(
     let name = path.file_name()?.to_str()?;
 
     let ours = || {
-        own_programs(env, &env.home_dir())
+        own_programs(env, &env.real_home())
             .iter()
             .any(|own| Path::new(own) == path)
     };

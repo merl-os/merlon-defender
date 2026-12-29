@@ -155,6 +155,25 @@ impl SimLinuxEnv {
                 let out: Vec<String> = st.flatpak_apps.iter().cloned().collect();
                 self.ok_out(format!("{}\n", out.join("\n")))
             }
+            // What an application comes with, without what has been taken from it.
+            Some("info") => {
+                let empty = Vec::new();
+                let id = args.last().copied().unwrap_or("");
+                let taken = st.flatpak_overrides.get(id).unwrap_or(&empty);
+                let left = |key: &str, items: [&str; 2]| -> String {
+                    let has = |item: &&str| !taken.contains(&format!("--no{key}={item}"));
+                    items
+                        .into_iter()
+                        .filter(has)
+                        .map(|item| format!("{item};"))
+                        .collect()
+                };
+                self.ok_out(format!(
+                    "[Context]\nsockets=wayland;{}\nfilesystems=xdg-download;{}\n",
+                    left("socket", ["x11", "pulseaudio"]),
+                    left("filesystem", ["home", "host"]),
+                ))
+            }
             Some("override") => {
                 if args.contains(&"--show") {
                     let app_id = args.last().copied().unwrap_or("");

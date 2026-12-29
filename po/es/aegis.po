@@ -3562,3 +3562,9 @@ msgstr "Iniciar o detener un servicio del sistema, o cambiar si arranca con el e
 
 msgid "Change which programs can read the passwords that the browsers keep"
 msgstr "Cambiar qué programas pueden leer las contraseñas que guardan los navegadores"
+
+msgid "{program} did not answer in {seconds} seconds"
+msgstr "{program} no respondió en {seconds} segundos"
+
+msgid "Flatpak does not say what {app} can do"
+msgstr "Flatpak no dice qué puede hacer {app}"

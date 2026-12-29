@@ -14,7 +14,7 @@ Kirigami). The interface is in English and Spanish.
 3. `hardware-firmware`: UEFI Secure Boot, kernel lockdown, module signatures (NVIDIA/akmods), `fwupd` HSI and
    `/sys/class/firmware-attributes/`.
 4. `vaults`: state of the encrypted vaults (`gocryptfs`), auto-lock monitor, `oo7` master wallet. Without vaults there is nothing to review.
-5. `isolation`: hardening of browsers and Flatpak apps (`!x11`, `!home`, `!host`), Wayland isolation, game sandbox (`bwrap` or the
+5. `isolation`: hardening of browsers and Flatpak apps (whether they can reach X11 or the whole personal folder, with the permissions that Flatpak really gives them), Wayland isolation, game sandbox (`bwrap` or the
    Steam Flatpak).
 6. `system-updates`: SELinux enforcing or AppArmor, `sysctl` hardening and kernel arguments (`init_on_alloc=1`, `slab_nomerge`), memory
    dumps of the programs that crash, unattended updates.
@@ -210,7 +210,7 @@ that reads a file and closes it at once is not seen. For that there is layer 2.
 **Layer 1: `auditd` kernel rules.** Generates and installs `/etc/audit/rules.d/99-aegis-edr.rules` (`aegisctl edr install-auditd`). Fedora turns the
 auditing of processes off with a rule of its own; `zz-aegis-edr.rules` undoes it, because otherwise nothing would be recorded. Programs that were
 already open are only covered after restarting them. Each account that asks for them has its own, and whoever they watch is in
-`/etc/aegis/audit-accounts`. The records are in the system log of `auditd`, which only an administrator can read.
+`/etc/aegis/audit-accounts`. What applications do all the time, such as writing their own data, is not recorded. The records are in the system log of `auditd`, which only an administrator can read.
 
 **Layer 2: Cilium Tetragon (eBPF).** Generates and deploys the `TracingPolicy` (detect only, or enforce with SIGKILL), a Podman Quadlet
 (`aegis-tetragon.container`) and a JSON reader for the live activity. It watches the files of one account: in the others, the app

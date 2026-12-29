@@ -74,7 +74,7 @@ impl Record {
             self.changed = true;
             self.log.add(seen, |_| {
                 let cgroup = cgroup(connection, env);
-                let mut program = program(&connection.path, &cgroup, &env.home_dir(), env);
+                let mut program = program(&connection.path, &cgroup, &env.real_home(), env);
                 program.name = shown(&program.name, 60);
                 program
             });
