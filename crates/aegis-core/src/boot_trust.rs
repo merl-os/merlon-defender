@@ -26,6 +26,15 @@ const UNKNOWN: &str = "sin verificar";
 const UNSIGNED: &str = "sin firmante declarado";
 /// Kernel options without the ones that change with each system version.
 const OPTIONS: &str = "Opciones de arranque";
+/// The firewall for each application, by the name of its service in this system.
+const FIREWALL: &str = "OpenSnitch";
+/// It was always asked for with this name, so where it has another one it was saved as stopped.
+const OLD_FIREWALL: &str = "opensnitchd";
+
+/// Whether the reference comes from an older version and cannot be compared in this.
+fn only_in_one_version(key: &str, old: &Inventory) -> bool {
+    key == OLD_FIREWALL || [OPTIONS, FIREWALL].contains(&key) && !old.fields.contains_key(key)
+}
 
 /// A saved name or value, or the lack of one, as it is shown.
 fn shown(value: Option<&str>) -> &str {
@@ -39,14 +48,8 @@ fn shown(value: Option<&str>) -> &str {
 }
 
 fn run(program: &str, args: &[&str]) -> Option<String> {
-    let out = Command::new(program)
-        .args(args)
-        .env("LC_ALL", "C")
-        .output()
-        .ok()?;
-    out.status
-        .success()
-        .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
+    let out = crate::sys::ask(Command::new(program).args(args).env("LC_ALL", "C")).ok()?;
+    out.success.then(|| out.stdout.trim().to_owned())
 }
 fn digest(path: &str) -> String {
     run("sha256sum", &[path])
@@ -118,7 +121,7 @@ impl Inventory {
         for (name, unit) in [
             ("auditd", "auditd"),
             ("aegis-tetragon", "aegis-tetragon"),
-            ("opensnitchd", firewall.as_str()),
+            (FIREWALL, firewall.as_str()),
             ("firewalld", "firewalld"),
         ] {
             data.insert(
@@ -197,8 +200,7 @@ impl Inventory {
             (true, &old.modules, &self.modules),
         ] {
             for key in before.keys().chain(after.keys()).collect::<BTreeSet<_>>() {
-                // References saved by older versions do not have this field.
-                let missing = key == OPTIONS && !old.fields.contains_key(OPTIONS);
+                let missing = !modules && only_in_one_version(key, old);
                 if before.get(key) != after.get(key) && !missing {
                     let name = shown(Some(key));
                     let before = shown(before.get(key).map(String::as_str));

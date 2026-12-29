@@ -80,13 +80,17 @@ fn only_asks(program: &str, args: &[&str]) -> bool {
 
 pub fn run_cmd(program: &str, args: &[&str]) -> Result<CmdOutput> {
     let limit = only_asks(program, args).then_some(ANSWER_LIMIT);
-    run_within(program, args, limit)
+    run_within(Command::new(program).args(args), limit)
 }
 
-fn run_within(program: &str, args: &[&str], limit: Option<Duration>) -> Result<CmdOutput> {
+/// For a command that only asks.
+pub(crate) fn ask(command: &mut Command) -> Result<CmdOutput> {
+    run_within(command, Some(ANSWER_LIMIT))
+}
+
+fn run_within(command: &mut Command, limit: Option<Duration>) -> Result<CmdOutput> {
     let _ = mark_inherited_fds_cloexec();
-    let mut command = Command::new(program);
-    command.args(args);
+    let program = command.get_program().to_string_lossy().into_owned();
     let failed = || format!("failed to execute `{program}`");
     let output = match limit {
         None => command.output().with_context(failed)?,
@@ -335,7 +339,7 @@ mod tests {
     fn a_program_that_does_not_answer_is_stopped() {
         let ask = |script: &str, limit| {
             let limit = Some(Duration::from_millis(limit));
-            run_within("sh", &["-c", script], limit)
+            run_within(Command::new("sh").args(["-c", script]), limit)
         };
         let start = Instant::now();
         assert!(ask("exec sleep 60", 100).is_err());
