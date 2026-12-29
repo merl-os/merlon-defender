@@ -115,8 +115,25 @@ fn installer_dry_run_recommended_idempotency_and_safe_uninstall() {
         &env,
     )
     .unwrap();
+    // What is the same keeps its date, or the watchdog would tell it as a change
+    let watched = [
+        ".local/bin/aegisctl",
+        ".config/systemd/user/aegis-watchd.service",
+    ]
+    .map(|file| root.join("home/tester").join(file));
+    let old = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+    for file in &watched {
+        let file = fs::File::options().write(true).open(file).unwrap();
+        file.set_modified(old).unwrap();
+    }
     let reinstall = install_aegis_with_env(&opts, &env).unwrap();
     assert!(reinstall.success);
+    for file in &watched {
+        assert_eq!(fs::metadata(file).unwrap().modified().unwrap(), old);
+    }
+    fs::write(release_dir.join("aegisctl"), "another build").unwrap();
+    assert!(install_aegis_with_env(&opts, &env).unwrap().success);
+    assert_eq!(fs::read_to_string(&watched[0]).unwrap(), "another build");
     let priv_after = privacy::load_privacy_config_with_env(&env);
     assert_eq!(priv_after.clipboard_autoclear_secs, 60);
     assert_eq!(priv_after.bluetooth_auto_off_mins, 5);
