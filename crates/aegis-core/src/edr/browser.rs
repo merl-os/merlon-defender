@@ -4,10 +4,7 @@ use crate::{
     env::{RealEnv, SystemEnv},
     model::ActionOutcome,
 };
-use crate::{
-    l10n::{mark, tr},
-    trf,
-};
+use crate::{l10n::tr, system::Request, trf};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -279,26 +276,19 @@ impl Shield {
 
     pub fn apply(&self, pkexec: bool) -> ActionOutcome {
         let result = (|| -> Result<String, String> {
-            let current = Self::installed()?;
-            let old = current.render(&RealEnv.home_dir())?;
-            let policy = self.render(&RealEnv.home_dir())?;
-            let out = crate::sys::run_privileged(
-                "/usr/bin/bash",
-                &[
-                    "-c",
-                    include_str!("browser_apply.sh"),
-                    "aegis-browser",
-                    &old,
-                    &policy,
-                ],
-                pkexec,
-            )
-            .map_err(|e| e.to_string())?;
-            if !out.success {
-                return Err(trf!(
-                    "The shield could not be applied. {error}",
-                    error = translated(&out.stderr)
-                ));
+            // Said here, before asking for the password.
+            self.render(&RealEnv.home_dir())?;
+            let request = Request::BrowserShield {
+                before: Self::installed()?,
+                after: self.clone(),
+            };
+            let error = match request.submit(pkexec, &RealEnv) {
+                Ok(out) if out.success => None,
+                Ok(out) => Some(out.stderr.trim().to_owned()),
+                Err(error) => Some(format!("{error:#}")),
+            };
+            if let Some(error) = error {
+                return Err(trf!("The shield could not be applied. {error}", error));
             }
             Ok(trf!(
                 "Credential shield · {mode}. Sensor verified.",
@@ -311,28 +301,6 @@ impl Shield {
             message: result.unwrap_or_else(|e| e),
         }
     }
-}
-
-/// What `browser_apply.sh` can say.
-const MESSAGES: [&str; 6] = [
-    mark("Another change is in progress."),
-    mark("The policy changed. Open Security again."),
-    mark("Start the Security sensor first."),
-    mark("This version of Tetragon has not been validated."),
-    mark("The previous policy was restored."),
-    mark("The recovery could not be verified. Check aegis-tetragon."),
-];
-
-fn translated(stderr: &str) -> String {
-    let lines: Vec<_> = stderr
-        .trim()
-        .lines()
-        .map(|line| match MESSAGES.iter().find(|text| **text == line) {
-            Some(text) => tr(text),
-            None => line,
-        })
-        .collect();
-    lines.join("\n").chars().take(350).collect()
 }
 
 #[cfg(test)]
@@ -352,15 +320,6 @@ mod tests {
             vec!["/app/chromium/chrome".into(), "/opt/reader".into()],
         );
         cfg
-    }
-    #[test]
-    fn every_message_of_the_script_is_known() {
-        let script = include_str!("browser_apply.sh");
-        assert!(script.contains(super::super::templates::TETRAGON_IMAGE));
-        assert_eq!(script.matches("echo '").count(), MESSAGES.len());
-        for text in MESSAGES {
-            assert!(script.contains(&format!("echo '{text}' >&2")), "{text}");
-        }
     }
     #[test]
     fn separate_lists_and_effective_uid() {

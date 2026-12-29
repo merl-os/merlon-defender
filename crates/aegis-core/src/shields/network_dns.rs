@@ -3,7 +3,9 @@ use crate::distro::DistroProfile;
 use crate::dns_config::pause::{self, FilterChange};
 use crate::env::SystemEnv;
 use crate::model::{ActionOutcome, ActionSpec, CheckResult, PlatformInfo, ShieldReport};
+use crate::services::ServiceAction;
 use crate::shields::Shield;
+use crate::system::control_service;
 use crate::{l10n::tr, trf};
 use std::path::Path;
 
@@ -399,7 +401,12 @@ impl Shield for NetworkDnsShield {
                 let unit = format!("wg-quick@{}.service", cfg.warp_interface);
                 let active = env.service_is_active(&unit, false);
                 let verb = if active { "stop" } else { "start" };
-                let res = env.run_privileged("systemctl", &[verb, &unit], prefer_pkexec);
+                let action = if active {
+                    ServiceAction::Stop
+                } else {
+                    ServiceAction::Start
+                };
+                let res = control_service(action, &unit, prefer_pkexec, env);
                 if res.as_ref().is_ok_and(|out| out.success) {
                     crate::choices::service_changed(&unit, verb, env);
                 }

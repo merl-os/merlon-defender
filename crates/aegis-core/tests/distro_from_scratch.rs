@@ -16,6 +16,8 @@ mod services;
 mod setup;
 #[path = "distro_from_scratch/utilities.rs"]
 mod utilities;
+#[path = "distro_from_scratch/what_fails.rs"]
+mod what_fails;
 use aegis_core::AegisEngine;
 use aegis_core::config::AegisConfig;
 use aegis_core::env::SystemEnv;
@@ -111,6 +113,14 @@ impl Drop for SimLinuxEnv {
 }
 
 impl SimLinuxEnv {
+    /// As the VPN page leaves it, because the setup of the system does not make up a key.
+    fn with_tunnel(self) -> Self {
+        let conf = "[Interface]\nPrivateKey = the-one-of-the-provider\n";
+        self.write_file(Path::new("/etc/wireguard/warp.conf"), conf, 0o600)
+            .unwrap();
+        self
+    }
+
     fn command_log(&self) -> Vec<String> {
         self.state.lock().unwrap().command_log.clone()
     }
@@ -187,7 +197,7 @@ fn assert_all_ok(snap: &SystemSnapshot, log: &[String], context: &str) {
 
 #[test]
 fn bootstrap_fedora_kinoite_from_zero_to_100() {
-    let sim = SimLinuxEnv::new(DistroKind::FedoraKinoite);
+    let sim = SimLinuxEnv::new(DistroKind::FedoraKinoite).with_tunnel();
     let cfg = default_test_config();
     let opts = test_opts();
 
@@ -206,6 +216,7 @@ fn bootstrap_fedora_kinoite_from_zero_to_100() {
     let report = AegisProvisioner::bootstrap(&cfg, &sim, &opts).expect("Kinoite bootstrap");
     assert_eq!(report.distro, DistroKind::FedoraKinoite);
     assert_eq!(report.steps_executed.len(), 9);
+    assert_eq!(report.failures(), Vec::<String>::new());
 
     // Assert production-exact generated files
     let quadlet = sim
@@ -282,7 +293,7 @@ fn bootstrap_fedora_kinoite_from_zero_to_100() {
 
 #[test]
 fn bootstrap_fedora_workstation_from_zero_to_100() {
-    let sim = SimLinuxEnv::new(DistroKind::FedoraWorkstation);
+    let sim = SimLinuxEnv::new(DistroKind::FedoraWorkstation).with_tunnel();
     let cfg = default_test_config();
     let opts = test_opts();
 
@@ -310,7 +321,7 @@ fn bootstrap_fedora_workstation_from_zero_to_100() {
 
 #[test]
 fn bootstrap_ubuntu_from_zero_to_100() {
-    let sim = SimLinuxEnv::new(DistroKind::Ubuntu);
+    let sim = SimLinuxEnv::new(DistroKind::Ubuntu).with_tunnel();
     let cfg = default_test_config();
     let opts = test_opts();
 
@@ -344,7 +355,7 @@ fn bootstrap_ubuntu_from_zero_to_100() {
 
 #[test]
 fn bootstrap_cachyos_from_zero_to_100() {
-    let sim = SimLinuxEnv::new(DistroKind::CachyOs);
+    let sim = SimLinuxEnv::new(DistroKind::CachyOs).with_tunnel();
     let cfg = default_test_config();
     let opts = test_opts();
 
@@ -368,7 +379,7 @@ fn bootstrap_cachyos_from_zero_to_100() {
 
 #[test]
 fn bootstrap_bluefin_dakota_from_zero_to_100() {
-    let sim = SimLinuxEnv::new(DistroKind::Bluefin);
+    let sim = SimLinuxEnv::new(DistroKind::Bluefin).with_tunnel();
     let cfg = default_test_config();
     let opts = test_opts();
 
@@ -417,7 +428,7 @@ fn bootstrap_bluefin_dakota_from_zero_to_100() {
 
 #[test]
 fn regression_opensnitch_deny_without_warp_exclusion_breaks_tunnel() {
-    let sim = SimLinuxEnv::new(DistroKind::FedoraKinoite);
+    let sim = SimLinuxEnv::new(DistroKind::FedoraKinoite).with_tunnel();
     let cfg = default_test_config();
     let opts = test_opts();
 
@@ -450,7 +461,7 @@ fn regression_opensnitch_deny_without_warp_exclusion_breaks_tunnel() {
 
 #[test]
 fn regression_firewalld_reload_without_permanent_trusted_breaks_blocky() {
-    let sim = SimLinuxEnv::new(DistroKind::FedoraKinoite);
+    let sim = SimLinuxEnv::new(DistroKind::FedoraKinoite).with_tunnel();
     let cfg = default_test_config();
     let opts = test_opts();
 
@@ -459,20 +470,18 @@ fn regression_firewalld_reload_without_permanent_trusted_breaks_blocky() {
 
     // Simulate non-permanent trusted source mistake: wipe permanent trusted source,
     // leave only runtime trusted source, then trigger firewall-cmd --reload.
-    sim.run_privileged(
+    sim.run_cmd(
         "firewall-cmd",
         &[
             "--permanent",
             "--zone=trusted",
             "--remove-source=10.88.0.0/16",
         ],
-        false,
     )
     .unwrap();
-    sim.run_privileged(
+    sim.run_cmd(
         "firewall-cmd",
         &["--zone=trusted", "--add-source=10.88.0.0/16"],
-        false,
     )
     .unwrap();
 
@@ -481,8 +490,7 @@ fn regression_firewalld_reload_without_permanent_trusted_breaks_blocky() {
         .unwrap();
     assert!(dig_before.success);
 
-    sim.run_privileged("firewall-cmd", &["--reload"], false)
-        .unwrap();
+    sim.run_cmd("firewall-cmd", &["--reload"]).unwrap();
 
     let dig_after = sim
         .run_cmd("dig", &["+short", "@127.0.0.1", "-p", "5354", "quad9.net"])
@@ -505,7 +513,7 @@ fn regression_firewalld_reload_without_permanent_trusted_breaks_blocky() {
 
 #[test]
 fn regression_missing_nm_systemd_resolved_false_leaks_isp_dns() {
-    let sim = SimLinuxEnv::new(DistroKind::FedoraKinoite);
+    let sim = SimLinuxEnv::new(DistroKind::FedoraKinoite).with_tunnel();
     let cfg = default_test_config();
     let opts = test_opts();
 

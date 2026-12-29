@@ -332,12 +332,13 @@ if [[ "$DISTRO" == "bluefin" ]]; then
     grep -q "init_on_alloc=1" /etc/kernel/cmdline.d/10-aegis-hardening.conf
     grep -q "slab_nomerge" /etc/kernel/cmdline.d/10-aegis-hardening.conf
     test -f /etc/nftables.d/aegis-inbound.nft
+    test -f /etc/systemd/system/aegis-firewall.service
 fi
 
 bash -n /etc/wireguard/warp-bypass.sh
 bash -n /etc/NetworkManager/dispatcher.d/90-warp-bypass
-test -f /etc/sysctl.d/99-hardening.conf
-test -f /etc/systemd/coredump.conf.d/10-disable.conf
+test -f /etc/sysctl.d/99-aegis-hardening.conf
+test -f /etc/systemd/coredump.conf.d/99-aegis-coredump.conf
 test -f /etc/aegis/aegis.toml
 
 for s in juego-aislado lanzar-con-boveda vault-autolockd sin-warp; do
@@ -401,7 +402,7 @@ test ! -e "$USER_HOME/.local/bin/sin-warp"
 test "$(cat /etc/wireguard/warp.conf)" = existing-warp-config
 test "$(cat /etc/firefox/policies/policies.json)" = '{"policies":{"DisableAppUpdate":true}}'
 test ! -e /var/lib/aegis/bootstrap/manifest.json
-for f in /etc/blocky/config.yml /etc/opensnitchd/system-fw.json /etc/sysctl.d/99-hardening.conf; do
+for f in /etc/blocky/config.yml /etc/opensnitchd/system-fw.json /etc/sysctl.d/99-aegis-hardening.conf; do
     if [[ -e "$f" ]]; then
         echo "ERROR: Rollback failed to remove $f" >&2
         exit 1

@@ -1,7 +1,9 @@
 //! One thing of the provisioning at a time, for what a check has found. They stop at the first
 //! failure, because whoever asked for them is waiting for the answer.
 use super::files::{write_if_missing, write_managed};
-use super::{Phase, ProvisionOptions, isolation, kernel, time_sync, updates};
+use super::{
+    Commands, Phase, ProvisionOptions, isolation, kernel, no_failures, time_sync, updates,
+};
 use crate::config::AegisConfig;
 use crate::distro::DistroProfile;
 use crate::env::SystemEnv;
@@ -18,18 +20,17 @@ pub(crate) fn as_administrator(repair: Repair, env: &dyn SystemEnv) -> Result<()
     let options = ProvisionOptions::default();
     match repair {
         Repair::Selinux => enforce_selinux(env),
-        Repair::SysctlHardening => {
-            let path = Path::new(kernel::SYSCTL_HARDENING_PATH);
-            write_managed(env, path, &sysctls_to_raise(env), 0o644, false)?;
-            // Not all of them exist in every kernel, for example without IPv6.
-            env.run_cmd("sysctl", &["--load", kernel::SYSCTL_HARDENING_PATH])?;
-            Ok(())
-        }
+        Repair::SysctlHardening => crate::system::harden_kernel(env),
         Repair::CoredumpsDisabled => crate::system::turn_off_dumps(env),
         Repair::BlockyApi => crate::system::close_filter_api(env),
-        Repair::KernelKargs => kernel::stage_kargs(&profile, env, &options).map(drop),
+        Repair::KernelKargs => {
+            let mut commands = Commands::new(env);
+            kernel::stage_kargs(&profile, env, &options, &mut commands)?;
+            commands.finish()
+        }
         Repair::AutoUpdates => {
-            updates::step_auto_updates(&profile, env, &options, Phase::System).map(drop)
+            let step = updates::step_auto_updates(&profile, env, &options, Phase::System)?;
+            no_failures(&step.failures)
         }
         Repair::ChronyNts => {
             let path = Path::new(profile.chrony_conf_path());
@@ -61,7 +62,8 @@ pub(crate) fn as_user(repair: Repair, cfg: &AegisConfig, env: &dyn SystemEnv) ->
         Repair::AutoUpdates => {
             let profile = DistroProfile::for_platform(&detect_platform_with_env(env));
             let options = ProvisionOptions::default();
-            updates::step_auto_updates(&profile, env, &options, Phase::User).map(drop)
+            let step = updates::step_auto_updates(&profile, env, &options, Phase::User)?;
+            no_failures(&step.failures)
         }
         Repair::GameSandbox => isolation::install_game_sandbox(env, false).map(drop),
         Repair::FlatpakBrowsers => limit(
@@ -110,23 +112,6 @@ fn limit(env: &dyn SystemEnv, apps: &[String], wanted: &[&str], options: &[&str]
     Ok(())
 }
 
-/// The recommended values, without those of the kernel that already are as strict or more: this file
-/// is read after that of `aegisctl harden`, and would lower them.
-fn sysctls_to_raise(env: &dyn SystemEnv) -> String {
-    let number = |text: &str| text.trim().parse::<i64>().ok();
-    kernel::SYSCTL_HARDENING_CONF
-        .lines()
-        .filter(|line| {
-            let Some((key, wanted)) = line.split_once('=') else {
-                return true;
-            };
-            let current = env.read_sysctl(key.trim()).as_deref().and_then(number);
-            !key.starts_with("kernel.") || current < number(wanted)
-        })
-        .map(|line| format!("{line}\n"))
-        .collect()
-}
-
 /// Now and in the next boots. If it cannot be turned on now, the file stays as it was.
 fn enforce_selinux(env: &dyn SystemEnv) -> Result<()> {
     let mut plan = Plan::new(env);
@@ -156,24 +141,6 @@ fn enforce_selinux(env: &dyn SystemEnv) -> Result<()> {
 mod tests {
     use super::*;
     use crate::env::ChrootFsEnv;
-
-    #[test]
-    fn a_stricter_value_is_never_lowered() {
-        let dir = tempfile::tempdir().unwrap();
-        let env = ChrootFsEnv::new(dir.path().into(), true, Some("tester"));
-        let set = |key: &str, value: &str| {
-            let path = Path::new("/proc/sys").join(key);
-            env.write_file(&path, value, 0o644).unwrap();
-        };
-        set("kernel/yama/ptrace_scope", "2\n");
-        set("kernel/kptr_restrict", "0\n");
-        set("net/ipv4/conf/all/accept_redirects", "1\n");
-        let conf = sysctls_to_raise(&env);
-        assert!(!conf.contains("ptrace_scope"));
-        assert!(conf.contains("kernel.kptr_restrict = 2\n"));
-        assert!(conf.contains("kernel.dmesg_restrict = 1\n")); // it could not be read
-        assert!(conf.contains("net.ipv4.conf.all.accept_redirects = 0\n"));
-    }
 
     #[test]
     fn selinux_is_also_enforced_in_the_next_boots() {

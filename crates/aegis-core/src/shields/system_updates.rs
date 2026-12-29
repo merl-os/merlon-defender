@@ -2,27 +2,14 @@ use crate::config::AegisConfig;
 use crate::coredumps;
 use crate::distro::DistroProfile;
 use crate::env::SystemEnv;
+use crate::hardening::{HARDENING_SYSCTL_PATH, parse_sysctl_file};
 use crate::model::{ActionOutcome, ActionSpec, CheckResult, MacSystem, PlatformInfo, ShieldReport};
 use crate::shields::Shield;
 use crate::{l10n::tr, trf};
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::path::Path;
 
 pub struct SystemUpdatesShield;
-
-fn parse_sysctl_conf(content: &str) -> HashMap<String, String> {
-    let mut map = HashMap::new();
-    for raw in content.lines() {
-        let line = raw.trim();
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        if let Some((k, v)) = line.split_once('=') {
-            map.insert(k.trim().to_string(), v.trim().to_string());
-        }
-    }
-    map
-}
 
 fn check_staged_kargs(
     expected_kargs: &[String],
@@ -167,11 +154,11 @@ impl Shield for SystemUpdatesShield {
 
         // 2. Kernel sysctl hardening
         let conf_map = if env.is_container_mode() {
-            env.read_file_trimmed(Path::new("/etc/sysctl.d/99-hardening.conf"))
-                .map(|c| parse_sysctl_conf(&c))
+            env.read_file_trimmed(Path::new(HARDENING_SYSCTL_PATH))
+                .map(|c| parse_sysctl_file(&c))
                 .unwrap_or_default()
         } else {
-            HashMap::new()
+            BTreeMap::new()
         };
 
         let read_key = |k: &str| -> String {
@@ -205,7 +192,7 @@ impl Shield for SystemUpdatesShield {
                 "sysctl-hardening",
                 "Kernel Sysctl Hardening",
                 format!("ptrace_scope={ptrace}, kptr_restrict={kptr}, dmesg_restrict={dmesg}, accept_redirects={redirects}"),
-                "Apply `/etc/sysctl.d/99-hardening.conf` and run `sudo sysctl --system`",
+                "Apply `/etc/sysctl.d/99-aegis-hardening.conf` with `sudo aegisctl harden apply`",
                 25,
             ));
         }

@@ -4,6 +4,8 @@ use super::{
 };
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;
+use crate::services::ServiceAction;
+use crate::system::control_service;
 use crate::{l10n::tr, trf};
 use std::path::Path;
 
@@ -24,13 +26,13 @@ pub fn control_opensnitch_service_with_env(
     );
     let unit = detect_opensnitch_unit(env);
     let action_id = format!("opensnitch-{verb}");
-    let args: Vec<&str> = match verb {
-        "start" => vec!["start", &unit],
-        "stop" => vec!["stop", &unit],
-        "restart" => vec!["restart", &unit],
-        "enable" => vec!["enable", "--now", &unit],
-        "disable" => vec!["disable", &unit],
-        "disable-now" => vec!["disable", "--now", &unit],
+    let action = match verb {
+        "start" => ServiceAction::Start,
+        "stop" => ServiceAction::Stop,
+        "restart" => ServiceAction::Restart,
+        "enable" => ServiceAction::EnableNow,
+        "disable" => ServiceAction::Disable,
+        "disable-now" => ServiceAction::DisableNow,
         other => {
             return ActionOutcome {
                 action_id,
@@ -40,7 +42,8 @@ pub fn control_opensnitch_service_with_env(
         }
     };
 
-    let res = env.run_privileged("systemctl", &args, prefer_pkexec);
+    let args = action.systemctl_args(&unit);
+    let res = control_service(action, &unit, prefer_pkexec, env);
     if res.as_ref().is_ok_and(|out| out.success) {
         crate::choices::service_changed(&unit, args[0], env);
     }

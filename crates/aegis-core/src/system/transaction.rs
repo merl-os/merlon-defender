@@ -111,6 +111,13 @@ impl<'a> Plan<'a> {
         Ok(())
     }
 
+    /// Removes a file that we used to write, if `ours` says that nobody else has changed it.
+    pub fn drop_if(&mut self, path: &str, ours: impl FnOnce(&str) -> bool) -> Result<()> {
+        self.update(path, 0o644, |text| {
+            Ok(text.filter(|text| !ours(text)).map(str::to_owned))
+        })
+    }
+
     /// Stage the entire plan, then publish each change with an atomic rename.
     /// On failure restore the original inodes before recovering services.
     pub fn apply(

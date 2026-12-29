@@ -20,11 +20,12 @@ pub(super) fn step_packages(
             changed: false,
             skipped: true,
             note: Some("--skip-packages".into()),
+            failures: Vec::new(),
         });
     }
 
     let install = |command: &str, args: &[&str]| -> Result<()> {
-        let out = env.run_privileged(command, args, false)?;
+        let out = env.run_cmd(command, args)?;
         anyhow::ensure!(
             out.success,
             trf!(
@@ -163,6 +164,7 @@ pub(super) fn step_packages(
         changed: changed || opts.dry_run,
         skipped: profile.kind == DistroKind::Unknown,
         note,
+        failures: Vec::new(),
     })
 }
 

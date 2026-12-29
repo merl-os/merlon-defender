@@ -15,7 +15,8 @@ use crate::distro::DistroProfile;
 use crate::env::SystemEnv;
 use crate::model::DistroKind;
 use crate::platform::detect_platform_with_env;
-use anyhow::Result;
+use crate::trf;
+use anyhow::{Result, ensure};
 use dns::step_blocky;
 use firewall::step_inbound_firewall;
 use isolation::step_isolation_vaults;
@@ -29,6 +30,7 @@ use updates::step_auto_updates;
 use vpn::step_warp;
 
 pub(crate) use dns::{BLOCKY_IMAGE, render_blocky_quadlet};
+pub(crate) use firewall::{NFTABLES_RULES_PATH, NFTABLES_SERVICE};
 pub(crate) use kernel::KARGS;
 pub(crate) use opensnitch::build_or_patch_system_fw;
 pub(crate) use repairs::{as_administrator, as_user};
@@ -66,6 +68,44 @@ pub struct ExecutedStep {
     pub changed: bool,
     pub skipped: bool,
     pub note: Option<String>,
+    /// What was asked of the system and did not work.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub failures: Vec<String>,
+}
+
+/// Runs the commands of a step. One that fails does not stop the others, because a computer half
+/// protected is better than one without protection, but it is told.
+struct Commands<'a> {
+    env: &'a dyn SystemEnv,
+    failures: Vec<String>,
+}
+
+impl<'a> Commands<'a> {
+    fn new(env: &'a dyn SystemEnv) -> Self {
+        Self {
+            env,
+            failures: Vec::new(),
+        }
+    }
+
+    /// Those of the system run in a process that is already the administrator, and those of the
+    /// user in one of theirs, so nothing has to be raised here.
+    fn run(&mut self, command: &str, args: &[&str]) -> bool {
+        let error = match self.env.run_cmd(command, args) {
+            Ok(out) if out.success => return true,
+            Ok(out) if out.stderr.trim().is_empty() => trf!("exit code {code}", code = out.code),
+            Ok(out) => out.stderr.trim().to_owned(),
+            Err(error) => format!("{error:#}"),
+        };
+        self.failures
+            .push(format!("{command} {} · {error}", args.join(" ")));
+        false
+    }
+
+    /// For whoever is waiting for only one thing.
+    fn finish(self) -> Result<()> {
+        no_failures(&self.failures)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -103,6 +143,11 @@ impl Phase {
     }
 }
 
+fn no_failures(failures: &[String]) -> Result<()> {
+    ensure!(failures.is_empty(), failures.join("\n"));
+    Ok(())
+}
+
 pub fn privileged() -> bool {
     unsafe extern "C" {
         fn geteuid() -> u32;
@@ -112,6 +157,20 @@ pub fn privileged() -> bool {
 }
 
 pub struct AegisProvisioner;
+
+impl ProvisionReport {
+    /// With the name of the step of each one.
+    pub fn failures(&self) -> Vec<String> {
+        self.steps_executed
+            .iter()
+            .flat_map(|step| {
+                step.failures
+                    .iter()
+                    .map(move |error| format!("{} · {error}", step.id))
+            })
+            .collect()
+    }
+}
 
 impl AegisProvisioner {
     pub fn validate_user(name: &str) -> Result<()> {

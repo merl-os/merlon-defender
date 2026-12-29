@@ -1,8 +1,9 @@
 use super::files::{write_if_missing, write_managed};
-use super::{ExecutedStep, ProvisionOptions};
+use super::{Commands, ExecutedStep, ProvisionOptions};
 use crate::config::AegisConfig;
 use crate::distro::DistroProfile;
 use crate::env::SystemEnv;
+use crate::l10n::tr;
 use crate::model::DistroKind;
 use anyhow::Result;
 use std::path::Path;
@@ -14,6 +15,7 @@ pub(super) fn step_opensnitch(
     opts: &ProvisionOptions,
 ) -> Result<ExecutedStep> {
     let mut changed = false;
+    let mut commands = Commands::new(env);
 
     // 1) Baseline allow rules
     changed |= write_if_missing(
@@ -61,15 +63,10 @@ pub(super) fn step_opensnitch(
     )?;
     changed |= write_managed(env, def_path, &patched_def, 0o644, opts.dry_run)?;
 
-    let bluefin_pending_image =
-        profile.kind == DistroKind::Bluefin && !env.command_exists("opensnitchd");
-    if !opts.dry_run && !bluefin_pending_image {
-        let _ = env.run_privileged(
-            "systemctl",
-            &["enable", "--now", "opensnitch.service"],
-            false,
-        )?;
-        let _ = env.run_privileged("systemctl", &["restart", "opensnitch.service"], false)?;
+    let installed = opts.container_mode || env.command_exists("opensnitchd");
+    if !opts.dry_run && installed {
+        commands.run("systemctl", &["enable", "--now", "opensnitch.service"]);
+        commands.run("systemctl", &["restart", "opensnitch.service"]);
     }
 
     Ok(ExecutedStep {
@@ -78,11 +75,14 @@ pub(super) fn step_opensnitch(
         description: "Configure OpenSnitch WARP outer-UDP exclusion in system-fw.json BEFORE enabling deny mode".into(),
         changed: changed || opts.dry_run,
         skipped: false,
-        note: if bluefin_pending_image {
-            Some("Configs staged in /etc/opensnitchd; opensnitch.service activates after bootc image rebuild".into())
-        } else {
-            None
-        },
+        note: (!installed).then(|| {
+            if profile.kind == DistroKind::Bluefin {
+                "Configs staged in /etc/opensnitchd; opensnitch.service activates after bootc image rebuild".into()
+            } else {
+                tr("OpenSnitch is not installed. Its configuration is ready for when it is.").into()
+            }
+        }),
+        failures: commands.failures,
     })
 }
 

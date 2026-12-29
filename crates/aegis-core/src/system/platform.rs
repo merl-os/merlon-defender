@@ -2,6 +2,11 @@ use super::{Plan, Request, checked};
 use crate::{coredumps, env::SystemEnv, hardening::*};
 use anyhow::Result;
 
+/// The same as [`Request::Sysctl`], for who is already in the administration helper.
+pub(crate) fn harden_kernel(env: &dyn SystemEnv) -> Result<()> {
+    hardening(env, Request::Sysctl)
+}
+
 /// The same as [`Request::Coredumps`], for who is already in the administration helper.
 pub(crate) fn turn_off_dumps(env: &dyn SystemEnv) -> Result<()> {
     hardening(env, Request::Coredumps)
@@ -14,14 +19,16 @@ pub(super) fn hardening(env: &dyn SystemEnv, request: Request) -> Result<()> {
     let mac = matches!(request, MacOn | MacOff | Harden | Unharden);
     let mut plan = Plan::new(env);
     if kernel {
-        let conf = render_hardening_sysctl_conf();
+        let conf = render_hardening_sysctl_conf(env);
         plan.set(
             HARDENING_SYSCTL_PATH,
             (!matches!(request, Unharden)).then_some(conf.as_str()),
             0o644,
         )?;
+        drop_old_sysctls(&mut plan)?;
     }
     if dumps {
+        coredumps::drop_old_conf(&mut plan)?;
         for (path, conf) in [
             (coredumps::CONF_PATH, coredumps::CONF),
             (coredumps::SYSCTL_PATH, coredumps::SYSCTL_CONF),
@@ -53,7 +60,8 @@ pub(super) fn hardening(env: &dyn SystemEnv, request: Request) -> Result<()> {
             .all(|path| env.path_exists(std::path::Path::new(path)))
         {
             for path in loaded {
-                checked(env, "sysctl", &["--load", path])?;
+                // Not all of them exist in every kernel, for example without IPv6.
+                checked(env, "sysctl", &["--ignore", "--load", path])?;
             }
         } else {
             checked(env, "sysctl", &["--system"])?;

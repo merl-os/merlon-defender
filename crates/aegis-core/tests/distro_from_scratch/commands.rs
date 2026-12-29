@@ -104,7 +104,7 @@ impl SimLinuxEnv {
                 }
                 self.ok_out("")
             }
-            "update-grub" | "sdboot-manage" => {
+            "update-grub" | "sdboot-manage" | "grub-mkconfig" | "limine-mkinitcpio" => {
                 let mut st = self.state.lock().unwrap();
                 st.pending_reboot = true;
                 self.ok_out("updated\n")

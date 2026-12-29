@@ -214,9 +214,6 @@ mod tests {
         fn command_exists(&self, _: &str) -> bool {
             true
         }
-        fn run_privileged(&self, _: &str, _: &[&str], _: bool) -> anyhow::Result<CmdOutput> {
-            unreachable!("reading sockets needs no privileges")
-        }
         fn service_is_active(&self, _: &str, _: bool) -> bool {
             true
         }

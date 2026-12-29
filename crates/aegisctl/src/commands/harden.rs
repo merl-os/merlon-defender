@@ -106,7 +106,10 @@ pub(super) fn harden(action: HardenCommands) -> ExitCode {
             }
         }
         HardenCommands::RenderSysctl => {
-            print!("{}", hardening::render_hardening_sysctl_conf());
+            print!(
+                "{}",
+                hardening::render_hardening_sysctl_conf(&aegis_core::env::RealEnv)
+            );
             ExitCode::SUCCESS
         }
         HardenCommands::Apply { pkexec } => match hardening::apply_sysctl_hardening(pkexec) {

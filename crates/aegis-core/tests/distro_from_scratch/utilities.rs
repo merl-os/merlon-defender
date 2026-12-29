@@ -124,9 +124,9 @@ impl SimLinuxEnv {
     }
 
     pub(super) fn handle_sysctl(&self, args: &[&str]) -> Result<CmdOutput> {
-        if args.contains(&"--system") {
+        if args.contains(&"--system") || args.contains(&"--load") {
             self.apply_sysctl_files();
-            return self.ok_out("* Applying /etc/sysctl.d/99-hardening.conf ...\n");
+            return self.ok_out("* Applying /etc/sysctl.d/99-aegis-hardening.conf ...\n");
         }
         let key = args
             .iter()

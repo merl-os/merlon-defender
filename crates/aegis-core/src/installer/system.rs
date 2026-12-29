@@ -155,6 +155,7 @@ pub(super) fn full_distro_bootstrap_step(
             st.module, st.id, st.description, note
         )));
     }
+    let failures = report.failures();
     let changed_count = report.steps_executed.iter().filter(|s| s.changed).count();
     Ok(InstallStepResult {
         id: "distro-bootstrap".into(),
@@ -162,14 +163,21 @@ pub(super) fn full_distro_bootstrap_step(
             "Full provisioning of the distribution ({distro})",
             distro = report.distro.label()
         ),
-        success: true,
+        success: failures.is_empty(),
         changed: changed_count > 0,
         skipped: false,
-        detail: trf!(
-            "{n} AegisProvisioner steps completed ({changed} with changes){note}.",
-            n = report.steps_executed.len(),
-            note = if opts.dry_run { " [dry-run]" } else { "" },
-            changed = changed_count
-        ),
+        detail: if failures.is_empty() {
+            trf!(
+                "{n} AegisProvisioner steps completed ({changed} with changes){note}.",
+                n = report.steps_executed.len(),
+                note = if opts.dry_run { " [dry-run]" } else { "" },
+                changed = changed_count
+            )
+        } else {
+            trf!(
+                "Some things could not be set up. {errors}",
+                errors = failures.join(" · ")
+            )
+        },
     })
 }

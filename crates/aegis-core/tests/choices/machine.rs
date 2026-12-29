@@ -164,24 +164,24 @@ impl SystemEnv for Machine {
                 "trusted\n  sources: 10.88.0.0/16\n".to_owned()
             }
             ("resolvectl", ["dns"]) => "Global: 127.0.0.1:5354\n".to_owned(),
+            ("systemctl", ["start" | "stop" | "restart" | "enable" | "disable", ..]) => {
+                let refuses = self.services.lock().unwrap().refuses;
+                if !refuses {
+                    self.systemctl(args);
+                }
+                return Ok(CmdOutput {
+                    success: !refuses,
+                    code: if refuses { 126 } else { 0 },
+                    stdout: String::new(),
+                    stderr: String::new(),
+                });
+            }
             _ => return self.files.run_cmd(program, args),
         };
         Ok(CmdOutput {
             success: true,
             code: 0,
             stdout,
-            stderr: String::new(),
-        })
-    }
-    fn run_privileged(&self, program: &str, args: &[&str], _: bool) -> Result<CmdOutput> {
-        let refuses = self.services.lock().unwrap().refuses;
-        if program == "systemctl" && !refuses {
-            self.systemctl(args);
-        }
-        Ok(CmdOutput {
-            success: !refuses,
-            code: if refuses { 126 } else { 0 },
-            stdout: String::new(),
             stderr: String::new(),
         })
     }

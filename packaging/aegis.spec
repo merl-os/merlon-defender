@@ -3,7 +3,7 @@
 
 Name:           aegis
 Version:        0.1.0
-Release:        4%{?dist}
+Release:        5%{?dist}
 Summary:        Security center for the Linux desktop
 # MIT is that of gocryptfs, in aegis-gocryptfs, and BSD-3-Clause and Apache-2.0 those of what it includes.
 License:        GPL-3.0-or-later AND MIT AND BSD-3-Clause AND Apache-2.0

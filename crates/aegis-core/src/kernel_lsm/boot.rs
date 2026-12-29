@@ -32,7 +32,7 @@ pub(super) fn lsm_arg(cmdline: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-pub(super) fn detect_method(env: &dyn SystemEnv) -> Option<KargsMethod> {
+pub(crate) fn detect_method(env: &dyn SystemEnv) -> Option<KargsMethod> {
     let exists = |p: &str| env.path_exists(Path::new(p));
     if exists("/run/ostree-booted") && env.command_exists("rpm-ostree") {
         Some(KargsMethod::RpmOstree)

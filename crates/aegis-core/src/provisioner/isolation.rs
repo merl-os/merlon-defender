@@ -1,5 +1,5 @@
 use super::files::{write_if_missing, write_managed};
-use super::{ExecutedStep, ProvisionOptions};
+use super::{Commands, ExecutedStep, ProvisionOptions};
 use crate::config::AegisConfig;
 use crate::distro::DistroProfile;
 use crate::env::SystemEnv;
@@ -15,6 +15,7 @@ pub(super) fn step_isolation_vaults(
     phase: super::Phase,
 ) -> Result<ExecutedStep> {
     let mut changed = false;
+    let mut commands = Commands::new(env);
     if phase.user() {
         let home = env.home_dir();
 
@@ -61,15 +62,17 @@ pub(super) fn step_isolation_vaults(
 
         // Hardened Flatpak overrides
         if !opts.dry_run {
-            let _ = env.run_cmd("systemctl", &["--user", "daemon-reload"]);
+            commands.run("systemctl", &["--user", "daemon-reload"]);
             if legacy {
-                let _ = env.run_cmd(
+                commands.run(
                     "systemctl",
                     &["--user", "enable", "--now", "vault-autolockd.service"],
                 );
             }
+        }
+        if !opts.dry_run && (opts.container_mode || env.command_exists("flatpak")) {
             for app_id in &cfg.hardened_browser_flatpaks {
-                let _ = env.run_cmd(
+                commands.run(
                     "flatpak",
                     &[
                         "override",
@@ -87,7 +90,7 @@ pub(super) fn step_isolation_vaults(
                 );
             }
             for app_id in &cfg.hardened_app_flatpaks {
-                let _ = env.run_cmd(
+                commands.run(
                     "flatpak",
                     &[
                         "override",
@@ -131,6 +134,7 @@ pub(super) fn step_isolation_vaults(
         changed: changed || opts.dry_run,
         skipped: false,
         note: None,
+        failures: commands.failures,
     })
 }
 

@@ -1,10 +1,14 @@
-use super::files::{write_if_missing, write_managed};
-use super::{ExecutedStep, ProvisionOptions};
+use super::files::write_managed;
+use super::{Commands, ExecutedStep, ProvisionOptions};
 use crate::config::AegisConfig;
 use crate::env::SystemEnv;
 use crate::l10n::tr;
+use crate::system::Plan;
 use anyhow::{Result, bail};
 use std::path::Path;
+
+/// Instead of a key, in the tunnel that used to be written here. It could never connect.
+const OLD_PLACEHOLDER: &str = "PLACEHOLDER_GENERATE_WITH_WGCF_REGISTER";
 
 pub(super) fn step_warp(
     cfg: &AegisConfig,
@@ -13,6 +17,7 @@ pub(super) fn step_warp(
     phase: super::Phase,
 ) -> Result<ExecutedStep> {
     let mut changed = false;
+    let mut commands = Commands::new(env);
     if phase.system() {
         let bypass_script = render_warp_bypass_sh(&opts.target_user, env.uid());
         changed |= write_managed(
@@ -30,18 +35,8 @@ pub(super) fn step_warp(
             opts.dry_run,
         )?;
 
-        // Preserve existing WireGuard private key if already provisioned
-        let warp_conf = render_warp_conf(&cfg.warp_endpoint_ip, cfg.warp_endpoint_port);
-        changed |= write_if_missing(
-            env,
-            Path::new("/etc/wireguard/warp.conf"),
-            &warp_conf,
-            0o600,
-            opts.dry_run,
-        )?;
-
         if !opts.dry_run {
-            let _ = env.run_privileged("loginctl", &["enable-linger", &opts.target_user], false);
+            commands.run("loginctl", &["enable-linger", &opts.target_user]);
         }
     }
     if phase.user() {
@@ -62,16 +57,33 @@ pub(super) fn step_warp(
         )?;
 
         if !opts.dry_run {
-            let _ = env.run_cmd("systemctl", &["--user", "daemon-reload"]);
-            let _ = env.run_cmd(
+            commands.run("systemctl", &["--user", "daemon-reload"]);
+            commands.run(
                 "systemctl",
                 &["--user", "enable", "--now", &cfg.bypass_slice],
             );
         }
     }
+    // The key of the tunnel comes from its provider: it is the VPN page that asks for it.
+    let conf = format!("/etc/wireguard/{}.conf", cfg.warp_interface);
+    let unit = format!("wg-quick@{}.service", cfg.warp_interface);
+    let mut without_tunnel = false;
     if phase.system() && !opts.dry_run {
-        let unit = format!("wg-quick@{}.service", cfg.warp_interface);
-        let _ = env.run_privileged("systemctl", &["enable", "--now", &unit], false);
+        match env.read_file(Path::new(&conf)) {
+            Ok(text) if text.contains(OLD_PLACEHOLDER) => {
+                without_tunnel = true;
+                commands.run("systemctl", &["disable", "--now", &unit]);
+                let mut plan = Plan::new(env);
+                plan.set(&conf, None, 0o600)?;
+                plan.apply(|| Ok(()), || Ok(()))?;
+                changed = true;
+            }
+            Ok(_) => {
+                commands.run("systemctl", &["enable", "--now", &unit]);
+            }
+            Err(_) if !env.path_exists(Path::new(&conf)) => without_tunnel = true,
+            Err(error) => commands.failures.push(format!("{conf} · {error:#}")),
+        }
     }
 
     Ok(ExecutedStep {
@@ -85,7 +97,9 @@ pub(super) fn step_warp(
         .into(),
         changed: changed || opts.dry_run,
         skipped: false,
-        note: None,
+        note: without_tunnel
+            .then(|| tr("There is no tunnel yet. Set it up in the VPN page of Security.").into()),
+        failures: commands.failures,
     })
 }
 
@@ -101,25 +115,6 @@ pub(super) fn validate_posix_username(user: &str) -> Result<()> {
         bail!(tr("Invalid POSIX user name for warp-bypass.sh"));
     }
     Ok(())
-}
-
-fn render_warp_conf(endpoint_ip: &str, endpoint_port: u16) -> String {
-    format!(
-        "[Interface]
-PrivateKey = PLACEHOLDER_GENERATE_WITH_WGCF_REGISTER
-Address = 172.16.0.2/32
-MTU = 1280
-# No DNS= line: keep 100% of DNS routed through Blocky
-PostUp = /etc/wireguard/warp-bypass.sh up
-PreDown = /etc/wireguard/warp-bypass.sh down
-
-[Peer]
-PublicKey = bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=
-AllowedIPs = 0.0.0.0/0
-Endpoint = {endpoint_ip}:{endpoint_port}
-PersistentKeepalive = 25
-"
-    )
 }
 
 pub(crate) fn render_warp_bypass_sh(target_user: &str, uid: u32) -> String {

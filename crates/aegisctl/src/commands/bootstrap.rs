@@ -126,7 +126,9 @@ pub(super) fn bootstrap(args: BootstrapArgs) -> ExitCode {
                     if rep.dry_run { "[DRY-RUN]" } else { "" }
                 );
                 for st in &rep.steps_executed {
-                    let tag = if st.skipped {
+                    let tag = if !st.failures.is_empty() {
+                        "\x1b[31m[ FAIL ]\x1b[0m"
+                    } else if st.skipped {
                         "\x1b[90m[ SKIP ]\x1b[0m"
                     } else if st.changed {
                         "\x1b[32m[ DONE ]\x1b[0m"
@@ -137,9 +139,12 @@ pub(super) fn bootstrap(args: BootstrapArgs) -> ExitCode {
                     if let Some(ref note) = st.note {
                         println!("                      {DIM}{note}{RESET}");
                     }
+                    for error in &st.failures {
+                        println!("                      {error}");
+                    }
                 }
             }
-            ExitCode::SUCCESS
+            ExitCode::from(u8::from(!rep.failures().is_empty()))
         }
         Err(e) => {
             eprintln!("\x1b[31m[ERR]\x1b[0m Bootstrap failed: {e:#}");

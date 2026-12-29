@@ -7,7 +7,7 @@ pub(crate) const BLOCKY_IMAGE: &str = "ghcr.io/0xerr0r/blocky@sha256:04a5467be7b
 
 use super::files::{write_if_missing, write_managed};
 use super::firewall::physical_interfaces;
-use super::{ExecutedStep, ProvisionOptions};
+use super::{Commands, ExecutedStep, ProvisionOptions};
 use crate::config::AegisConfig;
 use crate::distro::DistroProfile;
 use crate::env::SystemEnv;
@@ -34,6 +34,7 @@ pub(super) fn step_blocky(
         tr("Invalid Blocky addresses")
     );
     let mut changed = false;
+    let mut commands = Commands::new(env);
     let yaml = Path::new("/etc/blocky/config.yml");
     let resolver = Path::new("/etc/systemd/resolved.conf.d/10-blocky.conf");
     let nm = Path::new("/etc/NetworkManager/conf.d/10-blocky-dns.conf");
@@ -72,7 +73,7 @@ pub(super) fn step_blocky(
             ("systemctl", &["daemon-reload"]),
             ("systemctl", &["restart", "blocky.service"]),
         ] {
-            let out = env.run_privileged(command, args, false)?;
+            let out = env.run_cmd(command, args)?;
             anyhow::ensure!(
                 out.success,
                 trf!(
@@ -103,18 +104,19 @@ pub(super) fn step_blocky(
         if !(opts.container_mode || env.is_container_mode()) {
             changed |= super::files::install_resolver(env)?;
         }
-        let _ = env.run_privileged("systemctl", &["restart", "NetworkManager.service"], false);
+        if env.service_is_active("NetworkManager.service", false) {
+            commands.run("systemctl", &["restart", "NetworkManager.service"]);
+        }
 
         // Revert stale per-link DHCP DNS servers from systemd-resolved
         for iface in physical_interfaces(env) {
-            let _ = env.run_privileged("resolvectl", &["revert", &iface], false);
+            commands.run("resolvectl", &["revert", &iface]);
         }
-        let _ = env.run_privileged(
+        commands.run(
             "systemctl",
             &["enable", "--now", "systemd-resolved.service"],
-            false,
         );
-        let _ = env.run_privileged("systemctl", &["restart", "systemd-resolved.service"], false);
+        commands.run("systemctl", &["restart", "systemd-resolved.service"]);
     }
 
     Ok(ExecutedStep {
@@ -128,6 +130,7 @@ pub(super) fn step_blocky(
         } else {
             Some(tr("Volumes mounted read-only").into())
         },
+        failures: commands.failures,
     })
 }
 
@@ -141,6 +144,7 @@ fn preserved(changed: bool) -> ExecutedStep {
         note: Some(
             tr("To change the DNS mode, use the network section of the application.").into(),
         ),
+        failures: Vec::new(),
     }
 }
 

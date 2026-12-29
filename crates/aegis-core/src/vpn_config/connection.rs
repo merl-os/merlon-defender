@@ -2,6 +2,8 @@ use super::VpnMode;
 use crate::config::AegisConfig;
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;
+use crate::services::ServiceAction;
+use crate::system::control_service;
 use crate::{l10n::tr, trf};
 
 /// Immediately connects or disconnects the global VPN tunnel (does not alter boot setting).
@@ -25,7 +27,11 @@ pub fn set_vpn_active_with_env(
         env,
     );
     let unit = format!("wg-quick@{}.service", cfg.warp_interface);
-    let verb = if active { "start" } else { "stop" };
+    let (verb, action) = if active {
+        ("start", ServiceAction::Start)
+    } else {
+        ("stop", ServiceAction::Stop)
+    };
     let action_id = if active {
         "vpn-connect"
     } else {
@@ -33,7 +39,7 @@ pub fn set_vpn_active_with_env(
     }
     .to_string();
 
-    let res = env.run_privileged("systemctl", &[verb, &unit], prefer_pkexec);
+    let res = control_service(action, &unit, prefer_pkexec, env);
     if res.as_ref().is_ok_and(|out| out.success) {
         crate::choices::service_changed(&unit, verb, env);
     }
@@ -86,15 +92,15 @@ pub fn apply_vpn_mode_with_env(
     let unit = format!("wg-quick@{}.service", cfg.warp_interface);
     let action_id = format!("vpn-mode-{}", mode.id());
 
-    let args: Vec<&str> = match mode {
-        VpnMode::GlobalAlwaysOn => vec!["enable", "--now", &unit],
-        VpnMode::OnDemand => vec!["disable", &unit],
-        VpnMode::Disabled => vec!["disable", "--now", &unit],
+    let action = match mode {
+        VpnMode::GlobalAlwaysOn => ServiceAction::EnableNow,
+        VpnMode::OnDemand => ServiceAction::Disable,
+        VpnMode::Disabled => ServiceAction::DisableNow,
     };
 
-    let res = env.run_privileged("systemctl", &args, prefer_pkexec);
+    let res = control_service(action, &unit, prefer_pkexec, env);
     if res.as_ref().is_ok_and(|out| out.success) {
-        crate::choices::service_changed(&unit, args[0], env);
+        crate::choices::service_changed(&unit, action.systemctl_args(&unit)[0], env);
     }
     match res {
         Ok(o) if o.success => ActionOutcome {

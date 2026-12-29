@@ -223,7 +223,7 @@ spec:
 /// Renders a Podman Quadlet (`/etc/containers/systemd/aegis-tetragon.container`) so Tetragon
 /// runs cleanly on Fedora Kinoite / Atomic without touching `rpm-ostree`.
 /// v1.8.0. By its content and not by its name, which could be given to something else: it runs with
-/// every permission. `browser_apply.sh` has it too.
+/// every permission. `browser_apply.rs` only trusts it.
 pub(super) const TETRAGON_IMAGE: &str = "quay.io/cilium/tetragon@sha256:5ed9088a1582131d71b06c98e0d549a37a71ae63ab13aabefc7a47553c822a9d";
 
 pub fn render_tetragon_quadlet() -> String {

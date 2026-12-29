@@ -99,12 +99,12 @@ fn rollback_preserves_warp_and_restores_original_firefox_policy_once() {
 }
 
 #[test]
-fn a_new_warp_configuration_is_preserved_if_edited_after_bootstrap() {
+fn a_new_file_is_preserved_if_edited_after_bootstrap() {
     let (_dir, env, opts) = fixture("tester");
     let cfg = AegisConfig::default();
     AegisProvisioner::bootstrap(&cfg, &env, &opts).unwrap();
-    let warp = Path::new("/etc/wireguard/warp.conf");
-    env.write_file(warp, "new user configuration", 0o600)
+    let time = Path::new("/etc/chrony.conf");
+    env.write_file(time, "new user configuration", 0o644)
         .unwrap();
     let report = AegisProvisioner::rollback(&cfg, &env, &opts).unwrap();
     assert!(
@@ -112,9 +112,9 @@ fn a_new_warp_configuration_is_preserved_if_edited_after_bootstrap() {
             .note
             .as_deref()
             .unwrap()
-            .contains("warp.conf")
+            .contains("chrony.conf")
     );
-    assert_eq!(env.read_file(warp).unwrap(), "new user configuration");
+    assert_eq!(env.read_file(time).unwrap(), "new user configuration");
     assert!(!env.path_exists(Path::new("/etc/blocky/config.yml")));
 }
 

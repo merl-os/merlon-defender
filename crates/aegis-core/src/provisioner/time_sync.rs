@@ -1,5 +1,5 @@
 use super::files::write_managed;
-use super::{ExecutedStep, ProvisionOptions};
+use super::{Commands, ExecutedStep, ProvisionOptions};
 use crate::distro::DistroProfile;
 use crate::env::SystemEnv;
 use crate::l10n::tr;
@@ -11,6 +11,7 @@ pub(super) fn step_chrony_nts(
     env: &dyn SystemEnv,
     opts: &ProvisionOptions,
 ) -> Result<ExecutedStep> {
+    let mut commands = Commands::new(env);
     let conf_path = Path::new(profile.chrony_conf_path());
     let changed = write_managed(env, conf_path, CHRONY_NTS_CONF, 0o644, opts.dry_run)?;
     if !opts.dry_run {
@@ -21,16 +22,11 @@ pub(super) fn step_chrony_nts(
                 env,
             );
         }
-        let _ = env.run_privileged(
+        commands.run(
             "systemctl",
             &["enable", "--now", profile.chrony_service_name()],
-            false,
         );
-        let _ = env.run_privileged(
-            "systemctl",
-            &["restart", profile.chrony_service_name()],
-            false,
-        );
+        commands.run("systemctl", &["restart", profile.chrony_service_name()]);
     }
 
     Ok(ExecutedStep {
@@ -43,6 +39,7 @@ pub(super) fn step_chrony_nts(
         changed: changed || opts.dry_run,
         skipped: false,
         note: None,
+        failures: commands.failures,
     })
 }
 
