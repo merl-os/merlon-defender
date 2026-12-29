@@ -29,6 +29,21 @@ pub struct Choices {
     pub sensor: bool,
 }
 
+impl Choices {
+    /// What the person has seen and does not want.
+    pub fn left_out(&self) -> Vec<Protection> {
+        [
+            (Protection::Dns, self.dns.is_some()),
+            (Protection::Vpn, self.vpn.is_some()),
+            (Protection::Firewall, self.firewall == Some(true)),
+            (Protection::Audit, self.audit),
+        ]
+        .into_iter()
+        .filter_map(|(protection, wanted)| (!wanted).then_some(protection))
+        .collect()
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Part {
