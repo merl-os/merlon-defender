@@ -17,21 +17,13 @@ pub(super) fn configure_privacy_step(
         PrivacyConfig::default()
     };
 
-    let mut updated = false;
-    if let Some(secs) = opts.clipboard_secs
-        && (!already_exists || cfg.clipboard_autoclear_secs == 0)
-    {
-        cfg.clipboard_autoclear_secs = secs;
-        updated = true;
-    }
-    if let Some(mins) = opts.bluetooth_auto_off_mins
-        && (!already_exists || cfg.bluetooth_auto_off_mins == 0)
-    {
-        cfg.bluetooth_auto_off_mins = mins;
-        updated = true;
+    // A zero in there is what the user chose, not something that is missing.
+    if !already_exists {
+        cfg.clipboard_autoclear_secs = opts.clipboard_secs.unwrap_or_default();
+        cfg.bluetooth_auto_off_mins = opts.bluetooth_auto_off_mins.unwrap_or_default();
     }
 
-    if !updated && already_exists {
+    if already_exists {
         on_event(InstallEvent::Verbose(trf!(
             "Keeping the existing configuration in {path} (clipboard={clipboard}s, bt_auto_off={bluetooth}m)",
             path = path.display(),

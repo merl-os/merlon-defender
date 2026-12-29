@@ -1,5 +1,7 @@
 use crate::output::{BOLD, RESET};
+use aegis_core::env::RealEnv;
 use aegis_core::history::{self, Operation, Origin};
+use aegis_core::model::ActionOutcome;
 use aegis_core::privacy::recovery::{self, Change};
 use aegis_core::{
     l10n::{tr, trc},
@@ -17,8 +19,12 @@ pub(crate) enum PrivacyCommands {
         #[arg(long)]
         json: bool,
     },
-    /// Set clipboard auto-clear timeout in seconds (e.g. 30; 0 disables)
-    Clipboard { seconds: u64 },
+    /// Set clipboard auto-clear timeout in seconds (e.g. 30; 0 disables), or show it without a number
+    Clipboard {
+        seconds: Option<u64>,
+        #[arg(long, conflicts_with = "seconds")]
+        json: bool,
+    },
     /// Immediately wipe clipboard contents and KDE Klipper history
     ClearClipboard,
     /// Power Bluetooth on or off on demand (`on` | `off`)
@@ -99,39 +105,27 @@ pub(super) fn privacy(action: PrivacyCommands) -> ExitCode {
             );
             ExitCode::SUCCESS
         }
-        PrivacyCommands::Clipboard { seconds } => match change_timer(Change::Clipboard(seconds)) {
-            Ok(()) => {
-                if seconds > 0 {
-                    println!(
-                        "\x1b[32m[OK]\x1b[0m {}",
-                        trf!(
-                            "The clipboard is cleared after {seconds} s (managed by aegis-watchd).",
-                            seconds
-                        )
-                    );
-                } else {
-                    println!(
-                        "\x1b[32m[OK]\x1b[0m {}",
-                        tr("Automatic clearing of the clipboard turned off.")
-                    );
-                }
-                ExitCode::SUCCESS
+        PrivacyCommands::Clipboard {
+            seconds: Some(seconds),
+            ..
+        } => {
+            let out = privacy::set_clipboard_timer(seconds);
+            history::record_outcome(Origin::Cli, &out);
+            report(&out)
+        }
+        PrivacyCommands::Clipboard { json, .. } => {
+            let timer = privacy::clipboard_timer_with_env(&RealEnv);
+            if json {
+                println!("{}", serde_json::to_string(&timer).unwrap());
+            } else {
+                println!("{}", timer.seconds);
             }
-            Err(e) => {
-                eprintln!("\x1b[31m[ERR]\x1b[0m {e}");
-                ExitCode::from(1)
-            }
-        },
+            ExitCode::SUCCESS
+        }
         PrivacyCommands::ClearClipboard => {
             let out = privacy::clear_clipboard_now();
-            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &out);
-            if out.success {
-                println!("\x1b[32m[OK]\x1b[0m {}", out.message);
-                ExitCode::SUCCESS
-            } else {
-                eprintln!("\x1b[31m[ERR]\x1b[0m {}", out.message);
-                ExitCode::from(1)
-            }
+            history::record_outcome(Origin::Cli, &out);
+            report(&out)
         }
         PrivacyCommands::Bluetooth { state } => {
             let on = match state.to_lowercase().as_str() {
@@ -146,14 +140,8 @@ pub(super) fn privacy(action: PrivacyCommands) -> ExitCode {
                 }
             };
             let out = privacy::set_bluetooth_power(on);
-            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &out);
-            if out.success {
-                println!("\x1b[32m[OK]\x1b[0m {}", out.message);
-                ExitCode::SUCCESS
-            } else {
-                eprintln!("\x1b[31m[ERR]\x1b[0m {}", out.message);
-                ExitCode::from(1)
-            }
+            history::record_outcome(Origin::Cli, &out);
+            report(&out)
         }
         PrivacyCommands::BluetoothAutoOff { minutes } => {
             match change_timer(Change::Bluetooth(minutes)) {
@@ -180,6 +168,16 @@ pub(super) fn privacy(action: PrivacyCommands) -> ExitCode {
                 }
             }
         }
+    }
+}
+
+fn report(out: &ActionOutcome) -> ExitCode {
+    if out.success {
+        println!("\x1b[32m[OK]\x1b[0m {}", out.message);
+        ExitCode::SUCCESS
+    } else {
+        eprintln!("\x1b[31m[ERR]\x1b[0m {}", out.message);
+        ExitCode::from(1)
     }
 }
 

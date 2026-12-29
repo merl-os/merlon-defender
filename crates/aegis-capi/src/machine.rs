@@ -1,7 +1,8 @@
-//! Services, firmware and hardening plan.
+//! Services, firmware, hardening plan and clipboard.
 use crate::{Answer, done, text, to_json};
 use aegis_core::AegisEngine;
 use aegis_core::env::RealEnv;
+use aegis_core::privacy;
 use aegis_core::repair::{self, Repair};
 use aegis_core::services::{self, ServiceAction, ServiceScope};
 use serde_json::Value;
@@ -22,6 +23,12 @@ pub fn dispatch(engine: &AegisEngine, method: &str, args: &Value) -> Option<Answ
         "repair" => parse::<Vec<Repair>>(args, "checks")
             .and_then(|checks| done(repair::run(engine, &checks, true, &RealEnv))),
         "plan" => to_json(engine.provision_plan(&engine.inspect())),
+        "clipboard" => to_json(privacy::clipboard_timer_with_env(&RealEnv)),
+        "set-clipboard-timer" => args["seconds"]
+            .as_u64()
+            .ok_or_else(|| "Missing `seconds`".into())
+            .and_then(|seconds| done(privacy::set_clipboard_timer(seconds))),
+        "clear-clipboard" => done(privacy::clear_clipboard_now()),
         _ => return None,
     })
 }

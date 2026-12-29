@@ -92,7 +92,7 @@ private Q_SLOTS:
             QTest::qWait(150); // what the engine answers in here has nothing in it, but it has its shape
             QCOMPARE(missingIcons(application), QStringList());
         }
-        for (const QString &part : {u"system/services"_s, u"system/plan"_s, u"system/firmware"_s, u"vaults/apps"_s, u"vaults/wallet"_s, u"vaults/nothing"_s, u"opensnitch/connections"_s, u"opensnitch/rules"_s}) {
+        for (const QString &part : {u"system/services"_s, u"system/plan"_s, u"system/privacy"_s, u"system/firmware"_s, u"vaults/apps"_s, u"vaults/wallet"_s, u"vaults/nothing"_s, u"opensnitch/connections"_s, u"opensnitch/rules"_s}) {
             application.show(part);
             QCOMPARE(application.window()->property("page").toString(), part.section(u'/', 0, 0));
             QTest::qWait(150);
@@ -111,6 +111,42 @@ private Q_SLOTS:
         application.show(u"home"_s);
         QTest::qWait(50);
         QCOMPARE(missingIcons(application), QStringList());
+    }
+
+    /** How long what is copied lasts, also with a time that is not in the list. */
+    void clipboard()
+    {
+        QTest::failOnWarning(QRegularExpression(u"qrc:.*"_s));
+        const auto settings = [this] {
+            QFile file(m_folder.filePath(u".config/aegis/privacy.toml"_s));
+            return file.open(QFile::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        QVERIFY(QDir(m_folder.path()).mkpath(u".config/aegis"_s));
+        QFile file(m_folder.filePath(u".config/aegis/privacy.toml"_s));
+        QVERIFY(file.open(QFile::WriteOnly));
+        file.write("clipboard_autoclear_secs = 45\nbluetooth_auto_off_mins = 7\n");
+        file.close();
+
+        Application application;
+        QVERIFY(application.load());
+        application.show(u"system/privacy"_s);
+        QQuickItem *time = nullptr;
+        QTRY_VERIFY((time = [&]() -> QQuickItem * {
+            for (QQuickItem *item : everythingIn(application.window()->contentItem())) {
+                if (item->objectName() == u"clipboardTime"_s) {
+                    return item;
+                }
+            }
+            return nullptr;
+        }()));
+        QTRY_COMPARE(time->property("displayText").toString(), u"45 seconds"_s);
+        QCOMPARE(time->property("count").toInt(), 7);
+        shot(application.window(), u"privacy"_s);
+        QMetaObject::invokeMethod(time, "activated", Q_ARG(int, 6));
+        QTRY_VERIFY(settings().contains("clipboard_autoclear_secs = 0"));
+        QVERIFY(settings().contains("bluetooth_auto_off_mins = 7"));
+        QTRY_COMPARE(time->property("displayText").toString(), u"Never"_s);
+        QTRY_COMPARE(time->property("count").toInt(), 6); // the one that was written by hand is no longer in use
     }
 
     /** Each thing that was found has its button. What restarts the computer asks first, and the rest is done. */
@@ -500,11 +536,12 @@ echo '{"HostSecurityAttributes": [
         page->setProperty("sensor", false);
         page->setProperty("step", 4);
         QVERIFY(click(u"Finish"_s));
-        QTRY_VERIFY(QFile::exists(declined));
-        QFile saved(declined);
-        QVERIFY(saved.open(QFile::ReadOnly));
-        const QJsonArray parts = QJsonDocument::fromJson(saved.readAll()).array();
-        QVERIFY(parts.contains(u"vpn"_s) && parts.contains(u"firewall"_s));
+        const auto leftOut = [&declined](const QString &part) {
+            QFile saved(declined);
+            return saved.open(QFile::ReadOnly) && QJsonDocument::fromJson(saved.readAll()).array().contains(part);
+        };
+        // They are written down one by one.
+        QTRY_VERIFY(leftOut(u"vpn"_s) && leftOut(u"firewall"_s));
         qputenv("PATH", path);
     }
 

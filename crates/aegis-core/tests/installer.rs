@@ -121,6 +121,14 @@ fn installer_dry_run_recommended_idempotency_and_safe_uninstall() {
     assert_eq!(priv_after.clipboard_autoclear_secs, 60);
     assert_eq!(priv_after.bluetooth_auto_off_mins, 5);
 
+    // Nor does it turn on again what the user has turned off
+    privacy::save_privacy_config_with_env(&PrivacyConfig::default(), &env).unwrap();
+    assert!(install_aegis_with_env(&opts, &env).unwrap().success);
+    assert_eq!(
+        privacy::load_privacy_config_with_env(&env),
+        PrivacyConfig::default()
+    );
+
     // 4. Uninstall with system + purge_config removes Aegis files but PRESERVES oo7 keyring
     let un_opts = UninstallOptions {
         bin_dir: None,

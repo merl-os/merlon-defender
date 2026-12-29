@@ -233,6 +233,10 @@ fn privacy_config_and_parsers_work() {
     privacy::save_privacy_config_with_env(&custom, &env).unwrap();
     assert_eq!(privacy::load_privacy_config_with_env(&env), custom);
 
+    let timer = privacy::clipboard_timer_with_env(&env);
+    assert_eq!(timer.seconds, 30);
+    assert!(!timer.watched, "nobody clears it without aegis-watchd");
+
     assert_eq!(privacy::hash_clipboard_bytes(b""), 0);
     let h1 = privacy::hash_clipboard_bytes(b"secret-pass-1");
     let h2 = privacy::hash_clipboard_bytes(b"secret-pass-2");

@@ -12,6 +12,7 @@
 
 mod alerts;
 mod boot;
+mod clipboard;
 mod firewall;
 mod network;
 mod notifications;
@@ -28,7 +29,6 @@ use crate::alerts::check_edr_alerts;
 use crate::alerts::check_persistence_fim;
 use crate::alerts::protect_autostart;
 use crate::privacy_tasks::check_bluetooth_auto_off;
-use crate::privacy_tasks::spawn_clipboard_autoclear_loop;
 use crate::privacy_tasks::spawn_vault_monitor_loop;
 use crate::shields::check_shield_transitions;
 use crate::state::WatchState;
@@ -217,7 +217,7 @@ fn main() {
 
     // Small startup delay on login so KDE notification daemon is ready
     thread::sleep(Duration::from_secs(5));
-    spawn_clipboard_autoclear_loop();
+    thread::spawn(clipboard::watch);
     thread::spawn(boot::watch);
 
     loop {
