@@ -156,7 +156,7 @@ fn render_blocky_config_covers_providers_filtering_and_custom_lists() {
     // 1. Default Quad9 + DNS4EU, DoH+DoT, HaGeZi Pro++ + TIF
     let s1 = DnsSettings::default();
     let y1 = render_blocky_config(&s1, &cfg);
-    assert!(y1.contains("ports:\n  dns: 5354\n  http: 4000"));
+    assert!(y1.contains("ports:\n  dns: 5354\n  http: 127.0.0.1:4000"));
     assert!(y1.contains("connectIPVersion: v4"));
     assert!(y1.contains("https://dns.quad9.net/dns-query"));
     assert!(y1.contains("tcp-tls:dns.quad9.net:853"));

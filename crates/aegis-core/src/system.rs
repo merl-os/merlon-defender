@@ -4,7 +4,8 @@ mod network;
 mod platform;
 mod transaction;
 use crate::{
-    dns_config::{DnsApplyScope, DnsSettings},
+    config::AegisConfig,
+    dns_config::{DnsChange, DnsSettings, pause},
     env::{RealEnv, SystemEnv},
     opensnitch_config::{OpenSnitchSettings, RuleChange},
     setup::VpnChange,
@@ -16,7 +17,7 @@ use crate::{
     trf,
 };
 use anyhow::{Context, Result, bail, ensure};
-pub(crate) use network::{dns as apply_dns, switch_firewall};
+pub(crate) use network::{close_filter_api, dns as apply_dns, switch_firewall};
 pub(crate) use platform::turn_off_dumps;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -24,6 +25,8 @@ pub(crate) use transaction::Plan;
 
 const HELPER: &str = "/usr/libexec/aegis-admin";
 const POLICY: &str = "/usr/share/polkit-1/actions/io.github.catunlock.aegis.policy";
+/// `/run` belongs to root, so what is in it is of whoever root says.
+const LOCK: &str = "/run/aegis-admin.lock";
 const LIMIT: usize = 256 * 1024;
 
 macro_rules! operations {
@@ -42,7 +45,7 @@ macro_rules! operations {
     }
 }
 operations! {
-    Dns { settings:DnsSettings, scope:DnsApplyScope, dns:String, api:String } => "dns", mark("Change the DNS configuration and reload the network services");
+    Dns { change:DnsChange, dns:String, api:String } => "dns", mark("Change the DNS configuration or pause its filter");
     OpenSnitch { settings:OpenSnitchSettings } => "opensnitch", mark("Change the configuration of the OpenSnitch firewall");
     DeleteRule { filename:String } => "delete-rule", mark("Delete an OpenSnitch rule");
     Rule { change:RuleChange } => "rule", mark("Change the rules of the OpenSnitch firewall");
@@ -132,11 +135,11 @@ pub(crate) struct Caller {
 }
 
 impl Caller {
-    fn lookup(uid: Option<u32>) -> Result<Self> {
+    pub(crate) fn lookup(env: &dyn SystemEnv, uid: Option<u32>) -> Result<Self> {
         let uid = uid.filter(|n| *n != 0).context(tr(
             "The identity of the user who asked for the change is missing",
         ))?;
-        let out = sys::run_cmd("/usr/bin/getent", &["passwd", &uid.to_string()])?;
+        let out = env.run_cmd("/usr/bin/getent", &["passwd", &uid.to_string()])?;
         ensure!(
             out.success && out.stdout.lines().count() == 1,
             tr("User not available")
@@ -210,6 +213,14 @@ fn told_when_not_authorized(mut out: CmdOutput) -> CmdOutput {
 }
 
 impl Request {
+    pub(crate) fn filter(change: pause::FilterChange, cfg: &AegisConfig) -> Self {
+        Self::Dns {
+            change: DnsChange::Filter(change),
+            dns: cfg.blocky_dns_server.clone(),
+            api: cfg.blocky_api_addr.clone(),
+        }
+    }
+
     pub(crate) fn submit(self, prefer_pkexec: bool, env: &dyn SystemEnv) -> Result<CmdOutput> {
         if env.root() != Path::new("/") {
             let caller = Caller {
@@ -244,12 +255,12 @@ impl Request {
         use Request::*;
         let user = || caller.context(tr("This action requires an identified desktop user"));
         match self {
-            Dns {
-                settings,
-                scope,
-                dns,
-                api,
-            } => network::dns(env, &settings, scope, &dns, &api)?,
+            Dns { change, dns, api } => match change {
+                DnsChange::Settings { settings, scope } => {
+                    network::dns(env, &settings, scope, &dns, &api)?
+                }
+                DnsChange::Filter(change) => pause::apply_filter_change(env, change)?,
+            },
             OpenSnitch { settings } => network::opensnitch(env, Some(&settings), None)?,
             DeleteRule { filename } => network::opensnitch(env, None, Some(&filename))?,
             Rule { change } => network::rule(env, &change)?,
@@ -317,6 +328,20 @@ fn decode(key: &str, input: &[u8]) -> Result<Request> {
     Ok(request)
 }
 
+/// Nobody else can open it: whoever could, would hold it and stop every change.
+fn open_lock(path: &Path) -> Result<std::fs::File> {
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
+        .open(path)?;
+    file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    Ok(file)
+}
+
 /// Entry point for the one-shot administrator binary.
 pub fn administer(key: &str, uid: Option<u32>) -> Result<String> {
     use std::io::Read;
@@ -337,11 +362,11 @@ pub fn administer(key: &str, uid: Option<u32>) -> Result<String> {
             | Request::Setup { .. }
             | Request::Bootstrap { .. }
     ) {
-        Some(Caller::lookup(uid)?)
+        Some(Caller::lookup(&RealEnv, uid)?)
     } else {
         None
     };
-    let lock = std::fs::File::open("/etc")?;
+    let lock = open_lock(Path::new(LOCK))?;
     lock.try_lock()
         .context(tr("Another system change is in progress"))?;
     request.execute(&RealEnv, caller.as_ref())
@@ -362,8 +387,13 @@ pub(crate) fn checked(env: &dyn SystemEnv, command: &str, args: &[&str]) -> Resu
 }
 
 pub(crate) fn wait_for_blocky(env: &dyn SystemEnv, cfg: &crate::config::AegisConfig) -> Result<()> {
+    let ours = pause::is_ours(env);
     for _ in 0..20 {
-        if let Ok((200, body)) =
+        if ours {
+            if pause::order(env, &["blocking", "status"]).is_ok() {
+                return Ok(());
+            }
+        } else if let Ok((200, body)) =
             env.http_request(&cfg.blocky_api_addr, "GET", "/api/blocking/status")
             && serde_json::from_str::<serde_json::Value>(&body)
                 .ok()
@@ -399,6 +429,22 @@ mod tests {
         assert!(in_some_deployment(dir.path(), "new"));
         assert!(!in_some_deployment(dir.path(), "newer"));
         assert!(!in_some_deployment(&dir.path().join("none"), "new"));
+    }
+
+    #[test]
+    fn only_its_owner_can_hold_the_lock_of_the_changes() {
+        use std::os::unix::fs::MetadataExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("lock");
+        let first = open_lock(&path).unwrap();
+        assert_eq!(first.metadata().unwrap().mode() & 0o777, 0o600);
+        first.try_lock().unwrap();
+        assert!(open_lock(&path).unwrap().try_lock().is_err());
+        drop(first);
+        assert!(open_lock(&path).unwrap().try_lock().is_ok());
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink(&path, &link).unwrap();
+        assert!(open_lock(&link).is_err());
     }
 
     #[test]
@@ -442,12 +488,22 @@ mod tests {
             RETAINED.len()
         );
         let dns_req = Request::Dns {
-            settings: DnsSettings::default(),
-            scope: DnsApplyScope::FilteringOnly,
+            change: DnsChange::Settings {
+                settings: DnsSettings::default(),
+                scope: crate::dns_config::DnsApplyScope::FilteringOnly,
+            },
             dns: "127.0.0.1:5354".into(),
             api: "127.0.0.1:4000".into(),
         };
         let encoded = serde_json::to_vec(&dns_req).unwrap();
         assert!(decode("dns", &encoded).is_ok());
+        let cfg = AegisConfig::default();
+        for change in [
+            pause::FilterChange::Pause { minutes: 5 },
+            pause::FilterChange::Resume,
+        ] {
+            let encoded = serde_json::to_vec(&Request::filter(change, &cfg)).unwrap();
+            assert!(decode("dns", &encoded).is_ok());
+        }
     }
 }

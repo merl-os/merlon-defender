@@ -51,6 +51,10 @@ QString exposureOf(const QJsonObject &vault, const QJsonObject &app)
     if (chosen == "interactive"_L1 || chosen == "strict"_L1) {
         return i18nc("@info", "It was opened without the limit that you chose. Close it and open it again from here.");
     }
+    // Nobody could solve it here.
+    if (!chosen.isEmpty() && app["access_modes"_L1].toArray().size() < 2) {
+        return {};
+    }
     return i18nc("@info", "Other programs can read its data while it is open.");
 }
 
@@ -164,6 +168,8 @@ QJsonObject shownVault(const QJsonObject &vault, const QJsonObject &app)
         {u"running"_s, running},
         /** monitor, interactive, strict, damaged, or nothing if it cannot be chosen. */
         {u"access"_s, app["access"_L1].toString()},
+        /** Those of them that this computer can use. */
+        {u"accessModes"_s, app["access_modes"_L1].toArray()},
     };
 }
 

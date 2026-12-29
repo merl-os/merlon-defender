@@ -3,7 +3,7 @@ use crate::state::WatchState;
 use aegis_core::env::RealEnv;
 use aegis_core::icons;
 use aegis_core::sys::{read_file_trimmed, run_cmd};
-use aegis_core::{journal, memo};
+use aegis_core::{flatpak_nvidia, journal, memo};
 use aegis_core::{l10n::tr, trf};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -144,10 +144,7 @@ pub(super) fn check_nvidia_flatpak_sync(state: &mut WatchState, interactive: boo
     let Some(host_ver) = read_file_trimmed("/sys/module/nvidia/version") else {
         return;
     };
-    let expected_rt = format!(
-        "org.freedesktop.Platform.GL.nvidia-{}",
-        host_ver.replace('.', "-")
-    );
+    let expected_rt = flatpak_nvidia::expected(&host_ver);
     let Ok(out) = memo::flatpak_list(&RealEnv, &["--runtime", "--columns=application"]) else {
         return;
     };
@@ -178,7 +175,7 @@ pub(super) fn check_nvidia_flatpak_sync(state: &mut WatchState, interactive: boo
             "dialog-warning",
             tr("The NVIDIA driver of Flatpak does not match"),
             &trf!(
-                "Security will try to update the Flatpak driver in the background.\nSystem: {version} · Missing {runtime}",
+                "Security will install the right one in the background.\nSystem: {version} · Missing {runtime}",
                 version = host_ver,
                 runtime = expected_rt
             ),
@@ -191,9 +188,22 @@ pub(super) fn check_nvidia_flatpak_sync(state: &mut WatchState, interactive: boo
                 .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
                 .is_ok()
         {
-            std::thread::spawn(|| {
+            std::thread::spawn(move || {
                 let _guard = SyncGuard;
-                let _ = run_cmd("flatpak", &["update", "--noninteractive", "--assumeyes"]);
+                // If it works, the next look finds it and tells.
+                if let Err(error) = flatpak_nvidia::install(&RealEnv) {
+                    notify_page(
+                        "critical",
+                        "dialog-warning",
+                        tr("The NVIDIA driver of Flatpak could not be installed"),
+                        &trf!(
+                            "Without it, Flatpak applications have no graphics acceleration. Try again from Security.\n{error}",
+                            error = format!("{error:#}")
+                        ),
+                        "system",
+                        interactive,
+                    );
+                }
             });
         }
     }

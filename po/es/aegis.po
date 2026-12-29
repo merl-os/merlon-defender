@@ -276,8 +276,8 @@ msgstr "Reinicia tus aplicaciones Flatpak para activar la aceleración gráfica.
 msgid "The NVIDIA driver of Flatpak does not match"
 msgstr "El controlador NVIDIA de Flatpak no coincide"
 
-msgid "Security will try to update the Flatpak driver in the background.\nSystem: {version} · Missing {runtime}"
-msgstr "Seguridad intentará actualizar el controlador de Flatpak en segundo plano.\nSistema: {version} · Falta {runtime}"
+msgid "Security will install the right one in the background.\nSystem: {version} · Missing {runtime}"
+msgstr "Seguridad instalará el que corresponde en segundo plano.\nSistema: {version} · Falta {runtime}"
 
 msgid "Blocky has been updated"
 msgstr "Blocky se ha actualizado"
@@ -1485,8 +1485,8 @@ msgstr "systemd-resolved está detenido mientras el modo DoT directo está confi
 msgid "The service blocky.service is stopped; the DNS proxy that is set up is not active."
 msgstr "El servicio blocky.service está detenido; el proxy DNS configurado no está activo."
 
-msgid "Blocky is active, but its local API does not answer ({detail})."
-msgstr "Blocky está activo, pero su API local no responde ({detail})."
+msgid "Blocky is active, but it does not answer."
+msgstr "Blocky está activo, pero no responde."
 
 msgid "Blocky proxy active with encrypted DNS and local filtering running."
 msgstr "Proxy Blocky activo con DNS cifrado y filtrado local en marcha."
@@ -1800,8 +1800,8 @@ msgstr "Operación cancelada. Se conservaron los archivos anteriores"
 msgid "Incomplete restoration. {errors}"
 msgstr "Restauración incompleta. {errors}"
 
-msgid "Change the DNS configuration and reload the network services"
-msgstr "Cambiar la configuración DNS y recargar los servicios de red"
+msgid "Change the DNS configuration or pause its filter"
+msgstr "Cambiar la configuración DNS o pausar su filtro"
 
 msgid "Change the configuration of the OpenSnitch firewall"
 msgstr "Modificar la configuración del cortafuegos OpenSnitch"
@@ -3398,8 +3398,8 @@ msgstr "Actívalo. Si algún programa deja de funcionar, búscalo en el registro
 msgid "Turn on Secure Boot in the settings of the board (UEFI)."
 msgstr "Activa el arranque seguro en los ajustes de la placa (UEFI)."
 
-msgid "Update the Flatpak applications, which brings the driver that they need."
-msgstr "Actualiza las aplicaciones Flatpak, lo que trae el controlador que necesitan."
+msgid "Install the one that goes with that of the system, and open the applications again."
+msgstr "Instala el que corresponde al del sistema y vuelve a abrir las aplicaciones."
 
 msgid "Use time servers that prove who they are."
 msgstr "Usa servidores de hora que demuestren quiénes son."
@@ -3511,3 +3511,39 @@ msgstr "No se ha cambiado nada, porque {path} tiene un error. {error}"
 
 msgid "All the detections are on again. Your previous settings are in {path}."
 msgstr "Todas las detecciones están activadas de nuevo. Tu configuración anterior está en {path}."
+
+msgid "Any program can pause it, because an older version of Security set it up."
+msgstr "Cualquier programa puede pausarlo, porque lo configuró una versión anterior de Seguridad."
+
+msgid "Fix it here: from then on, pausing it asks for the password."
+msgstr "Arréglalo aquí: desde entonces, pausarlo pedirá la contraseña."
+
+msgid "No Flatpak application uses the graphics card yet"
+msgstr "Ninguna aplicación Flatpak usa todavía la tarjeta gráfica"
+
+msgid "The DNS filter blocks again."
+msgstr "El filtro DNS vuelve a bloquear."
+
+msgid "The DNS filter could not be changed. {error}"
+msgstr "No se ha podido cambiar el filtro DNS. {error}"
+
+msgid "The NVIDIA driver of Flatpak could not be installed"
+msgstr "No se ha podido instalar el controlador de NVIDIA de Flatpak"
+
+msgid "The NVIDIA driver of the system is not loaded"
+msgstr "El controlador de NVIDIA del sistema no está cargado"
+
+msgid "The filter can be paused for an hour at most"
+msgstr "El filtro se puede pausar durante una hora como máximo"
+
+msgid "The firewall is off, so it does not decide anything."
+msgstr "El cortafuegos está desactivado, así que no decide nada."
+
+msgid "The lists of the DNS filter have been updated."
+msgstr "Se han actualizado las listas del filtro DNS."
+
+msgid "Who can pause the DNS filter"
+msgstr "Quién puede pausar el filtro DNS"
+
+msgid "Without it, Flatpak applications have no graphics acceleration. Try again from Security.\n{error}"
+msgstr "Sin él, las aplicaciones Flatpak no tienen aceleración gráfica. Vuelve a intentarlo desde Seguridad.\n{error}"

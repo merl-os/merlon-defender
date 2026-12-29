@@ -7,7 +7,7 @@ RUN dnf install -y \
     gcc gcc-c++ make pkgconf-pkg-config git \
     openssl-devel libxkbcommon-devel libxkbcommon-x11-devel \
     wayland-devel libxcb-devel vulkan-loader-devel \
-    gocryptfs fuse3 \
+    gocryptfs fuse3 golang \
     && dnf clean all
 
 # System packages (scripts/package.sh)

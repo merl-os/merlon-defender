@@ -2,7 +2,7 @@ use crate::config::AegisConfig;
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::{ActionOutcome, ActionSpec, CheckResult, PlatformInfo, ShieldReport};
 use crate::shields::Shield;
-use crate::vault_manager::access::{Mode, mounted_mode};
+use crate::vault_manager::access::{Mode, can_be_limited, mounted_mode};
 use crate::vault_monitor;
 use crate::{l10n::tr, trf};
 use serde::{Deserialize, Serialize};
@@ -194,7 +194,7 @@ impl Shield for VaultsShield {
             .map(|text| flatpak_mounts(text, &base))
             .unwrap_or_default();
         if registered || counts.total() > 0 {
-            checks.push(counts.report(table.is_ok()));
+            checks.push(counts.report(table.is_ok(), can_be_limited()));
         }
 
         ShieldReport::from_checks(
@@ -261,7 +261,7 @@ impl MountCounts {
     fn total(&self) -> usize {
         self.monitor + self.interactive + self.strict
     }
-    fn report(&self, readable: bool) -> CheckResult {
+    fn report(&self, readable: bool, can_be_limited: bool) -> CheckResult {
         let id = "vault-private-mounts";
         let title = tr("Access to Flatpak vaults");
         if !readable {
@@ -280,7 +280,10 @@ impl MountCounts {
             interactive = self.interactive,
             strict = self.strict
         );
-        if self.monitor > 0 {
+        if self.monitor > 0 && !can_be_limited {
+            // Nobody could solve it here.
+            CheckResult::na(id, title, detail)
+        } else if self.monitor > 0 {
             CheckResult::warn(
                 id,
                 title,

@@ -2,7 +2,10 @@ use super::{Plan, checked};
 use crate::{
     config::AegisConfig,
     distro::DistroProfile,
-    dns_config::*,
+    dns_config::{
+        pause::{BLOCKY_CONFIG, BLOCKY_QUADLET, close_config, close_quadlet},
+        *,
+    },
     env::SystemEnv,
     opensnitch_config::*,
     provisioner::{BLOCKY_IMAGE, build_or_patch_system_fw, render_blocky_quadlet},
@@ -11,8 +14,6 @@ use crate::{
 use crate::{l10n::tr, trf};
 use anyhow::{Result, anyhow, ensure};
 use std::path::Path;
-
-const BLOCKY_QUADLET: &str = "/etc/containers/systemd/blocky.container";
 
 fn local_socket(text: &str) -> Result<std::net::SocketAddrV4> {
     let addr: std::net::SocketAddrV4 = text.parse()?;
@@ -55,6 +56,7 @@ pub(crate) fn dns(
         if !live || !blocky_before {
             return Ok(());
         }
+        checked(env, "systemctl", &["daemon-reload"])?;
         service("restart", "blocky.service")?;
         super::wait_for_blocky(env, &cfg)
     };
@@ -65,8 +67,15 @@ pub(crate) fn dns(
     }
 
     let yaml = render_blocky_config(settings, &cfg);
-    plan.set("/etc/blocky/config.yml", Some(&yaml), 0o644)?;
+    plan.set(BLOCKY_CONFIG, Some(&yaml), 0o644)?;
     plan.set("/etc/blocky/allowlist.txt", Some(&allowlist), 0o644)?;
+
+    let install =
+        settings.resolution.mode == DnsMode::Blocky && !env.path_exists(Path::new(BLOCKY_QUADLET));
+    if !install {
+        // That of an older version let any program pause the filter.
+        plan.update(BLOCKY_QUADLET, 0o644, |unit| Ok(unit.map(close_quadlet)))?;
+    }
 
     if scope == DnsApplyScope::FilteringOnly {
         return plan.apply(reload, reload);
@@ -83,12 +92,10 @@ pub(crate) fn dns(
         dropin.as_ref().map(|_| NM_BLOCKY_DNS_CONF),
         0o644,
     )?;
-    let install =
-        settings.resolution.mode == DnsMode::Blocky && !env.path_exists(Path::new(BLOCKY_QUADLET));
     if install {
         let platform = crate::platform::detect_platform_with_env(env);
         let label = DistroProfile::for_platform(&platform).uses_selinux_volume_label();
-        let quadlet = render_blocky_quadlet(label, dns, api);
+        let quadlet = render_blocky_quadlet(label, dns);
         plan.set(BLOCKY_QUADLET, Some(&quadlet), 0o644)?;
     }
     let activate = || -> Result<()> {
@@ -102,8 +109,8 @@ pub(crate) fn dns(
                 "podman",
                 &["pull", "--quiet", "--policy=missing", BLOCKY_IMAGE],
             )?;
-            checked(env, "systemctl", &["daemon-reload"])?;
         }
+        checked(env, "systemctl", &["daemon-reload"])?;
         if settings.resolution.mode == DnsMode::Blocky {
             service("restart", "blocky.service")?;
             super::wait_for_blocky(env, &cfg)?;
@@ -147,8 +154,8 @@ pub(crate) fn dns(
         if install {
             // Its unit goes away with its file, and has to be stopped while it is still known.
             let _ = service("stop", "blocky.service");
-            let _ = checked(env, "systemctl", &["daemon-reload"]);
         }
+        let _ = checked(env, "systemctl", &["daemon-reload"]);
         for (unit, active) in [
             ("blocky.service", blocky_before),
             ("systemd-resolved.service", resolved_before),
@@ -358,6 +365,24 @@ pub(super) fn cidr(
             }
         }
         Ok(())
+    };
+    plan.apply(reload, reload)
+}
+
+/// So that only an administrator can pause the filter.
+pub(crate) fn close_filter_api(env: &dyn SystemEnv) -> Result<()> {
+    let cfg = AegisConfig::load_system_report(env).config;
+    let live = env.root() == Path::new("/") && env.service_is_active("blocky.service", false);
+    let mut plan = Plan::new(env);
+    plan.update(BLOCKY_QUADLET, 0o644, |unit| Ok(unit.map(close_quadlet)))?;
+    plan.update(BLOCKY_CONFIG, 0o644, |yaml| Ok(yaml.map(close_config)))?;
+    let reload = || -> Result<()> {
+        if !live {
+            return Ok(());
+        }
+        checked(env, "systemctl", &["daemon-reload"])?;
+        checked(env, "systemctl", &["restart", "blocky.service"])?;
+        super::wait_for_blocky(env, &cfg)
     };
     plan.apply(reload, reload)
 }

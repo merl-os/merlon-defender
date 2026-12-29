@@ -1,3 +1,4 @@
+use crate::dns_config::pause::{BLOCKY_QUADLET, PAUSED_UNTIL, close_config};
 use crate::dns_config::{
     DnsSettings, NM_BLOCKY_DNS_CONF, render_blocky_config, render_resolved_dropin,
 };
@@ -44,16 +45,19 @@ pub(super) fn step_blocky(
             .read_file(resolver)
             .is_ok_and(|text| text.lines().any(|l| l == format!("DNS={dns}")))
             && env.path_exists(nm));
-    let quadlet_path = Path::new("/etc/containers/systemd/blocky.container");
+    let quadlet_path = Path::new(BLOCKY_QUADLET);
     if previous && !env.path_exists(quadlet_path) {
         return Ok(preserved(false));
     }
-    let quadlet = render_blocky_quadlet(profile.uses_selinux_volume_label(), dns, api);
+    let quadlet = render_blocky_quadlet(profile.uses_selinux_volume_label(), dns);
     changed |= write_managed(env, quadlet_path, &quadlet, 0o644, opts.dry_run)?;
     if !use_blocky {
         return Ok(preserved(changed));
     }
     changed |= write_if_missing(env, yaml, &config, 0o644, opts.dry_run)?;
+    if let Ok(existing) = env.read_file(yaml) {
+        changed |= write_managed(env, yaml, &close_config(&existing), 0o644, opts.dry_run)?;
+    }
     changed |= write_if_missing(
         env,
         Path::new("/etc/blocky/allowlist.txt"),
@@ -140,14 +144,10 @@ fn preserved(changed: bool) -> ExecutedStep {
     }
 }
 
+/// The port of its API is not published: `dns_config::pause` tells why.
 /// With the time zone of the computer it would not start in one that has none yet.
-pub(crate) fn render_blocky_quadlet(
-    use_selinux_z: bool,
-    dns: std::net::SocketAddrV4,
-    api: std::net::SocketAddrV4,
-) -> String {
+pub(crate) fn render_blocky_quadlet(use_selinux_z: bool, dns: std::net::SocketAddrV4) -> String {
     let dns_port = dns.port();
-    let api_port = api.port();
     let label = if use_selinux_z { ":ro,Z" } else { ":ro" };
     format!(
         "[Unit]
@@ -162,7 +162,6 @@ ContainerName=blocky
 DNS=9.9.9.9
 PublishPort={dns}:{dns_port}/udp
 PublishPort={dns}:{dns_port}/tcp
-PublishPort={api}:{api_port}/tcp
 Volume=/etc/blocky/config.yml:/app/config.yml{label}
 Volume=/etc/blocky/allowlist.txt:/app/allowlist.txt{label}
 Volume=blocky-lists:/app/cache
@@ -172,6 +171,7 @@ NoNewPrivileges=true
 DropCapability=ALL
 
 [Service]
+ExecStopPost=-/usr/bin/rm -f {PAUSED_UNTIL}
 Restart=always
 RestartSec=3
 TimeoutStartSec=120

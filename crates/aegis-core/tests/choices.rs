@@ -27,6 +27,7 @@ const FIREWALL: &str = "opensnitch.service";
 const BLOCKY: &str = "blocky.service";
 const RESOLVED: &str = "systemd-resolved.service";
 const AUDIT_RULES: &str = "/etc/audit/rules.d/99-aegis-edr.rules";
+const AUDIT_ACCOUNTS: &str = "/etc/aegis/audit-accounts";
 const FIREWALL_CONFIG: &str = "/etc/opensnitchd/default-config.json";
 const DECLINED: &str = ".config/aegis/declined.json";
 
@@ -153,7 +154,8 @@ fn every_way_of_ending_the_assistant_only_watches_what_was_chosen() {
     let cfg = AegisConfig::default();
     for wanted in Wanted::all() {
         let machine = Machine::new();
-        let before = ReviewCounts::from_reports(&machine.inspect().shields);
+        let new = machine.inspect();
+        let before = ReviewCounts::from_reports(&new.shields);
         finish(&machine, wanted);
 
         let snapshot = machine.inspect();
@@ -181,7 +183,11 @@ fn every_way_of_ending_the_assistant_only_watches_what_was_chosen() {
 
         // The rest is still checked as before: only those of the assistant are settled.
         let after = ReviewCounts::from_reports(&snapshot.shields);
-        let settled: usize = PARTS.iter().map(|(_, checks, _)| checks.len()).sum();
+        let settled = PARTS
+            .iter()
+            .flat_map(|(_, checks, _)| *checks)
+            .filter(|check| needs_review(status(&new, check)))
+            .count();
         assert_eq!(after.pending(), before.pending() - settled, "{wanted:?}");
     }
 }
@@ -412,8 +418,23 @@ fn the_rules_of_auditd_can_be_removed() {
     assert!(uninstall_auditd_rules_with_env(true, &machine).success);
     assert!(is_left_out(Audit, &cfg, &machine));
     assert!(install_auditd_rules_with_env(true, &machine).success);
-    machine.remove_path(Path::new(AUDIT_RULES)).unwrap();
+    for file in [AUDIT_RULES, AUDIT_ACCOUNTS] {
+        machine.remove_path(Path::new(file)).unwrap();
+    }
     assert!(!is_left_out(Audit, &cfg, &machine));
+}
+
+#[test]
+fn what_is_stopped_is_not_said_to_protect() {
+    let machine = Machine::new();
+    machine.put_in(Firewall, State::Working);
+    assert_eq!(machine.status("opensnitch-policy"), Severity::Warn);
+    machine.put(FIREWALL_CONFIG, r#"{"DefaultAction":"deny"}"#);
+    assert_eq!(machine.status("opensnitch-policy"), Severity::Ok);
+    machine.put_in(Firewall, State::Broken);
+    machine.put(FIREWALL_CONFIG, r#"{"DefaultAction":"deny"}"#);
+    assert_eq!(machine.status("opensnitch-daemon"), Severity::Critical);
+    assert_eq!(machine.status("opensnitch-policy"), Severity::NotApplicable);
 }
 
 #[test]

@@ -76,6 +76,18 @@ private Q_SLOTS:
         QCOMPARE(read.severity(), Severity::Warning);
     }
 
+    void aSensorOfAnotherAccountDoesNotProtectThisOne()
+    {
+        QJsonObject sensors = healthySensors();
+        sensors[u"tetragon_active"_s] = true;
+        sensors[u"tetragon_policy_installed"_s] = true;
+        sensors[u"tetragon_watches_other"_s] = true;
+        sensors[u"tetragon_log"_s] = u"unreadable"_s;
+        const Check check = Report::from({}, sensors, {}, {}).pending().constFirst();
+        QCOMPARE(check.title, u"Process monitoring of another account"_s);
+        QCOMPARE(check.fix, u"apply-sensor"_s);
+    }
+
     void whatCannotBeAppliedIsNotOffered()
     {
         QJsonObject sensors = healthySensors();

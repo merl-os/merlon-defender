@@ -4,7 +4,10 @@ use super::config::load_edr_config_with_env;
 use super::events::parse_tetragon_events_filtered;
 use super::readers::KnownReaders;
 use super::scan::scan_with_owners;
-use super::{AUDITD_RULES_PATH, EdrAlert, EdrStatus, TETRAGON_EVENTS_LOG, TETRAGON_POLICY_PATH};
+use super::{
+    AUDITD_ACCOUNTS_PATH, AUDITD_RULES_PATH, EdrAlert, EdrStatus, TETRAGON_EVENTS_LOG,
+    TETRAGON_POLICY_PATH,
+};
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::{ActivityEvent, ActivitySource};
 use std::path::Path;
@@ -141,6 +144,18 @@ pub(super) fn tetragon_active(env: &dyn SystemEnv) -> bool {
         .any(|unit| env.service_is_active(unit, false))
 }
 
+/// Whether the audit rules are about this account. `None` if only an administrator can tell.
+pub(crate) fn audit_watches_this_account(env: &dyn SystemEnv) -> Option<bool> {
+    match env.read_file(Path::new(AUDITD_ACCOUNTS_PATH)) {
+        Ok(accounts) => Some(accounts.lines().any(|uid| uid == env.uid().to_string())),
+        // An older version of Security did not write it.
+        Err(_) => env
+            .resolve_path(Path::new(AUDITD_RULES_PATH))
+            .try_exists()
+            .ok(),
+    }
+}
+
 /// Inspects full EDR subsystem posture (kernel LSMs, auditd, Tetragon, live heuristics).
 pub fn inspect_edr_status() -> EdrStatus {
     inspect_edr_status_with_env(&RealEnv)
@@ -148,10 +163,7 @@ pub fn inspect_edr_status() -> EdrStatus {
 
 pub fn inspect_edr_status_with_env(env: &dyn SystemEnv) -> EdrStatus {
     let auditd_active = env.service_is_active("auditd.service", false);
-    let presence = env
-        .resolve_path(Path::new(AUDITD_RULES_PATH))
-        .try_exists()
-        .ok();
+    let presence = audit_watches_this_account(env);
     let auditd_rules_installed = presence == Some(true);
     let auditd_rules_verifiable = presence.is_some();
     let tetragon_active = tetragon_active(env);
@@ -159,6 +171,9 @@ pub fn inspect_edr_status_with_env(env: &dyn SystemEnv) -> EdrStatus {
         .read_file(Path::new(TETRAGON_POLICY_PATH))
         .unwrap_or_default();
     let tetragon_policy_installed = !tetragon_policy_raw.trim().is_empty();
+    let own_ssh = format!("\"{}/.ssh/\"", env.home_dir().display());
+    let tetragon_watches_other =
+        tetragon_policy_installed && !tetragon_policy_raw.contains(&own_ssh);
     let tetragon_enforce_sigkill = tetragon_policy_raw
         .lines()
         .any(|l| !l.trim().starts_with('#') && l.contains("action: Sigkill"));
@@ -191,6 +206,7 @@ pub fn inspect_edr_status_with_env(env: &dyn SystemEnv) -> EdrStatus {
         tetragon_log,
         browser_shield: super::browser::Shield::configured(env),
         tetragon_policy_installed,
+        tetragon_watches_other,
         tetragon_enforce_sigkill,
         selinux_enforcing,
         yama_ptrace_scope,

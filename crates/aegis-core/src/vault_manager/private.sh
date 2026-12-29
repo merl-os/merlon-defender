@@ -17,10 +17,10 @@ case "${AEGIS_MOUNT_MODE:-monitor}" in
     strict|interactive)
         # Host requesters have no PID in this namespace. Never prompt for them.
         fstype=fuse.gocryptfs-strict
-        AEGIS_VAULT_ACCESS=strict AEGIS_OUTER_UID="$uid" "$HOME/.local/lib/aegis/aegis-gocryptfs" -q "$device" "$mount" ;;
+        AEGIS_VAULT_ACCESS=strict AEGIS_OUTER_UID="$uid" "$AEGIS_GUARD" -q "$device" "$mount" ;;
     *) exit 1 ;;
 esac
-unset AEGIS_MOUNT_MODE
+unset AEGIS_MOUNT_MODE AEGIS_GUARD
 exec </dev/null
 /usr/bin/findmnt -rn -M "$mount" -S "$device" -t "$fstype" >/dev/null
 if [ "${mount##*/}" = com.valvesoftware.Steam ]; then

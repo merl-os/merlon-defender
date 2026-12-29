@@ -34,6 +34,7 @@ pub enum Repair {
     FlatpakBrowsers,
     FlatpakApps,
     NvidiaFlatpakGl,
+    BlockyApi,
 }
 
 impl Repair {
@@ -55,7 +56,8 @@ impl Repair {
             | Self::CoredumpsDisabled
             | Self::KernelKargs
             | Self::ChronyNts
-            | Self::WebrtcGuards => (true, false),
+            | Self::WebrtcGuards
+            | Self::BlockyApi => (true, false),
             Self::GameSandbox
             | Self::FlatpakBrowsers
             | Self::FlatpakApps

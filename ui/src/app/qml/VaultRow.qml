@@ -18,7 +18,7 @@ Expander {
         {value: "monitor", text: i18nc("@item:inlistbox access to a vault", "Any program")},
         {value: "interactive", text: i18nc("@item:inlistbox access to a vault", "Ask")},
         {value: "strict", text: i18nc("@item:inlistbox access to a vault", "Only its application")},
-    ]
+    ].filter(mode => (vault.accessModes ?? []).includes(mode.value) || mode.value === vault.access)
 
     title: vault.title ?? ""
     detail: vault.detail ?? ""
@@ -64,7 +64,7 @@ Expander {
                 : i18nc("@info", "Any program. It can only be limited in the vaults of applications."))
 
             SettingCombo {
-                visible: Boolean(row.vault.access)
+                visible: Boolean(row.vault.access) && (row.modes.length > 1 || row.vault.access === "damaged")
                 enabled: !Security.acting
                 value: row.vault.access
                 label: access.title

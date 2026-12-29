@@ -10,6 +10,7 @@ pub mod distro;
 pub mod dns_config;
 pub mod edr;
 pub mod env;
+pub mod flatpak_nvidia;
 pub mod hardening;
 pub mod history;
 pub mod icons;

@@ -21,7 +21,7 @@ pub fn shield_target_page(shield_id: &str) -> &'static str {
 /// Maps any shield check ID accurately to the section that owns it.
 pub fn check_target_page(shield_id: &str, check_id: &str) -> &'static str {
     match check_id {
-        "blocky-status" | "dns-leaks" => "dns",
+        "blocky-status" | "blocky-api" | "dns-leaks" => "dns",
         "warp-tunnel" => "vpn",
         "chrony-nts" => "system",
         id if id.starts_with("opensnitch") || id.contains("firewall") => "opensnitch",
@@ -57,6 +57,7 @@ pub fn area_label(page: &str) -> &'static str {
 pub fn check_title<'a>(check_id: &str, fallback: &'a str) -> &'a str {
     match check_id {
         "blocky-status" => tr("Encrypted DNS resolution and filtering"),
+        "blocky-api" => tr("Who can pause the DNS filter"),
         "dns-leaks" => tr("Protection against DNS leaks"),
         "warp-tunnel" => tr("VPN tunnel (Cloudflare WARP)"),
         "chrony-nts" => tr("Authenticated clock (Chrony NTS)"),
@@ -107,10 +108,13 @@ pub fn check_detail(check: &CheckResult) -> String {
                 .into()
         }
         "blocky-status" if d.contains("unreachable") => {
-            trf!("Blocky is active, but its local API does not answer ({detail}).", detail = d)
+            tr("Blocky is active, but it does not answer.").into()
         }
         "blocky-status" if d.contains("blocking enabled") => {
             tr("Blocky proxy active with encrypted DNS and local filtering running.").into()
+        }
+        "blocky-api" => {
+            tr("Any program can pause it, because an older version of Security set it up.").into()
         }
         "dns-leaks" if d.contains("System DHCP mode active") => {
             tr("DHCP mode of the router active; DNS lookups go out unencrypted through the local network.")
@@ -161,6 +165,9 @@ pub fn check_detail(check: &CheckResult) -> String {
         }
         "opensnitch-daemon" if d.contains("STOPPED") => {
             tr("The firewall is off: any application can connect to anything.").into()
+        }
+        "opensnitch-policy" if d.contains("is stopped") => {
+            tr("The firewall is off, so it does not decide anything.").into()
         }
         "opensnitch-policy" if d.starts_with("DefaultAction is `allow`") => {
             tr("When nobody answers, the firewall lets them through.").into()
@@ -232,6 +239,7 @@ pub fn check_remediation(check: &CheckResult) -> Option<String> {
         "blocky-status" if d.contains("System DHCP") => {
             tr("Switch to Blocky or direct DoT in “DNS and filtering” to encrypt the lookups.")
         }
+        "blocky-api" => tr("Fix it here: from then on, pausing it asks for the password."),
         "dns-leaks" if d.contains("System DHCP") => tr(
             "Choose Blocky or direct DoT in “DNS and filtering” when you leave the captive portal.",
         ),
@@ -259,9 +267,9 @@ pub fn check_remediation(check: &CheckResult) -> Option<String> {
         "nvidia-signing" => {
             tr("Sign the driver with a key of your own, and add that key to the board (MOK).")
         }
-        "nvidia-flatpak-gl" => {
-            tr("Update the Flatpak applications, which brings the driver that they need.")
-        }
+        "nvidia-flatpak-gl" => tr(
+            "Install the one that goes with that of the system, and open the applications again.",
+        ),
         "selinux" if d.contains("`Permissive`") => tr(
             "Turn it on. If any program stops working, look for it in the journal of the system.",
         ),

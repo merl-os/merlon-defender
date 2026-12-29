@@ -72,7 +72,7 @@ options applied with commands, Flatpak permissions and the state of services hav
   AdGuard.
 - **Curated lists** of HaGeZi (from `Light` to `Ultimate`), OISD, 1Hosts, StevenBlack and AdGuard. The first three also block the subdomains; the
   last two only block the exact names that they contain. A copy on disk filters from the start even without internet.
-- **Settings:** log privacy (`log.privacy`), five-minute pause, resume and reload of the
+- **Settings:** log privacy (`log.privacy`), five-minute pause (only for an administrator), resume and reload of the
   lists.
 
 ### Global VPN and split tunnelling (`vpn_config.rs`, `aegisctl vpn`)
@@ -209,10 +209,12 @@ that reads a file and closes it at once is not seen. For that there is layer 2.
 
 **Layer 1: `auditd` kernel rules.** Generates and installs `/etc/audit/rules.d/99-aegis-edr.rules` (`aegisctl edr install-auditd`). Fedora turns the
 auditing of processes off with a rule of its own; `zz-aegis-edr.rules` undoes it, because otherwise nothing would be recorded. Programs that were
-already open are only covered after restarting them. The records are in the system log of `auditd`, which only an administrator can read.
+already open are only covered after restarting them. Each account that asks for them has its own, and whoever they watch is in
+`/etc/aegis/audit-accounts`. The records are in the system log of `auditd`, which only an administrator can read.
 
 **Layer 2: Cilium Tetragon (eBPF).** Generates and deploys the `TracingPolicy` (detect only, or enforce with SIGKILL), a Podman Quadlet
-(`aegis-tetragon.container`) and a JSON reader for the live activity. See [Boot integrity and browsers](BOOT_AND_BROWSERS.md).
+(`aegis-tetragon.container`) and a JSON reader for the live activity. It watches the files of one account: in the others, the app
+says so and offers to change it. See [Boot integrity and browsers](BOOT_AND_BROWSERS.md).
 
 **Reproducible red and purple team tests** (`tests/redteam/`):
 

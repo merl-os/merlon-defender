@@ -5,7 +5,7 @@
 //! is set to start with the computer and has stopped is a failure, whatever was said before.
 use crate::config::AegisConfig;
 use crate::dns_config::{DnsMode, inspect_dns_state_with_env};
-use crate::edr::AUDITD_RULES_PATH;
+use crate::edr::audit_watches_this_account;
 use crate::env::SystemEnv;
 use crate::l10n::{mark, tr};
 use crate::model::{CheckResult, Severity, ShieldReport};
@@ -87,10 +87,7 @@ fn is_off(protection: Protection, cfg: &AegisConfig, env: &dyn SystemEnv) -> boo
         Protection::Firewall => unused(&detect_opensnitch_unit(env)),
         Protection::Blocking => lets_through(env),
         // Only an administrator can look inside of its folder in some distributions.
-        Protection::Audit => env
-            .resolve_path(Path::new(AUDITD_RULES_PATH))
-            .try_exists()
-            .is_ok_and(|there| !there),
+        Protection::Audit => audit_watches_this_account(env) == Some(false),
     }
 }
 
@@ -150,7 +147,7 @@ pub(crate) fn answers_changed(
 /// The protections that each check is about. It is left out if any of them is.
 fn protections_of(check: &str) -> &'static [Protection] {
     match check {
-        "blocky-status" | "dns-leaks" => &[Protection::Dns],
+        "blocky-status" | "blocky-api" | "dns-leaks" => &[Protection::Dns],
         "warp-tunnel" => &[Protection::Vpn],
         "opensnitch-daemon" | "opensnitch-warp-excl" => &[Protection::Firewall],
         "opensnitch-policy" => &[Protection::Firewall, Protection::Blocking],

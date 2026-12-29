@@ -114,9 +114,15 @@ impl Inventory {
                 subjects
             },
         );
-        for unit in ["auditd", "aegis-tetragon", "opensnitchd", "firewalld"] {
+        let firewall = crate::opensnitch_config::detect_opensnitch_unit(&crate::env::RealEnv);
+        for (name, unit) in [
+            ("auditd", "auditd"),
+            ("aegis-tetragon", "aegis-tetragon"),
+            ("opensnitchd", firewall.as_str()),
+            ("firewalld", "firewalld"),
+        ] {
             data.insert(
-                unit.into(),
+                name.into(),
                 run(
                     "systemctl",
                     &["show", "--property=ActiveState", "--value", unit],

@@ -1,6 +1,7 @@
 mod apply;
 mod filters;
 mod inspect;
+pub(crate) mod pause;
 mod providers;
 mod render;
 mod validate;
@@ -138,6 +139,17 @@ pub enum DnsApplyScope {
     FilteringOnly,
     /// Update `/etc/blocky/allowlist.txt` and restart Blocky without restarting networking.
     AllowlistOnly,
+}
+
+/// What an administrator is asked to change.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum DnsChange {
+    Settings {
+        settings: DnsSettings,
+        scope: DnsApplyScope,
+    },
+    Filter(pause::FilterChange),
 }
 
 /// Independent DNS resolution, transport & privacy settings.
