@@ -158,7 +158,8 @@ options applied with commands, Flatpak permissions and the state of services hav
   the disk (`coredumps.rs`, `99-aegis-coredump.conf`, also alone with `aegisctl action disable-coredumps`), an IPv6
   leak detector (`aegisctl harden ipv6-check`) and a random Wi-Fi MAC that keeps the Ethernet one (`aegisctl harden mac-randomization on|off`).
 - **Privacy** (`privacy.rs`, `aegisctl privacy`, `aegis-watchd`): automatic clearing of the clipboard and of the KDE Klipper history, without
-  storing plain text on disk, and Bluetooth on demand that turns itself off after some minutes without connected devices.
+  storing plain text on disk: texts, images, files and passwords, 30 seconds after being copied unless another time, or never, is chosen in System → Privacy, in the
+  clipboard of the taskbar of Merlon or with `aegisctl privacy clipboard <seconds>`; and Bluetooth on demand that turns itself off after some minutes without connected devices.
 
 ## 3. Encrypted vaults per app and master wallet
 

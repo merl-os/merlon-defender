@@ -72,6 +72,10 @@ msgid "Clear"
 msgstr "Borrar"
 
 msgctxt "@action:button"
+msgid "Clear now"
+msgstr "Vaciar ahora"
+
+msgctxt "@action:button"
 msgid "Close"
 msgstr "Cerrar"
 
@@ -724,6 +728,10 @@ msgid "It is changed with fwupd, and needs a restart. If anything goes wrong, it
 msgstr "Se cambia con fwupd y hace falta reiniciar. Si algo va mal, se puede volver a cambiar en los ajustes de la placa."
 
 msgctxt "@info"
+msgid "It is erased together with its history."
+msgstr "Se borra junto con su historial."
+
+msgctxt "@info"
 msgid "It is not available: the program that registers this computer in it, wgcf, is not installed."
 msgstr "No está disponible: falta wgcf, el programa que registra este equipo."
 
@@ -752,6 +760,10 @@ msgid "The VPN is already on."
 msgstr "La VPN ya está activada."
 
 msgctxt "@info"
+msgid "The background monitor (aegis-watchd) is what clears it, and it is not running."
+msgstr "Lo vacía el monitor en segundo plano (aegis-watchd), y está detenido."
+
+msgctxt "@info"
 msgid "The computer is registered with wgcf, an independent program that Cloudflare does not support."
 msgstr "El equipo se registra con wgcf, un programa independiente que Cloudflare no respalda."
 
@@ -774,6 +786,18 @@ msgstr "La contraseña de administrador se pide una sola vez. Después puedes ca
 msgctxt "@info"
 msgid "The programs that are already open are watched after you sign in again."
 msgstr "Los programas que ya están abiertos se vigilarán cuando vuelvas a iniciar sesión."
+
+msgctxt "@info"
+msgid "What is in the clipboard now"
+msgstr "Lo que hay ahora en el portapapeles"
+
+msgctxt "@info"
+msgid "What you copy is erased after this time, also from the history, so that no password is left there."
+msgstr "Lo que copias se borra pasado este tiempo, también del historial, para que no quede ahí ninguna contraseña."
+
+msgctxt "@info"
+msgid "What you copy stays there until you copy something else or clear it."
+msgstr "Lo que copias se queda ahí hasta que copies otra cosa o lo vacíes."
 
 msgctxt "@info"
 msgid "What you have chosen is ready"
@@ -1932,6 +1956,10 @@ msgid "Setup mode"
 msgstr "Modo de configuración"
 
 msgctxt "@info status"
+msgid "Stopped"
+msgstr "Detenido"
+
+msgctxt "@info status"
 msgid "Through the VPN"
 msgstr "Por la VPN"
 
@@ -2387,6 +2415,24 @@ msgctxt "@item:inlistbox shield"
 msgid "Watch"
 msgstr "Vigilar"
 
+msgctxt "@item:inlistbox time until the clipboard is cleared"
+msgid "%1 hour"
+msgid_plural "%1 hours"
+msgstr[0] "%1 hora"
+msgstr[1] "%1 horas"
+
+msgctxt "@item:inlistbox time until the clipboard is cleared"
+msgid "%1 minute"
+msgid_plural "%1 minutes"
+msgstr[0] "%1 minuto"
+msgstr[1] "%1 minutos"
+
+msgctxt "@item:inlistbox time until the clipboard is cleared"
+msgid "%1 second"
+msgid_plural "%1 seconds"
+msgstr[0] "%1 segundo"
+msgstr[1] "%1 segundos"
+
 msgctxt "@item:inlistbox when a vault is opened"
 msgid "Only by hand"
 msgstr "Solo a mano"
@@ -2402,6 +2448,10 @@ msgstr "Al desbloquear la sesión"
 msgctxt "@item:inlistbox when a vault is opened"
 msgid "With the application"
 msgstr "Con la aplicación"
+
+msgctxt "@item:inlistbox when the clipboard is cleared"
+msgid "Never"
+msgstr "Nunca"
 
 msgctxt "@item:inlistbox which applications"
 msgid "All"
@@ -2530,6 +2580,10 @@ msgstr "Cambios"
 msgctxt "@label:listbox"
 msgid "Applications to show"
 msgstr "Aplicaciones que mostrar"
+
+msgctxt "@label:listbox"
+msgid "Clear the clipboard on its own"
+msgstr "Vaciar el portapapeles automáticamente"
 
 msgctxt "@label:listbox"
 msgid "Encryption"
@@ -3146,6 +3200,10 @@ msgstr "Endurecimiento"
 msgctxt "@title:tab"
 msgid "My vaults"
 msgstr "Mis bóvedas"
+
+msgctxt "@title:tab"
+msgid "Privacy"
+msgstr "Privacidad"
 
 msgctxt "@title:tab"
 msgid "Services"

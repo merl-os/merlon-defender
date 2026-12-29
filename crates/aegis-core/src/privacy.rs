@@ -1,5 +1,6 @@
 //! Privacy & hardware hygiene controls:
 //! - Clipboard auto-clear timer (e.g. 30s) via KDE Klipper D-Bus (`qdbus6`) + Wayland `wl-copy`.
+//!   `aegis-watchd` does the waiting.
 //! - Bluetooth on-demand power toggle & idle auto-off via `bluetoothctl`.
 
 pub mod recovery;
@@ -34,6 +35,39 @@ pub struct PrivacyStatus {
     pub config: PrivacyConfig,
     pub klipper_available: bool,
     pub bluetooth: BluetoothStatus,
+}
+
+/// What whoever shows the timer of the clipboard needs to know.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ClipboardTimer {
+    /// `0` when it is never cleared on its own.
+    pub seconds: u64,
+    /// Whether there is somebody to clear it: without `aegis-watchd`, nothing happens.
+    pub watched: bool,
+}
+
+pub fn clipboard_timer_with_env(env: &dyn SystemEnv) -> ClipboardTimer {
+    ClipboardTimer {
+        seconds: load_privacy_config_with_env(env).clipboard_autoclear_secs,
+        watched: env.service_is_active("aegis-watchd.service", true),
+    }
+}
+
+/// Changes only that timer. It can be undone with `aegisctl privacy undo`.
+pub fn set_clipboard_timer(seconds: u64) -> ActionOutcome {
+    let result = recovery::apply(recovery::Change::Clipboard(seconds));
+    ActionOutcome {
+        action_id: "privacy-clipboard-timer".into(),
+        success: result.is_ok(),
+        message: match result {
+            Ok(()) if seconds > 0 => trf!(
+                "The clipboard is cleared after {seconds} s (managed by aegis-watchd).",
+                seconds
+            ),
+            Ok(()) => tr("Automatic clearing of the clipboard turned off.").into(),
+            Err(error) => error.to_string(),
+        },
+    }
 }
 
 pub fn privacy_config_path_with_env(env: &dyn SystemEnv) -> PathBuf {

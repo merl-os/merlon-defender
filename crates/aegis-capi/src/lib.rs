@@ -301,6 +301,8 @@ mod tests {
             ("encrypt-app", r#"{"app":"x","password":""}"#),
             ("change-wallet-password", r#"{"password":"x"}"#),
             ("export-wallet", r#"{"path":"/x","password":"x"}"#),
+            ("set-clipboard-timer", "{}"),
+            ("set-clipboard-timer", r#"{"seconds":-1}"#),
             ("repair", "{}"),
             ("repair", r#"{"checks":["selinux","nothing"]}"#),
             ("audit", "not JSON"),

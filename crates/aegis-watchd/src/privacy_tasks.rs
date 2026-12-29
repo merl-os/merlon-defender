@@ -47,36 +47,7 @@ pub(super) fn check_bluetooth_auto_off(
     }
 }
 
-/// 10. Lightweight clipboard auto-clear background loop (spawns 0 subprocesses when disabled).
-pub(super) fn spawn_clipboard_autoclear_loop() {
-    thread::spawn(|| {
-        let mut last_hash: u64 = 0;
-        let mut last_change = Instant::now();
-        loop {
-            let cfg = privacy::load_privacy_config();
-            if cfg.clipboard_autoclear_secs == 0 {
-                last_hash = 0;
-                thread::sleep(Duration::from_secs(15));
-                continue;
-            }
-
-            let h = privacy::current_clipboard_hash();
-            if h == 0 {
-                last_hash = 0;
-            } else if h != last_hash {
-                last_hash = h;
-                last_change = Instant::now();
-            } else if last_change.elapsed() >= Duration::from_secs(cfg.clipboard_autoclear_secs) {
-                let _ = privacy::clear_clipboard_now();
-                last_hash = 0;
-            }
-
-            thread::sleep(Duration::from_secs(5));
-        }
-    });
-}
-
-/// 11. Integrated native Vault Monitor & Auto-Lock background loop (replaces legacy external
+/// 10. Integrated native Vault Monitor & Auto-Lock background loop (replaces legacy external
 ///     `vault-autolockd` Python script and standalone KDE widget).
 pub(super) fn spawn_vault_monitor_loop(config: AegisConfig, tray: TrayHandle) {
     thread::spawn(move || {
