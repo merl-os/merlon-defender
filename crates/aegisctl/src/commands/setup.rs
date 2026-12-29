@@ -1,5 +1,6 @@
 //! The choices of the first use, from the terminal.
 use aegis_core::AegisEngine;
+use aegis_core::choices;
 use aegis_core::env::RealEnv;
 use aegis_core::history::{Origin, record_outcome};
 use aegis_core::l10n::tr;
@@ -47,6 +48,10 @@ pub(crate) struct SetupArgs {
     /// Turn on Tetragon, which only detects
     #[arg(long)]
     tetragon: bool,
+    /// These are all the choices of the first use: what is not here is not recommended again, and
+    /// the assistant does not open by itself. If something fails, it does open, to finish it
+    #[arg(long)]
+    finish: bool,
     /// Use pkexec instead of sudo
     #[arg(long)]
     pkexec: bool,
@@ -55,7 +60,7 @@ pub(crate) struct SetupArgs {
     json: bool,
 }
 
-fn choices(args: &SetupArgs, engine: &AegisEngine) -> Result<Choices, String> {
+fn chosen(args: &SetupArgs, engine: &AegisEngine) -> Result<Choices, String> {
     let vpn = if args.warp {
         let profile = register_warp(args.accept_warp_terms, &engine.config, &RealEnv)?;
         Some((VpnSource::Warp, profile))
@@ -100,14 +105,16 @@ fn name(part: Part) -> &'static str {
 pub(super) fn setup(engine: &AegisEngine, args: &SetupArgs) -> ExitCode {
     let vpn = args.warp || args.vpn_file.is_some();
     let sensors = args.audit || args.tetragon;
-    if args.dns.is_none() && !vpn && args.firewall.is_none() && !sensors {
+    if args.dns.is_none() && !vpn && args.firewall.is_none() && !sensors && !args.finish {
         eprintln!("{}", tr("Choose at least one protection: see --help"));
         return ExitCode::from(2);
     }
-    let results = choices(args, engine)
-        .and_then(|choices| setup::apply(choices, &engine.config, args.pkexec));
-    let results = match results {
-        Ok(results) => results,
+    let results = chosen(args, engine).and_then(|choices| {
+        let left_out = choices.left_out();
+        setup::apply(choices, &engine.config, args.pkexec).map(|results| (results, left_out))
+    });
+    let (results, left_out) = match results {
+        Ok(both) => both,
         Err(error) => {
             eprintln!("\x1b[31m[ERR]\x1b[0m {error}");
             return ExitCode::from(1);
@@ -115,6 +122,14 @@ pub(super) fn setup(engine: &AegisEngine, args: &SetupArgs) -> ExitCode {
     };
     for result in &results {
         record_outcome(Origin::Cli, &result.outcome());
+    }
+    let mut failed = results.iter().any(|result| result.error.is_some());
+    if args.finish {
+        choices::leave_out(&left_out, &engine.config, &RealEnv);
+        if !failed && let Err(error) = setup::mark_seen(&RealEnv) {
+            eprintln!("\x1b[31m[ERR]\x1b[0m {error}");
+            failed = true;
+        }
     }
     if args.json {
         println!("{}", serde_json::to_string_pretty(&results).unwrap());
@@ -126,7 +141,7 @@ pub(super) fn setup(engine: &AegisEngine, args: &SetupArgs) -> ExitCode {
             }
         }
     }
-    ExitCode::from(u8::from(results.iter().any(|r| r.error.is_some())))
+    ExitCode::from(u8::from(failed))
 }
 
 #[cfg(test)]
@@ -154,5 +169,22 @@ mod tests {
         assert!(Line::try_parse_from(["x", "--accept-warp-terms"]).is_err());
         let line = Line::try_parse_from(["x", "--dns", "filtered", "--audit"]).unwrap();
         assert!(line.args.audit && !line.args.tetragon);
+    }
+
+    #[test]
+    fn what_is_not_said_is_what_is_left_out() {
+        use aegis_core::choices::Protection::{Audit, Dns, Firewall, Vpn};
+        let left_out = |words: &[&str]| {
+            let line = Line::try_parse_from([&["x", "--finish"], words].concat()).unwrap();
+            let choices = chosen(&line.args, &AegisEngine::default()).unwrap();
+            choices.left_out()
+        };
+        assert_eq!(left_out(&[]), [Dns, Vpn, Firewall, Audit]);
+        assert_eq!(
+            left_out(&["--firewall", "off"]),
+            [Dns, Vpn, Firewall, Audit]
+        );
+        let all = ["--dns", "filtered", "--firewall", "on", "--audit"];
+        assert_eq!(left_out(&all), [Vpn]);
     }
 }
