@@ -1,5 +1,5 @@
-use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, BufReader, Read, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -36,4 +36,29 @@ pub fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
         let _ = fs::remove_file(tmp);
     }
     result
+}
+
+/// Whether both are files with the same bytes. What cannot be read is not the same.
+pub(crate) fn same_content(one: &Path, other: &Path) -> bool {
+    let compare = || -> io::Result<bool> {
+        let (one, other) = (File::open(one)?, File::open(other)?);
+        let (first, second) = (one.metadata()?, other.metadata()?);
+        if !first.is_file() || !second.is_file() || first.len() != second.len() {
+            return Ok(false);
+        }
+        let mut left = first.len();
+        let (mut one, mut other) = (BufReader::new(one), BufReader::new(other));
+        let (mut a, mut b) = ([0; 65536], [0; 65536]);
+        while left > 0 {
+            let size = left.min(a.len() as u64) as usize;
+            one.read_exact(&mut a[..size])?;
+            other.read_exact(&mut b[..size])?;
+            if a[..size] != b[..size] {
+                return Ok(false);
+            }
+            left -= size as u64;
+        }
+        Ok(true)
+    };
+    compare().unwrap_or(false)
 }

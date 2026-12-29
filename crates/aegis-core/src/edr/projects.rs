@@ -5,9 +5,8 @@
 use super::config::{load_edr_config_with_env, save_edr_config_with_env};
 use crate::env::{RealEnv, SystemEnv};
 use crate::l10n::tr;
+use crate::local_file::same_content;
 use crate::model::ActionOutcome;
-use std::fs::File;
-use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
 
 /// Where a project leaves what it installs. Nothing else in its folder counts, because what it
@@ -27,30 +26,6 @@ pub fn built_in_project(folders: &[String], installed: &Path) -> Option<PathBuf>
             // A link may leave the folder that was chosen.
             .find(|built| built.starts_with(&folder) && same_content(built, installed))
     })
-}
-
-fn same_content(one: &Path, other: &Path) -> bool {
-    let compare = || -> std::io::Result<bool> {
-        let (one, other) = (File::open(one)?, File::open(other)?);
-        let (first, second) = (one.metadata()?, other.metadata()?);
-        if !first.is_file() || !second.is_file() || first.len() != second.len() {
-            return Ok(false);
-        }
-        let mut left = first.len();
-        let (mut one, mut other) = (BufReader::new(one), BufReader::new(other));
-        let (mut a, mut b) = ([0; 65536], [0; 65536]);
-        while left > 0 {
-            let size = left.min(a.len() as u64) as usize;
-            one.read_exact(&mut a[..size])?;
-            other.read_exact(&mut b[..size])?;
-            if a[..size] != b[..size] {
-                return Ok(false);
-            }
-            left -= size as u64;
-        }
-        Ok(true)
-    };
-    compare().unwrap_or(false)
 }
 
 pub fn add_project_folder(folder: &str) -> ActionOutcome {

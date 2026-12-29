@@ -14,6 +14,13 @@ use std::path::Path;
 /// Atomically installs a binary (`copy -> chmod 0755 -> rename`) so overwriting a running binary
 /// never fails with `ETXTBSY` ("Text file busy").
 fn atomic_install_file(src: &Path, dest: &Path, mode: u32) -> Result<()> {
+    // With a new date it would look like a change to the integrity check of the watchdog.
+    let same_mode =
+        |meta: fs::Metadata| meta.is_file() && meta.permissions().mode() & 0o7777 == mode;
+    if fs::symlink_metadata(dest).is_ok_and(same_mode) && crate::local_file::same_content(src, dest)
+    {
+        return Ok(());
+    }
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent)
             .with_context(|| format!("create_dir_all {}", parent.display()))?;
