@@ -116,7 +116,10 @@ mod tests {
         for name in ["git", "aegis/python3"] {
             let copy = folder.path().join(name);
             fs::create_dir_all(copy.parent().unwrap()).unwrap();
-            fs::copy(bash, &copy).unwrap();
+            // Not from here: another test that started a program meanwhile would keep the copy open
+            // for writing, and it could not be run.
+            let copied = Command::new("/usr/bin/cp").arg(bash).arg(&copy).status();
+            assert!(copied.unwrap().success());
             let mut false_one = start(&mut Command::new(&copy), rename);
             assert!(is_ready(&mut false_one));
             assert_eq!(name_of(&false_one), None);
