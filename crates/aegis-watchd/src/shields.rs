@@ -18,6 +18,19 @@ fn is_over(before: Option<Severity>, now: Severity) -> bool {
         && matches!(now, Severity::Ok | Severity::NotApplicable)
 }
 
+/// What is remembered of a check while nothing is told. What gets worse is not learned: if it is still
+/// so when the time to settle is over, it is told then.
+fn while_quiet(before: Option<Severity>, now: Severity) -> Option<Severity> {
+    use Severity::*;
+    match (before, now) {
+        (_, Critical) => before,
+        (Some(Ok | Unknown | Error | NotApplicable) | None, Warn) => before,
+        // It may only be that it cannot be looked at yet.
+        (Some(Warn | Critical), Unknown | Error) => before,
+        _ => Some(now),
+    }
+}
+
 /// Watch Aegis security checks for live degradations or recoveries with:
 /// - Boot warm-up suppression (while systemd is `starting`/`initializing` or uptime < 90s)
 /// - Suspend/resume & maintenance-window suppression (while network/services stabilize or Aegis applies changes)
@@ -52,7 +65,15 @@ pub(super) fn check_shield_transitions(
             if shield.applicable {
                 next_shields.insert(shield.id.clone(), shield.status);
                 for check in &shield.checks {
-                    next_checks.insert(check.id.clone(), check.status);
+                    let before = state.last_check_statuses.get(&check.id).copied();
+                    let status = if first_check_baseline {
+                        Some(check.status)
+                    } else {
+                        while_quiet(before, check.status)
+                    };
+                    if let Some(status) = status {
+                        next_checks.insert(check.id.clone(), status);
+                    }
                 }
             }
         }
@@ -221,5 +242,43 @@ mod tests {
             }
             assert!(!is_over(None, before));
         }
+    }
+
+    /// The rule of `check_shield_transitions` for what gets worse, once it can be told.
+    fn is_told(before: Option<Severity>, now: Severity) -> bool {
+        use Severity::*;
+        matches!(
+            (before.unwrap_or(Ok), now),
+            (Ok | Error | Unknown | NotApplicable, Warn | Critical) | (Warn, Critical)
+        )
+    }
+
+    #[test]
+    fn what_fails_while_nothing_is_told_is_told_later() {
+        use Severity::*;
+        let all = [Ok, Warn, Critical, NotApplicable, Unknown, Error];
+        let befores = all.map(Some).into_iter().chain([None]);
+        for before in befores {
+            for now in all {
+                // However many times it is looked at meanwhile.
+                let once = while_quiet(before, now);
+                let twice = while_quiet(once, now);
+                assert_eq!(
+                    is_told(before, now),
+                    is_told(twice, now),
+                    "{before:?} {now:?}"
+                );
+                // What was told, and could not be looked at for a moment, is not news again.
+                let unseen = while_quiet(before, Unknown);
+                if matches!(before, Some(Warn | Critical)) {
+                    assert!(!is_told(unseen, before.unwrap()), "{before:?}");
+                }
+            }
+        }
+        // It was fixed and has failed again.
+        assert!(is_told(
+            while_quiet(while_quiet(Some(Warn), Ok), Warn),
+            Warn
+        ));
     }
 }

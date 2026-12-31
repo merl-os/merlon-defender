@@ -1,9 +1,10 @@
 use super::EdrAlert;
-use super::access::{evaluate_access, extract_flatpak_id_from_cgroup};
+use super::access::{Process, Secret, evaluate_fd_access, extract_flatpak_id_from_cgroup};
 use super::browser::ProfileOwners;
 use super::config::load_edr_config_with_env;
 use super::dns::{analyze_dns_exfiltration, uses_radicle};
 use super::heuristics::{evaluate_exec_path, evaluate_persistence_unit, evaluate_shell_dotfile};
+use super::{programs, startup_files};
 use crate::env::SystemEnv;
 use std::collections::HashSet;
 use std::path::Path;
@@ -69,45 +70,55 @@ pub(super) fn scan_with_owners(env: &dyn SystemEnv, owners: &ProfileOwners) -> V
             }
 
             if cfg.rule_cross_vault || cfg.rule_wallet_access || cfg.rule_credentials {
-                let cgroup = env.read_file(&proc_dir.join("cgroup")).unwrap_or_default();
                 let owner = std::cell::OnceCell::new();
+                let program = std::cell::OnceCell::new();
                 let uid = std::cell::OnceCell::new();
-                let app_dir = home.join(".var/app");
+                let program = || {
+                    program
+                        .get_or_init(|| programs::identify(env, &proc_dir, &comm, &exe))
+                        .as_deref()
+                };
                 if let Ok(fds) = env.list_dir(&proc_dir.join("fd")) {
                     for fd_path in fds {
-                        if let Ok(target) = env.read_link(&fd_path) {
-                            let target_str = target.to_string_lossy();
-                            if !target_str.starts_with(&home_str) {
-                                continue;
-                            }
-                            let caller = if target.starts_with(&app_dir) {
-                                owner
-                                    .get_or_init(|| {
-                                        extract_flatpak_id_from_cgroup(&cgroup).or_else(|| {
-                                            super::flatpak::private_owner(env, &proc_dir)
-                                        })
-                                    })
-                                    .as_deref()
-                            } else {
-                                None
-                            };
-                            if let Some(alert) =
-                                evaluate_access(pid, &comm, &exe, caller, &target_str, &home_str)
-                            {
-                                // Flatpak cross-vault checks use the actual caller identity.
-                                // Only suppress native profile warnings for the same user.
-                                if alert.rule_id == "AEGIS-EDR-006"
-                                    && alert.severity == crate::model::Severity::Warn
-                                    && owners.owns(
-                                        &exe,
-                                        &target,
-                                        *uid.get_or_init(|| process_uid(env, &proc_dir)),
-                                    )
-                                {
-                                    continue;
-                                }
-                                push_if_enabled(alert, &mut alerts, &mut seen_ids);
-                            }
+                        let Ok(target) = env.read_link(&fd_path) else {
+                            continue;
+                        };
+                        let target_str = target.to_string_lossy();
+                        let Some(secret) = Secret::of(&target_str, &home_str) else {
+                            continue;
+                        };
+                        let flatpak = if matches!(secret, Secret::Application(_)) {
+                            owner
+                                .get_or_init(|| {
+                                    let cgroup = env.read_file(&proc_dir.join("cgroup"));
+                                    extract_flatpak_id_from_cgroup(&cgroup.unwrap_or_default())
+                                        .or_else(|| super::flatpak::private_owner(env, &proc_dir))
+                                })
+                                .as_deref()
+                        } else {
+                            None
+                        };
+                        // Flatpak cross-vault checks use the actual caller identity.
+                        // Only suppress native profile warnings for the same user.
+                        if secret == Secret::Browser
+                            && owners.owns(
+                                &exe,
+                                &target,
+                                *uid.get_or_init(|| process_uid(env, &proc_dir)),
+                            )
+                            && (exe.starts_with("/app/") || program().is_some())
+                        {
+                            continue;
+                        }
+                        let process = Process {
+                            pid,
+                            comm: &comm,
+                            exe: &exe,
+                            flatpak,
+                            program: program(),
+                        };
+                        if let Some(alert) = evaluate_fd_access(&process, &target_str, &home_str) {
+                            push_if_enabled(alert, &mut alerts, &mut seen_ids);
                         }
                     }
                 }
@@ -117,11 +128,9 @@ pub(super) fn scan_with_owners(env: &dyn SystemEnv, owners: &ProfileOwners) -> V
 
     // 2. Shell dotfile hijack scan (AEGIS-EDR-004)
     if cfg.rule_shell_hijack {
-        for dotfile in [".bashrc", ".bash_profile", ".zshrc", ".profile"] {
-            let p = home.join(dotfile);
-            if let Ok(content) = env.read_file(&p) {
-                let p_str = p.to_string_lossy();
-                for alert in evaluate_shell_dotfile(&p_str, &content) {
+        for path in startup_files::shell_files(env) {
+            if let Ok(content) = env.read_file(&path) {
+                for alert in evaluate_shell_dotfile(&path.to_string_lossy(), &content) {
                     push_if_enabled(alert, &mut alerts, &mut seen_ids);
                 }
             }
@@ -130,23 +139,11 @@ pub(super) fn scan_with_owners(env: &dyn SystemEnv, owners: &ProfileOwners) -> V
 
     // 3. Suspicious user autostart & systemd/user persistence scan (AEGIS-EDR-005)
     if cfg.rule_persistence {
-        for dir_rel in [".config/autostart", ".config/systemd/user"] {
-            let dir = home.join(dir_rel);
-            if let Ok(entries) = env.list_dir(&dir) {
-                for p in entries {
-                    let Some(fname) = p.file_name().and_then(|s| s.to_str()) else {
-                        continue;
-                    };
-                    if !(fname.ends_with(".desktop") || fname.ends_with(".service")) {
-                        continue;
-                    }
-                    if let Ok(content) = env.read_file(&p)
-                        && let Some(alert) =
-                            evaluate_persistence_unit(&p.to_string_lossy(), &content)
-                    {
-                        push_if_enabled(alert, &mut alerts, &mut seen_ids);
-                    }
-                }
+        for path in startup_files::unit_files(env) {
+            if let Ok(content) = env.read_file(&path)
+                && let Some(alert) = evaluate_persistence_unit(&path.to_string_lossy(), &content)
+            {
+                push_if_enabled(alert, &mut alerts, &mut seen_ids);
             }
         }
     }

@@ -136,6 +136,16 @@ private Q_SLOTS:
         QCOMPARE(problems(sensors), (QStringList{u"Monitor stopped"_s, u"Process monitoring stopped"_s, u"Incomplete activity log"_s}));
     }
 
+    void aMistakeInTheSettingsCanBeFixed()
+    {
+        QJsonObject sensors = healthySensors();
+        sensors[u"config_error"_s] = u"Line 2: invalid"_s;
+        const QList<Check> pending = Report::from({}, sensors, {}, {}).pending();
+        QCOMPARE(pending.size(), 1);
+        QCOMPARE(pending.constFirst().fix, u"restore-detections"_s);
+        QVERIFY(pending.constFirst().detail.contains(u"Line 2"_s));
+    }
+
     /** Every state of the optional sensors, with what the person has decided. */
     void sensorsThatAreNotWanted_data()
     {

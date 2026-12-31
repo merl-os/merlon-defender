@@ -33,6 +33,9 @@ pub(super) struct WatchState {
     pub(super) tetragon_log: aegis_core::edr::EventLogStatus,
     #[serde(default)]
     pub(super) persistence_fingerprints: BTreeMap<String, String>,
+    /// Which places the fingerprints are of.
+    #[serde(default)]
+    pub(super) persistence_version: u32,
 }
 
 fn state_path() -> Option<PathBuf> {

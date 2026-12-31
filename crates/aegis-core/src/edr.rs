@@ -11,20 +11,22 @@ mod message;
 pub use message::AlertMessage;
 pub(crate) use message::present_legacy;
 pub mod policy;
+mod programs;
 mod projects;
 mod readers;
 mod response;
 mod scan;
 pub mod self_test;
+pub mod startup_files;
 mod status;
 mod templates;
 
-pub use access::evaluate_fd_access;
+pub use access::{Process, evaluate_fd_access};
 pub use bridge::{BRIDGE_CONFIG_PATH, BRIDGE_SOCKET_PATH, serve_bridge};
 pub use config::{
-    add_ignored_process, add_ignored_process_with_env, edr_config_path_with_env, load_edr_config,
-    load_edr_config_with_env, remove_ignored_process, remove_ignored_process_with_env,
-    save_edr_config, save_edr_config_with_env,
+    add_ignored_process, add_ignored_process_with_env, config_error, edr_config_path_with_env,
+    load_edr_config, load_edr_config_with_env, remove_ignored_process,
+    remove_ignored_process_with_env, restore_config, save_edr_config, save_edr_config_with_env,
 };
 pub use dns::analyze_dns_exfiltration;
 pub(crate) use dns::{is_encoded_name, uses_radicle};
@@ -220,5 +222,8 @@ pub struct EdrStatus {
     #[serde(default)]
     pub lsm_boot: crate::kernel_lsm::LsmBootStatus,
     pub config: EdrConfig,
+    /// Why what the user has chosen is not being followed, if it is not.
+    #[serde(default)]
+    pub config_error: Option<String>,
     pub recent_alerts: Vec<EdrAlert>,
 }

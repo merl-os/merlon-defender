@@ -185,21 +185,26 @@ offers to encrypt them or never ask again (`~/.config/aegis/vault-suggestions.js
 
 ## 4. Layered EDR and threat monitor (`edr.rs`, `aegisctl edr`)
 
-**Layer 0: live heuristics and file integrity in `aegis-watchd`, without root.**
+**Layer 0: live heuristics and file integrity in `aegis-watchd`, without root.** It looks once a minute at what is open at that moment: a program
+that reads a file and closes it at once is not seen. For that there is layer 2.
 
 - `AEGIS-EDR-001`: a foreign process accessing `~/.var/app/<another-app>/`.
 - `AEGIS-EDR-002`: unauthorised access to the master wallet.
 - `AEGIS-EDR-003`: fileless execution (`memfd:`, `/dev/shm/`) or temporary binaries that are `(deleted)`.
-- `AEGIS-EDR-004`: shell or `sudo` hijacking (`alias sudo=`, `LD_PRELOAD`, `curl|sh`, `/dev/tcp/`) in `~/.bashrc`, `~/.zshrc` and `~/.profile`.
-- `AEGIS-EDR-005`: suspicious persistence in `~/.config/autostart` and `~/.config/systemd/user`, plus a light integrity monitor of dotfiles,
-  autostart, user services and `~/.local/bin`. Whoever builds programs can add the folder of their projects
+- `AEGIS-EDR-004`: shell or `sudo` hijacking (`alias sudo=`, `LD_PRELOAD`, `curl|sh`, `/dev/tcp/`) in what a shell or
+  the session reads when starting (the Bash, Zsh and Fish files, `~/.bashrc.d`, `~/.config/environment.d` and `~/.config/plasma-workspace/env`).
+- `AEGIS-EDR-005`: suspicious persistence in `~/.config/autostart` and the user services with what changes them, plus an integrity monitor
+  of all these files and `~/.local/bin`, by their content. The list is in `edr/startup_files.rs`. Whoever builds programs can add the folder of their projects
   (`aegisctl edr project <folder>`): what is installed in `~/.local/bin` and is byte for byte what a project has built (`build/stage/bin` or
   `target/release`) only goes to the history. The name alone is never enough, and startup files always give an alert.
 - `AEGIS-EDR-006`: theft of development and cloud credentials (`~/.ssh`, `~/.aws`, `~/.kube`, `~/.git-credentials`, `~/.cargo/credentials*`,
-  `~/.pypirc`, `~/.npmrc`), with an allowlist for each credential.
+  `~/.pypirc`, `~/.npmrc`), with an allowlist for each credential. A program is known by its file, which has to be the one that the
+  administrator installed: its name proves nothing, and one installed in the personal folder gives an alert. Those that are a script (`npm`,
+  `aws`, `twine`…) can only be known by their name. A browser installed in the system reads its own profile without alerts.
 - `AEGIS-EDR-007`: possible exfiltration or DNS tunnelling, from high entropy in the Blocky logs. If the user has Radicle, it accepts up to three
   malformed node addresses (`<id>@<host>`) per domain.
-- Settings per rule and an allowlist of processes in `~/.config/aegis/edr.toml`, one-click containment (`kill -9`) and a self-test with seven
+- Settings per rule and an allowlist of processes in `~/.config/aegis/edr.toml` (with an error in it, all the
+  rules are on, the app says so, and nothing is written over it), one-click containment (`kill -9`) and a self-test with seven
   tests (`aegisctl edr self-test`).
 
 **Layer 1: `auditd` kernel rules.** Generates and installs `/etc/audit/rules.d/99-aegis-edr.rules` (`aegisctl edr install-auditd`). Fedora turns the

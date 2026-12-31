@@ -5,6 +5,7 @@ use aegis_core::boot_trust::{Inventory, Review};
 use aegis_core::edr::browser::{BROWSERS, Shield};
 use aegis_core::edr::self_test::{self, CHECKS, Progress};
 use aegis_core::edr::{self, EdrConfig};
+use aegis_core::env::RealEnv;
 use aegis_core::history::{self, Origin};
 use aegis_core::kernel_lsm;
 use aegis_core::model::ActionOutcome;
@@ -33,6 +34,7 @@ pub fn act(id: &str) -> Option<ActionOutcome> {
         }
         "install-audit-rules" => edr::install_auditd_rules(true),
         "remove-audit-rules" => edr::uninstall_auditd_rules(true),
+        "restore-detections" => edr::restore_config(&RealEnv),
         "enable-lsm" => kernel_lsm::enable_bpf_landlock_lsm(true),
         "restart" => kernel_lsm::request_reboot(),
         _ => return None,

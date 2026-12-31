@@ -1084,8 +1084,8 @@ msgid "Not active (optional)"
 msgstr "No activo (opcional)"
 
 msgctxt "@info"
-msgid "Not installed (optional)"
-msgstr "No instalado (opcional)"
+msgid "Not installed (optional). Without it, a program that opens a file for a moment is not seen."
+msgstr "No instalado (opcional). Sin él, no se ve un programa que abre un archivo solo un momento."
 
 msgctxt "@info"
 msgid "Nothing has been blocked lately."
@@ -1202,6 +1202,10 @@ msgstr "Seguridad te pregunta cuando otro programa intenta abrir los datos. El p
 msgctxt "@info"
 msgid "Security cannot read the events. Apply the sensor configuration again."
 msgstr "Seguridad no puede leer los eventos. Vuelve a aplicar la configuración del sensor."
+
+msgctxt "@info"
+msgid "Security looks once a minute at what the programs have open"
+msgstr "Seguridad mira una vez por minuto lo que tienen abierto los programas"
 
 msgctxt "@info"
 msgid "Security tries its detections with your rules and made-up data, looks whether the alerts arrive, and cleans everything. Your real keys are not used."
@@ -2582,6 +2586,18 @@ msgstr "Faltan los eventos de procesos"
 msgctxt "@label sensor"
 msgid "Process monitoring (Tetragon)"
 msgstr "Vigilancia de procesos (Tetragon)"
+
+msgctxt "@action:button"
+msgid "Reset"
+msgstr "Restablecer"
+
+msgctxt "@label sensor"
+msgid "Your detection settings are not being used"
+msgstr "No se está usando tu configuración de detección"
+
+msgctxt "@info %1 is where the error is"
+msgid "Its file has an error, and all the detections are on. %1"
+msgstr "Su archivo tiene un error, y todas las detecciones están activadas. %1"
 
 msgctxt "@label sensor"
 msgid "Process monitoring stopped"
