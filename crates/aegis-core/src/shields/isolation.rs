@@ -15,6 +15,59 @@ pub(crate) fn installed_apps(env: &dyn SystemEnv) -> Option<BTreeSet<String>> {
         .then(|| out.stdout.lines().map(|id| id.trim().to_owned()).collect())
 }
 
+/// What an application can reach and does not need, as the options that take it away: the whole
+/// personal folder and, if `windows`, what the other ones that use X11 show and receive. Nothing if
+/// Flatpak does not say what it has.
+pub(crate) fn too_much(env: &dyn SystemEnv, id: &str, windows: bool) -> Option<Vec<String>> {
+    let out = crate::memo::flatpak_permissions(env, id).ok()?;
+    out.success
+        .then(|| broad(&out.stdout, &env.real_home(), windows))
+}
+
+fn broad(permissions: &str, home: &Path, windows: bool) -> Vec<String> {
+    let list = |key: &str| -> Vec<&str> {
+        let mut context = false;
+        let values = permissions.lines().filter_map(|line| {
+            if line.starts_with('[') {
+                context = line == "[Context]";
+            }
+            line.strip_prefix(key)?
+                .strip_prefix('=')
+                .filter(|_| context)
+        });
+        values
+            .flat_map(|value| value.split(';'))
+            .filter(|item| !item.is_empty() && !item.starts_with('!'))
+            .collect()
+    };
+    let mut broad = Vec::new();
+    let sockets = list("sockets");
+    let has = |socket| sockets.contains(&socket);
+    // With `fallback-x11`, X11 is only for where there is no Wayland.
+    if windows && (has("x11") || has("fallback-x11")) && !(has("fallback-x11") && has("wayland")) {
+        broad.extend(["--nosocket=x11", "--nosocket=fallback-x11"].map(String::from));
+    }
+    for item in list("filesystems") {
+        let place = [":ro", ":rw", ":create"]
+            .iter()
+            .find_map(|mode| item.strip_suffix(mode))
+            .unwrap_or(item);
+        // In the image systems `/home` is a link to `/var/home`.
+        let has_home = |place: &str| home.starts_with(place);
+        let whole = matches!(place, "home" | "host" | "host-root" | "~" | "~/")
+            || place.starts_with('/') && (has_home(place) || has_home(&format!("/var{place}")));
+        if whole {
+            broad.push(format!("--nofilesystem={place}"));
+        }
+    }
+    broad
+}
+
+fn listed(options: &[String]) -> String {
+    let names = options.iter().filter_map(|option| option.split_once('='));
+    names.map(|(_, name)| name).collect::<Vec<_>>().join(", ")
+}
+
 impl Shield for IsolationShield {
     fn id(&self) -> &'static str {
         "isolation"
@@ -48,24 +101,17 @@ impl Shield for IsolationShield {
             let is_installed =
                 |id: &&String| installed.as_ref().is_none_or(|ids| ids.contains(*id));
 
-            // 1. Hardened browser Flatpaks (!home, !host, !x11, dri)
+            // 1. Browsers that see neither the personal folder nor the other windows
             let mut ok_browsers = Vec::new();
             let mut weak_browsers = Vec::new();
 
             for app_id in cfg.hardened_browser_flatpaks.iter().filter(is_installed) {
-                match crate::memo::flatpak_override(env, app_id) {
-                    Ok(out) if out.success => {
-                        let txt = out.stdout;
-                        let no_home = txt.contains("!home");
-                        let no_host = txt.contains("!host");
-                        let no_x11 = txt.contains("!x11");
-                        if no_home && no_host && no_x11 {
-                            ok_browsers.push(app_id.clone());
-                        } else {
-                            weak_browsers.push(format!("{app_id} (missing !home/!host/!x11)"));
-                        }
+                match too_much(env, app_id, true) {
+                    Some(broad) if broad.is_empty() => ok_browsers.push(app_id.clone()),
+                    Some(broad) => {
+                        weak_browsers.push(format!("{app_id} ({})", listed(&broad)));
                     }
-                    _ => weak_browsers.push(format!("{app_id} (no user override)")),
+                    None => weak_browsers.push(format!("{app_id} (unknown permissions)")),
                 }
             }
 
@@ -99,10 +145,8 @@ impl Shield for IsolationShield {
             let mut ok_apps = Vec::new();
             let mut weak_apps = Vec::new();
             for app_id in cfg.hardened_app_flatpaks.iter().filter(is_installed) {
-                match crate::memo::flatpak_override(env, app_id) {
-                    Ok(out) if out.success && out.stdout.contains("!host") => {
-                        ok_apps.push(app_id.clone())
-                    }
+                match too_much(env, app_id, false) {
+                    Some(broad) if broad.is_empty() => ok_apps.push(app_id.clone()),
                     _ => weak_apps.push(app_id.clone()),
                 }
             }
@@ -274,5 +318,31 @@ impl Shield for IsolationShield {
             }
             _ => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_counts_is_what_an_application_can_reach() {
+        let reach = |sockets: &str, files: &str| {
+            // As Flatpak 1.18 writes it.
+            let text = format!(
+                "[Context]\nshared=network;\nsockets={sockets}\nfilesystems={files}\n\n\
+                 [Session Bus Policy]\nfilesystems=host\n"
+            );
+            listed(&broad(&text, Path::new("/var/home/ana"), true))
+        };
+        assert_eq!(reach("fallback-x11;wayland;x11;", "xdg-download;"), "");
+        assert_eq!(reach("wayland;", "~/Games;/run/media;/var/home/ana/x;"), "");
+        assert_eq!(reach("wayland;!x11;", "!home;!host;"), "");
+        assert_eq!(reach("wayland;x11;", ""), "x11, fallback-x11");
+        assert_eq!(reach("fallback-x11;", ""), "x11, fallback-x11");
+        assert_eq!(reach("", "home:ro;host;"), "home, host");
+        assert_eq!(reach("", "/home;/var:rw;"), "/home, /var");
+        assert!(broad("sockets=x11;", Path::new("/home/ana"), true).is_empty());
+        assert!(broad("[Context]\nsockets=x11;", Path::new("/home/ana"), false).is_empty());
     }
 }

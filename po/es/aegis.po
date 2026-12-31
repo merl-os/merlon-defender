@@ -156,8 +156,8 @@ msgstr "Sin dispositivos conectados durante {minutes} min. Enciéndelo bajo dema
 msgid "Vault “{name}” closed automatically"
 msgstr "Bóveda «{name}» cerrada automáticamente"
 
-msgid "All the applications that used the vault were closed."
-msgstr "Se cerraron todas las aplicaciones que accedían a la bóveda."
+msgid "No application was using the vault."
+msgstr "Ninguna aplicación estaba usando la bóveda."
 
 msgid "{summary}\n\nCheck: {label} ({id})"
 msgstr "{summary}\n\nComprobación: {label} ({id})"
@@ -2205,6 +2205,21 @@ msgstr "La carpeta ha cambiado. Vuelve a intentarlo."
 msgid "Unencrypted files saved separately in\n{path}"
 msgstr "Archivos sin cifrar guardados por separado en\n{path}"
 
+msgid "Answer the window of Security that is waiting."
+msgstr "Responde a la ventana de Seguridad que está esperando."
+
+msgid "Its vault is in use. Close the private window, or wait a moment, and try again."
+msgstr "Su bóveda está en uso. Cierra la ventana privada, o espera un momento, y vuelve a intentarlo."
+
+msgid "The folder of its data is in use or cannot be verified."
+msgstr "La carpeta de sus datos está en uso o no se puede comprobar."
+
+msgid "Its vault could not be opened."
+msgstr "No se ha podido abrir su bóveda."
+
+msgid "The key of its vault is missing."
+msgstr "Falta la clave de su bóveda."
+
 msgid "{id} cannot be opened. {error}"
 msgstr "No se puede abrir {id}. {error}"
 
@@ -3562,3 +3577,9 @@ msgstr "Iniciar o detener un servicio del sistema, o cambiar si arranca con el e
 
 msgid "Change which programs can read the passwords that the browsers keep"
 msgstr "Cambiar qué programas pueden leer las contraseñas que guardan los navegadores"
+
+msgid "{program} did not answer in {seconds} seconds"
+msgstr "{program} no respondió en {seconds} segundos"
+
+msgid "Flatpak does not say what {app} can do"
+msgstr "Flatpak no dice qué puede hacer {app}"

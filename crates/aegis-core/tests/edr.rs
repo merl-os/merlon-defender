@@ -4,7 +4,7 @@ use aegis_core::edr::{
     load_edr_config_with_env, parse_tetragon_events, remove_ignored_process_with_env,
     render_auditd_rules, render_tetragon_policy, render_tetragon_quadlet, save_edr_config_with_env,
 };
-use aegis_core::env::ChrootFsEnv;
+use aegis_core::env::{ChrootFsEnv, SystemEnv};
 use std::path::Path;
 
 fn process<'a>(
@@ -221,6 +221,8 @@ fn fileless_execution_and_tetragon_parser_and_renderers_work() {
     assert!(audit.contains("-w /var/home/user/.ssh -p rwa -k aegis-edr-creds"));
     assert!(audit.contains("-w /var/home/user/.bashrc -p wa -k aegis-edr-persist"));
     assert!(audit.contains("-S ptrace"));
+    // What applications do all the time would fill the log.
+    assert!(!audit.contains("memfd_create") && !audit.contains("/.var/app -p"));
 
     let own = ["/usr/bin/aegisctl", "/usr/local/bin/aegisctl"].map(String::from);
     let detect_tp = render_tetragon_policy(Path::new("/var/home/user"), &own, false);
@@ -314,4 +316,26 @@ fn edr_config_persistence_and_allowlist_roundtrip() {
     assert_eq!(collected[1].pid, Some(2001));
 
     let _ = std::fs::remove_dir_all(&root);
+}
+
+/// As in the image systems, where the kernel only tells `/var/home`.
+#[test]
+fn a_personal_folder_behind_a_link_is_watched_too() {
+    use std::os::unix::fs::symlink;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let env = ChrootFsEnv::new(root.into(), true, Some("ana"));
+    assert_eq!(env.home_dir(), Path::new("/home/ana"));
+    std::fs::create_dir_all(root.join("var/home/ana/.ssh")).unwrap();
+    symlink("var/home", root.join("home")).unwrap();
+    assert_eq!(env.real_home(), Path::new("/var/home/ana"));
+
+    let process = root.join("proc/4242");
+    std::fs::create_dir_all(process.join("fd")).unwrap();
+    std::fs::write(process.join("comm"), "stealer\n").unwrap();
+    symlink("/tmp/stealer", process.join("exe")).unwrap();
+    symlink("/var/home/ana/.ssh/id_ed25519", process.join("fd/3")).unwrap();
+    let alerts = aegis_core::edr::scan_live_heuristics_with_env(&env);
+    assert_eq!(alerts.len(), 1, "{alerts:#?}");
+    assert_eq!(alerts[0].rule_id, "AEGIS-EDR-006");
 }

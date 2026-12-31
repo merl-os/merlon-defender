@@ -156,7 +156,7 @@ fn is_nearby(address: &str) -> bool {
 impl Question {
     pub fn new(id: u64, connection: &Connection, cgroup: &str, env: &dyn SystemEnv) -> Self {
         let path = &connection.path;
-        let mut program = program(path, cgroup, &env.home_dir(), env);
+        let mut program = program(path, cgroup, &env.real_home(), env);
         program.name = shown(&program.name, 60);
         Self {
             id,

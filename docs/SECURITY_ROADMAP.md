@@ -35,7 +35,7 @@ This is our own reading of other projects, which change over time. Corrections a
 | **Isolated development environment** | **Podman** and **dev containers** (`--cap-drop=ALL`, no `$HOME`) | Ready-made templates (`.devcontainer/` and `scripts/dev-container.sh`) with an `--offline` mode and `ssh-agent` with confirmation. |
 | **Elevation without SUID** | **`run0`** (`systemd`) | Replace `pkexec` and `sudo` in our administrative actions, and remove SUID bits in the `bootc` image. |
 | **USB protection (BadUSB)** | **USBGuard** | Interactive notifications (allow once, always trust, block) and a view in the control centre. |
-| **EDR and kernel auditing** | **`auditd`** and **Cilium Tetragon (eBPF)** | Correlation in `aegis-watchd`, the `AEGIS-EDR-001..007` rules, file integrity in `$HOME` and one-click containment. |
+| **EDR and kernel auditing** | **`auditd`** and **Cilium Tetragon (eBPF)** | `aegis-watchd` tells what Tetragon and its own `AEGIS-EDR-001..007` rules find, watches the startup files of `$HOME` and stops a program in one click. `auditd` only keeps a record, which nothing correlates. |
 | **Memory and a signed immutable OS** | **`hardened_malloc`**, **`bootc`/OCI**, **`cosign`** and **`fwupd`** | A signed image of our own, automatic exclusion of `hardened_malloc` for games and Proton, and a firmware panel. |
 
 `homectl` protects the whole `$HOME` when the computer is **off, locked or suspended**: it wipes the LUKS key from memory on suspend and supports

@@ -94,14 +94,20 @@ pub(crate) fn unit_files(
     run(env, "systemctl", args, folders, MAX_AGE)
 }
 
-/// Permissions that the user changed for one application.
-pub(crate) fn flatpak_override(env: &dyn SystemEnv, id: &str) -> Result<CmdOutput> {
-    let file = env
-        .home_dir()
-        .join(".local/share/flatpak/overrides")
-        .join(id);
-    let args = ["override", "--user", "--show", id];
-    run(env, "flatpak", &args, &[file], MAX_AGE)
+/// Permissions that one application has, with what has been changed for it or for all of them.
+pub(crate) fn flatpak_permissions(env: &dyn SystemEnv, id: &str) -> Result<CmdOutput> {
+    let installations = [
+        env.home_dir().join(".local/share/flatpak"),
+        "/var/lib/flatpak".into(),
+    ];
+    let files: Vec<_> = installations
+        .iter()
+        .flat_map(|dir| {
+            [".changed", "overrides/global", &format!("overrides/{id}")].map(|f| dir.join(f))
+        })
+        .collect();
+    let args = ["info", "--show-permissions", id];
+    run(env, "flatpak", &args, &files, MAX_AGE)
 }
 
 /// The deployment that waits for the next boot, if there is one.

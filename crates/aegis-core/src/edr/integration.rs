@@ -104,7 +104,7 @@ pub fn stage_with_browser_block(
     block: Option<&str>,
 ) -> ActionOutcome {
     let action_id = "edr-stage-tetragon".to_string();
-    if let Err(message) = browser_policy(env, &env.home_dir(), enforce_sigkill, block) {
+    if let Err(message) = browser_policy(env, &env.real_home(), enforce_sigkill, block) {
         return ActionOutcome {
             action_id,
             success: false,

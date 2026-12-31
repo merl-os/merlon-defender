@@ -171,7 +171,7 @@ pub fn inspect_edr_status_with_env(env: &dyn SystemEnv) -> EdrStatus {
         .read_file(Path::new(TETRAGON_POLICY_PATH))
         .unwrap_or_default();
     let tetragon_policy_installed = !tetragon_policy_raw.trim().is_empty();
-    let own_ssh = format!("\"{}/.ssh/\"", env.home_dir().display());
+    let own_ssh = format!("\"{}/.ssh/\"", env.real_home().display());
     let tetragon_watches_other =
         tetragon_policy_installed && !tetragon_policy_raw.contains(&own_ssh);
     let tetragon_enforce_sigkill = tetragon_policy_raw

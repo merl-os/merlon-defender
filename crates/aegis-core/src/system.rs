@@ -166,7 +166,7 @@ impl Caller {
         Ok(Self {
             uid,
             gid: fields[3].parse()?,
-            home,
+            home: env.real_path(&home),
             name: fields[0].into(),
         })
     }

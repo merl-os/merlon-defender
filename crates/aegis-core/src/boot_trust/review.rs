@@ -1,4 +1,4 @@
-use super::{Inventory, OPTIONS, UNKNOWN, shown};
+use super::{Inventory, OPTIONS, UNKNOWN, only_in_one_version, shown};
 use crate::{l10n::tr, trf, trn};
 use std::collections::BTreeSet;
 
@@ -50,8 +50,7 @@ impl Inventory {
         let keys: BTreeSet<_> = old.fields.keys().chain(self.fields.keys()).collect();
         for key in keys {
             let (before, after) = (field(old, key), field(self, key));
-            // References saved by older versions do not have the options, only their hash.
-            if before == after || (key == OPTIONS && !old.fields.contains_key(OPTIONS)) {
+            if before == after || only_in_one_version(key, old) {
                 continue;
             }
             let name = shown(Some(key));
@@ -118,7 +117,7 @@ impl Inventory {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::boot_trust::UNSIGNED;
+    use crate::boot_trust::{FIREWALL, UNSIGNED};
 
     const FEDORA: &str = "Fedora kernel signing key";
 
@@ -202,6 +201,20 @@ mod tests {
         let same = inventory("7.3.9", "01");
         assert_eq!(same.review(&old), Review::default());
         assert!(same.changes(&old).is_empty());
+    }
+
+    #[test]
+    fn older_references_do_not_know_whether_the_firewall_was_running() {
+        let with = |name: &str, state: &str| {
+            let mut out = inventory("7.3.9", "01");
+            out.fields.insert(name.into(), state.into());
+            out
+        };
+        let old = with("opensnitchd", "inactive");
+        let new = with(FIREWALL, "active");
+        assert_eq!(new.review(&old), Review::default());
+        assert!(new.changes(&old).is_empty());
+        assert_eq!(pending(&with(FIREWALL, "inactive"), &new), [FIREWALL]);
     }
 
     #[test]

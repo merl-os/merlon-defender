@@ -3,8 +3,9 @@ use anyhow::{Context, Result};
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
-use std::time::Duration;
+use std::process::{Child, Command, Output, Stdio};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone)]
 pub struct CmdOutput {
@@ -34,19 +35,146 @@ pub(crate) fn mark_inherited_fds_cloexec() -> std::io::Result<()> {
     Ok(())
 }
 
-pub fn run_cmd(program: &str, args: &[&str]) -> Result<CmdOutput> {
-    let _ = mark_inherited_fds_cloexec();
-    let output = Command::new(program)
-        .args(args)
-        .output()
-        .with_context(|| format!("failed to execute `{program}`"))?;
+/// How long a program can take to answer a question. Some wait for ever, such as `bluetoothctl`
+/// when its service is stopped.
+const ANSWER_LIMIT: Duration = Duration::from_secs(30);
 
-    Ok(CmdOutput {
+/// Whether this only asks. What changes something, or waits for a person, has no limit: stopping it
+/// halfway would be worse than waiting.
+fn only_asks(program: &str, args: &[&str]) -> bool {
+    let name = program.rsplit('/').next().unwrap_or(program);
+    let word = args.iter().find(|arg| !arg.starts_with('-')).copied();
+    let has = |option: &str| args.contains(&option);
+    match name {
+        "pgrep" | "mokutil" | "mountpoint" | "modinfo" | "lspci" | "id" | "getenforce"
+        | "getent" | "aa-status" | "journalctl" | "wl-paste" => true,
+        "systemctl" => word.is_some_and(|word| {
+            word.starts_with("is-")
+                || word.starts_with("list-")
+                || matches!(word, "show" | "status" | "cat" | "show-environment")
+        }),
+        "bluetoothctl" => matches!(word, Some("show" | "devices" | "info")),
+        "chronyc" => word != Some("makestep"),
+        "firewall-cmd" => args.iter().all(|arg| {
+            ["--get-", "--list-", "--query-", "--state", "--zone="]
+                .iter()
+                .any(|start| arg.starts_with(start))
+        }),
+        "flatpak" => {
+            matches!(word, Some("list" | "info" | "ps"))
+                || word == Some("override") && has("--show")
+        }
+        "fwupdmgr" => word.is_some_and(|word| word == "security" || word.starts_with("get-")),
+        "ip" => !["add", "del", "delete", "set", "replace", "flush"]
+            .into_iter()
+            .any(has),
+        "nft" => word == Some("list"),
+        "podman" => matches!(word, Some("ps" | "inspect" | "images")),
+        "resolvectl" => matches!(word, Some("dns" | "status" | "query")) && args.len() <= 2,
+        "rpm-ostree" => word == Some("status"),
+        "ufw" => word == Some("status"),
+        "wg" => word == Some("show"),
+        _ => false,
+    }
+}
+
+pub fn run_cmd(program: &str, args: &[&str]) -> Result<CmdOutput> {
+    let limit = only_asks(program, args).then_some(ANSWER_LIMIT);
+    let mut command = Command::new(program);
+    command.args(args);
+    if crate::dialog::is_dialog(program) {
+        let _ = mark_inherited_fds_cloexec();
+        let output = crate::dialog::run(&mut command);
+        return Ok(answer(
+            &output.with_context(|| format!("failed to execute `{program}`"))?,
+        ));
+    }
+    run_within(&mut command, limit)
+}
+
+/// For a command that only asks.
+pub(crate) fn ask(command: &mut Command) -> Result<CmdOutput> {
+    run_within(command, Some(ANSWER_LIMIT))
+}
+
+fn run_within(command: &mut Command, limit: Option<Duration>) -> Result<CmdOutput> {
+    let _ = mark_inherited_fds_cloexec();
+    let program = command.get_program().to_string_lossy().into_owned();
+    let failed = || format!("failed to execute `{program}`");
+    let output = match limit {
+        None => command.output().with_context(failed)?,
+        Some(limit) => {
+            let child = command
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .with_context(failed)?;
+            wait_within(child, limit)
+                .with_context(failed)?
+                .with_context(|| {
+                    trf!(
+                        "{program} did not answer in {seconds} seconds",
+                        program,
+                        seconds = limit.as_secs()
+                    )
+                })?
+        }
+    };
+
+    Ok(answer(&output))
+}
+
+fn answer(output: &std::process::Output) -> CmdOutput {
+    CmdOutput {
         success: output.status.success(),
         code: output.status.code().unwrap_or(-1),
         stdout: String::from_utf8_lossy(&output.stdout).to_string(),
         stderr: String::from_utf8_lossy(&output.stderr).to_string(),
-    })
+    }
+}
+
+/// Nothing if it did not end in time. Then it is stopped.
+fn wait_within(mut child: Child, limit: Duration) -> std::io::Result<Option<Output>> {
+    let end = Instant::now() + limit;
+    let (sender, texts) = mpsc::channel();
+    let read = |is_error: bool, pipe: Option<Box<dyn Read + Send>>| {
+        let sender = sender.clone();
+        std::thread::spawn(move || {
+            let mut text = Vec::new();
+            if let Some(mut pipe) = pipe {
+                let _ = pipe.read_to_end(&mut text);
+            }
+            let _ = sender.send((is_error, text));
+        });
+    };
+    read(false, child.stdout.take().map(|pipe| Box::new(pipe) as _));
+    read(true, child.stderr.take().map(|pipe| Box::new(pipe) as _));
+
+    let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+    let mut in_time = true;
+    for _ in 0..2 {
+        match texts.recv_timeout(end.saturating_duration_since(Instant::now())) {
+            Ok((true, text)) => stderr = text,
+            Ok((false, text)) => stdout = text,
+            Err(_) => in_time = false,
+        }
+    }
+    while in_time {
+        if let Some(status) = child.try_wait()? {
+            return Ok(Some(Output {
+                status,
+                stdout,
+                stderr,
+            }));
+        }
+        in_time = Instant::now() < end;
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let _ = child.kill();
+    // One that is stuck in the kernel does not even end like this.
+    std::thread::spawn(move || child.wait());
+    Ok(None)
 }
 
 /// Starts a program whose output is read while it runs. The caller has to wait for it.
@@ -214,4 +342,67 @@ pub fn http_local_request(addr: &str, method: &str, path: &str) -> Result<(u16, 
         .unwrap_or(0);
 
     Ok((status_code, body.trim().to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_program_that_does_not_answer_is_stopped() {
+        let ask = |script: &str, limit| {
+            let limit = Some(Duration::from_millis(limit));
+            run_within(Command::new("sh").args(["-c", script]), limit)
+        };
+        let start = Instant::now();
+        assert!(ask("exec sleep 60", 100).is_err());
+        // Neither does one that closes its output, or that leaves another one with it open.
+        assert!(ask("exec >&- 2>&-; exec sleep 60", 100).is_err());
+        assert!(ask("sleep 5 & exit 0", 100).is_err());
+        assert!(start.elapsed() < Duration::from_secs(4));
+
+        // More than what fits in a pipe, in both.
+        let script = "head -c 300000 /dev/zero; head -c 300000 /dev/zero >&2; exit 3";
+        let out = ask(script, 60_000).unwrap();
+        assert_eq!((out.stdout.len(), out.stderr.len()), (300_000, 300_000));
+        assert_eq!((out.success, out.code), (false, 3));
+    }
+
+    #[test]
+    fn only_questions_have_a_limit() {
+        for line in [
+            "systemctl --user show aegis-watchd.service",
+            "systemctl is-active x",
+            "/usr/bin/flatpak list --app",
+            "flatpak info --show-permissions org.example.App",
+            "bluetoothctl show",
+            "rpm-ostree status --json",
+            "nft list table inet x",
+            "ip -o addr show",
+            "resolvectl dns",
+            "firewall-cmd --get-default-zone",
+        ] {
+            let words: Vec<_> = line.split(' ').collect();
+            assert!(only_asks(words[0], &words[1..]), "{line}");
+        }
+        for line in [
+            "systemctl enable --now x",
+            "systemctl reboot --firmware-setup",
+            "flatpak update -y",
+            "flatpak override --user --nosocket=x11 org.example.App",
+            "bluetoothctl power on",
+            "rpm-ostree kargs --append=x",
+            "nft delete table inet x",
+            "ip route replace default dev x",
+            "resolvectl dns eth0 127.0.0.1",
+            "firewall-cmd --permanent --zone=trusted --add-interface=x",
+            "fwupdmgr security-fix x",
+            "podman pull x",
+            "/usr/bin/pkexec x",
+            "/usr/bin/kdialog --inputbox x",
+        ] {
+            let words: Vec<_> = line.split(' ').collect();
+            assert!(!only_asks(words[0], &words[1..]), "{line}");
+        }
+    }
 }

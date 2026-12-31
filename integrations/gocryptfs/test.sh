@@ -17,6 +17,11 @@ trap cleanup EXIT
 echo test | gocryptfs -q -init "$HOME/cipher"
 echo test | gocryptfs -q "$HOME/cipher" "$mp"
 echo check >"$mp/marker"
+# As after an update: the active loader cache is that of the previous version.
+old=$(printf '0%.0s' {1..64})
+mkdir "$mp/.ld.so"
+touch "$mp/.ld.so/$old"
+ln -s "$old" "$mp/.ld.so/active"
 if [[ $id == com.valvesoftware.Steam ]]; then
     # Steam's persistent home differs from a newly created Flatpak profile.
     mkdir -p "$mp/.local/share" "$mp/.config" "$mp/.cache" "$XDG_CONFIG_HOME"
@@ -47,4 +52,6 @@ deny cat "$mp/created"
 fusermount3 -u "$mp"
 echo test | gocryptfs -q "$HOME/cipher" "$mp"
 grep -qx owner "$mp/created"
+[[ $(readlink "$mp/.ld.so/active") != "$old" && -s "$mp/.ld.so/active" && ! -e "$mp/.ld.so/$old" ]]
+[[ -z $(find "$mp/.ld.so" -name '.switched-symlink-*') ]]
 echo "Guard integration passed"

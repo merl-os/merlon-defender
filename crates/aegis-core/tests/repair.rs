@@ -192,8 +192,8 @@ fn one_that_fails_says_which_one() {
     assert!(env.path_exists(Path::new("/etc/sysctl.d/99-aegis-hardening.conf")));
 }
 
-/// With Firefox from Flatpak, which nobody has limited yet.
-struct WithFirefox(ChrootFsEnv);
+/// With Firefox from Flatpak, and what it can do.
+struct WithFirefox(ChrootFsEnv, &'static str);
 
 impl SystemEnv for WithFirefox {
     fn root(&self) -> &Path {
@@ -219,6 +219,9 @@ impl SystemEnv for WithFirefox {
         if args.first() == Some(&"list") {
             out.stdout = "org.mozilla.firefox\norg.example.Editor\n".into();
         }
+        if args.first() == Some(&"info") {
+            out.stdout = self.1.into();
+        }
         Ok(out)
     }
     fn run_cmd_with_stdin(&self, a: &str, b: &[&str], c: &str) -> anyhow::Result<CmdOutput> {
@@ -235,7 +238,16 @@ impl SystemEnv for WithFirefox {
 #[test]
 fn only_the_browsers_that_are_installed_lose_permissions() {
     let (_dir, env) = system();
-    let env = WithFirefox(env);
+    // With this it can already do little.
+    let mut env = WithFirefox(
+        env,
+        "[Context]\nsockets=fallback-x11;wayland;x11;\nfilesystems=xdg-download;~/.mozilla;\n",
+    );
+    assert!(repair::run(&engine(), &[Repair::FlatpakBrowsers], true, &env).success);
+    let commands = env.0.recorded_commands();
+    assert!(!commands.iter().any(|line| line.contains("override")));
+
+    env.1 = "[Context]\nsockets=x11;\nfilesystems=/home;host:ro;\n";
     assert!(repair::run(&engine(), &[Repair::FlatpakBrowsers], true, &env).success);
     let commands = env.0.recorded_commands();
     let changes: Vec<_> = commands
@@ -243,6 +255,6 @@ fn only_the_browsers_that_are_installed_lose_permissions() {
         .filter(|line| line.contains("--nosocket=x11"))
         .collect();
     assert_eq!(changes.len(), 1);
-    assert!(changes[0].contains("--nofilesystem=host"));
+    assert!(changes[0].contains("--nofilesystem=/home --nofilesystem=host "));
     assert!(changes[0].ends_with(" org.mozilla.firefox"));
 }

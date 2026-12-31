@@ -253,7 +253,9 @@ pub(super) fn edr(engine: &AegisEngine, action: EdrCommands) -> ExitCode {
             for a in &st.recent_alerts {
                 println!(
                     "    \x1b[31m[{}]\x1b[0m {} ({})",
-                    a.rule_id, a.summary, a.detail
+                    a.rule_id,
+                    a.message().body,
+                    a.detail
                 );
             }
             ExitCode::SUCCESS
@@ -270,10 +272,13 @@ pub(super) fn edr(engine: &AegisEngine, action: EdrCommands) -> ExitCode {
             }
             println!("{BOLD}Aegis EDR Alerts ({}):{RESET}", alerts.len());
             for a in &alerts {
+                // The words of the application. Below, what was found, for whoever investigates it.
+                let message = a.message();
                 println!(
                     "  \x1b[31m[{}]\x1b[0m {} — {}",
-                    a.rule_id, a.summary, a.recommended_action
+                    a.rule_id, message.title, message.body
                 );
+                println!("    {DIM}{} · {}{RESET}", a.summary, a.recommended_action);
                 println!("    {DIM}{}{RESET}", a.detail);
             }
             ExitCode::from(2)
@@ -281,7 +286,7 @@ pub(super) fn edr(engine: &AegisEngine, action: EdrCommands) -> ExitCode {
         EdrCommands::RenderAuditd => {
             print!(
                 "{}",
-                render_auditd_rules(&RealEnv.home_dir(), RealEnv.uid())
+                render_auditd_rules(&RealEnv.real_home(), RealEnv.uid())
             );
             ExitCode::SUCCESS
         }
@@ -291,7 +296,7 @@ pub(super) fn edr(engine: &AegisEngine, action: EdrCommands) -> ExitCode {
         } => {
             match browser_policy(
                 &RealEnv,
-                &RealEnv.home_dir(),
+                &RealEnv.real_home(),
                 enforce,
                 block_browser_reader.as_deref(),
             ) {

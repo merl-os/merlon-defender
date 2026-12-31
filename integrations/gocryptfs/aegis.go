@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/hanwen/go-fuse/v2/fuse"
+
+	"github.com/rfjakob/gocryptfs/v2/internal/tlog"
 )
 
 type guard struct {
@@ -23,6 +25,7 @@ type guard struct {
 	prompt      sync.Mutex
 	mu          sync.Mutex
 	decisions   map[string]decision
+	reported    map[string]bool
 }
 type decision struct {
 	allow bool
@@ -39,7 +42,7 @@ func ConfigureGuard(dir string) {
 	if !validID.MatchString(app) || (mode != "strict" && mode != "interactive") {
 		panic("missing or invalid vault policy")
 	}
-	active = &guard{app: app, interactive: mode == "interactive", decisions: make(map[string]decision)}
+	active = &guard{app: app, interactive: mode == "interactive", decisions: make(map[string]decision), reported: make(map[string]bool)}
 }
 
 func ownerInfo(info []byte, app string) string {
@@ -156,7 +159,7 @@ func (g *guard) allow(pid uint32) bool {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
 		msg := fmt.Sprintf("¿Permitir a %s (PID %d) abrir archivos de %s durante 30 segundos?", strconv.QuoteToASCII(exe), pid, g.app)
-		reply, err := exec.CommandContext(ctx, "/usr/bin/kdialog", "--title", "AEGIS · Acceso a la bóveda", "--default", "deny", "--menu", msg, "deny", "Denegar", "allow", "Permitir 30 segundos").Output()
+		reply, err := ask(exec.CommandContext(ctx, "/usr/bin/kdialog", "--title", "AEGIS · Acceso a la bóveda", "--default", "deny", "--menu", msg, "deny", "Denegar", "allow", "Permitir 30 segundos"))
 		allowed = err == nil && strings.TrimSpace(string(reply)) == "allow"
 		ttl = 30 * time.Second
 	}
@@ -172,9 +175,68 @@ func (g *guard) allow(pid uint32) bool {
 	return allowed
 }
 
+// Nobody has clicked to see this window, so KWin would leave it behind the others.
+// The same as in crates/aegis-core/src/dialog.rs, which says why it does not take the keyboard.
+const frontScript = `const front = w => {
+if (!w || w.pid !== %d) return;
+workspace.windowAdded.disconnect(front);
+w.minimized = false;
+w.desktops = [workspace.currentDesktop];
+w.keepAbove = true;
+workspace.raiseWindow(w);
+if (!w.active) w.demandsAttention = true;
+};
+workspace.windowAdded.connect(front);
+workspace.windowList().forEach(front);
+`
+
+func ask(dialog *exec.Cmd) ([]byte, error) {
+	var reply bytes.Buffer
+	dialog.Stdout = &reply
+	if err := dialog.Start(); err != nil {
+		return nil, err
+	}
+	loaded := make(chan func(), 1)
+	go func() { loaded <- bringToFront(dialog.Process.Pid) }()
+	err := dialog.Wait()
+	(<-loaded)()
+	return reply.Bytes(), err
+}
+
+// Returns what undoes it. Where there is no KWin nothing happens.
+func bringToFront(pid int) func() {
+	kwin := func(object, member string, args ...string) (string, error) {
+		call := append([]string{"--user", "--auto-start=no", "--timeout=2", "call", "org.kde.KWin", object, "org.kde.kwin." + member}, args...)
+		out, err := exec.Command("/usr/bin/busctl", call...).Output()
+		return strings.TrimSpace(string(out)), err
+	}
+	file, err := os.CreateTemp(os.Getenv("XDG_RUNTIME_DIR"), "aegis-dialog-*.js")
+	if err != nil {
+		return func() {}
+	}
+	defer file.Close()
+	name := filepath.Base(file.Name())
+	fmt.Fprintf(file, frontScript, pid)
+	if number, err := kwin("/Scripting", "Scripting", "loadScript", "ss", file.Name(), name); err == nil {
+		_, _ = kwin("/Scripting/Script"+strings.TrimPrefix(number, "i "), "Script", "run")
+	}
+	return func() {
+		_ = os.Remove(file.Name())
+		_, _ = kwin("/Scripting", "Scripting", "unloadScript", "s", name)
+	}
+}
+
 // Flatpak builds its loader cache before entering the application sandbox.
-// Only temporary cache creation and Flatpak's own cache reads are needed.
+// Only temporary cache creation, the change of the active one and Flatpak's own cache reads are needed.
 var cacheName = regexp.MustCompile(`^[a-f0-9]{64}(\.[A-Za-z0-9]{6}){0,2}~?$`)
+
+// The first start after an update points .ld.so/active to the new cache. Flatpak moves the old link over
+// an empty file of this name, which it creates, to read and remove its target.
+var switchedLink = regexp.MustCompile(`^\.switched-symlink-[A-F0-9]{8}$`)
+
+func flatpakLink(path string) bool {
+	return filepath.Dir(path) == ".ld.so" && (filepath.Base(path) == "active" || switchedLink.MatchString(filepath.Base(path)))
+}
 
 func systemBinary(pid uint32, path string) bool {
 	binary, err := os.Stat(fmt.Sprintf("/proc/%d/exe", pid))
@@ -189,6 +251,35 @@ func (n *Node) permits(ctx context.Context, op, name string) bool {
 	if !ok || caller.Pid == 0 || active == nil {
 		return false
 	}
+	allowed := n.allowed(caller, op, name)
+	// The desktop looks at the attributes of every folder: it means nothing and hides the rest.
+	if !allowed && op != "Getxattr" && op != "Listxattr" {
+		active.report(caller.Pid, op)
+	}
+	return allowed
+}
+
+// The journal says what was denied and to which program, once for each. Never the name of the file:
+// it is inside the vault, and the journal is not.
+func (g *guard) report(pid uint32, op string) {
+	exe, err := os.Readlink(fmt.Sprintf("/proc/%d/exe", pid))
+	if err != nil {
+		exe = "unknown program"
+	}
+	line := fmt.Sprintf("%s: denied %s to %s", g.app, op, strconv.QuoteToASCII(exe))
+	g.mu.Lock()
+	known := g.reported[line]
+	if !known && len(g.reported) < 256 {
+		g.reported[line] = true
+	}
+	full := len(g.reported) >= 256
+	g.mu.Unlock()
+	if !known && !full {
+		tlog.Warn.Println(line)
+	}
+}
+
+func (n *Node) allowed(caller *fuse.Caller, op, name string) bool {
 	path := n.Path()
 	if op == "Setattr" && filepath.Dir(path) == ".ld.so" && cacheName.MatchString(filepath.Base(path)) && strings.HasSuffix(path, "~") {
 		exe, _ := os.Readlink(fmt.Sprintf("/proc/%d/exe", caller.Pid))
@@ -212,10 +303,12 @@ func (n *Node) permits(ctx context.Context, op, name string) bool {
 			return true
 		case "Unlink", "Rename", "Symlink":
 			return path == ".ld.so"
+		case "Create":
+			return path == ".ld.so" && switchedLink.MatchString(name)
 		case "Open":
 			return filepath.Dir(path) == ".ld.so" && cacheName.MatchString(filepath.Base(path))
 		case "Readlink":
-			return path == ".ld.so/active" || steamProfileLink(active.app, path) || steamRuntimeLink(active.app, path)
+			return flatpakLink(path) || steamProfileLink(active.app, path) || steamRuntimeLink(active.app, path)
 		}
 	}
 	return active.allow(caller.Pid)

@@ -44,6 +44,21 @@ pub trait SystemEnv: Send + Sync {
         }
     }
 
+    /// The personal folder as the kernel tells it. In the image systems `/home` is a link to
+    /// `/var/home`, and an account may have either of them written down.
+    fn real_home(&self) -> PathBuf {
+        self.real_path(&self.home_dir())
+    }
+
+    fn real_path(&self, path: &Path) -> PathBuf {
+        let inside = |real: PathBuf| {
+            let root = self.root().canonicalize().ok()?;
+            Some(Path::new("/").join(real.strip_prefix(root).ok()?))
+        };
+        let real = self.resolve_path(path).canonicalize().ok();
+        real.and_then(inside).unwrap_or_else(|| path.to_owned())
+    }
+
     fn path_exists(&self, path: &Path) -> bool {
         let p = self.resolve_path(path);
         p.exists() || p.symlink_metadata().is_ok()

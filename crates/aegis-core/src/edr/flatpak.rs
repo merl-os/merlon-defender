@@ -82,11 +82,10 @@ pub(super) fn private_owner(env: &dyn SystemEnv, proc_dir: &Path) -> Option<Stri
     if env.read_file(&record).ok()? != info {
         return None;
     }
-    let home = env.home_dir();
-    let mount = home.join(".var/app").join(id);
-    let device = home
-        .join(".local/share/plasma-vault")
-        .join(format!("flatpak-{id}.enc"));
+    let mount = env.real_home().join(".var/app").join(id);
+    // The kernel tells this one as whoever mounted it wrote it.
+    let device = Path::new(".local/share/plasma-vault").join(format!("flatpak-{id}.enc"));
+    let devices = [env.home_dir(), env.real_home()].map(|home| home.join(&device));
     let matches = mounts.lines().any(|line| {
         let Some((pre, post)) = line.split_once(" - ") else {
             return false;
@@ -102,7 +101,7 @@ pub(super) fn private_owner(env: &dyn SystemEnv, proc_dir: &Path) -> Option<Stri
                 .is_some_and(crate::vault_manager::access::known_filesystem)
             && fs
                 .next()
-                .is_some_and(|p| Path::new(&p.replace("\\040", " ")) == device)
+                .is_some_and(|p| devices.contains(&p.replace("\\040", " ").into()))
     });
     matches.then(|| id.to_string())
 }

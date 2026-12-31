@@ -20,7 +20,7 @@ pub(super) fn scan_with_owners(env: &dyn SystemEnv, owners: &ProfileOwners) -> V
     let mut alerts = Vec::new();
     let mut seen_ids: HashSet<String> = HashSet::new();
     let my_pid = std::process::id();
-    let home = env.home_dir();
+    let home = env.real_home();
     let home_str = home.to_string_lossy().to_string();
 
     let push_if_enabled =

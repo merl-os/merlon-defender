@@ -7,10 +7,11 @@ use super::{
 use crate::config::AegisConfig;
 use crate::distro::DistroProfile;
 use crate::env::SystemEnv;
-use crate::l10n::tr;
 use crate::platform::detect_platform_with_env;
 use crate::repair::Repair;
+use crate::shields::isolation as isolation_shield;
 use crate::system::{Plan, checked};
+use crate::{l10n::tr, trf};
 use anyhow::{Context, Result};
 use std::path::Path;
 
@@ -66,23 +67,8 @@ pub(crate) fn as_user(repair: Repair, cfg: &AegisConfig, env: &dyn SystemEnv) ->
             no_failures(&step.failures)
         }
         Repair::GameSandbox => isolation::install_game_sandbox(env, false).map(drop),
-        Repair::FlatpakBrowsers => limit(
-            env,
-            &cfg.hardened_browser_flatpaks,
-            &["!home", "!host", "!x11"],
-            &[
-                "--nosocket=x11",
-                "--nosocket=fallback-x11",
-                "--nofilesystem=home",
-                "--nofilesystem=host",
-            ],
-        ),
-        Repair::FlatpakApps => limit(
-            env,
-            &cfg.hardened_app_flatpaks,
-            &["!host"],
-            &["--nofilesystem=host"],
-        ),
+        Repair::FlatpakBrowsers => limit(env, &cfg.hardened_browser_flatpaks, true),
+        Repair::FlatpakApps => limit(env, &cfg.hardened_app_flatpaks, false),
         Repair::NvidiaFlatpakGl => crate::flatpak_nvidia::install(env),
         Repair::Selinux
         | Repair::SysctlHardening
@@ -96,15 +82,15 @@ pub(crate) fn as_user(repair: Repair, cfg: &AegisConfig, env: &dyn SystemEnv) ->
 
 /// Takes permissions away from the applications that still have them. They keep the downloads folder,
 /// so as not to be left without a place to save anything.
-fn limit(env: &dyn SystemEnv, apps: &[String], wanted: &[&str], options: &[&str]) -> Result<()> {
-    let installed = crate::shields::isolation::installed_apps(env);
+fn limit(env: &dyn SystemEnv, apps: &[String], windows: bool) -> Result<()> {
+    let installed = isolation_shield::installed_apps(env);
     let is_installed = |app: &&String| installed.as_ref().is_none_or(|ids| ids.contains(*app));
     for app in apps.iter().filter(is_installed) {
-        let limited = crate::memo::flatpak_override(env, app)
-            .is_ok_and(|out| out.success && wanted.iter().all(|item| out.stdout.contains(item)));
-        if !limited {
+        let broad = isolation_shield::too_much(env, app, windows)
+            .with_context(|| trf!("Flatpak does not say what {app} can do", app))?;
+        if !broad.is_empty() {
             let mut args = vec!["override", "--user"];
-            args.extend(options);
+            args.extend(broad.iter().map(String::as_str));
             args.extend(["--filesystem=xdg-download", app]);
             checked(env, "flatpak", &args)?;
         }

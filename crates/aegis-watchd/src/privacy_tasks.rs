@@ -67,7 +67,7 @@ pub(super) fn spawn_vault_monitor_loop(config: AegisConfig, tray: TrayHandle) {
                     "low",
                     "plasmavault",
                     &trf!("Vault “{name}” closed automatically", name = vault_name),
-                    tr("All the applications that used the vault were closed."),
+                    tr("No application was using the vault."),
                     "vaults",
                     true,
                 );
