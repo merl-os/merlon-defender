@@ -26,11 +26,12 @@ ColumnLayout {
         detail: !section.loaded ? i18nc("@info", "Reading…")
             : !section.state.tetragon_policy_installed ? i18nc("@info", "Install it to know what the programs open while they run (Tetragon)")
             : !section.state.tetragon_active ? i18nc("@info", "Start the sensor to receive events again.")
+            : section.state.tetragon_watches_other ? i18nc("@info", "The sensor watches the files of another account of this computer. It can only watch one: apply it here to watch yours.")
             : section.state.tetragon_log !== "readable" && section.readOnly ? section.readOnly
             : section.state.tetragon_log === "missing" ? i18nc("@info", "The sensor is active, but it has not created its log yet.")
             : section.state.tetragon_log !== "readable" ? i18nc("@info", "Security cannot read the events. Apply the sensor configuration again.")
             : section.state.tetragon_enforce_sigkill ? i18nc("@info", "Stops the programs that make a suspicious access") : i18nc("@info", "Warns about suspicious accesses")
-        severity: section.state.tetragon_active ? section.state.tetragon_policy_installed && section.state.tetragon_log === "readable" ? "ok" : "warning" : section.state.tetragon_policy_installed ? "warning" : ""
+        severity: section.state.tetragon_active ? section.state.tetragon_policy_installed && section.state.tetragon_log === "readable" && !section.state.tetragon_watches_other ? "ok" : "warning" : section.state.tetragon_policy_installed ? "warning" : ""
         status: !section.loaded ? "" : section.state.tetragon_active ? i18nc("@info status of a sensor", "Active")
             : section.state.tetragon_policy_installed ? i18nc("@info status of a sensor", "Stopped") : i18nc("@info status of a sensor", "Not installed")
 

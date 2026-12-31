@@ -6,14 +6,14 @@ use super::config::{load_edr_config_with_env, save_edr_config_with_env};
 use super::policy::own_programs;
 use super::templates::{TETRAGON_IMAGE, render_auditd_rules, render_tetragon_quadlet};
 use super::{
-    AUDITD_ENABLE_PATH, AUDITD_RULES_PATH, TETRAGON_EVENTS_LOG, TETRAGON_POLICY_PATH,
-    TETRAGON_QUADLET_PATH,
+    AUDITD_ACCOUNTS_PATH, AUDITD_ENABLE_PATH, AUDITD_RULES_PATH, TETRAGON_EVENTS_LOG,
+    TETRAGON_POLICY_PATH, TETRAGON_QUADLET_PATH,
 };
 use crate::choices::{Protection, decide};
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;
 use crate::{l10n::tr, trf};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Installs `/etc/audit/rules.d/99-aegis-edr.rules` and loads rules via `augenrules --load`
 /// in a single Polkit/`sudo` call.
@@ -273,9 +273,58 @@ fn distribution_turns_auditing_off(env: &dyn SystemEnv) -> bool {
         })
 }
 
+/// The accounts that the rules watch. Before there was a file with them, there was only one, and it
+/// is in the rules.
+fn watched_accounts(env: &dyn SystemEnv) -> Vec<u32> {
+    if let Ok(accounts) = env.read_file(Path::new(AUDITD_ACCOUNTS_PATH)) {
+        return accounts
+            .lines()
+            .filter_map(|uid| uid.parse().ok())
+            .collect();
+    }
+    let rules = env
+        .read_file(Path::new(AUDITD_RULES_PATH))
+        .unwrap_or_default();
+    rules
+        .split_whitespace()
+        .find_map(|word| word.strip_prefix("auid=")?.parse().ok())
+        .into_iter()
+        .collect()
+}
+
+/// Turns the rules on or off for whoever asks for it. Those of the other accounts stay.
 pub(crate) fn audit(env: &dyn SystemEnv, caller: &Caller, enabled: bool) -> anyhow::Result<()> {
-    let mut rules = render_auditd_rules(&caller.home, caller.uid)
+    audit_with(env, caller, enabled, |uid| {
+        Some(Caller::lookup(env, Some(uid)).ok()?.home)
+    })
+}
+
+fn audit_with(
+    env: &dyn SystemEnv,
+    caller: &Caller,
+    enabled: bool,
+    home_of: impl Fn(u32) -> Option<PathBuf>,
+) -> anyhow::Result<()> {
+    // One that no longer exists is not watched any more.
+    let mut homes: Vec<_> = watched_accounts(env)
+        .into_iter()
+        .filter(|&uid| uid != caller.uid)
+        .filter_map(|uid| Some((uid, home_of(uid)?)))
+        .collect();
+    if enabled {
+        homes.push((caller.uid, caller.home.clone()));
+    }
+    let enabled = !homes.is_empty();
+    let accounts: String = homes.iter().map(|(uid, _)| format!("{uid}\n")).collect();
+    // What is of the system is the same for all of them, and auditd refuses a repeated rule.
+    let mut seen = std::collections::BTreeSet::new();
+    let text: String = homes
+        .iter()
+        .map(|(uid, home)| render_auditd_rules(home, *uid))
+        .collect();
+    let mut rules = text
         .lines()
+        .filter(|line| line.is_empty() || seen.insert(*line))
         .filter(|line| {
             let mut words = line.split_whitespace();
             if line.starts_with("-w ") {
@@ -296,6 +345,11 @@ pub(crate) fn audit(env: &dyn SystemEnv, caller: &Caller, enabled: bool) -> anyh
 
     let mut plan = Plan::new(env);
     plan.set(AUDITD_RULES_PATH, enabled.then_some(rules.as_str()), 0o640)?;
+    plan.set(
+        AUDITD_ACCOUNTS_PATH,
+        enabled.then_some(accounts.as_str()),
+        0o644,
+    )?;
     let enable = enabled && distribution_turns_auditing_off(env);
     plan.set(AUDITD_ENABLE_PATH, enable.then_some(AUDITD_ENABLE), 0o640)?;
     let live = env.root() == Path::new("/");
@@ -418,4 +472,81 @@ pub(crate) fn tetragon(
         },
         reload,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::edr::inspect_edr_status_with_env;
+    use crate::env::ChrootFsEnv;
+
+    fn caller(env: &dyn SystemEnv, uid: u32, home: &str) -> Caller {
+        Caller {
+            uid,
+            gid: env.uid(),
+            home: home.into(),
+            name: "tester".into(),
+        }
+    }
+
+    #[test]
+    fn each_account_has_its_own_audit_rules() {
+        let dir = tempfile::tempdir().unwrap();
+        let env = ChrootFsEnv::new(dir.path().into(), true, None);
+        let rules = || env.read_file(Path::new(AUDITD_RULES_PATH));
+        let own = env.home_dir();
+        std::fs::create_dir_all(env.resolve_path(&own.join(".ssh"))).unwrap();
+        std::fs::create_dir_all(env.resolve_path(Path::new("/root/.ssh"))).unwrap();
+        std::fs::create_dir_all(env.resolve_path(Path::new("/etc/wireguard"))).unwrap();
+        let me = caller(&env, env.uid(), own.to_str().unwrap());
+        let other = caller(&env, 65534, "/root");
+        let audit = |env: &dyn SystemEnv, caller: &Caller, on| {
+            audit_with(env, caller, on, |uid| {
+                (uid == 65534).then(|| "/root".into())
+            })
+        };
+
+        audit(&env, &other, true).unwrap();
+        assert!(!inspect_edr_status_with_env(&env).auditd_rules_installed);
+        audit(&env, &me, true).unwrap();
+        assert!(inspect_edr_status_with_env(&env).auditd_rules_installed);
+        let both = rules().unwrap();
+        assert!(both.contains("auid=65534") && both.contains(&format!("auid={}", me.uid)));
+        // auditd stops at a rule that is already there.
+        assert_eq!(both.matches("-w /etc/wireguard ").count(), 1);
+
+        audit(&env, &me, false).unwrap();
+        assert!(rules().unwrap().contains("auid=65534"));
+        assert!(!inspect_edr_status_with_env(&env).auditd_rules_installed);
+        audit(&env, &other, false).unwrap();
+        assert!(rules().is_err());
+        assert!(!env.path_exists(Path::new(AUDITD_ACCOUNTS_PATH)));
+    }
+
+    #[test]
+    fn the_account_of_the_rules_of_an_older_version_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let env = ChrootFsEnv::new(dir.path().into(), true, None);
+        let old = render_auditd_rules(Path::new("/home/other"), 1234);
+        env.write_file(Path::new(AUDITD_RULES_PATH), &old, 0o640)
+            .unwrap();
+        assert_eq!(watched_accounts(&env), [1234]);
+    }
+
+    #[test]
+    fn a_sensor_for_another_account_is_not_said_to_watch_this_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let env = ChrootFsEnv::new(dir.path().into(), true, None);
+        for (home, other) in [
+            (PathBuf::from("/home/other"), true),
+            (env.home_dir(), false),
+        ] {
+            let policy = browser_policy(&env, &home, false, None).unwrap();
+            env.write_file(Path::new(TETRAGON_POLICY_PATH), &policy, 0o644)
+                .unwrap();
+            let status = inspect_edr_status_with_env(&env);
+            assert!(status.tetragon_policy_installed);
+            assert_eq!(status.tetragon_watches_other, other);
+        }
+    }
 }

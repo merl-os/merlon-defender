@@ -154,7 +154,7 @@ pub fn render_blocky_config(settings: &DnsSettings, cfg: &AegisConfig) -> String
 {META_PREFIX}{meta_json}
 ports:
   dns: {dns_port}
-  http: {http_port}
+  http: 127.0.0.1:{http_port}
 
 connectIPVersion: v4
 

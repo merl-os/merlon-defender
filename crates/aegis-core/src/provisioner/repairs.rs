@@ -26,6 +26,7 @@ pub(crate) fn as_administrator(repair: Repair, env: &dyn SystemEnv) -> Result<()
             Ok(())
         }
         Repair::CoredumpsDisabled => crate::system::turn_off_dumps(env),
+        Repair::BlockyApi => crate::system::close_filter_api(env),
         Repair::KernelKargs => kernel::stage_kargs(&profile, env, &options).map(drop),
         Repair::AutoUpdates => {
             updates::step_auto_updates(&profile, env, &options, Phase::System).map(drop)
@@ -80,18 +81,14 @@ pub(crate) fn as_user(repair: Repair, cfg: &AegisConfig, env: &dyn SystemEnv) ->
             &["!host"],
             &["--nofilesystem=host"],
         ),
-        // It also brings the driver of the graphics card that matches the one of the system.
-        Repair::NvidiaFlatpakGl => checked(
-            env,
-            "flatpak",
-            &["update", "--noninteractive", "--assumeyes"],
-        ),
+        Repair::NvidiaFlatpakGl => crate::flatpak_nvidia::install(env),
         Repair::Selinux
         | Repair::SysctlHardening
         | Repair::CoredumpsDisabled
         | Repair::KernelKargs
         | Repair::ChronyNts
-        | Repair::WebrtcGuards => Ok(()),
+        | Repair::WebrtcGuards
+        | Repair::BlockyApi => Ok(()),
     }
 }
 

@@ -38,6 +38,9 @@ echo 'enable aegis-watchd.service' >"$stage/usr/lib/systemd/user-preset/80-aegis
 install -Dm 644 packaging/io.aegis.Setup.desktop -t "$stage/etc/xdg/autostart/"
 
 install -m 755 target/release/aegis-{admin,edr-bridge} "$stage/usr/libexec/"
+integrations/gocryptfs/prepare.sh target/gocryptfs
+install -m 755 target/gocryptfs/aegis-gocryptfs "$stage/usr/libexec/"
+install -Dm 644 target/gocryptfs/LICENSE "$stage/usr/share/licenses/aegis/gocryptfs.LICENSE"
 target/release/aegis-admin --print-policy >"$stage/usr/share/polkit-1/actions/io.github.catunlock.aegis.policy"
 for package in aegis aegis-admin aegis-defaults; do
     install -Dm 644 LICENSE "$stage/usr/share/licenses/$package/LICENSE"

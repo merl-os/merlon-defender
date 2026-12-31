@@ -109,10 +109,7 @@ impl Shield for HardwareFirmwareShield {
                 let host_ver = env
                     .read_file_trimmed(Path::new("/sys/module/nvidia/version"))
                     .unwrap_or_else(|| version.clone());
-                let expected_rt = format!(
-                    "org.freedesktop.Platform.GL.nvidia-{}",
-                    host_ver.replace('.', "-")
-                );
+                let expected_rt = crate::flatpak_nvidia::expected(&host_ver);
                 let flatpak_rts =
                     crate::memo::flatpak_list(env, &["--runtime", "--columns=application"])
                         .ok()
@@ -131,7 +128,7 @@ impl Shield for HardwareFirmwareShield {
                         "nvidia-flatpak-gl",
                         "NVIDIA Flatpak GL Runtime Match",
                         format!("Host driver is {host_ver}, but `{expected_rt}` is missing — Flatpak apps may fall back to software rendering"),
-                        "Run `flatpak update` and restart open Flatpak browsers/games",
+                        "Run `aegisctl action repair-nvidia-flatpak-gl` and restart open Flatpak browsers/games",
                         15,
                     ));
                 }

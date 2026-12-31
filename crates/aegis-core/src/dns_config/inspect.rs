@@ -1,9 +1,9 @@
 use super::filters::with_wildcards;
 use super::render::{BlockyMeta, META_PREFIX};
 use super::{
-    BlockingRuntimeInfo, CuratedBlocklist, CuratedDnsProvider, CustomUpstream,
-    DnsFilteringSettings, DnsLiveState, DnsMode, DnsProtocol, DnsResolutionSettings, DnsSettings,
-    DnsUpstream, RecentBlockedDomain, ResolvedRuntimeInfo, THREAT_INTEL_TIF_URL,
+    CuratedBlocklist, CuratedDnsProvider, CustomUpstream, DnsFilteringSettings, DnsLiveState,
+    DnsMode, DnsProtocol, DnsResolutionSettings, DnsSettings, DnsUpstream, RecentBlockedDomain,
+    ResolvedRuntimeInfo, THREAT_INTEL_TIF_URL,
 };
 use crate::config::AegisConfig;
 use crate::env::{RealEnv, SystemEnv};
@@ -382,37 +382,9 @@ pub fn inspect_dns_state_with_env(cfg: &AegisConfig, env: &dyn SystemEnv) -> Dns
     let log_privacy = blocky_yaml.lines().any(|l| l.trim() == "privacy: true");
     let ede_enabled = !blocky_yaml.lines().any(|l| l.trim() == "enable: false");
 
-    let blocky_runtime = if blocky_service_active {
-        env.http_request(&cfg.blocky_api_addr, "GET", "/api/blocking/status")
-            .ok()
-            .and_then(|(code, body)| {
-                if code != 200 {
-                    return None;
-                }
-                let v = serde_json::from_str::<serde_json::Value>(&body).ok()?;
-                let enabled = v.get("enabled")?.as_bool()?;
-                let auto_enable_in_secs = v
-                    .get("autoEnableInSec")
-                    .and_then(|n| n.as_u64())
-                    .filter(|&n| n > 0);
-                let disabled_groups = v
-                    .get("disabledGroups")
-                    .and_then(|arr| arr.as_array())
-                    .map(|arr| {
-                        arr.iter()
-                            .filter_map(|x| x.as_str().map(ToString::to_string))
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                Some(BlockingRuntimeInfo {
-                    enabled,
-                    auto_enable_in_secs,
-                    disabled_groups,
-                })
-            })
-    } else {
-        None
-    };
+    let blocky_runtime = blocky_service_active
+        .then(|| super::pause::runtime(cfg, env))
+        .flatten();
 
     let blocky_blocking_enabled = blocky_runtime.as_ref().map(|r| r.enabled);
     let resolved_runtime = inspect_resolved_runtime(env);

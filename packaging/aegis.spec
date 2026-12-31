@@ -3,9 +3,10 @@
 
 Name:           aegis
 Version:        0.1.0
-Release:        3%{?dist}
+Release:        4%{?dist}
 Summary:        Security center for the Linux desktop
-License:        GPL-3.0-or-later
+# MIT is that of gocryptfs, in aegis-gocryptfs, and BSD-3-Clause and Apache-2.0 those of what it includes.
+License:        GPL-3.0-or-later AND MIT AND BSD-3-Clause AND Apache-2.0
 URL:            https://github.com/merl-os/merlon-defender
 
 Requires:       hicolor-icon-theme
@@ -61,6 +62,7 @@ if [ $1 -eq 0 ]; then systemctl --no-reload --global disable aegis-watchd.servic
 %{_bindir}/aegis-ui
 %{_bindir}/aegis-watchd
 %{_bindir}/aegisctl
+%{_libexecdir}/aegis-gocryptfs
 %{_datadir}/applications/io.aegis.ControlCenter.desktop
 %{_datadir}/icons/hicolor/scalable/apps/merlon-security*.svg
 %{_datadir}/kio/servicemenus/aegis-*.desktop

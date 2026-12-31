@@ -88,7 +88,7 @@ order of implementation.
   the wallet to be unlocked.
 - [ ] **New apps:** create the vault before the first run, with the wallet linked to the desktop. The Flatpak in Fedora does not include our
   [preflight check](../integrations/flatpak/README.md), so opening an app right after installing it has to be covered.
-- [ ] **Mode for each app:** apply Strict to browsers and install `aegis-gocryptfs` with the packages. Monitor will only be a warning in a browser,
+- [ ] **Mode for each app:** apply Strict to browsers, now that the packages bring `aegis-gocryptfs`. Monitor will only be a warning in a browser,
   both in the audit and in the interface.
 - [ ] **Interface:** show “Encrypted” as the normal state and “Not encrypted” as an exception with a button to encrypt it again. Decrypting will
   explain what is lost and leave Strict mode without manual steps.

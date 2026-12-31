@@ -261,7 +261,7 @@ fn fileless_execution_and_tetragon_parser_and_renderers_work() {
 
     let quadlet = render_tetragon_quadlet();
     assert!(quadlet.contains("PROCESS_KPROBE"));
-    assert!(quadlet.contains("quay.io/cilium/tetragon:v1.8.0"));
+    assert!(quadlet.contains("Image=quay.io/cilium/tetragon@sha256:"));
 }
 
 #[test]

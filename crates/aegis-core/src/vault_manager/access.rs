@@ -67,8 +67,26 @@ pub fn mounted_mode(fs: &str) -> Option<Mode> {
 pub fn mode(id: &str) -> Result<Mode, String> {
     read(&RealEnv.home_dir(), id)
 }
+/// That of the package or, if it is only installed for an account, its own.
 pub fn guard_path() -> PathBuf {
+    let system = Path::new("/usr/libexec/aegis-gocryptfs");
+    if RealEnv.is_protected(system) {
+        return system.into();
+    }
     RealEnv.home_dir().join(".local/lib/aegis/aegis-gocryptfs")
+}
+
+/// Those that can be chosen in this computer.
+pub fn modes() -> Vec<Mode> {
+    [Mode::Monitor, Mode::Interactive, Mode::Strict]
+        .into_iter()
+        .filter(|mode| available(*mode).is_ok())
+        .collect()
+}
+
+/// Whether the access can be limited at all.
+pub fn can_be_limited() -> bool {
+    guard_path().is_file()
 }
 
 /// Whether this computer has what the mode needs to mount a vault.

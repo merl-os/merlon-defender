@@ -121,6 +121,17 @@ private Q_SLOTS:
         QVERIFY(!detail(u"monitor"_s).contains(u"open it again"_s));
     }
 
+    void whatCannotBeLimitedInThisComputerIsNotAWarning()
+    {
+        const QJsonObject open = vault({{u"open"_s, true}, {u"mount_point"_s, s_place}, {u"access_mode"_s, u"monitor"_s}});
+        const auto status = [&open](const QJsonArray &modes) {
+            const QJsonObject own = app({{u"vault_open"_s, true}, {u"access"_s, u"monitor"_s}, {u"access_modes"_s, modes}});
+            return shownVault(open, {own})["status"_L1].toString();
+        };
+        QCOMPARE(status({u"monitor"_s}), u"Open"_s);
+        QCOMPARE(status({u"monitor"_s, u"strict"_s}), u"Access without a limit"_s);
+    }
+
     void theOnesInUseGoFirst()
     {
         const QJsonArray vaults = shown({vault({{u"name"_s, u"b"_s}}), vault({{u"name"_s, u"a"_s}}), vault({{u"name"_s, u"c"_s}, {u"open"_s, true}})}, {})["vaults"_L1].toArray();

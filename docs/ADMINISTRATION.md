@@ -34,11 +34,14 @@ A user installation never copies programs to those paths. If the helper is missi
 changing the desktop. Updating the package keeps the existing units. To migrate an older bridge, apply the Tetragon
 policy again from the app and check the unit with `systemctl cat aegis-edr-bridge.service`.
 
+The unit of Blocky that older versions installed publishes its API, which has no password: any program could pause the filter. The app
+warns about it and closes it with a button, and any change of the DNS closes it too (`dns_config/pause.rs`).
+
 ## Authorisation and limits
 
 The interface uses the annotations of [pkexec](https://polkit.pages.freedesktop.org/polkit/pkexec.1.html) to give each
 operation its own message. Administrator authentication is requested in an active local session. It is asked for every
-operation, except for the DNS settings: the unlock button in the title bar enables them for a few minutes, only for the
+operation, except for the DNS settings and the pause of its filter: the unlock button in the title bar enables them for a few minutes, only for the
 process that asked for it, and the lock button withdraws the permission right away. The CLI can use sudo. The helper
 requires the action to match the request it receives on standard input. It rebuilds paths, files and commands from
 the options it accepts. The identity of the account is looked up through the UID from Polkit or sudo. The system phase of
@@ -53,4 +56,5 @@ The change plan for DNS, OpenSnitch, CIDR exceptions, auditing and boot settings
 publishing them. It keeps the originals during the operation and puts them back if applying the change fails. If it finds
 a later edit, it keeps the copy and tells you so that you can review it. This is a rollback for errors detected while
 running: an unexpected shutdown, or changing a kernel parameter in memory, may need manual work. The state of the DNS
-service and of the local API is checked without querying external domains.
+service and of the local API is checked without querying external domains. There is only one change at a time: the lock is a file of
+`/run` that only root can open, so that no program can hold it and stop the rest.

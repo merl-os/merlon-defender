@@ -3,9 +3,12 @@ use crate::env::SystemEnv;
 use crate::model::{
     ActionOutcome, ActionSpec, CheckResult, DistroKind, InboundFirewall, PlatformInfo, ShieldReport,
 };
-use crate::opensnitch_config::{is_waiting, vpn_server, who_asks};
+use crate::opensnitch_config::{detect_opensnitch_unit, is_waiting, vpn_server, who_asks};
 use crate::shields::Shield;
 use std::path::Path;
+
+mod vpn_exclusion;
+pub use vpn_exclusion::check_opensnitch_warp_exclusion;
 
 /// Asks FirewallD without `firewall-cmd`, which starts Python each time.
 fn firewalld_call(env: &dyn SystemEnv, interface: &str, method: &str) -> Option<serde_json::Value> {
@@ -50,6 +53,26 @@ fn firewalld_zones(env: &dyn SystemEnv) -> (String, String) {
         ask("--get-default-zone").trim().to_owned(),
         ask("--get-active-zones"),
     )
+}
+
+/// Whether the service of nftables loads our file too when it starts.
+fn loads_ours(env: &dyn SystemEnv) -> bool {
+    ["/etc/nftables.conf", "/etc/sysconfig/nftables.conf"]
+        .iter()
+        .filter_map(|path| env.read_file(Path::new(path)).ok())
+        .any(|text| {
+            text.lines()
+                .filter_map(|line| line.trim().strip_prefix("include"))
+                .map(|file| file.trim().trim_end_matches(';').trim_matches('"'))
+                .any(|file| {
+                    matches!(
+                        file,
+                        "/etc/nftables.d/*.nft"
+                            | "/etc/nftables.d/*"
+                            | "/etc/nftables.d/aegis-inbound.nft"
+                    )
+                })
+        })
 }
 
 pub struct FirewallsShield;
@@ -172,18 +195,18 @@ impl FirewallsShield {
                 let conf = env
                     .read_file_trimmed(Path::new("/etc/nftables.d/aegis-inbound.nft"))
                     .unwrap_or_default();
-                let live_rules = env
-                    .run_cmd("nft", &["list", "table", "inet", "aegis_inbound"])
-                    .ok()
-                    .filter(|o| o.success)
-                    .map(|o| o.stdout)
-                    .unwrap_or_default();
-                let combined = format!("{conf}\n{live_rules}");
-                let has_drop = combined.contains("policy drop");
+                // What is loaded counts. Only an administrator can see it: the others have to
+                // believe the file, if it is one of those that the service loads.
+                let rules = match env.run_cmd("nft", &["list", "table", "inet", "aegis_inbound"]) {
+                    Ok(out) if out.success => out.stdout,
+                    Ok(out) if out.stderr.contains("not permitted") && loads_ours(env) => conf,
+                    _ => String::new(),
+                };
+                let has_drop = rules.contains("policy drop");
                 let trusted_ok = cfg
                     .expected_trusted_sources
                     .iter()
-                    .all(|src| combined.contains(src));
+                    .all(|src| rules.contains(src));
 
                 if nft_active && has_drop && trusted_ok {
                     CheckResult::ok(
@@ -246,7 +269,8 @@ impl Shield for FirewallsShield {
         checks.push(Self::inspect_inbound(cfg, platform, env));
 
         // 2. OpenSnitch daemon, and who asks about the new connections
-        let os_daemon = env.service_is_active("opensnitch.service", false);
+        let unit = detect_opensnitch_unit(env);
+        let os_daemon = env.service_is_active(&unit, false);
         let asked = who_asks(env).is_some();
         let rules_count = env
             .list_dir(Path::new("/etc/opensnitchd/rules"))
@@ -291,7 +315,7 @@ impl Shield for FirewallsShield {
             checks.push(CheckResult::critical(
                 "opensnitch-daemon",
                 "Outbound App Firewall (OpenSnitch)",
-                "opensnitch.service is STOPPED — outbound apps are not filtered",
+                format!("{unit} is STOPPED — outbound apps are not filtered"),
                 "Start OpenSnitch with `aegisctl action opensnitch-toggle` (ensure WARP exclusion is applied first)",
                 30,
             ));
@@ -310,7 +334,13 @@ impl Shield for FirewallsShield {
                 })
                 .unwrap_or_else(|| "unknown".into());
 
-            if actual == expected {
+            if !os_daemon {
+                checks.push(CheckResult::na(
+                    "opensnitch-policy",
+                    "OpenSnitch Default Policy",
+                    "OpenSnitch is stopped: its policy is not in force",
+                ));
+            } else if actual == expected {
                 checks.push(CheckResult::ok(
                     "opensnitch-policy",
                     "OpenSnitch Default Policy",
@@ -376,7 +406,8 @@ impl Shield for FirewallsShield {
         _platform: &PlatformInfo,
         env: &dyn SystemEnv,
     ) -> Vec<ActionSpec> {
-        let os_active = env.service_is_active("opensnitch.service", false);
+        let unit = detect_opensnitch_unit(env);
+        let os_active = env.service_is_active(&unit, false);
         vec![
             ActionSpec {
                 id: "opensnitch-toggle".into(),
@@ -386,14 +417,14 @@ impl Shield for FirewallsShield {
                 } else {
                     "Start OpenSnitch".into()
                 },
-                description: "Start or stop opensnitch.service".into(),
+                description: format!("Start or stop {unit}"),
                 requires_root: true,
             },
             ActionSpec {
                 id: "opensnitch-restart".into(),
                 shield_id: self.id().into(),
                 label: "Restart OpenSnitch".into(),
-                description: "Restart opensnitch.service and reload nftables rules".into(),
+                description: format!("Restart {unit} and reload nftables rules"),
                 requires_root: true,
             },
         ]
@@ -406,23 +437,20 @@ impl Shield for FirewallsShield {
         prefer_pkexec: bool,
         env: &dyn SystemEnv,
     ) -> Option<ActionOutcome> {
+        let unit = detect_opensnitch_unit(env);
         match action_id {
             "opensnitch-toggle" => {
-                let active = env.service_is_active("opensnitch.service", false);
+                let active = env.service_is_active(&unit, false);
                 let verb = if active { "stop" } else { "start" };
-                let res =
-                    env.run_privileged("systemctl", &[verb, "opensnitch.service"], prefer_pkexec);
+                let res = env.run_privileged("systemctl", &[verb, &unit], prefer_pkexec);
                 if res.as_ref().is_ok_and(|out| out.success) {
-                    crate::choices::service_changed("opensnitch.service", verb, env);
+                    crate::choices::service_changed(&unit, verb, env);
                 }
                 Some(match res {
                     Ok(out) if out.success => ActionOutcome {
                         action_id: action_id.into(),
                         success: true,
-                        message: format!(
-                            "opensnitch.service {}.",
-                            if active { "stopped" } else { "started" }
-                        ),
+                        message: format!("{unit} {}.", if active { "stopped" } else { "started" }),
                     },
                     Ok(out) => ActionOutcome {
                         action_id: action_id.into(),
@@ -437,16 +465,12 @@ impl Shield for FirewallsShield {
                 })
             }
             "opensnitch-restart" => {
-                let res = env.run_privileged(
-                    "systemctl",
-                    &["restart", "opensnitch.service"],
-                    prefer_pkexec,
-                );
+                let res = env.run_privileged("systemctl", &["restart", &unit], prefer_pkexec);
                 Some(match res {
                     Ok(out) if out.success => ActionOutcome {
                         action_id: action_id.into(),
                         success: true,
-                        message: "opensnitch.service restarted.".into(),
+                        message: format!("{unit} restarted."),
                     },
                     Ok(out) => ActionOutcome {
                         action_id: action_id.into(),
@@ -465,42 +489,21 @@ impl Shield for FirewallsShield {
     }
 }
 
-pub fn check_opensnitch_warp_exclusion(
-    json_str: &str,
-    expected_ip: &str,
-    expected_port: &str,
-) -> bool {
-    let Ok(val) = serde_json::from_str::<serde_json::Value>(json_str) else {
-        return false;
-    };
-    let Some(sys_rules) = val.get("SystemRules").and_then(|v| v.as_array()) else {
-        return false;
-    };
-    for sr in sys_rules {
-        let Some(chains) = sr.get("Chains").and_then(|v| v.as_array()) else {
-            continue;
-        };
-        for chain in chains {
-            if chain.get("Name").and_then(|n| n.as_str()) != Some("mangle_output") {
-                continue;
-            }
-            let Some(rules) = chain.get("Rules").and_then(|v| v.as_array()) else {
-                continue;
-            };
-            for r in rules {
-                if r.get("Enabled").and_then(|b| b.as_bool()) != Some(true) {
-                    continue;
-                }
-                let serialized = r.to_string();
-                if serialized.contains(expected_port)
-                    && (serialized.contains(expected_ip)
-                        || serialized.to_lowercase().contains("wireguard")
-                        || serialized.to_lowercase().contains("warp"))
-                {
-                    return true;
-                }
-            }
-        }
+#[test]
+fn a_file_of_nftables_only_counts_if_it_is_loaded() {
+    let dir = tempfile::tempdir().unwrap();
+    let env = crate::env::ChrootFsEnv::new(dir.path().into(), true, None);
+    let write = |path: &str, text: &str| env.write_file(Path::new(path), text, 0o644).unwrap();
+    for (text, loaded) in [
+        ("include \"/etc/nftables.d/*.nft\"\n", true),
+        (
+            "flush ruleset\ninclude \"/etc/nftables.d/aegis-inbound.nft\";\n",
+            true,
+        ),
+        ("# include \"/etc/nftables.d/*.nft\"\n", false),
+        ("include \"/etc/nftables/main.nft\"\n", false),
+    ] {
+        write("/etc/sysconfig/nftables.conf", text);
+        assert_eq!(loads_ours(&env), loaded, "{text}");
     }
-    false
 }

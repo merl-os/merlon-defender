@@ -1,9 +1,10 @@
 use crate::config::AegisConfig;
 use crate::distro::DistroProfile;
+use crate::dns_config::pause::{self, FilterChange};
 use crate::env::SystemEnv;
 use crate::model::{ActionOutcome, ActionSpec, CheckResult, PlatformInfo, ShieldReport};
 use crate::shields::Shield;
-use crate::trf;
+use crate::{l10n::tr, trf};
 use std::path::Path;
 
 pub struct NetworkDnsShield;
@@ -46,52 +47,43 @@ impl Shield for NetworkDnsShield {
         match dns_mode {
             crate::dns_config::DnsMode::Blocky => {
                 if dns_state.blocky_service_active {
-                    match env.http_request(&cfg.blocky_api_addr, "GET", "/api/blocking/status") {
-                        Ok((200, body)) => {
-                            if !dns_state.settings.filtering.has_active_sources() {
-                                checks.push(CheckResult::ok(
-                                    "blocky-status",
-                                    "Blocky DNS Proxy & Ad-Blocker",
-                                    format!(
-                                        "Active (encrypted DNS proxy; local filtering disabled, API {})",
-                                        cfg.blocky_api_addr
-                                    ),
-                                    25,
-                                ));
-                            } else if body.contains("\"enabled\":true") {
-                                checks.push(CheckResult::ok(
-                                    "blocky-status",
-                                    "Blocky DNS Proxy & Ad-Blocker",
-                                    format!(
-                                        "Active and blocking enabled (API {})",
-                                        cfg.blocky_api_addr
-                                    ),
-                                    25,
-                                ));
-                            } else {
-                                checks.push(CheckResult::warn(
-                                    "blocky-status",
-                                    "Blocky DNS Proxy & Ad-Blocker",
-                                    format!("Service active, but blocking is PAUSED ({body})"),
-                                    "Resume blocking with `aegisctl action blocky-resume`",
-                                    25,
-                                ));
-                            }
-                        }
-                        Ok((code, _)) => checks.push(CheckResult::warn(
-                            "blocky-status",
-                            "Blocky DNS Proxy & Ad-Blocker",
-                            format!("Service active, API returned HTTP {code}"),
+                    let id = "blocky-status";
+                    let title = "Blocky DNS Proxy & Ad-Blocker";
+                    checks.push(match &dns_state.blocky_runtime {
+                        None => CheckResult::warn(
+                            id,
+                            title,
+                            format!("Service active, API unreachable ({})", cfg.blocky_api_addr),
                             "Check `sudo journalctl -u blocky.service -n 30`",
                             25,
-                        )),
-                        Err(e) => checks.push(CheckResult::warn(
-                            "blocky-status",
-                            "Blocky DNS Proxy & Ad-Blocker",
-                            format!("Service active, API unreachable: {e}"),
-                            "Verify Blocky HTTP port 4000 is published on 127.0.0.1",
+                        ),
+                        Some(_) if !dns_state.settings.filtering.has_active_sources() => {
+                            CheckResult::ok(
+                                id,
+                                title,
+                                "Active (encrypted DNS proxy; local filtering disabled)",
+                                25,
+                            )
+                        }
+                        Some(runtime) if runtime.enabled => {
+                            CheckResult::ok(id, title, "Active and blocking enabled", 25)
+                        }
+                        Some(_) => CheckResult::warn(
+                            id,
+                            title,
+                            "Service active, but blocking is PAUSED",
+                            "Resume blocking with `aegisctl action blocky-resume`",
                             25,
-                        )),
+                        ),
+                    });
+                    if pause::anybody_can_pause(env) {
+                        checks.push(CheckResult::warn(
+                            "blocky-api",
+                            "Blocky API",
+                            "Any program can pause the filter through its API",
+                            "Close it with `aegisctl action repair-blocky-api`",
+                            15,
+                        ));
                     }
                 } else {
                     checks.push(CheckResult::critical(
@@ -318,6 +310,7 @@ impl Shield for NetworkDnsShield {
         _platform: &PlatformInfo,
         env: &dyn SystemEnv,
     ) -> Vec<ActionSpec> {
+        let asks = pause::is_ours(env) && !pause::anybody_can_pause(env);
         let warp_unit = format!("wg-quick@{}.service", cfg.warp_interface);
         let warp_active = env.service_is_active(&warp_unit, false);
         vec![
@@ -326,21 +319,21 @@ impl Shield for NetworkDnsShield {
                 shield_id: self.id().into(),
                 label: "Pause Blocky (5m)".into(),
                 description: "Temporarily disable DNS ad/tracker blocking for 5 minutes".into(),
-                requires_root: false,
+                requires_root: asks,
             },
             ActionSpec {
                 id: "blocky-resume".into(),
                 shield_id: self.id().into(),
                 label: "Resume Blocky".into(),
                 description: "Re-enable Blocky DNS blocking immediately".into(),
-                requires_root: false,
+                requires_root: asks,
             },
             ActionSpec {
                 id: "blocky-refresh".into(),
                 shield_id: self.id().into(),
                 label: "Refresh Blocklists".into(),
                 description: "Reload HaGeZi denylists and local allowlist".into(),
-                requires_root: false,
+                requires_root: asks,
             },
             ActionSpec {
                 id: "warp-toggle".into(),
@@ -364,73 +357,42 @@ impl Shield for NetworkDnsShield {
         env: &dyn SystemEnv,
     ) -> Option<ActionOutcome> {
         match action_id {
-            "blocky-pause-5m" | "blocky-pause-15m" => {
-                let mins = if action_id == "blocky-pause-15m" {
-                    15
-                } else {
-                    5
-                };
-                let path = format!("/api/blocking/disable?duration={mins}m");
-                let res = env.http_request(&cfg.blocky_api_addr, "GET", &path);
-                Some(match res {
-                    Ok((200, _)) => ActionOutcome {
-                        action_id: action_id.into(),
-                        success: true,
-                        message: trf!(
+            "blocky-pause-5m" | "blocky-pause-15m" | "blocky-resume" | "blocky-refresh" => {
+                let (change, done) = match action_id {
+                    "blocky-resume" => (
+                        FilterChange::Resume,
+                        tr("The DNS filter blocks again.").to_owned(),
+                    ),
+                    "blocky-refresh" => (
+                        FilterChange::Refresh,
+                        tr("The lists of the DNS filter have been updated.").to_owned(),
+                    ),
+                    _ => {
+                        let minutes = if action_id == "blocky-pause-15m" {
+                            15
+                        } else {
+                            5
+                        };
+                        let done = trf!(
                             "Blocky DNS filtering paused for {minutes} minutes.",
-                            minutes = mins
-                        ),
-                    },
-                    Ok((c, b)) => ActionOutcome {
-                        action_id: action_id.into(),
-                        success: false,
-                        message: format!("Blocky API returned HTTP {c}: {b}"),
-                    },
-                    Err(e) => ActionOutcome {
-                        action_id: action_id.into(),
-                        success: false,
-                        message: format!("Failed to reach Blocky API: {e}"),
-                    },
-                })
-            }
-            "blocky-resume" => {
-                let res = env.http_request(&cfg.blocky_api_addr, "GET", "/api/blocking/enable");
-                Some(match res {
-                    Ok((200, _)) => ActionOutcome {
-                        action_id: action_id.into(),
-                        success: true,
-                        message: "Blocky DNS blocking enabled.".into(),
-                    },
-                    Ok((c, b)) => ActionOutcome {
-                        action_id: action_id.into(),
-                        success: false,
-                        message: format!("Blocky API returned HTTP {c}: {b}"),
-                    },
-                    Err(e) => ActionOutcome {
-                        action_id: action_id.into(),
-                        success: false,
-                        message: format!("Failed to reach Blocky API: {e}"),
-                    },
-                })
-            }
-            "blocky-refresh" => {
-                let res = env.http_request(&cfg.blocky_api_addr, "POST", "/api/lists/refresh");
-                Some(match res {
-                    Ok((200, _)) => ActionOutcome {
-                        action_id: action_id.into(),
-                        success: true,
-                        message: "Blocky blocklists and allowlist refreshed.".into(),
-                    },
-                    Ok((c, b)) => ActionOutcome {
-                        action_id: action_id.into(),
-                        success: false,
-                        message: format!("Blocky API returned HTTP {c}: {b}"),
-                    },
-                    Err(e) => ActionOutcome {
-                        action_id: action_id.into(),
-                        success: false,
-                        message: format!("Failed to reach Blocky API: {e}"),
-                    },
+                            minutes
+                        );
+                        (FilterChange::Pause { minutes }, done)
+                    }
+                };
+                let result = pause::change_filter(change, cfg, prefer_pkexec, env);
+                Some(ActionOutcome {
+                    action_id: action_id.into(),
+                    success: result.is_ok(),
+                    message: result.map_or_else(
+                        |error| {
+                            trf!(
+                                "The DNS filter could not be changed. {error}",
+                                error = format!("{error:#}")
+                            )
+                        },
+                        |()| done,
+                    ),
                 })
             }
             "warp-toggle" => {

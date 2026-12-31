@@ -40,6 +40,9 @@ outside its reach. Use test data before adopting strict mode with a new app.
 
 ## Building and verifying
 
+The `aegis` package brings it in `/usr/libexec/aegis-gocryptfs`: `scripts/package.sh` builds it with `prepare.sh`, which downloads the
+sources the first time. If it is not installed, the app does not offer to limit the access, nor warns about it. For a single account:
+
 The script builds a separate binary from the pinned commit of gocryptfs 2.6.1, with the Go implementation of the cryptography. It does not
 change the format on disk. It needs Git, Go, Python 3, a C compiler and FUSE. The local binary has to be rebuilt when the base or its
 dependencies are updated.

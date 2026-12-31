@@ -237,7 +237,7 @@ impl SimLinuxEnv {
             }
             return self.fail_out(1, "missing nft file");
         }
-        if args.starts_with(&["list", "ruleset"]) {
+        if args.first() == Some(&"list") {
             if (st.nft_ruleset_loaded || st.active_sys_units.contains("nftables.service"))
                 && let Ok(conf) = self.read_file(Path::new("/etc/nftables.d/aegis-inbound.nft"))
             {

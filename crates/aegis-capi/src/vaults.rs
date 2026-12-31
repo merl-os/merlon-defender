@@ -139,6 +139,7 @@ fn application(app: &FlatpakAppVaultInfo) -> Answer {
         json["access"] = access::mode(&app.app_id)
             .map_or("damaged", Mode::label)
             .into();
+        json["access_modes"] = access::modes().into_iter().map(Mode::label).collect();
     }
     Ok(json)
 }

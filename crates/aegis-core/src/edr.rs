@@ -44,6 +44,7 @@ pub use projects::{
 pub use response::kill_suspicious_pid;
 pub use scan::scan_live_heuristics_with_env;
 pub use self_test::run_edr_purple_self_test;
+pub(crate) use status::audit_watches_this_account;
 pub use status::{
     collect_edr_alerts, collect_edr_alerts_with_env, collect_with_log_status,
     edr_alerts_as_activity, inspect_edr_status, inspect_edr_status_with_env,
@@ -54,6 +55,9 @@ use crate::model::Severity;
 use serde::{Deserialize, Serialize};
 
 pub const AUDITD_RULES_PATH: &str = "/etc/audit/rules.d/99-aegis-edr.rules";
+/// The accounts that they watch, one in each line. In some distributions only an administrator can look
+/// at the rules.
+pub const AUDITD_ACCOUNTS_PATH: &str = "/etc/aegis/audit-accounts";
 /// Its name puts it after those of the distribution, which is when it can undo one of them.
 pub const AUDITD_ENABLE_PATH: &str = "/etc/audit/rules.d/zz-aegis-edr.rules";
 pub const TETRAGON_POLICY_PATH: &str = "/etc/aegis/tetragon/aegis-vault-edr.yaml";
@@ -213,6 +217,9 @@ pub struct EdrStatus {
     #[serde(default)]
     pub browser_shield: Option<browser::Shield>,
     pub tetragon_policy_installed: bool,
+    /// Its policy is about the files of another account of this computer.
+    #[serde(default)]
+    pub tetragon_watches_other: bool,
     pub tetragon_enforce_sigkill: bool,
     pub selinux_enforcing: bool,
     pub yama_ptrace_scope: Option<u8>,

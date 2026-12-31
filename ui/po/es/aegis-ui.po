@@ -3866,3 +3866,11 @@ msgstr "Editar la regla"
 msgctxt "@title:window"
 msgid "New rule of the firewall"
 msgstr "Nueva regla del cortafuegos"
+
+msgctxt "@info"
+msgid "The sensor watches the files of another account of this computer. It can only watch one: apply it here to watch yours."
+msgstr "El sensor vigila los archivos de otra cuenta de este equipo. Solo puede vigilar una: aplícalo aquí para que vigile los tuyos."
+
+msgctxt "@label sensor"
+msgid "Process monitoring of another account"
+msgstr "Supervisión de procesos de otra cuenta"

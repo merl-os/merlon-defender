@@ -13,9 +13,9 @@ else
     test -z "$1"
 fi
 systemctl is-active --quiet aegis-tetragon.service || { echo 'Start the Security sensor first.' >&2; exit 1; }
-# The pinned Tetragon image supports current_task/cred.euid.val.
+# The pinned Tetragon image supports current_task/cred.euid.val. Older versions of Security asked for it by its name.
 if [[ -n "$2" ]]; then
-    podman inspect -f '{{.ImageName}}' aegis-tetragon | grep -Fxq 'quay.io/cilium/tetragon:v1.8.0' || { echo 'This version of Tetragon has not been validated.' >&2; exit 1; }
+    podman inspect -f '{{.ImageName}}' aegis-tetragon | grep -Fxq -e 'quay.io/cilium/tetragon@sha256:5ed9088a1582131d71b06c98e0d549a37a71ae63ab13aabefc7a47553c822a9d' -e 'quay.io/cilium/tetragon:v1.8.0' || { echo 'This version of Tetragon has not been validated.' >&2; exit 1; }
 fi
 temp=$(mktemp .browser-shield.XXXXXXXX)
 trap 'rm -f -- "$temp"' EXIT

@@ -356,6 +356,7 @@ mod tests {
     #[test]
     fn every_message_of_the_script_is_known() {
         let script = include_str!("browser_apply.sh");
+        assert!(script.contains(super::super::templates::TETRAGON_IMAGE));
         assert_eq!(script.matches("echo '").count(), MESSAGES.len());
         for text in MESSAGES {
             assert!(script.contains(&format!("echo '{text}' >&2")), "{text}");

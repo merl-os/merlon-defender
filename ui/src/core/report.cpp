@@ -162,6 +162,9 @@ Area sensorsFrom(const QJsonObject &json)
         const QString log = json["tetragon_log"_L1].toString();
         if (!policy) {
             addChange(i18nc("@label sensor", "Monitoring not set up"), i18nc("@info", "Apply the configuration to detect suspicious accesses."), u"apply-sensor"_s, i18nc("@action:button", "Apply"));
+        } else if (is("tetragon_watches_other"_L1)) {
+            addChange(i18nc("@label sensor", "Process monitoring of another account"),
+                      i18nc("@info", "The sensor watches the files of another account of this computer. It can only watch one: apply it here to watch yours."), u"apply-sensor"_s, i18nc("@action:button", "Apply"));
         } else if (log != "readable"_L1) {
             addChange(i18nc("@label sensor", "Process events are missing"),
                       log == "missing"_L1 ? i18nc("@info", "The sensor is active, but it has not created its log yet.")

@@ -1,5 +1,5 @@
 use super::{
-    DnsApplyScope, DnsFilteringSettings, DnsMode, DnsResolutionSettings, DnsSettings,
+    DnsApplyScope, DnsChange, DnsFilteringSettings, DnsMode, DnsResolutionSettings, DnsSettings,
     inspect_dns_state_with_env, validate_dns_settings, validate_domain_entry,
 };
 use crate::choices::{Protection, decide};
@@ -180,9 +180,12 @@ pub fn apply_dns_settings_with_scope_and_env(
     };
     crate::watch_guard::begin_maintenance_window_with_env(30, &window_msg, env);
 
-    let res = (crate::system::Request::Dns {
+    let change = DnsChange::Settings {
         settings: settings.clone(),
         scope,
+    };
+    let res = (crate::system::Request::Dns {
+        change,
         dns: cfg.blocky_dns_server.clone(),
         api: cfg.blocky_api_addr.clone(),
     })
