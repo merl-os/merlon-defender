@@ -35,6 +35,7 @@ of those environments read-only during startup. Names and basic attributes may s
 already open lasts until it is closed. Strict mode does not prevent an authorised app from sharing information.
 
 What is denied goes to the journal (`journalctl --user -t gocryptfs`), once for each operation and program, without the name of the file.
+Reading extended attributes is left out, because the desktop does it with every folder.
 
 The configuration, the executables and the keyring belong to the user. This control is not a global mandatory policy against code that
 controls that account or has administrator privileges. External Plasma Vault mounts, apps that access other copies, and external files are

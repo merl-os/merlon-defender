@@ -159,7 +159,7 @@ func (g *guard) allow(pid uint32) bool {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
 		msg := fmt.Sprintf("¿Permitir a %s (PID %d) abrir archivos de %s durante 30 segundos?", strconv.QuoteToASCII(exe), pid, g.app)
-		reply, err := exec.CommandContext(ctx, "/usr/bin/kdialog", "--title", "AEGIS · Acceso a la bóveda", "--default", "deny", "--menu", msg, "deny", "Denegar", "allow", "Permitir 30 segundos").Output()
+		reply, err := ask(exec.CommandContext(ctx, "/usr/bin/kdialog", "--title", "AEGIS · Acceso a la bóveda", "--default", "deny", "--menu", msg, "deny", "Denegar", "allow", "Permitir 30 segundos"))
 		allowed = err == nil && strings.TrimSpace(string(reply)) == "allow"
 		ttl = 30 * time.Second
 	}
@@ -173,6 +173,57 @@ func (g *guard) allow(pid uint32) bool {
 	g.decisions[key] = decision{allowed, time.Now().Add(ttl)}
 	g.mu.Unlock()
 	return allowed
+}
+
+// Nobody has clicked to see this window, so KWin would leave it behind the others.
+// The same as in crates/aegis-core/src/dialog.rs, which says why it does not take the keyboard.
+const frontScript = `const front = w => {
+if (!w || w.pid !== %d) return;
+workspace.windowAdded.disconnect(front);
+w.minimized = false;
+w.desktops = [workspace.currentDesktop];
+w.keepAbove = true;
+workspace.raiseWindow(w);
+if (!w.active) w.demandsAttention = true;
+};
+workspace.windowAdded.connect(front);
+workspace.windowList().forEach(front);
+`
+
+func ask(dialog *exec.Cmd) ([]byte, error) {
+	var reply bytes.Buffer
+	dialog.Stdout = &reply
+	if err := dialog.Start(); err != nil {
+		return nil, err
+	}
+	loaded := make(chan func(), 1)
+	go func() { loaded <- bringToFront(dialog.Process.Pid) }()
+	err := dialog.Wait()
+	(<-loaded)()
+	return reply.Bytes(), err
+}
+
+// Returns what undoes it. Where there is no KWin nothing happens.
+func bringToFront(pid int) func() {
+	kwin := func(object, member string, args ...string) (string, error) {
+		call := append([]string{"--user", "--auto-start=no", "--timeout=2", "call", "org.kde.KWin", object, "org.kde.kwin." + member}, args...)
+		out, err := exec.Command("/usr/bin/busctl", call...).Output()
+		return strings.TrimSpace(string(out)), err
+	}
+	file, err := os.CreateTemp(os.Getenv("XDG_RUNTIME_DIR"), "aegis-dialog-*.js")
+	if err != nil {
+		return func() {}
+	}
+	defer file.Close()
+	name := filepath.Base(file.Name())
+	fmt.Fprintf(file, frontScript, pid)
+	if number, err := kwin("/Scripting", "Scripting", "loadScript", "ss", file.Name(), name); err == nil {
+		_, _ = kwin("/Scripting/Script"+strings.TrimPrefix(number, "i "), "Script", "run")
+	}
+	return func() {
+		_ = os.Remove(file.Name())
+		_, _ = kwin("/Scripting", "Scripting", "unloadScript", "s", name)
+	}
 }
 
 // Flatpak builds its loader cache before entering the application sandbox.
@@ -201,7 +252,8 @@ func (n *Node) permits(ctx context.Context, op, name string) bool {
 		return false
 	}
 	allowed := n.allowed(caller, op, name)
-	if !allowed {
+	// The desktop looks at the attributes of every folder: it means nothing and hides the rest.
+	if !allowed && op != "Getxattr" && op != "Listxattr" {
 		active.report(caller.Pid, op)
 	}
 	return allowed

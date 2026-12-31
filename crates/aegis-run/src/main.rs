@@ -133,8 +133,9 @@ fn main() -> Result<ExitCode> {
             Err(error) => format!("{error:#}"),
         };
         if cli.desktop && profile == SandboxProfile::Media && !cli.dry_run {
-            let _ = std::process::Command::new("/usr/bin/kdialog")
-                .args([
+            let _ = aegis_core::sys::run_cmd(
+                "/usr/bin/kdialog",
+                &[
                     "--title",
                     tr("Security"),
                     "--error",
@@ -142,8 +143,8 @@ fn main() -> Result<ExitCode> {
                         "It could not be run in isolation.\n{error}",
                         error = failure
                     ),
-                ])
-                .status();
+                ],
+            );
         }
         let status = result?;
         eprintln!("[aegis-run] {failure}");
