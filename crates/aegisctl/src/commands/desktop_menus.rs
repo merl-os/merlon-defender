@@ -86,9 +86,8 @@ pub(super) fn open_isolated(file: PathBuf) -> ExitCode {
                 error = format_args!("{e:#}")
             );
             eprintln!("{msg}");
-            let _ = std::process::Command::new("/usr/bin/kdialog")
-                .args(["--title", tr("Security"), "--error", &msg])
-                .status();
+            let notice = ["--title", tr("Security"), "--error", &msg];
+            let _ = aegis_core::sys::run_cmd("/usr/bin/kdialog", &notice);
             ExitCode::FAILURE
         }
     }

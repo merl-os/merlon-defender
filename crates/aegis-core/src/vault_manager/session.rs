@@ -187,17 +187,23 @@ pub(super) fn prepare_with_password(id: &str, password: Option<String>) -> Resul
     if mounted() {
         return Ok(());
     }
-    let _guard = lock_device(&device)?;
+    let _guard = lock_device(&device).map_err(|busy| {
+        if crate::dialog::recall(id) {
+            tr("Answer the window of Security that is waiting.").into()
+        } else {
+            busy
+        }
+    })?;
     let cfg = crate::config::AegisConfig::load();
     super::mount_artifacts::clean_benign_mountpoint(id, &home, &device, &mount, &cfg);
     super::recovery::offer(id, &home, &device, &mount, password.is_none())?;
     if is_path_mounted_with_env(&mount, &RealEnv) || !ready(&home, &device, &mount) {
-        return Err(format!("Unsafe or occupied mount point for {id}"));
+        return Err(tr("The folder of its data is in use or cannot be verified.").into());
     }
     let key = match password {
         Some(p) => wallet::get_vault_key_with_env(id, &p, &RealEnv)
             .map_err(|e| e.to_string())?
-            .ok_or("Missing vault key")?,
+            .ok_or(tr("The key of its vault is missing."))?,
         None => direct_key(id)?,
     };
     if ready(&home, &device, &mount) && mount_empty(&device, &mount, &key, Keeper::Caller) {
@@ -206,14 +212,15 @@ pub(super) fn prepare_with_password(id: &str, password: Option<String>) -> Resul
     if mounted() {
         Ok(())
     } else {
-        Err(format!("Could not verify encrypted mount for {id}"))
+        Err(tr("Its vault could not be opened.").into())
     }
 }
 
 pub(super) fn lock_device(path: &Path) -> Result<fs::File, String> {
     let file = fs::File::open(path).map_err(|e| e.to_string())?;
     file.try_lock().map_err(|_| {
-        "Vault busy. Close the private app before opening it elsewhere.".to_string()
+        tr("Its vault is in use. Close the private window, or wait a moment, and try again.")
+            .to_string()
     })?;
     Ok(file)
 }
@@ -252,7 +259,7 @@ pub(super) fn direct_key(id: &str) -> Result<String, String> {
             )?;
             wallet::get_vault_key_with_env(id, &password, &RealEnv)
                 .map_err(|e| e.to_string())?
-                .ok_or("Missing vault key")?
+                .ok_or(tr("The key of its vault is missing."))?
         }
     };
     Ok(key)

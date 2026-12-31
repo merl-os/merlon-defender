@@ -1,5 +1,6 @@
 use crate::output::{BOLD, DIM, RESET};
-use aegis_core::AegisEngine;
+use aegis_core::l10n::tr;
+use aegis_core::{AegisEngine, trf};
 use clap::Subcommand;
 use std::process::ExitCode;
 
@@ -371,6 +372,17 @@ pub(super) fn vault(engine: &AegisEngine, action: VaultCommands) -> ExitCode {
                 ExitCode::SUCCESS
             } else {
                 eprintln!("\x1b[31m[ERR]\x1b[0m {}", res.message);
+                // `lanzar-con-boveda` runs it from an icon, where nobody sees the terminal.
+                let from_icon = std::env::var("VAULT_NAME").is_ok_and(|vault| vault == name);
+                if from_icon && !aegis_core::dialog::user_knows() {
+                    let text = trf!(
+                        "{id} cannot be opened. {error}",
+                        id = name,
+                        error = res.message
+                    );
+                    let notice = ["--title", tr("Security"), "--sorry", &text];
+                    let _ = aegis_core::sys::run_cmd("/usr/bin/kdialog", &notice);
+                }
                 ExitCode::from(1)
             }
         }

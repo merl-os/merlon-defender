@@ -80,7 +80,16 @@ fn only_asks(program: &str, args: &[&str]) -> bool {
 
 pub fn run_cmd(program: &str, args: &[&str]) -> Result<CmdOutput> {
     let limit = only_asks(program, args).then_some(ANSWER_LIMIT);
-    run_within(Command::new(program).args(args), limit)
+    let mut command = Command::new(program);
+    command.args(args);
+    if crate::dialog::is_dialog(program) {
+        let _ = mark_inherited_fds_cloexec();
+        let output = crate::dialog::run(&mut command);
+        return Ok(answer(
+            &output.with_context(|| format!("failed to execute `{program}`"))?,
+        ));
+    }
+    run_within(&mut command, limit)
 }
 
 /// For a command that only asks.
@@ -113,12 +122,16 @@ fn run_within(command: &mut Command, limit: Option<Duration>) -> Result<CmdOutpu
         }
     };
 
-    Ok(CmdOutput {
+    Ok(answer(&output))
+}
+
+fn answer(output: &std::process::Output) -> CmdOutput {
+    CmdOutput {
         success: output.status.success(),
         code: output.status.code().unwrap_or(-1),
         stdout: String::from_utf8_lossy(&output.stdout).to_string(),
         stderr: String::from_utf8_lossy(&output.stderr).to_string(),
-    })
+    }
 }
 
 /// Nothing if it did not end in time. Then it is stopped.

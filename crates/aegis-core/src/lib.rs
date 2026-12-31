@@ -6,6 +6,7 @@ pub mod choices;
 pub mod config;
 pub mod coredumps;
 pub mod desktop_menus;
+pub mod dialog;
 pub mod distro;
 pub mod dns_config;
 pub mod edr;
