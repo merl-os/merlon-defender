@@ -5,7 +5,7 @@ use aegis_core::env::RealEnv;
 use aegis_core::history::{Origin, record_outcome};
 use aegis_core::l10n::tr;
 use aegis_core::setup::{self, Choices, Part};
-use aegis_core::vpn_config::{VpnSource, WireGuardProfile, register_warp};
+use aegis_core::vpn_config::{VpnSource, WireGuardProfile, require_warp_terms};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -60,11 +60,11 @@ pub(crate) struct SetupArgs {
     json: bool,
 }
 
-fn chosen(args: &SetupArgs, engine: &AegisEngine) -> Result<Choices, String> {
-    let vpn = if args.warp {
-        let profile = register_warp(args.accept_warp_terms, &engine.config, &RealEnv)?;
-        Some((VpnSource::Warp, profile))
-    } else if let Some(path) = &args.vpn_file {
+fn chosen(args: &SetupArgs) -> Result<Choices, String> {
+    if args.warp {
+        require_warp_terms(args.accept_warp_terms)?;
+    }
+    let vpn = if let Some(path) = &args.vpn_file {
         let text = std::fs::read_to_string(path)
             .map_err(|error| format!("{}: {error}", path.display()))?;
         let read = WireGuardProfile::parse(&text)?;
@@ -86,6 +86,7 @@ fn chosen(args: &SetupArgs, engine: &AegisEngine) -> Result<Choices, String> {
             DnsChoice::Encrypted => setup::encrypted_dns(),
         }),
         vpn,
+        warp_terms_accepted: args.warp && args.accept_warp_terms,
         firewall: args.firewall.map(|choice| choice == FirewallChoice::On),
         audit: args.audit,
         sensor: args.tetragon,
@@ -109,12 +110,20 @@ pub(super) fn setup(engine: &AegisEngine, args: &SetupArgs) -> ExitCode {
         eprintln!("{}", tr("Choose at least one protection: see --help"));
         return ExitCode::from(2);
     }
-    let results = chosen(args, engine).and_then(|choices| {
+    let results = chosen(args).and_then(|choices| {
         let left_out = choices.left_out();
-        setup::apply(choices, &engine.config, args.pkexec).map(|results| (results, left_out))
+        let retry = setup::Retry::from_choices(&choices);
+        // The first boot helper can time out while waiting for the network.
+        if args.finish
+            && let Some(pending) = &retry
+            && pending != &setup::Retry::default()
+        {
+            pending.save(&RealEnv).map_err(|error| error.to_string())?;
+        }
+        setup::apply(choices, &engine.config, args.pkexec).map(|results| (results, left_out, retry))
     });
-    let (results, left_out) = match results {
-        Ok(both) => both,
+    let (results, left_out, retry) = match results {
+        Ok(done) => done,
         Err(error) => {
             eprintln!("\x1b[31m[ERR]\x1b[0m {error}");
             return ExitCode::from(1);
@@ -126,7 +135,14 @@ pub(super) fn setup(engine: &AegisEngine, args: &SetupArgs) -> ExitCode {
     let mut failed = results.iter().any(|result| result.error.is_some());
     if args.finish {
         choices::leave_out(&left_out, &engine.config, &RealEnv);
-        if !failed && let Err(error) = setup::mark_seen(&RealEnv) {
+        let saved = if !failed {
+            setup::mark_seen(&RealEnv)
+        } else if let Some(pending) = retry {
+            pending.remaining(&results).save(&RealEnv)
+        } else {
+            Ok(())
+        };
+        if let Err(error) = saved {
             eprintln!("\x1b[31m[ERR]\x1b[0m {error}");
             failed = true;
         }
@@ -172,11 +188,21 @@ mod tests {
     }
 
     #[test]
+    fn warp_requires_consent_and_is_not_registered_while_reading_choices() {
+        let line = Line::try_parse_from(["x", "--finish", "--warp"]).unwrap();
+        assert!(chosen(&line.args).unwrap_err().contains(WARP_TERMS_URL));
+        let line =
+            Line::try_parse_from(["x", "--finish", "--warp", "--accept-warp-terms"]).unwrap();
+        let choices = chosen(&line.args).unwrap();
+        assert!(choices.warp_terms_accepted && choices.vpn.is_none());
+    }
+
+    #[test]
     fn what_is_not_said_is_what_is_left_out() {
         use aegis_core::choices::Protection::{Audit, Dns, Firewall, Vpn};
         let left_out = |words: &[&str]| {
             let line = Line::try_parse_from([&["x", "--finish"], words].concat()).unwrap();
-            let choices = chosen(&line.args, &AegisEngine::default()).unwrap();
+            let choices = chosen(&line.args).unwrap();
             choices.left_out()
         };
         assert_eq!(left_out(&[]), [Dns, Vpn, Firewall, Audit]);

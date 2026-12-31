@@ -3296,6 +3296,9 @@ msgstr "El valor de «{name}» no es un número válido"
 msgid "This computer could not be registered in WARP. {error}"
 msgstr "No se ha podido registrar este equipo en WARP. {error}"
 
+msgid "DNS could not resolve the WARP server name. Check your connection and try the VPN again."
+msgstr "El DNS no ha podido resolver el nombre del servidor de WARP. Comprueba la conexión y vuelve a intentar activar la VPN."
+
 msgid "This is not the configuration file of a WireGuard VPN"
 msgstr "Este no es el archivo de configuración de una VPN WireGuard"
 

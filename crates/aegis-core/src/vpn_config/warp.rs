@@ -19,6 +19,26 @@ pub fn warp_available(env: &dyn SystemEnv) -> bool {
     env.command_exists(TOOL)
 }
 
+pub fn require_warp_terms(accepted: bool) -> Result<(), String> {
+    if !accepted {
+        return Err(trf!(
+            "To use WARP you have to accept the terms of Cloudflare: {address}",
+            address = WARP_TERMS_URL
+        ));
+    }
+    Ok(())
+}
+
+fn registration_problem(stderr: &str) -> &'static str {
+    if stderr.contains("net.DNSError") || stderr.contains("no such host") {
+        return tr(
+            "DNS could not resolve the WARP server name. Check your connection and try the VPN again.",
+        );
+    }
+    // wgcf can end its output with Go error types or include private registration data.
+    tr("Check your connection")
+}
+
 /// Creates an anonymous account of WARP. Its name is a random one, not that of the computer, and
 /// the account is not kept: the tunnel only needs its keys.
 pub fn register_warp(
@@ -26,12 +46,7 @@ pub fn register_warp(
     cfg: &AegisConfig,
     env: &dyn SystemEnv,
 ) -> Result<WireGuardProfile, String> {
-    if !accepted_terms {
-        return Err(trf!(
-            "To use WARP you have to accept the terms of Cloudflare: {address}",
-            address = WARP_TERMS_URL
-        ));
-    }
+    require_warp_terms(accepted_terms)?;
     if !warp_available(env) {
         return Err(
             tr("The program that registers this computer in WARP (wgcf) is missing").into(),
@@ -70,12 +85,7 @@ pub fn register_warp(
             .run_cmd("timeout", &args)
             .map_err(|error| failed(&error))?;
         if !out.success {
-            let error = out
-                .stderr
-                .lines()
-                .rev()
-                .find(|line| !line.trim().is_empty());
-            return Err(failed(&error.unwrap_or(tr("Check your connection"))));
+            return Err(failed(&registration_problem(&out.stderr)));
         }
     }
     let text = std::fs::read_to_string(&file).map_err(|error| failed(&error))?;
@@ -88,6 +98,14 @@ pub fn register_warp(
 mod tests {
     use super::*;
     use crate::env::ChrootFsEnv;
+
+    #[test]
+    fn registration_errors_do_not_show_the_go_trace() {
+        let error =
+            registration_problem("lookup failed\nError types: (1) *url.Error (2) *net.DNSError");
+        assert!(error.contains("DNS") && !error.contains("net.DNSError"));
+        assert!(!registration_problem("private detail").contains("private detail"));
+    }
 
     #[test]
     fn nothing_is_registered_without_accepting_the_terms() {

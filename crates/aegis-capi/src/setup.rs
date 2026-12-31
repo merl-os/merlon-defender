@@ -7,7 +7,8 @@ use aegis_core::history::{self, Origin};
 use aegis_core::opensnitch_config::{OpenSnitchAction, OpenSnitchLiveState};
 use aegis_core::setup::{self, Choices};
 use aegis_core::vpn_config::{
-    ImportedProfile, VpnSource, WARP_TERMS_URL, WireGuardProfile, register_warp, warp_available,
+    ImportedProfile, VpnSource, WARP_TERMS_URL, WireGuardProfile, require_warp_terms,
+    warp_available,
 };
 use serde_json::{Value, json};
 
@@ -41,6 +42,7 @@ fn left_out(args: &Value) -> Result<Vec<Protection>, String> {
 fn offered(engine: &AegisEngine) -> Value {
     let (dns, vpn, sensors) = (engine.dns_state(), engine.vpn_state(), engine.edr_status());
     json!({
+        "retry": setup::Retry::load(&RealEnv),
         "warp": warp_available(&RealEnv),
         "warp_terms": WARP_TERMS_URL,
         // Without the administration package every change would be rejected.
@@ -82,7 +84,7 @@ fn shown(read: &ImportedProfile, args: &Value) -> Value {
 
 /// `dns` is "filtered", "encrypted" or null, `vpn` is "warp", "file" or null, and `firewall` is
 /// whether to turn it on, or null to leave it as it is.
-fn chosen(engine: &AegisEngine, args: &Value) -> Result<Choices, String> {
+fn chosen(args: &Value) -> Result<Choices, String> {
     let dns = match args["dns"].as_str() {
         None => None,
         Some("filtered") => Some(setup::filtered_dns()),
@@ -94,13 +96,11 @@ fn chosen(engine: &AegisEngine, args: &Value) -> Result<Choices, String> {
         None | Some(Value::Null) => None,
         Some(_) => Some(flag(args, "firewall")?),
     };
-    // The last one, as it is the only one that already does something.
     let vpn = match args["vpn"].as_str() {
         None => None,
         Some("warp") => {
-            let accepted = flag(args, "accepted_terms")?;
-            let profile = register_warp(accepted, &engine.config, &RealEnv)?;
-            Some((VpnSource::Warp, profile))
+            require_warp_terms(flag(args, "accepted_terms")?)?;
+            None
         }
         Some("file") => Some((VpnSource::File, read_file(text(args, "path")?)?.profile)),
         Some(other) => return Err(format!("Unknown VPN `{other}`")),
@@ -108,6 +108,7 @@ fn chosen(engine: &AegisEngine, args: &Value) -> Result<Choices, String> {
     Ok(Choices {
         dns,
         vpn,
+        warp_terms_accepted: args["vpn"] == "warp",
         firewall,
         audit,
         sensor,
@@ -115,9 +116,14 @@ fn chosen(engine: &AegisEngine, args: &Value) -> Result<Choices, String> {
 }
 
 fn set_up(engine: &AegisEngine, args: &Value) -> Answer {
-    let results = setup::apply(chosen(engine, args)?, &engine.config, true)?;
+    let results = setup::apply(chosen(args)?, &engine.config, true)?;
     for result in &results {
         history::record_outcome(Origin::Window, &result.outcome());
+    }
+    if let Some(pending) = setup::Retry::load(&RealEnv)
+        && let Err(error) = pending.remaining(&results).save(&RealEnv)
+    {
+        eprintln!("aegis-setuprc: {error}");
     }
     to_json(results)
 }
@@ -128,17 +134,16 @@ mod tests {
 
     #[test]
     fn nothing_is_chosen_unless_it_is_said() {
-        let engine = AegisEngine::default();
         let none = json!({ "dns": null, "vpn": null, "audit": false, "sensor": false });
-        let read = chosen(&engine, &none).unwrap();
+        let read = chosen(&none).unwrap();
         assert!(read.dns.is_none() && read.vpn.is_none() && !read.audit && !read.sensor);
         assert!(read.firewall.is_none());
-        assert!(chosen(&engine, &json!({})).is_err());
+        assert!(chosen(&json!({})).is_err());
         let unknown = json!({ "dns": "other", "vpn": null, "audit": false, "sensor": false });
-        assert!(chosen(&engine, &unknown).is_err());
+        assert!(chosen(&unknown).is_err());
         let firewall = |on: Value| {
             let args = json!({ "audit": false, "sensor": false, "firewall": on });
-            chosen(&engine, &args).map(|read| read.firewall)
+            chosen(&args).map(|read| read.firewall)
         };
         assert_eq!(firewall(json!(false)), Ok(Some(false)));
         assert_eq!(firewall(json!(true)), Ok(Some(true)));
@@ -164,7 +169,7 @@ mod tests {
         let args = json!({
             "dns": null, "vpn": "warp", "audit": false, "sensor": false, "accepted_terms": false,
         });
-        let error = chosen(&AegisEngine::default(), &args).unwrap_err();
+        let error = chosen(&args).unwrap_err();
         assert!(error.contains(WARP_TERMS_URL));
     }
 

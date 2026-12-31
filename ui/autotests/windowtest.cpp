@@ -551,6 +551,39 @@ echo '{"HostSecurityAttributes": [
         };
         // They are written down one by one.
         QTRY_VERIFY(leftOut(u"vpn"_s) && leftOut(u"firewall"_s));
+
+        // A WARP registration failure at first boot must not start all five steps again.
+        QTRY_COMPARE(window->property("page").toString(), u"home"_s);
+        QFile pending(m_folder.filePath(u"aegis-setuprc"_s));
+        QVERIFY(pending.open(QFile::WriteOnly | QFile::Truncate));
+        pending.write("[General]\nPending=true\nRetry="
+                      R"({"dns":null,"warp_terms_accepted":true,"firewall":null,"audit":false,"sensor":false})"
+                      "\n");
+        pending.close();
+        application.show(u"setup"_s);
+        QTRY_VERIFY(find("text", u"Finish setting up protection"_s));
+        page = find("steps", u"5"_s);
+        QVERIFY(page && page->property("resuming").toBool());
+        QCOMPARE(page->property("step").toInt(), 4);
+        QCOMPARE(page->property("vpn").toString(), u"warp"_s);
+        QVERIFY(page->property("accepted").toBool());
+        QVERIFY(!page->property("working").toBool());
+        QVERIFY(page->property("leftOut").toStringList().isEmpty());
+        QVERIFY(find("icon", u"preferences-system-network-vpn"_s));
+        QVERIFY(!find("icon", u"preferences-system-network-server-dns"_s));
+        QVERIFY(!find("icon", u"preferences-security-firewall"_s));
+        QVERIFY(!find("icon", u"preferences-security"_s));
+        QVERIFY(find("text", u"Try again"_s));
+        QVERIFY(!find("text", u"Back"_s));
+        QVERIFY(click(u"Not now"_s));
+        QTRY_VERIFY([&pending] {
+            if (!pending.open(QFile::ReadOnly)) {
+                return false;
+            }
+            const auto state = pending.readAll();
+            pending.close();
+            return state.contains("Pending=false") && !state.contains("Retry=");
+        }());
         qputenv("PATH", path);
     }
 
