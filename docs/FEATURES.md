@@ -103,6 +103,9 @@ options applied with commands, Flatpak permissions and the state of services hav
 - **Questions in Security** (`aegis-watchd/src/firewall/`): `aegis-watchd` takes the place of `opensnitch-ui`. When a program connects to
   something new, a small window asks whether to allow it, there or anywhere, and until when. It never takes the keyboard. If
   `opensnitch-ui` is opened, it is the one that asks, and Security comes back when it is closed.
+- **Without the window of OpenSnitch** (`opensnitch_config/window.rs`): `opensnitch-ui` is not needed, but its package opens it at every
+  login. "Ask from Security" closes it and adds an entry with `Hidden=true` to `~/.config/autostart`, which is what its own settings do and
+  can undo. Nothing is uninstalled, and no password is needed.
 - **While it asks:** that program is blocked there for up to 18 seconds. Linux tries again by itself, so the answer arrives in time.
   Without one, the default action is applied, the question stays on the screen, and answering later still adds the rule.
 - **What it warns about:** programs outside the folders of the system, and those that connect on behalf of others, such as `curl` or

@@ -3414,10 +3414,6 @@ msgid "It is not known which program it is"
 msgstr "No se sabe qué programa es"
 
 msgctxt "@info"
-msgid "It is open. If you quit it, Security asks from then on"
-msgstr "Está abierto. Si sales de él, a partir de entonces pregunta Seguridad"
-
-msgctxt "@info"
 msgid "Nothing pending. What you dismiss stays in the history."
 msgstr "No hay nada pendiente. Lo que descartas queda en el historial."
 
@@ -3874,3 +3870,19 @@ msgstr "El sensor vigila los archivos de otra cuenta de este equipo. Solo puede 
 msgctxt "@label sensor"
 msgid "Process monitoring of another account"
 msgstr "Supervisión de procesos de otra cuenta"
+
+msgctxt "@title"
+msgid "The window of OpenSnitch opens when you sign in"
+msgstr "La ventana de OpenSnitch se abre al iniciar sesión"
+
+msgctxt "@info"
+msgid "It is not needed: Security can ask, show the connections and manage the rules"
+msgstr "No hace falta: Seguridad puede preguntar, mostrar las conexiones y gestionar las reglas"
+
+msgctxt "@info"
+msgid "While it is open, it asks instead of Security"
+msgstr "Mientras está abierta, pregunta ella en lugar de Seguridad"
+
+msgctxt "@action:button that closes the window of OpenSnitch for good"
+msgid "Ask from Security"
+msgstr "Preguntar desde Seguridad"

@@ -148,6 +148,7 @@ pub fn inspect_opensnitch_state_with_env(
         enabled_at_boot,
         asked_by,
         waits_for_setup,
+        window_at_login: super::window::opens_at_login(env),
         config_present,
         warp_exclusion_ok,
         settings,
