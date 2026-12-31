@@ -194,13 +194,13 @@ impl Shield for HardwareFirmwareShield {
         &self,
         action_id: &str,
         _cfg: &AegisConfig,
-        prefer_pkexec: bool,
+        _prefer_pkexec: bool,
         env: &dyn SystemEnv,
     ) -> Option<ActionOutcome> {
         match action_id {
             "reboot-firmware" => {
-                let res =
-                    env.run_privileged("systemctl", &["reboot", "--firmware-setup"], prefer_pkexec);
+                // systemd asks for the authorization itself, with its own explanation.
+                let res = env.run_cmd("systemctl", &["reboot", "--firmware-setup"]);
                 Some(match res {
                     Ok(out) if out.success => ActionOutcome {
                         action_id: action_id.into(),

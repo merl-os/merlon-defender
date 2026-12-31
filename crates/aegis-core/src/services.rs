@@ -155,7 +155,12 @@ pub fn validate_service_unit(unit: &str) -> Result<(), String> {
     if unit.len() < 9 || unit.len() > 160 {
         return Err("Invalid service unit length.".into());
     }
-    if !unit.ends_with(".service") || unit.contains("..") || unit.contains('/') {
+    // systemctl would take a name with a dash in front for an option.
+    if unit.starts_with('-')
+        || !unit.ends_with(".service")
+        || unit.contains("..")
+        || unit.contains('/')
+    {
         return Err(format!(
             "Invalid systemd service unit '{unit}' (must end with .service)."
         ));
@@ -497,7 +502,7 @@ pub fn control_service_with_env(
 
     let res = match scope {
         ServiceScope::User => env.run_cmd("systemctl", &args),
-        ServiceScope::System => env.run_privileged("systemctl", &args, prefer_pkexec),
+        ServiceScope::System => crate::system::control_service(action, unit, prefer_pkexec, env),
     };
 
     if scope == ServiceScope::System && res.as_ref().is_ok_and(|out| out.success) {

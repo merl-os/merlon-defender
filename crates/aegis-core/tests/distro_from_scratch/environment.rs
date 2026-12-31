@@ -32,16 +32,6 @@ impl SystemEnv for SimLinuxEnv {
             .with_context(|| format!("SimLinuxEnv::run_cmd({program}, {args:?})"))
     }
 
-    fn run_privileged(
-        &self,
-        program: &str,
-        args: &[&str],
-        _prefer_pkexec: bool,
-    ) -> Result<CmdOutput> {
-        self.handle_cmd(program, args)
-            .with_context(|| format!("SimLinuxEnv::run_privileged({program}, {args:?})"))
-    }
-
     fn service_is_active(&self, unit: &str, user: bool) -> bool {
         let st = self.state.lock().unwrap();
         let normalized = if unit.contains('.') {

@@ -108,20 +108,6 @@ impl SystemEnv for MockDnsEnv {
         })
     }
 
-    fn run_privileged(
-        &self,
-        _program: &str,
-        _args: &[&str],
-        _prefer_pkexec: bool,
-    ) -> Result<CmdOutput> {
-        Ok(CmdOutput {
-            success: true,
-            code: 0,
-            stdout: String::new(),
-            stderr: String::new(),
-        })
-    }
-
     fn service_is_active(&self, unit: &str, _user: bool) -> bool {
         match unit {
             "blocky.service" => self.blocky_active.load(Ordering::Relaxed),

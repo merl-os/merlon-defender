@@ -4,7 +4,10 @@ use crate::model::{
     ActionOutcome, ActionSpec, CheckResult, DistroKind, InboundFirewall, PlatformInfo, ShieldReport,
 };
 use crate::opensnitch_config::{detect_opensnitch_unit, is_waiting, vpn_server, who_asks};
+use crate::provisioner::{NFTABLES_RULES_PATH, NFTABLES_SERVICE};
+use crate::services::ServiceAction;
 use crate::shields::Shield;
+use crate::system::control_service;
 use std::path::Path;
 
 mod vpn_exclusion;
@@ -191,15 +194,21 @@ impl FirewallsShield {
                 }
             }
             InboundFirewall::Nftables => {
-                let nft_active = env.service_is_active("nftables.service", false);
+                let ours_active = env.service_is_active(NFTABLES_SERVICE, false);
+                let nft_active = ours_active || env.service_is_active("nftables.service", false);
                 let conf = env
-                    .read_file_trimmed(Path::new("/etc/nftables.d/aegis-inbound.nft"))
+                    .read_file_trimmed(Path::new(NFTABLES_RULES_PATH))
                     .unwrap_or_default();
                 // What is loaded counts. Only an administrator can see it: the others have to
                 // believe the file, if it is one of those that the service loads.
                 let rules = match env.run_cmd("nft", &["list", "table", "inet", "aegis_inbound"]) {
                     Ok(out) if out.success => out.stdout,
-                    Ok(out) if out.stderr.contains("not permitted") && loads_ours(env) => conf,
+                    Ok(out)
+                        if out.stderr.contains("not permitted")
+                            && (ours_active || loads_ours(env)) =>
+                    {
+                        conf
+                    }
                     _ => String::new(),
                 };
                 let has_drop = rules.contains("policy drop");
@@ -219,8 +228,8 @@ impl FirewallsShield {
                     CheckResult::critical(
                         "firewalld-zone",
                         "Inbound Firewall (nftables)",
-                        "nftables.service is inactive",
-                        "Configure `/etc/nftables.d/aegis-inbound.nft` and enable `nftables.service`",
+                        "aegis-firewall.service and nftables.service are inactive",
+                        "Load `/etc/nftables.d/aegis-inbound.nft` with `sudo aegisctl bootstrap`",
                         30,
                     )
                 } else {
@@ -228,7 +237,7 @@ impl FirewallsShield {
                         "firewalld-zone",
                         "Inbound Firewall (nftables)",
                         "nftables active, but Aegis drop-policy inbound table is incomplete",
-                        "Deploy `/etc/nftables.d/aegis-inbound.nft` with policy drop + 10.88.0.0/16 allow",
+                        "Load `/etc/nftables.d/aegis-inbound.nft` with `sudo aegisctl bootstrap`",
                         30,
                     )
                 }
@@ -442,7 +451,12 @@ impl Shield for FirewallsShield {
             "opensnitch-toggle" => {
                 let active = env.service_is_active(&unit, false);
                 let verb = if active { "stop" } else { "start" };
-                let res = env.run_privileged("systemctl", &[verb, &unit], prefer_pkexec);
+                let action = if active {
+                    ServiceAction::Stop
+                } else {
+                    ServiceAction::Start
+                };
+                let res = control_service(action, &unit, prefer_pkexec, env);
                 if res.as_ref().is_ok_and(|out| out.success) {
                     crate::choices::service_changed(&unit, verb, env);
                 }
@@ -465,7 +479,7 @@ impl Shield for FirewallsShield {
                 })
             }
             "opensnitch-restart" => {
-                let res = env.run_privileged("systemctl", &["restart", &unit], prefer_pkexec);
+                let res = control_service(ServiceAction::Restart, &unit, prefer_pkexec, env);
                 Some(match res {
                     Ok(out) if out.success => ActionOutcome {
                         action_id: action_id.into(),

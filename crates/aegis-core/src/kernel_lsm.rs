@@ -12,8 +12,9 @@ use crate::model::ActionOutcome;
 use crate::{l10n::tr, trf};
 use serde::{Deserialize, Serialize};
 mod boot;
+pub(crate) use boot::detect_method;
 pub use boot::set_lsm_in_option_line;
-use boot::{detect_method, lsm_arg, next_boot_cmdline, read_active_lsms, split_lsms};
+use boot::{lsm_arg, next_boot_cmdline, read_active_lsms, split_lsms};
 use std::path::Path;
 
 /// LSMs Aegis wants active, in the order they are appended to `lsm=`.

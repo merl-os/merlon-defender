@@ -76,7 +76,11 @@ impl SimLinuxEnv {
     }
 
     pub(super) fn apply_sysctl_files(&self) {
-        if let Ok(text) = self.read_file(Path::new("/etc/sysctl.d/99-hardening.conf")) {
+        for path in [
+            "/etc/sysctl.d/99-aegis-coredump.conf",
+            "/etc/sysctl.d/99-aegis-hardening.conf",
+        ] {
+            let text = self.read_file(Path::new(path)).unwrap_or_default();
             for line in text.lines() {
                 let trimmed = line.trim();
                 if trimmed.is_empty() || trimmed.starts_with('#') {
@@ -93,8 +97,10 @@ impl SimLinuxEnv {
                 }
             }
         }
-        // Core pattern disabled when coredump 10-disable.conf exists
-        if self.path_exists(Path::new("/etc/systemd/coredump.conf.d/10-disable.conf")) {
+        // Core pattern disabled when systemd saves none
+        if self.path_exists(Path::new(
+            "/etc/systemd/coredump.conf.d/99-aegis-coredump.conf",
+        )) {
             let _ = self.write_file(
                 Path::new("/proc/sys/kernel/core_pattern"),
                 "|/bin/false\n",

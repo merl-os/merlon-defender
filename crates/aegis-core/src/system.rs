@@ -6,8 +6,10 @@ mod transaction;
 use crate::{
     config::AegisConfig,
     dns_config::{DnsChange, DnsSettings, pause},
+    edr::browser::Shield,
     env::{RealEnv, SystemEnv},
     opensnitch_config::{OpenSnitchSettings, RuleChange},
+    services::{ServiceAction, validate_service_unit},
     setup::VpnChange,
     sys::{self, CmdOutput},
     vpn_config::VpnCidrException,
@@ -18,7 +20,7 @@ use crate::{
 };
 use anyhow::{Context, Result, bail, ensure};
 pub(crate) use network::{close_filter_api, dns as apply_dns, switch_firewall};
-pub(crate) use platform::turn_off_dumps;
+pub(crate) use platform::{harden_kernel, turn_off_dumps};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 pub(crate) use transaction::Plan;
@@ -62,6 +64,8 @@ operations! {
     Tetragon { enforce:bool, block:Option<String>, token:String } => "tetragon", mark("Set up Tetragon, process blocking and the event bridge");
     Setup { dns:Option<DnsSettings>, vpn:Option<VpnChange>, firewall:Option<bool>, audit:bool, sensor:Option<String> } => "setup", mark("Set up the protections that you have chosen: DNS, VPN, firewall and sensors");
     Repair { checks:Vec<crate::repair::Repair> } => "repair", mark("Fix what the checks of the computer have found");
+    Service { action:ServiceAction, unit:String } => "service", mark("Start or stop a service of the system, or change whether it starts with the computer");
+    BrowserShield { before:Shield, after:Shield } => "browser-shield", mark("Change which programs can read the passwords that the browsers keep");
     Bootstrap { skip_packages:bool } => "bootstrap", mark("Provision the system with packages, network, firewall, services and boot settings");
 }
 
@@ -291,6 +295,13 @@ impl Request {
                 let failures = crate::repair::run_as_administrator(&checks, env);
                 return Ok(serde_json::to_string(&failures)?);
             }
+            Service { action, unit } => {
+                validate_service_unit(&unit).map_err(anyhow::Error::msg)?;
+                checked(env, "systemctl", &action.systemctl_args(&unit))?;
+            }
+            BrowserShield { before, after } => {
+                crate::edr::apply_browser_shield(env, user()?, &before, &after)?
+            }
             Bootstrap { skip_packages } => {
                 use crate::provisioner::{AegisProvisioner, ProvisionOptions};
                 let options = ProvisionOptions {
@@ -360,6 +371,7 @@ pub fn administer(key: &str, uid: Option<u32>) -> Result<String> {
             | Request::AuditOff
             | Request::Tetragon { .. }
             | Request::Setup { .. }
+            | Request::BrowserShield { .. }
             | Request::Bootstrap { .. }
     ) {
         Some(Caller::lookup(&RealEnv, uid)?)
@@ -370,6 +382,17 @@ pub fn administer(key: &str, uid: Option<u32>) -> Result<String> {
     lock.try_lock()
         .context(tr("Another system change is in progress"))?;
     request.execute(&RealEnv, caller.as_ref())
+}
+
+/// Asks for a service of the system to be started, stopped or changed.
+pub(crate) fn control_service(
+    action: ServiceAction,
+    unit: &str,
+    prefer_pkexec: bool,
+    env: &dyn SystemEnv,
+) -> Result<CmdOutput> {
+    let unit = unit.to_owned();
+    Request::Service { action, unit }.submit(prefer_pkexec, env)
 }
 
 pub(crate) fn checked(env: &dyn SystemEnv, command: &str, args: &[&str]) -> Result<()> {

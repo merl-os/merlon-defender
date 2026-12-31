@@ -1,5 +1,5 @@
 use super::files::write_managed;
-use super::{ExecutedStep, ProvisionOptions};
+use super::{Commands, ExecutedStep, ProvisionOptions};
 use crate::distro::DistroProfile;
 use crate::env::SystemEnv;
 use crate::l10n::tr;
@@ -14,6 +14,7 @@ pub(super) fn step_auto_updates(
     phase: super::Phase,
 ) -> Result<ExecutedStep> {
     let mut changed = false;
+    let mut commands = Commands::new(env);
     if phase.system() {
         match profile.kind {
             DistroKind::FedoraKinoite => {
@@ -44,15 +45,10 @@ pub(super) fn step_auto_updates(
                     opts.dry_run,
                 )?;
                 if !opts.dry_run {
-                    let _ = env.run_privileged(
-                        "systemctl",
-                        &["reload-or-restart", "rpm-ostreed.service"],
-                        false,
-                    );
-                    let _ = env.run_privileged(
+                    commands.run("systemctl", &["reload-or-restart", "rpm-ostreed.service"]);
+                    commands.run(
                         "systemctl",
                         &["enable", "--now", "rpm-ostreed-automatic.timer"],
-                        false,
                     );
                 }
             }
@@ -65,7 +61,7 @@ pub(super) fn step_auto_updates(
                     } else {
                         "dnf-automatic.timer"
                     };
-                    let _ = env.run_privileged("systemctl", &["enable", "--now", timer], false);
+                    commands.run("systemctl", &["enable", "--now", timer]);
                     changed = true;
                 }
             }
@@ -78,11 +74,7 @@ pub(super) fn step_auto_updates(
                     opts.dry_run,
                 )?;
                 if !opts.dry_run {
-                    let _ = env.run_privileged(
-                        "systemctl",
-                        &["enable", "--now", "apt-daily-upgrade.timer"],
-                        false,
-                    );
+                    commands.run("systemctl", &["enable", "--now", "apt-daily-upgrade.timer"]);
                 }
             }
             DistroKind::BluefinClassic | DistroKind::Bluefin => {
@@ -94,7 +86,7 @@ pub(super) fn step_auto_updates(
                     } else {
                         "uupd.timer"
                     };
-                    let _ = env.run_privileged("systemctl", &["enable", "--now", timer], false);
+                    commands.run("systemctl", &["enable", "--now", timer]);
                     changed = true;
                 }
             }
@@ -119,8 +111,8 @@ pub(super) fn step_auto_updates(
         )?;
 
         if !opts.dry_run {
-            let _ = env.run_cmd("systemctl", &["--user", "daemon-reload"]);
-            let _ = env.run_cmd(
+            commands.run("systemctl", &["--user", "daemon-reload"]);
+            commands.run(
                 "systemctl",
                 &["--user", "enable", "--now", "flatpak-auto-update.timer"],
             );
@@ -138,6 +130,7 @@ pub(super) fn step_auto_updates(
         changed: changed || opts.dry_run,
         skipped: false,
         note: None,
+        failures: commands.failures,
     })
 }
 

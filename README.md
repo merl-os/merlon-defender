@@ -51,7 +51,7 @@ git clone https://github.com/merl-os/merlon-defender.git && cd merlon-defender
 | --- | --- |
 | `--profile user` | The apps, `aegis-run`, the watchdog and the Dolphin menus, for your account and without root |
 | `--profile recommended` | The above, kernel hardening and random Wi-Fi MAC |
-| `--profile full` | The above, and full provisioning: Blocky, WARP, OpenSnitch, Chrony and the firewall |
+| `--profile full` | The above, and full provisioning: Blocky, OpenSnitch, Chrony and the firewall. The VPN needs a key, so it is set up in the app |
 
 Add `--yes` to skip the questions. `recommended` and `full` need the [administration package](docs/ADMINISTRATION.md). `aegis-run`
 needs Landlock ABI 10 or later: check it with `aegis-run --info`. `./install.sh --uninstall` removes everything except your vaults and

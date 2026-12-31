@@ -180,12 +180,6 @@ pub trait SystemEnv: Send + Sync {
     ) -> Result<CmdOutput> {
         self.run_cmd(program, args)
     }
-    fn run_privileged(
-        &self,
-        program: &str,
-        args: &[&str],
-        prefer_pkexec: bool,
-    ) -> Result<CmdOutput>;
     fn service_is_active(&self, unit: &str, user: bool) -> bool;
     fn http_request(&self, addr: &str, method: &str, path: &str) -> Result<(u16, String)>;
 
@@ -255,15 +249,6 @@ impl SystemEnv for RealEnv {
         stdin_data: &str,
     ) -> Result<CmdOutput> {
         sys::run_cmd_with_stdin(program, args, stdin_data)
-    }
-
-    fn run_privileged(
-        &self,
-        program: &str,
-        args: &[&str],
-        prefer_pkexec: bool,
-    ) -> Result<CmdOutput> {
-        sys::run_privileged(program, args, prefer_pkexec)
     }
 
     fn service_is_active(&self, unit: &str, user: bool) -> bool {
@@ -423,18 +408,6 @@ impl SystemEnv for ChrootFsEnv {
             stdout: format!("[container-mode] {line}\n"),
             stderr: String::new(),
         })
-    }
-
-    fn run_privileged(
-        &self,
-        program: &str,
-        args: &[&str],
-        prefer_pkexec: bool,
-    ) -> Result<CmdOutput> {
-        if !self.container_mode && self.root == Path::new("/") {
-            return sys::run_privileged(program, args, prefer_pkexec);
-        }
-        self.run_cmd(program, args)
     }
 
     fn service_is_active(&self, unit: &str, user: bool) -> bool {

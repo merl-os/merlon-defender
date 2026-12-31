@@ -1,6 +1,7 @@
 mod access;
 pub mod bridge;
 pub mod browser;
+mod browser_apply;
 mod config;
 mod dns;
 mod events;
@@ -8,6 +9,7 @@ mod flatpak;
 mod heuristics;
 pub(crate) mod integration;
 mod message;
+pub(crate) use browser_apply::apply as apply_browser_shield;
 pub use message::AlertMessage;
 pub(crate) use message::present_legacy;
 pub mod policy;

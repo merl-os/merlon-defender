@@ -189,7 +189,7 @@ fn one_that_fails_says_which_one() {
     );
     assert!(!outcome.success);
     assert!(outcome.message.contains("SELinux"));
-    assert!(env.path_exists(Path::new("/etc/sysctl.d/99-hardening.conf")));
+    assert!(env.path_exists(Path::new("/etc/sysctl.d/99-aegis-hardening.conf")));
 }
 
 /// With Firefox from Flatpak, which nobody has limited yet.
@@ -223,9 +223,6 @@ impl SystemEnv for WithFirefox {
     }
     fn run_cmd_with_stdin(&self, a: &str, b: &[&str], c: &str) -> anyhow::Result<CmdOutput> {
         self.0.run_cmd_with_stdin(a, b, c)
-    }
-    fn run_privileged(&self, a: &str, b: &[&str], c: bool) -> anyhow::Result<CmdOutput> {
-        self.0.run_privileged(a, b, c)
     }
     fn service_is_active(&self, unit: &str, user: bool) -> bool {
         self.0.service_is_active(unit, user)

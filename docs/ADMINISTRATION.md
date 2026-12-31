@@ -47,10 +47,22 @@ requires the action to match the request it receives on standard input. It rebui
 the options it accepts. The identity of the account is looked up through the UID from Polkit or sudo. The system phase of
 provisioning only reads `/etc/aegis/aegis.toml`.
 
-`repair` takes the names of the checks to fix from a closed list. It writes the same files as provisioning, with the same
-manifest to undo them, and only those of the checks it was asked for. It does not lower a kernel value that is already
-stricter. The settings that `fwupd` can change in the board do not go through the helper: `fwupdmgr` asks for its own
+No command is run as administrator outside the helper. Services are changed with its `service` operation, which only takes one
+of a few actions and the name of a unit. Restarting into the settings of the firmware is asked of systemd, which has its own
 authorization.
+
+`repair` takes the names of the checks to fix from a closed list. It writes the same files as provisioning and `aegisctl harden`,
+and only those of the checks it was asked for. The settings that `fwupd` can change in the board do not go through the helper: `fwupdmgr` asks for its own
+authorization.
+
+The kernel protection is always `/etc/sysctl.d/99-aegis-hardening.conf`, and the memory dumps `99-aegis-coredump.conf` (of
+`sysctl.d` and of `coredump.conf.d`), whoever writes them: the package, `aegisctl harden`, a repair or provisioning. Provisioning
+used to write `99-hardening.conf` and `10-disable.conf`, with other values that won over these ones. Any of those changes removes
+them, unless somebody has added something of their own.
+
+Provisioning tells what it could not do, step by step, and `aegisctl bootstrap` ends with an error if there is anything. It does
+not write a WireGuard tunnel: its key comes from the provider, so it is set up in the VPN page. With nftables, the rules are loaded
+by `aegis-firewall.service`, after those of the distribution.
 
 The change plan for DNS, OpenSnitch, CIDR exceptions, auditing and boot settings verifies the files before and after
 publishing them. It keeps the originals during the operation and puts them back if applying the change fails. If it finds

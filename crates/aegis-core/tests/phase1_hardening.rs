@@ -156,6 +156,20 @@ fn dolphin_menus_install_status_and_uninstall_roundtrip() {
 }
 
 #[test]
+fn the_strictest_ptrace_is_kept() {
+    let root = unique_temp_dir("aegis-ptrace-test");
+    let env = ChrootFsEnv::new(root.clone(), true, Some("tester"));
+    let ptrace = std::path::Path::new("/proc/sys/kernel/yama/ptrace_scope");
+    for (current, wanted) in [("0\n", "2"), ("2\n", "2"), ("3\n", "3")] {
+        env.write_file(ptrace, current, 0o644).unwrap();
+        let conf = hardening::render_hardening_sysctl_conf(&env);
+        assert!(conf.contains(&format!("\nkernel.yama.ptrace_scope = {wanted}\n")));
+        assert!(conf.contains("\nnet.ipv4.conf.all.accept_redirects = 0\n"));
+    }
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 fn hardening_sysctl_and_mac_randomization_roundtrip() {
     let root = unique_temp_dir("aegis-harden-test");
     let env = ChrootFsEnv::new(root.clone(), true, Some("tester"));
@@ -406,9 +420,6 @@ fn chrony_nts_check_avoids_false_warning_during_sync_and_warmup() {
                     stderr: String::new(),
                 }),
             }
-        }
-        fn run_privileged(&self, _cmd: &str, _args: &[&str], _pkexec: bool) -> Result<CmdOutput> {
-            Err(anyhow::anyhow!("unused"))
         }
         fn http_request(&self, _addr: &str, _method: &str, _path: &str) -> Result<(u16, String)> {
             Err(anyhow::anyhow!("unused"))

@@ -394,5 +394,6 @@ pub(super) fn rollback(env: &dyn SystemEnv, user: bool, dry_run: bool) -> Result
         } else {
             Some(tr("The packages and the state of the services are kept.").into())
         },
+        failures: Vec::new(),
     })
 }

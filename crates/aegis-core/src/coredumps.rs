@@ -3,7 +3,9 @@
 
 use crate::env::SystemEnv;
 use crate::model::{ActionOutcome, CheckResult};
+use crate::system::Plan;
 use crate::{l10n::tr, trf};
+use anyhow::Result;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -20,6 +22,15 @@ pub const CONF: &str = "# Managed by Aegis Security Center\n\
 pub const SYSCTL_CONF: &str = "# Managed by Aegis Security Center\n\
      # Programs that change their privileges leave no memory dump.\n\
      fs.suid_dumpable = 0\n";
+
+/// The one that the setup of the system used to write, with the same in it.
+const OLD_CONF_PATH: &str = "/etc/systemd/coredump.conf.d/10-disable.conf";
+const OLD_CONF: &str = "[Coredump]\nStorage=none\nProcessSizeMax=0\n";
+
+/// Takes it away, unless somebody has written something else in it.
+pub(crate) fn drop_old_conf(plan: &mut Plan) -> Result<()> {
+    plan.drop_if(OLD_CONF_PATH, |text| text == OLD_CONF)
+}
 
 /// Where systemd looks for its configuration. What is in the last ones replaces the first ones.
 const FOLDERS: [&str; 4] = [
@@ -67,15 +78,8 @@ fn suid_dumpable(env: &dyn SystemEnv) -> Option<String> {
         return current;
     }
     // Nobody loads there what has been written.
-    [SYSCTL_PATH, "/etc/sysctl.d/99-hardening.conf"]
-        .iter()
-        .filter_map(|path| env.read_file(Path::new(path)).ok())
-        .find_map(|text| {
-            text.lines()
-                .filter_map(|line| line.split_once('='))
-                .find(|(key, _)| key.trim() == "fs.suid_dumpable")
-                .map(|(_, value)| value.trim().to_owned())
-        })
+    let text = env.read_file(Path::new(SYSCTL_PATH)).ok()?;
+    crate::hardening::parse_sysctl_file(&text).remove("fs.suid_dumpable")
 }
 
 pub(crate) fn check(env: &dyn SystemEnv) -> CheckResult {

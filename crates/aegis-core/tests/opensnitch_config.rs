@@ -97,20 +97,6 @@ impl SystemEnv for MockOpenSnitchEnv {
                 stderr: String::new(),
             });
         }
-        Ok(CmdOutput {
-            success: true,
-            code: 0,
-            stdout: String::new(),
-            stderr: String::new(),
-        })
-    }
-
-    fn run_privileged(
-        &self,
-        program: &str,
-        args: &[&str],
-        _prefer_pkexec: bool,
-    ) -> Result<CmdOutput> {
         self.recorded_priv_cmds
             .lock()
             .unwrap()

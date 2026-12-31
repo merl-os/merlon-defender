@@ -1,5 +1,5 @@
 use crate::{l10n::tr, trf};
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::Path;
@@ -141,27 +141,6 @@ pub(crate) fn process_runs(text: &str) -> bool {
             std::fs::read(Path::new("/proc").join(pid).join("cmdline"))
                 .is_ok_and(|line| line.windows(text.len()).any(|part| part == text.as_bytes()))
         })
-}
-
-pub fn run_privileged(program: &str, args: &[&str], prefer_pkexec: bool) -> Result<CmdOutput> {
-    if current_uid() == 0 {
-        return run_cmd(program, args);
-    }
-
-    let elevator = if prefer_pkexec && command_exists("pkexec") {
-        "pkexec"
-    } else if command_exists("sudo") {
-        "sudo"
-    } else if command_exists("pkexec") {
-        "pkexec"
-    } else {
-        bail!("neither pkexec nor sudo is available");
-    };
-
-    let mut full_args = Vec::with_capacity(args.len() + 1);
-    full_args.push(program);
-    full_args.extend_from_slice(args);
-    run_cmd(elevator, &full_args)
 }
 
 pub fn command_exists(program: &str) -> bool {

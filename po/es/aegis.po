@@ -3215,9 +3215,6 @@ msgstr "Desbloquear bóveda «{name}»"
 msgid "Enter the password of “{name}”:"
 msgstr "Introduce la contraseña de «{name}»:"
 
-msgid "Another change is in progress."
-msgstr "Otro cambio está en curso."
-
 msgid "The policy changed. Open Security again."
 msgstr "La política cambió. Vuelve a abrir Seguridad."
 
@@ -3226,12 +3223,6 @@ msgstr "Inicia primero el sensor de Seguridad."
 
 msgid "This version of Tetragon has not been validated."
 msgstr "Versión de Tetragon sin validar."
-
-msgid "The previous policy was restored."
-msgstr "Se recuperó la política anterior."
-
-msgid "The recovery could not be verified. Check aegis-tetragon."
-msgstr "No se pudo comprobar la recuperación. Revisa aegis-tetragon."
 
 msgid "Check your connection"
 msgstr "Comprueba tu conexión"
@@ -3547,3 +3538,27 @@ msgstr "Quién puede pausar el filtro DNS"
 
 msgid "Without it, Flatpak applications have no graphics acceleration. Try again from Security.\n{error}"
 msgstr "Sin él, las aplicaciones Flatpak no tienen aceleración gráfica. Vuelve a intentarlo desde Seguridad.\n{error}"
+
+msgid "OpenSnitch is not installed. Its configuration is ready for when it is."
+msgstr "OpenSnitch no está instalado. Su configuración queda lista para cuando lo esté."
+
+msgid "Some things could not be set up. {errors}"
+msgstr "Algunas cosas no se han podido configurar. {errors}"
+
+msgid "There is no firewall installed: firewalld, ufw or nftables"
+msgstr "No hay ningún cortafuegos instalado: firewalld, ufw o nftables"
+
+msgid "There is no tunnel yet. Set it up in the VPN page of Security."
+msgstr "Todavía no hay ningún túnel. Configúralo en la página VPN de Seguridad."
+
+msgid "sysctl profile written to {path} (container mode)."
+msgstr "Perfil de sysctl escrito en {path} (modo contenedor)."
+
+msgid "Tetragon has not loaded the policy. Check aegis-tetragon."
+msgstr "Tetragon no ha cargado la directiva. Revisa aegis-tetragon."
+
+msgid "Start or stop a service of the system, or change whether it starts with the computer"
+msgstr "Iniciar o detener un servicio del sistema, o cambiar si arranca con el equipo"
+
+msgid "Change which programs can read the passwords that the browsers keep"
+msgstr "Cambiar qué programas pueden leer las contraseñas que guardan los navegadores"

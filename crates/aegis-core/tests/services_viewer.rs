@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 struct MockSystemdEnv {
-    recorded: Mutex<Vec<(String, Vec<String>, bool)>>,
+    recorded: Mutex<Vec<(String, Vec<String>)>>,
 }
 
 impl MockSystemdEnv {
@@ -31,7 +31,7 @@ fn ok(stdout: impl Into<String>) -> Result<CmdOutput> {
 
 impl SystemEnv for MockSystemdEnv {
     fn root(&self) -> &Path {
-        Path::new("/")
+        Path::new("/nowhere")
     }
 
     fn home_dir(&self) -> PathBuf {
@@ -54,7 +54,6 @@ impl SystemEnv for MockSystemdEnv {
         self.recorded.lock().unwrap().push((
             program.to_string(),
             args.iter().map(|s| s.to_string()).collect(),
-            false,
         ));
 
         let is_user = args.first().copied() == Some("--user");
@@ -90,20 +89,6 @@ impl SystemEnv for MockSystemdEnv {
         }
     }
 
-    fn run_privileged(
-        &self,
-        program: &str,
-        args: &[&str],
-        prefer_pkexec: bool,
-    ) -> Result<CmdOutput> {
-        self.recorded.lock().unwrap().push((
-            program.to_string(),
-            args.iter().map(|s| s.to_string()).collect(),
-            prefer_pkexec,
-        ));
-        ok("")
-    }
-
     fn service_is_active(&self, _unit: &str, _user: bool) -> bool {
         true
     }
@@ -121,6 +106,7 @@ fn validate_service_unit_rejects_bad_names() {
     assert!(validate_service_unit("not-a-service").is_err());
     assert!(validate_service_unit("../evil.service").is_err());
     assert!(validate_service_unit("smb.service; rm -rf /").is_err());
+    assert!(validate_service_unit("--root=x.service").is_err());
 }
 
 #[test]
@@ -184,7 +170,7 @@ fn collect_services_merges_system_user_boot_and_filters_noise() {
 }
 
 #[test]
-fn control_service_uses_privileged_for_system_and_user_for_session() {
+fn each_service_is_changed_where_it_is() {
     let env = MockSystemdEnv::new();
 
     let sys_res = control_service_with_env(
@@ -208,15 +194,9 @@ fn control_service_uses_privileged_for_system_and_user_for_session() {
     let log = env.recorded.lock().unwrap();
     assert_eq!(log[0].0, "systemctl");
     assert_eq!(log[0].1, vec!["enable", "--now", "smb.service"]);
-    assert!(
-        log[0].2,
-        "system service should invoke privileged polkit/sudo"
-    );
-
     assert_eq!(log[1].0, "systemctl");
     assert_eq!(
         log[1].1,
         vec!["--user", "restart", "vault-autolockd.service"]
     );
-    assert!(!log[1].2, "user service must not request root");
 }

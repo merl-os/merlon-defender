@@ -476,15 +476,6 @@ impl SystemEnv for MockVaultEnv {
         err("unsupported gocryptfs args")
     }
 
-    fn run_privileged(
-        &self,
-        program: &str,
-        args: &[&str],
-        _prefer_pkexec: bool,
-    ) -> Result<CmdOutput> {
-        self.run_cmd(program, args)
-    }
-
     fn service_is_active(&self, _unit: &str, _user: bool) -> bool {
         true
     }

@@ -3,6 +3,7 @@
 use crate::coredumps;
 use crate::env::{RealEnv, SystemEnv};
 use crate::model::ActionOutcome;
+use crate::system::Plan;
 use crate::{
     l10n::{mark, tr},
     trf,
@@ -65,6 +66,45 @@ pub const MANAGED_SYSCTLS: &[SysctlSpec] = &[
     },
 ];
 
+/// They go in the same file. The kernel or systemd already bring most of them like this, and those of
+/// IPv6 do not exist where it is turned off.
+const NETWORK_SYSCTLS: &str = "\
+net.ipv4.conf.all.accept_redirects = 0
+net.ipv4.conf.default.accept_redirects = 0
+net.ipv6.conf.all.accept_redirects = 0
+net.ipv6.conf.default.accept_redirects = 0
+net.ipv4.conf.all.send_redirects = 0
+net.ipv4.conf.default.send_redirects = 0
+net.ipv4.conf.all.accept_source_route = 0
+net.ipv4.conf.default.accept_source_route = 0
+net.ipv4.tcp_syncookies = 1
+fs.protected_hardlinks = 1
+fs.protected_symlinks = 1
+";
+
+/// Another file with other values that the setup of the system used to write. It was read after ours, so
+/// its values won.
+const OLD_SYSCTL_PATH: &str = "/etc/sysctl.d/99-hardening.conf";
+const OLD_SYSCTL_LINES: &[&str] = &[
+    "kernel.yama.ptrace_scope = 1",
+    "kernel.kptr_restrict = 2",
+    "kernel.dmesg_restrict = 1",
+    "fs.suid_dumpable = 0",
+];
+
+/// Takes it away, unless somebody has written something else in it.
+pub(crate) fn drop_old_sysctls(plan: &mut Plan) -> Result<()> {
+    let is_ours = |line: &str| {
+        OLD_SYSCTL_LINES.contains(&line) || NETWORK_SYSCTLS.lines().any(|known| known == line)
+    };
+    plan.drop_if(OLD_SYSCTL_PATH, |text| {
+        text.lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .all(is_ours)
+    })
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SysctlItemStatus {
     pub key: String,
@@ -104,15 +144,24 @@ pub struct HardeningStatus {
     pub mac_randomization: MacRandomizationStatus,
 }
 
-pub fn render_hardening_sysctl_conf() -> String {
+/// The file of the kernel settings, wherever it is written from.
+pub fn render_hardening_sysctl_conf(env: &dyn SystemEnv) -> String {
     let mut out = String::from(
         "# Managed by Aegis Security Center (aegisctl harden apply)\n\
          # Kernel attack-surface reduction compatible with desktop, Wayland, Flatpak and Steam/Proton.\n\n",
     );
     for spec in MANAGED_SYSCTLS {
         out.push_str(&format!("# {}\n", spec.description));
-        out.push_str(&format!("{} = {}\n\n", spec.key, spec.recommended));
+        // The strictest value of ptrace cannot be left without restarting, and trying it is an error.
+        let current = env.read_sysctl(spec.key);
+        let value = match current.as_deref().map(str::trim) {
+            Some("3") if spec.key == "kernel.yama.ptrace_scope" => "3",
+            _ => spec.recommended,
+        };
+        out.push_str(&format!("{} = {value}\n\n", spec.key));
     }
+    out.push_str("# Network and links\n");
+    out.push_str(NETWORK_SYSCTLS);
     out
 }
 
@@ -128,7 +177,7 @@ pub fn render_mac_randomization_conf() -> String {
         .to_string()
 }
 
-fn parse_sysctl_file(content: &str) -> BTreeMap<String, String> {
+pub(crate) fn parse_sysctl_file(content: &str) -> BTreeMap<String, String> {
     let mut map = BTreeMap::new();
     for line in content.lines() {
         let trimmed = line.trim();
@@ -377,7 +426,7 @@ pub fn apply_sysctl_hardening_with_env(
     prefer_pkexec: bool,
     env: &dyn SystemEnv,
 ) -> Result<ActionOutcome> {
-    let content = render_hardening_sysctl_conf();
+    let content = render_hardening_sysctl_conf(env);
     if env.is_container_mode() {
         for (path, content) in [
             (HARDENING_SYSCTL_PATH, content.as_str()),
@@ -389,7 +438,10 @@ pub fn apply_sysctl_hardening_with_env(
         return Ok(ActionOutcome {
             action_id: "harden-sysctl-apply".into(),
             success: true,
-            message: format!("Escrito {HARDENING_SYSCTL_PATH} (container-mode)."),
+            message: trf!(
+                "sysctl profile written to {path} (container mode).",
+                path = HARDENING_SYSCTL_PATH
+            ),
         });
     }
 
