@@ -31,7 +31,7 @@ pub use paths::{
 };
 pub use profile::{ImportedProfile, VpnSource, VpnTunnel, WireGuardProfile};
 pub use validation::{normalize_ipv4_cidr, validate_desktop_filename, validate_flatpak_id};
-pub use warp::{WARP_TERMS_URL, register_warp, warp_available};
+pub use warp::{WARP_TERMS_URL, register_warp, require_warp_terms, warp_available};
 
 use serde::{Deserialize, Serialize};
 

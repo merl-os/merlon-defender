@@ -78,6 +78,7 @@ impl Wanted {
         Choices {
             dns: self.dns.then(setup::filtered_dns),
             vpn: self.vpn.then(|| (VpnSource::File, profile())),
+            warp_terms_accepted: false,
             firewall: self.firewall.then_some(true),
             audit: self.audit,
             sensor: self.sensor,

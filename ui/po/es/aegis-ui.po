@@ -3886,3 +3886,11 @@ msgstr "Mientras está abierta, pregunta ella en lugar de Seguridad"
 msgctxt "@action:button that closes the window of OpenSnitch for good"
 msgid "Ask from Security"
 msgstr "Preguntar desde Seguridad"
+
+msgctxt "@title"
+msgid "Finish setting up protection"
+msgstr "Termina de configurar la protección"
+
+msgctxt "@info"
+msgid "These choices could not be applied during installation. Check your connection and try again. Your other settings will stay as they are."
+msgstr "Estas opciones no se pudieron aplicar durante la instalación. Comprueba la conexión y vuelve a intentarlo. Los demás ajustes se conservarán."

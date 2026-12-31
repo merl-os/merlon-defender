@@ -56,6 +56,123 @@ fn saying_no_to_everything_changes_nothing() {
 }
 
 #[test]
+fn failed_warp_registration_leaves_only_the_vpn_for_the_first_session() {
+    let (_dir, env) = system();
+    let requested = Choices {
+        dns: Some(setup::encrypted_dns()),
+        warp_terms_accepted: true,
+        firewall: Some(false),
+        audit: true,
+        sensor: true,
+        ..Default::default()
+    };
+    assert!(
+        !requested
+            .left_out()
+            .contains(&aegis_core::choices::Protection::Vpn)
+    );
+    let pending = setup::Retry::from_choices(&requested).unwrap();
+    pending.save(&env).unwrap();
+    let first = setup::Retry::load(&env).unwrap();
+    assert_eq!(first.dns, Some(setup::DnsChoice::Encrypted));
+    assert_eq!(first.firewall, Some(false));
+    // wgcf is absent in this filesystem. All other operations run in the test root.
+    let results = apply(&env, requested);
+    assert_eq!(results.len(), 5);
+    assert_eq!(results[0], done(Part::Dns));
+    assert_eq!(results[1].part, Part::Vpn);
+    assert!(results[1].error.as_ref().unwrap().contains("wgcf"));
+    assert_eq!(
+        results[2..],
+        [done(Part::Audit), done(Part::Sensor), done(Part::Firewall)]
+    );
+    assert!(env.path_exists(Path::new(AUDIT)));
+    assert!(env.path_exists(Path::new(RESOLVED)));
+    assert!(!env.path_exists(Path::new(VPN)));
+    first.remaining(&results).save(&env).unwrap();
+    let next = setup::Retry::load(&env).unwrap();
+    assert_eq!(
+        next,
+        setup::Retry {
+            warp_terms_accepted: true,
+            ..Default::default()
+        }
+    );
+    let state = env.home_dir().join(".config/aegis-setuprc");
+    assert!(!env.read_file(&state).unwrap().contains("wgcf"));
+    next.remaining(&[done(Part::Vpn)]).save(&env).unwrap();
+    assert!(setup::Retry::load(&env).is_none());
+    assert!(env.read_file(&state).unwrap().contains("Pending=false"));
+}
+
+#[test]
+fn multiple_failures_are_kept_in_order_and_a_retry_shrinks() {
+    let (_dir, env) = system();
+    // An existing file prevents auditd's watched directory from being created.
+    env.write_file(&env.home_dir().join(".local"), "", 0o600)
+        .unwrap();
+    let requested = Choices {
+        dns: Some(setup::filtered_dns()),
+        warp_terms_accepted: true,
+        firewall: Some(true),
+        audit: true,
+        sensor: true,
+        ..Default::default()
+    };
+    let pending = setup::Retry::from_choices(&requested).unwrap();
+    assert_eq!(pending.dns, Some(setup::DnsChoice::Filtered));
+    let results = apply(&env, requested);
+    assert_eq!(results.len(), 5);
+    assert_eq!(results[0], done(Part::Dns));
+    assert_eq!(results[1].part, Part::Vpn);
+    assert_eq!(results[2].part, Part::Audit);
+    assert!(results[1].error.is_some() && results[2].error.is_some());
+    assert_eq!(results[3..], [done(Part::Sensor), done(Part::Firewall)]);
+    let retry = pending.remaining(&results);
+    assert_eq!(
+        retry,
+        setup::Retry {
+            warp_terms_accepted: true,
+            audit: true,
+            ..Default::default()
+        }
+    );
+    retry.remaining(&[done(Part::Audit)]).save(&env).unwrap();
+    assert_eq!(
+        setup::Retry::load(&env),
+        Some(setup::Retry {
+            warp_terms_accepted: true,
+            ..Default::default()
+        })
+    );
+}
+
+#[test]
+fn only_warp_can_fail_without_asking_for_an_administrator() {
+    let (_dir, env) = system();
+    let results = apply(
+        &env,
+        Choices {
+            warp_terms_accepted: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(results.len(), 1);
+    assert_eq!(results[0].part, Part::Vpn);
+    assert!(results[0].error.is_some());
+    assert!(env.recorded_commands().is_empty());
+}
+
+#[test]
+fn a_wireguard_file_is_never_saved_for_retry() {
+    let request = Choices {
+        vpn: Some((VpnSource::File, file("198.51.100.7:51820"))),
+        ..Default::default()
+    };
+    assert!(setup::Retry::from_choices(&request).is_none());
+}
+
+#[test]
 fn everything_is_set_up_in_a_single_request() {
     let (_dir, env) = system();
     let results = apply(
@@ -63,6 +180,7 @@ fn everything_is_set_up_in_a_single_request() {
         Choices {
             dns: Some(setup::filtered_dns()),
             vpn: Some((VpnSource::File, file("198.51.100.7:51820"))),
+            warp_terms_accepted: false,
             firewall: Some(true),
             audit: true,
             sensor: true,

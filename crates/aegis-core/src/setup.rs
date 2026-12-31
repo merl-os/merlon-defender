@@ -21,6 +21,8 @@ use std::path::{Path, PathBuf};
 pub struct Choices {
     pub dns: Option<DnsSettings>,
     pub vpn: Option<(VpnSource, WireGuardProfile)>,
+    /// Register WARP only after explicit acceptance. A failed registration is a VPN result.
+    pub warp_terms_accepted: bool,
     /// OpenSnitch. On, it also starts with the computer, and blocks what nobody answers.
     pub firewall: Option<bool>,
     /// The rules of auditd.
@@ -34,7 +36,10 @@ impl Choices {
     pub fn left_out(&self) -> Vec<Protection> {
         [
             (Protection::Dns, self.dns.is_some()),
-            (Protection::Vpn, self.vpn.is_some()),
+            (
+                Protection::Vpn,
+                self.vpn.is_some() || self.warp_terms_accepted,
+            ),
             (Protection::Firewall, self.firewall == Some(true)),
             (Protection::Audit, self.audit),
         ]
@@ -44,7 +49,7 @@ impl Choices {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Part {
     Dns,
@@ -52,6 +57,82 @@ pub enum Part {
     Audit,
     Sensor,
     Firewall,
+}
+
+/// The two DNS presets offered at first boot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DnsChoice {
+    Filtered,
+    Encrypted,
+}
+
+/// Outstanding first-boot choices. Never save a tunnel, keys, a file path or
+/// command output in the desktop's autostart configuration.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Retry {
+    pub dns: Option<DnsChoice>,
+    pub warp_terms_accepted: bool,
+    pub firewall: Option<bool>,
+    pub audit: bool,
+    pub sensor: bool,
+}
+
+impl Retry {
+    /// A file-based VPN cannot be retried without choosing the file again.
+    pub fn from_choices(choices: &Choices) -> Option<Self> {
+        if choices.vpn.is_some() {
+            return None;
+        }
+        Some(Self {
+            dns: choices
+                .dns
+                .as_ref()
+                .map(|settings| match settings.resolution.mode {
+                    DnsMode::Blocky => DnsChoice::Filtered,
+                    _ => DnsChoice::Encrypted,
+                }),
+            warp_terms_accepted: choices.warp_terms_accepted,
+            firewall: choices.firewall,
+            audit: choices.audit,
+            sensor: choices.sensor,
+        })
+    }
+
+    pub fn remaining(mut self, results: &[PartResult]) -> Self {
+        for result in results.iter().filter(|result| result.error.is_none()) {
+            match result.part {
+                Part::Dns => self.dns = None,
+                Part::Vpn => self.warp_terms_accepted = false,
+                Part::Firewall => self.firewall = None,
+                Part::Audit => self.audit = false,
+                Part::Sensor => self.sensor = false,
+            }
+        }
+        self
+    }
+
+    pub fn save(&self, env: &dyn SystemEnv) -> anyhow::Result<()> {
+        if *self == Self::default() {
+            return mark_seen(env);
+        }
+        let data = serde_json::to_string(self)?;
+        let text = format!("[General]\nPending=true\nRetry={data}\n");
+        crate::local_file::replace(&env.resolve_path(&seen_path(env)), text.as_bytes())?;
+        Ok(())
+    }
+
+    pub fn load(env: &dyn SystemEnv) -> Option<Self> {
+        let text = env.read_file(&seen_path(env)).ok()?;
+        if !text.lines().any(|line| line.trim() == "Pending=true") {
+            return None;
+        }
+        let data = text.lines().find_map(|line| line.strip_prefix("Retry="))?;
+        serde_json::from_str(data)
+            .ok()
+            .filter(|retry| *retry != Self::default())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -151,26 +232,49 @@ pub fn apply_with_env(
 ) -> Result<Vec<PartResult>, String> {
     let Choices {
         dns,
-        vpn,
+        mut vpn,
+        warp_terms_accepted,
         firewall,
-        audit,
+        mut audit,
         sensor,
     } = choices;
-    if dns.is_none() && vpn.is_none() && firewall.is_none() && !audit && !sensor {
-        return Ok(Vec::new());
-    }
     if let Some(settings) = &dns {
         validate_dns_settings(settings)?;
     }
-    if vpn.is_some() {
-        vpn_config::ensure_bypass_slice(cfg, env).map_err(|error| error.to_string())?;
+    // A preparation failure belongs to its own row, just like a failure in the
+    // privileged helper. Send the remaining choices in one authorization.
+    let mut results = Vec::new();
+    let mut failed = |part, error| {
+        results.push(PartResult {
+            part,
+            error: Some(error),
+        })
+    };
+    if warp_terms_accepted {
+        vpn = match vpn_config::register_warp(warp_terms_accepted, cfg, env) {
+            Ok(profile) => Some((VpnSource::Warp, profile)),
+            Err(error) => {
+                failed(Part::Vpn, error);
+                None
+            }
+        };
     }
-    if audit {
-        create_watched_folders(env).map_err(|error| error.to_string())?;
+    if vpn.is_some()
+        && let Err(error) = vpn_config::ensure_bypass_slice(cfg, env)
+    {
+        failed(Part::Vpn, error.to_string());
+        vpn = None;
+    }
+    if audit && let Err(error) = create_watched_folders(env) {
+        failed(Part::Audit, error.to_string());
+        audit = false;
     }
     let token = sensor
         .then(|| edr::integration::pairing_token(env))
-        .transpose()?;
+        .and_then(|result| result.map_err(|error| failed(Part::Sensor, error)).ok());
+    if dns.is_none() && vpn.is_none() && firewall.is_none() && !audit && token.is_none() {
+        return Ok(results);
+    }
     crate::watch_guard::begin_maintenance_window_with_env(
         300,
         tr("Setting up the protections"),
@@ -192,8 +296,10 @@ pub fn apply_with_env(
             error = out.stderr.trim()
         ));
     }
-    let results: Vec<PartResult> =
+    let applied: Vec<PartResult> =
         serde_json::from_str(&out.stdout).map_err(|error| error.to_string())?;
+    results.extend(applied);
+    results.sort_by_key(|result| result.part);
     for result in results.iter().filter(|result| result.error.is_none()) {
         let decide = |protection, wanted| choices::decide(protection, wanted, env);
         match result.part {

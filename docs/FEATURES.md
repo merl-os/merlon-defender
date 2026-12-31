@@ -56,6 +56,9 @@ options applied with commands, Flatpak permissions and the state of services hav
   (`--tetragon`). What is not chosen stays as it is, and one that fails does not stop the others. All of them can be changed later in their pages.
 - **`--finish` says that those are all the choices**, as reaching the end of the assistant does: what is not there is not recommended again and the
   assistant does not open by itself, unless something failed. The first boot of MerlOS uses it for the new account.
+  If a protection fails, the first session offers to retry just the outstanding choices without going through the five
+  steps again. It waits for confirmation. The retry record in `aegis-setuprc` contains only preset names and switches,
+  including whether the WARP terms were accepted. It never contains a WireGuard profile, keys or registration output.
 - **WireGuard files are read, checked and written again.** Only the data of the tunnel is kept: commands such as `PostUp` are left out, because
   they would run as administrator. If the server does not answer within 20 seconds, the previous tunnel comes back.
 - **Cloudflare WARP** needs `wgcf`, an independent program that Cloudflare neither makes nor supports, and accepting the

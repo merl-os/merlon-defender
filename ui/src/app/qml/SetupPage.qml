@@ -24,6 +24,7 @@ Item {
     property string firewall
     property bool audit: false
     property bool sensor: false
+    property bool resuming: false
 
     /** What the engine said of each part, once it has ended. */
     property var results: null
@@ -35,7 +36,7 @@ Item {
     /** Whether the firewall will ask in the end. */
     readonly property bool asks: firewall === "on" || (!firewall && now.firewall === "on")
     /** What has not been chosen. The engine only takes it as a decision if it is not on already. */
-    readonly property var leftOut: [dns ? "" : "dns", vpn ? "" : "vpn", asks ? "" : "firewall", audit ? "" : "audit"].filter(Boolean)
+    readonly property var leftOut: resuming ? [] : [dns ? "" : "dns", vpn ? "" : "vpn", asks ? "" : "firewall", audit ? "" : "audit"].filter(Boolean)
     readonly property bool fileRead: file.length > 0 && reading.value?.path === file && !reading.error
     readonly property bool ready: step !== 1 || !vpn || (vpn === "warp" ? accepted : fileRead)
     readonly property bool failed: (results ?? []).some(result => result.error)
@@ -45,6 +46,19 @@ Item {
 
     /** What is best for a computer that has nothing yet, without touching what it already has. */
     function recommend(found: var) {
+        if (found.retry) {
+            // First boot already collected the choices. Nothing is submitted until the user clicks.
+            const retry = found.retry;
+            resuming = true;
+            dns = retry.dns ?? "";
+            accepted = retry.warp_terms_accepted === true;
+            vpn = accepted ? "warp" : "";
+            firewall = retry.firewall === true ? "on" : retry.firewall === false ? "off" : "";
+            audit = retry.audit;
+            sensor = retry.sensor;
+            step = steps - 1;
+            return;
+        }
         dns = found.dns === "system-dhcp" ? "filtered" : "";
         vpn = !found.vpn && found.warp ? "warp" : "";
         firewall = found.firewall && found.firewall !== "on" ? "on" : "";
@@ -180,7 +194,7 @@ Item {
                             strong: true
                         }
                         Label {
-                            visible: !setup.results && !setup.working && choices.loaded
+                            visible: !setup.resuming && !setup.results && !setup.working && choices.loaded
                             text: i18nc("@info", "Step %1 of %2", setup.step + 1, setup.steps)
                             small: true
                             dim: true
@@ -398,8 +412,10 @@ Item {
 
                         Heading {
                             title: setup.working ? i18nc("@title", "Setting up the protections…")
+                                : setup.resuming ? i18nc("@title", "Finish setting up protection")
                                 : setup.nothing ? i18nc("@title", "Nothing is going to change") : i18nc("@title", "This is what you have chosen")
                             detail: setup.working ? i18nc("@info", "Write the password in the window that has opened. After that it can take a few minutes, because some parts have to be downloaded, and the internet may be cut for a moment.")
+                                : setup.resuming ? i18nc("@info", "These choices could not be applied during installation. Check your connection and try again. Your other settings will stay as they are.")
                                 : setup.nothing ? i18nc("@info", "Everything is left as it is. You can choose something at any time in Security.")
                                 : i18nc("@info", "The password of an administrator is asked for only once. You can change each thing later in Security.")
                         }
@@ -411,6 +427,7 @@ Item {
                             status: i18nc("@info status", "It failed")
                         }
                         SettingRow {
+                            visible: !setup.resuming || Boolean(setup.dns)
                             icon: "preferences-system-network-server-dns"
                             title: Security.pageTitle("dns")
                             detail: ({
@@ -419,6 +436,7 @@ Item {
                             })[setup.dns] ?? i18nc("@option:radio", "Leave it as it is")
                         }
                         SettingRow {
+                            visible: !setup.resuming || Boolean(setup.vpn)
                             icon: "preferences-system-network-vpn"
                             title: Security.pageTitle("vpn")
                             detail: ({
@@ -427,14 +445,16 @@ Item {
                             })[setup.vpn] ?? (setup.now.vpn ? i18nc("@option:radio", "Leave it as it is") : i18nc("@option:radio", "Without a VPN"))
                         }
                         SettingRow {
+                            visible: !setup.resuming || Boolean(setup.firewall)
                             icon: "preferences-security-firewall"
                             title: Security.pageTitle("opensnitch")
                             detail: setup.asks ? i18nc("@option:radio", "Ask me about each program") : i18nc("@option:radio", "Without this firewall")
                         }
                         SettingRow {
+                            visible: !setup.resuming || setup.sensor || setup.audit
                             icon: "preferences-security"
                             title: Security.pageTitle("edr")
-                            detail: [setup.sensor || setup.now.sensor ? "Tetragon" : "", setup.audit || setup.now.audit ? "auditd" : ""].filter(Boolean).join(", ")
+                            detail: [setup.sensor || (!setup.resuming && setup.now.sensor) ? "Tetragon" : "", setup.audit || (!setup.resuming && setup.now.audit) ? "auditd" : ""].filter(Boolean).join(", ")
                                 || i18nc("@info", "Without Tetragon or auditd")
                         }
                         QQC2.ProgressBar {
@@ -493,7 +513,7 @@ Item {
                 Layout.fillWidth: true
             }
             QQC2.Button {
-                visible: !setup.results && setup.step > 0
+                visible: !setup.resuming && !setup.results && setup.step > 0
                 enabled: !setup.working
                 text: i18nc("@action:button", "Back")
                 onClicked: --setup.step
@@ -501,7 +521,12 @@ Item {
             QQC2.Button {
                 visible: setup.failed
                 text: i18nc("@action:button", "Try again")
-                onClicked: setup.again()
+                onClicked: {
+                    setup.again();
+                    if (setup.resuming) {
+                        setup.apply();
+                    }
+                }
             }
             QQC2.Button {
                 id: next
@@ -510,7 +535,7 @@ Item {
 
                 enabled: ending || (choices.loaded && setup.ready && !setup.working && !(last && setup.now.read_only))
                 highlighted: true
-                text: ending ? i18nc("@action:button", "Finish") : last ? i18nc("@action:button", "Turn on") : i18nc("@action:button", "Next")
+                text: ending ? i18nc("@action:button", "Finish") : setup.resuming ? i18nc("@action:button", "Try again") : last ? i18nc("@action:button", "Turn on") : i18nc("@action:button", "Next")
                 onClicked: {
                     if (ending) {
                         setup.leave(true);
