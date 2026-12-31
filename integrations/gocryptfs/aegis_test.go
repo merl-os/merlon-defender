@@ -51,3 +51,16 @@ func TestAegisSteamRuntimeLinks(t *testing.T) {
 		t.Fatal("wrong owner")
 	}
 }
+
+func TestAegisFlatpakLinks(t *testing.T) {
+	for _, p := range []string{".ld.so/active", ".ld.so/.switched-symlink-0A1B2C3D"} {
+		if !flatpakLink(p) {
+			t.Fatal(p)
+		}
+	}
+	for _, p := range []string{"active", ".switched-symlink-0A1B2C3D", ".ld.so/x/active", ".ld.so/.switched-symlink-", ".ld.so/.switched-symlink-0A1B2C3D/x", "config/.switched-symlink-0A1B2C3D"} {
+		if flatpakLink(p) {
+			t.Fatal(p)
+		}
+	}
+}

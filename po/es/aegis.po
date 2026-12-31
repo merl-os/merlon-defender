@@ -156,8 +156,8 @@ msgstr "Sin dispositivos conectados durante {minutes} min. Enciéndelo bajo dema
 msgid "Vault “{name}” closed automatically"
 msgstr "Bóveda «{name}» cerrada automáticamente"
 
-msgid "All the applications that used the vault were closed."
-msgstr "Se cerraron todas las aplicaciones que accedían a la bóveda."
+msgid "No application was using the vault."
+msgstr "Ninguna aplicación estaba usando la bóveda."
 
 msgid "{summary}\n\nCheck: {label} ({id})"
 msgstr "{summary}\n\nComprobación: {label} ({id})"
