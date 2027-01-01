@@ -30,9 +30,11 @@ use updates::step_auto_updates;
 use vpn::step_warp;
 
 pub(crate) use dns::{BLOCKY_IMAGE, render_blocky_quadlet};
-pub(crate) use firewall::{NFTABLES_RULES_PATH, NFTABLES_SERVICE};
+pub(crate) use firewall::{
+    NFTABLES_RULES_PATH, NFTABLES_SERVICE, container_subnets, trust_container_subnets,
+};
 pub(crate) use kernel::KARGS;
-pub(crate) use opensnitch::build_or_patch_system_fw;
+pub(crate) use opensnitch::{build_or_patch_system_fw, enable_localhost_in_system_fw};
 pub(crate) use repairs::{as_administrator, as_user};
 pub(crate) use vpn::{NM_WARP_DISPATCHER, render_warp_bypass_sh};
 

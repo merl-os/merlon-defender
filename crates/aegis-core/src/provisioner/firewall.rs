@@ -1,3 +1,6 @@
+mod subnets;
+pub(crate) use subnets::{container_subnets, trust_container_subnets};
+
 use super::files::write_managed;
 use super::{Commands, ExecutedStep, ProvisionOptions};
 use crate::config::AegisConfig;
@@ -16,6 +19,7 @@ pub(super) fn step_inbound_firewall(
 ) -> Result<ExecutedStep> {
     let mut changed = false;
     let mut commands = Commands::new(env);
+    let trusted_sources = container_subnets(env, &cfg.expected_trusted_sources);
 
     match profile.inbound_firewall {
         InboundFirewall::Firewalld => {
@@ -25,8 +29,8 @@ pub(super) fn step_inbound_firewall(
                     "firewall-cmd",
                     &["--set-default-zone", &cfg.expected_firewall_zone],
                 );
-                // CRITICAL: add 10.88.0.0/16 permanently BEFORE --reload so Blocky container keeps egress!
-                for src in &cfg.expected_trusted_sources {
+                // CRITICAL: add container subnet(s) permanently BEFORE --reload so Blocky keeps egress!
+                for src in &trusted_sources {
                     let arg = format!("--add-source={src}");
                     commands.run("firewall-cmd", &["--permanent", "--zone=trusted", &arg]);
                 }
@@ -55,7 +59,7 @@ pub(super) fn step_inbound_firewall(
             if !opts.dry_run {
                 commands.run("ufw", &["default", "deny", "incoming"]);
                 commands.run("ufw", &["default", "allow", "outgoing"]);
-                for src in &cfg.expected_trusted_sources {
+                for src in &trusted_sources {
                     commands.run("ufw", &["allow", "from", src]);
                 }
                 commands.run(
@@ -93,10 +97,11 @@ pub(super) fn step_inbound_firewall(
             }
         }
         InboundFirewall::Nftables => {
+            let conf = render_nftables_inbound_conf(&trusted_sources);
             changed |= write_managed(
                 env,
                 Path::new(NFTABLES_RULES_PATH),
-                NFTABLES_INBOUND_CONF,
+                &conf,
                 0o644,
                 opts.dry_run,
             )?;
@@ -190,20 +195,31 @@ WantedBy=sysinit.target
 ";
 
 /// IPv6 does not work without its own messages, not even to find the router.
-const NFTABLES_INBOUND_CONF: &str = r#"#!/usr/sbin/nft -f
+fn render_nftables_inbound_conf(subnets: &[String]) -> String {
+    let mut rules = String::new();
+    for src in subnets {
+        if src.contains(':') {
+            rules.push_str(&format!("    ip6 saddr {src} accept\n"));
+        } else {
+            rules.push_str(&format!("    ip saddr {src} accept\n"));
+        }
+    }
+    format!(
+        r#"#!/usr/bin/nft -f
 # Loading it again replaces what there was.
 table inet aegis_inbound
 delete table inet aegis_inbound
-table inet aegis_inbound {
-  chain input {
+table inet aegis_inbound {{
+  chain input {{
     type filter hook input priority filter; policy drop;
     iifname "lo" accept
     ct state established,related accept
-    icmpv6 type { destination-unreachable, packet-too-big, time-exceeded, parameter-problem, echo-request, mld-listener-query, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert } accept
+    icmpv6 type {{ destination-unreachable, packet-too-big, time-exceeded, parameter-problem, echo-request, mld-listener-query, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert }} accept
     ip6 saddr fe80::/10 udp dport 546 accept
-    ip saddr 10.88.0.0/16 accept
-    ip saddr 192.168.0.0/16 tcp dport 1714-1764 accept
+{rules}    ip saddr 192.168.0.0/16 tcp dport 1714-1764 accept
     ip saddr 192.168.0.0/16 udp dport 1714-1764 accept
-  }
+  }}
+}}
+"#
+    )
 }
-"#;

@@ -8,7 +8,10 @@ use crate::{
     },
     env::SystemEnv,
     opensnitch_config::*,
-    provisioner::{BLOCKY_IMAGE, build_or_patch_system_fw, render_blocky_quadlet},
+    provisioner::{
+        BLOCKY_IMAGE, build_or_patch_system_fw, enable_localhost_in_system_fw,
+        render_blocky_quadlet, trust_container_subnets,
+    },
     vpn_config::*,
 };
 use crate::{l10n::tr, trf};
@@ -98,6 +101,9 @@ pub(crate) fn dns(
         let quadlet = render_blocky_quadlet(label, dns);
         plan.set(BLOCKY_QUADLET, Some(&quadlet), 0o644)?;
     }
+    let trusted_fallback = AegisConfig::load_system_report(env)
+        .config
+        .expected_trusted_sources;
     let activate = || -> Result<()> {
         if !live {
             return Ok(());
@@ -112,6 +118,7 @@ pub(crate) fn dns(
         }
         checked(env, "systemctl", &["daemon-reload"])?;
         if settings.resolution.mode == DnsMode::Blocky {
+            trust_container_subnets(env, &trusted_fallback)?;
             service("restart", "blocky.service")?;
             super::wait_for_blocky(env, &cfg)?;
         }
@@ -222,9 +229,14 @@ pub(crate) fn switch_firewall(env: &dyn SystemEnv, on: bool) -> Result<()> {
         with_settings(previous, &settings).map(Some)
     })?;
     // The VPN can be older than the firewall, which would block its tunnel.
+    // Even without a VPN, localhost (127.0.0.0/8, including 127.0.0.53) must stay allowed.
     if let Some((server, port)) = inspect_tunnel(env).and_then(|tunnel| tunnel.endpoint_v4()) {
         plan.update(OPENSNITCH_SYSTEM_FW_PATH, 0o644, |previous| {
             build_or_patch_system_fw(previous, &server.to_string(), port).map(Some)
+        })?;
+    } else if env.path_exists(Path::new(OPENSNITCH_SYSTEM_FW_PATH)) {
+        plan.update(OPENSNITCH_SYSTEM_FW_PATH, 0o644, |previous| {
+            previous.map(enable_localhost_in_system_fw).transpose()
         })?;
     }
     let was_active = live && env.service_is_active(&unit, false);

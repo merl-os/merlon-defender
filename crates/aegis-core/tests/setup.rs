@@ -433,6 +433,32 @@ fn the_chosen_firewall_blocks_what_nobody_answers_but_not_the_vpn() {
 }
 
 #[test]
+fn the_chosen_firewall_enables_localhost_in_system_fw_without_a_vpn() {
+    let (_dir, env) = system();
+    let packaged_cfg = r#"{"DefaultAction":"allow","LogLevel":2}"#;
+    let packaged_fw = r#"{"Enabled":true,"Version":1,"SystemRules":[{"Chains":[{"Name":"mangle_output","Rules":[{"Enabled":false,"Description":"allow localhost connections","Target":"accept"}]}]}]}"#;
+    env.write_file(Path::new(FIREWALL_CONFIG), packaged_cfg, 0o644)
+        .unwrap();
+    env.write_file(Path::new(FIREWALL), packaged_fw, 0o644)
+        .unwrap();
+    let results = apply(
+        &env,
+        Choices {
+            firewall: Some(true),
+            ..Default::default()
+        },
+    );
+    assert_eq!(results, [done(Part::Firewall)]);
+    let fw: serde_json::Value =
+        serde_json::from_str(&env.read_file(Path::new(FIREWALL)).unwrap()).unwrap();
+    let rules = fw["SystemRules"][0]["Chains"][0]["Rules"]
+        .as_array()
+        .unwrap();
+    assert_eq!(rules.len(), 1, "should not add an unused VPN rule");
+    assert_eq!(rules[0]["Enabled"], true);
+}
+
+#[test]
 fn the_firewall_does_not_ask_before_the_assistant_of_the_first_session_ends() {
     let (_dir, env) = system();
     let action = |action: &str| {

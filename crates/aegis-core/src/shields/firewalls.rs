@@ -4,7 +4,7 @@ use crate::model::{
     ActionOutcome, ActionSpec, CheckResult, DistroKind, InboundFirewall, PlatformInfo, ShieldReport,
 };
 use crate::opensnitch_config::{detect_opensnitch_unit, is_waiting, vpn_server, who_asks};
-use crate::provisioner::{NFTABLES_RULES_PATH, NFTABLES_SERVICE};
+use crate::provisioner::{NFTABLES_RULES_PATH, NFTABLES_SERVICE, container_subnets};
 use crate::services::ServiceAction;
 use crate::shields::Shield;
 use crate::system::control_service;
@@ -100,10 +100,8 @@ impl FirewallsShield {
                 }
 
                 let (def_zone, active_zones) = firewalld_zones(env);
-                let trusted_ok = cfg
-                    .expected_trusted_sources
-                    .iter()
-                    .all(|src| active_zones.contains(src));
+                let expected = container_subnets(env, &cfg.expected_trusted_sources);
+                let trusted_ok = expected.iter().all(|src| active_zones.contains(src));
 
                 if def_zone == cfg.expected_firewall_zone && trusted_ok {
                     CheckResult::ok(
@@ -113,13 +111,20 @@ impl FirewallsShield {
                         30,
                     )
                 } else if def_zone == cfg.expected_firewall_zone {
+                    let add = expected
+                        .iter()
+                        .map(|s| format!("--add-source={s}"))
+                        .collect::<Vec<_>>()
+                        .join(" ");
                     CheckResult::warn(
                         "firewalld-zone",
                         "Inbound Firewall (firewalld)",
                         format!(
                             "Default zone is `{def_zone}`, but expected trusted source(s) missing"
                         ),
-                        "Run `sudo firewall-cmd --permanent --zone=trusted --add-source=10.88.0.0/16 && sudo firewall-cmd --reload`",
+                        format!(
+                            "Run `sudo firewall-cmd --permanent --zone=trusted {add} && sudo firewall-cmd --reload`"
+                        ),
                         30,
                     )
                 } else {
@@ -163,8 +168,8 @@ impl FirewallsShield {
                 let user_rules = env
                     .read_file_trimmed(Path::new("/etc/ufw/user.rules"))
                     .unwrap_or_default();
-                let trusted_ok = cfg
-                    .expected_trusted_sources
+                let expected = container_subnets(env, &cfg.expected_trusted_sources);
+                let trusted_ok = expected
                     .iter()
                     .all(|src| ufw_out.contains(src) || user_rules.contains(src));
 
@@ -184,11 +189,15 @@ impl FirewallsShield {
                         30,
                     )
                 } else {
+                    let first = expected
+                        .first()
+                        .map(String::as_str)
+                        .unwrap_or("10.88.0.0/16");
                     CheckResult::warn(
                         "firewalld-zone",
                         "Inbound Firewall (ufw)",
                         "ufw active, but container subnet(s) missing allow rule",
-                        "Run `sudo ufw allow from 10.88.0.0/16`",
+                        format!("Run `sudo ufw allow from {first}`"),
                         30,
                     )
                 }
@@ -212,10 +221,8 @@ impl FirewallsShield {
                     _ => String::new(),
                 };
                 let has_drop = rules.contains("policy drop");
-                let trusted_ok = cfg
-                    .expected_trusted_sources
-                    .iter()
-                    .all(|src| rules.contains(src));
+                let expected = container_subnets(env, &cfg.expected_trusted_sources);
+                let trusted_ok = expected.iter().all(|src| rules.contains(src));
 
                 if nft_active && has_drop && trusted_ok {
                     CheckResult::ok(
