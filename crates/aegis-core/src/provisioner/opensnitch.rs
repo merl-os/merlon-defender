@@ -106,35 +106,63 @@ pub(crate) fn build_or_patch_system_fw(
     warp_ip: &str,
     warp_port: u16,
 ) -> Result<String> {
+    patch_system_fw(existing, Some((warp_ip, warp_port)))
+}
+
+pub(crate) fn enable_localhost_in_system_fw(existing: &str) -> Result<String> {
+    patch_system_fw(Some(existing), None)
+}
+
+fn patch_system_fw(existing: Option<&str>, warp: Option<(&str, u16)>) -> Result<String> {
     let mut val: serde_json::Value = match existing {
         Some(raw) => serde_json::from_str(raw)
             .unwrap_or_else(|_| serde_json::from_str(OPENSNITCH_BASE_SYSTEM_FW).unwrap()),
         None => serde_json::from_str(OPENSNITCH_BASE_SYSTEM_FW)?,
     };
 
-    let warp_rule = serde_json::json!({
+    let localhost_rule = serde_json::json!({
         "Enabled": true,
         "Position": "0",
-        "Description": format!("Exclude Cloudflare WARP WireGuard outer tunnel ({warp_ip}:{warp_port})"),
+        "Description": "allow localhost connections",
         "Parameters": "",
         "Expressions": [
             {
                 "Statement": {
                     "Op": "==",
                     "Name": "ip",
-                    "Values": [{"Key": "daddr", "Value": warp_ip}]
-                }
-            },
-            {
-                "Statement": {
-                    "Op": "",
-                    "Name": "udp",
-                    "Values": [{"Key": "dport", "Value": warp_port.to_string()}]
+                    "Values": [{"Key": "daddr", "Value": "127.0.0.0-127.255.255.255"}]
                 }
             }
         ],
         "Target": "accept",
         "TargetParameters": ""
+    });
+
+    let warp_rule = warp.map(|(warp_ip, warp_port)| {
+        serde_json::json!({
+            "Enabled": true,
+            "Position": "0",
+            "Description": format!("Exclude Cloudflare WARP WireGuard outer tunnel ({warp_ip}:{warp_port})"),
+            "Parameters": "",
+            "Expressions": [
+                {
+                    "Statement": {
+                        "Op": "==",
+                        "Name": "ip",
+                        "Values": [{"Key": "daddr", "Value": warp_ip}]
+                    }
+                },
+                {
+                    "Statement": {
+                        "Op": "",
+                        "Name": "udp",
+                        "Values": [{"Key": "dport", "Value": warp_port.to_string()}]
+                    }
+                }
+            ],
+            "Target": "accept",
+            "TargetParameters": ""
+        })
     });
 
     if let Some(sys_rules) = val.get_mut("SystemRules").and_then(|v| v.as_array_mut()) {
@@ -149,6 +177,7 @@ pub(crate) fn build_or_patch_system_fw(
                 let Some(rules) = chain.get_mut("Rules").and_then(|v| v.as_array_mut()) else {
                     continue;
                 };
+                let mut has_localhost = false;
                 let mut updated_wg = false;
                 for rule in rules.iter_mut() {
                     let desc = rule
@@ -160,13 +189,21 @@ pub(crate) fn build_or_patch_system_fw(
                         && let Some(obj) = rule.as_object_mut()
                     {
                         obj.insert("Enabled".into(), serde_json::Value::Bool(true));
+                        has_localhost = true;
                     }
-                    if desc.contains("wireguard") || desc.contains("warp") {
+                    if let Some(warp_rule) = &warp_rule
+                        && (desc.contains("wireguard") || desc.contains("warp"))
+                    {
                         *rule = warp_rule.clone();
                         updated_wg = true;
                     }
                 }
-                if !updated_wg {
+                if !has_localhost {
+                    rules.insert(0, localhost_rule.clone());
+                }
+                if let Some(warp_rule) = &warp_rule
+                    && !updated_wg
+                {
                     rules.push(warp_rule.clone());
                 }
             }
