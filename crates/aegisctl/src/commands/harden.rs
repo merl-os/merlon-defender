@@ -29,6 +29,20 @@ pub(crate) enum HardenCommands {
         #[arg(long)]
         pkexec: bool,
     },
+    /// List on/off status of all reversible system security toggles
+    Toggles {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Turn a system security feature on or off (inbound-firewall, sysctl-hardening, coredumps-disabled, kernel-kargs, mac-randomization, chrony-nts, webrtc-guards, auto-updates)
+    Toggle {
+        /// Feature ID (e.g. inbound-firewall, chrony-nts, webrtc-guards)
+        feature: String,
+        /// Target state: on or off
+        state: String,
+        #[arg(long)]
+        pkexec: bool,
+    },
 }
 
 pub(super) fn harden(action: HardenCommands) -> ExitCode {
@@ -172,6 +186,62 @@ pub(super) fn harden(action: HardenCommands) -> ExitCode {
                     eprintln!("\x1b[31m[ERR]\x1b[0m {e}");
                     ExitCode::from(1)
                 }
+            }
+        }
+        HardenCommands::Toggles { json } => {
+            let cfg = aegis_core::config::AegisConfig::load();
+            let all = aegis_core::toggles::inspect_all(&cfg, &aegis_core::env::RealEnv);
+            if json {
+                println!("{}", serde_json::to_string_pretty(&all).unwrap());
+                return ExitCode::SUCCESS;
+            }
+            for (id, st) in &all {
+                let tag = if !st.available {
+                    format!("{DIM}[N/A]{RESET}")
+                } else if st.enabled {
+                    format!("\x1b[32m{}\x1b[0m", tr("[ON]"))
+                } else {
+                    format!("\x1b[33m{}\x1b[0m", tr("[OFF]"))
+                };
+                let extra = if st.staged {
+                    format!(" {DIM}({}){RESET}", tr("at restart"))
+                } else {
+                    String::new()
+                };
+                println!("  {tag} {id}{extra}");
+            }
+            ExitCode::SUCCESS
+        }
+        HardenCommands::Toggle {
+            feature,
+            state,
+            pkexec,
+        } => {
+            let Some(kind) = aegis_core::toggles::Feature::parse(&feature) else {
+                eprintln!("\x1b[31m[ERR]\x1b[0m Unknown feature `{feature}`.");
+                return ExitCode::from(2);
+            };
+            let enabled = match state.to_lowercase().as_str() {
+                "on" | "enable" | "true" | "1" => true,
+                "off" | "disable" | "false" | "0" => false,
+                _ => {
+                    eprintln!(
+                        "{}",
+                        trf!("Invalid state `{state}` (use `on` or `off`).", state)
+                    );
+                    return ExitCode::from(2);
+                }
+            };
+            let cfg = aegis_core::config::AegisConfig::load();
+            let out =
+                aegis_core::toggles::set(kind, enabled, &cfg, pkexec, &aegis_core::env::RealEnv);
+            aegis_core::history::record_outcome(aegis_core::history::Origin::Cli, &out);
+            if out.success {
+                println!("\x1b[32m[OK]\x1b[0m {}", out.message);
+                ExitCode::SUCCESS
+            } else {
+                eprintln!("\x1b[31m[ERR]\x1b[0m {}", out.message);
+                ExitCode::from(1)
             }
         }
     }

@@ -43,7 +43,7 @@ pub(super) fn step_chrony_nts(
     })
 }
 
-pub(super) const CHRONY_NTS_CONF: &str = r#"# NTS-authenticated time synchronization (no unauthenticated DHCP NTP)
+pub(crate) const CHRONY_NTS_CONF: &str = r#"# NTS-authenticated time synchronization (no unauthenticated DHCP NTP)
 server time.cloudflare.com iburst nts
 server ptbtime1.ptb.de iburst nts
 server ptbtime2.ptb.de iburst nts

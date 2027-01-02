@@ -100,7 +100,14 @@ impl FirewallsShield {
                 }
 
                 let (def_zone, active_zones) = firewalld_zones(env);
-                let expected = container_subnets(env, &cfg.expected_trusted_sources);
+                let blocky_present = env
+                    .path_exists(Path::new(crate::dns_config::pause::BLOCKY_QUADLET))
+                    || env.service_is_active("blocky.service", false);
+                let expected = if blocky_present {
+                    container_subnets(env, &cfg.expected_trusted_sources)
+                } else {
+                    Vec::new()
+                };
                 let trusted_ok = expected.iter().all(|src| active_zones.contains(src));
 
                 if def_zone == cfg.expected_firewall_zone && trusted_ok {
@@ -168,7 +175,14 @@ impl FirewallsShield {
                 let user_rules = env
                     .read_file_trimmed(Path::new("/etc/ufw/user.rules"))
                     .unwrap_or_default();
-                let expected = container_subnets(env, &cfg.expected_trusted_sources);
+                let blocky_present = env
+                    .path_exists(Path::new(crate::dns_config::pause::BLOCKY_QUADLET))
+                    || env.service_is_active("blocky.service", false);
+                let expected = if blocky_present {
+                    container_subnets(env, &cfg.expected_trusted_sources)
+                } else {
+                    Vec::new()
+                };
                 let trusted_ok = expected
                     .iter()
                     .all(|src| ufw_out.contains(src) || user_rules.contains(src));

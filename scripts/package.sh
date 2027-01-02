@@ -24,7 +24,7 @@ target/release/aegisctl install --quiet --profile recommended --container-mode \
     --root "$stage" --bin-dir /usr/bin --from-dir target/release
 # Paths of a single account -> paths shared by every account.
 mv "$home/.local/share/applications" "$home/.local/share/kio" "$home/.local/share/icons" "$home/.local/share/locale" "$stage/usr/share/"
-mv "$home"/.config/systemd/user/*.service "$stage/usr/lib/systemd/user/"
+mv "$home"/.config/systemd/user/*.{service,timer} "$stage/usr/lib/systemd/user/"
 mv "$home/.config/aegis" "$stage/etc/skel/.config/"
 rmdir "$home/.config/systemd/user"
 if leftovers=$(find "$home" -type f | grep .); then
@@ -32,7 +32,7 @@ if leftovers=$(find "$home" -type f | grep .); then
     exit 1
 fi
 rm -rf "$home"
-echo 'enable aegis-watchd.service' >"$stage/usr/lib/systemd/user-preset/80-aegis.preset"
+printf 'enable aegis-watchd.service\nenable flatpak-auto-update.timer\n' >"$stage/usr/lib/systemd/user-preset/80-aegis.preset"
 
 # Asks how to protect the computer with the first session of each account.
 install -Dm 644 packaging/io.aegis.Setup.desktop -t "$stage/etc/xdg/autostart/"

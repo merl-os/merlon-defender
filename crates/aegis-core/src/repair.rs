@@ -23,6 +23,7 @@ pub const RESTART: &str = "restart";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Repair {
+    FirewalldZone,
     Selinux,
     SysctlHardening,
     CoredumpsDisabled,
@@ -51,7 +52,8 @@ impl Repair {
     /// Whether some of it needs an administrator, and whether some of it is of the user.
     fn parts(self, env: &dyn SystemEnv) -> (bool, bool) {
         match self {
-            Self::Selinux
+            Self::FirewalldZone
+            | Self::Selinux
             | Self::SysctlHardening
             | Self::CoredumpsDisabled
             | Self::KernelKargs
@@ -85,6 +87,10 @@ pub fn offered(check: &CheckResult, cfg: &AegisConfig, env: &dyn SystemEnv) -> O
     }
     let detail = check.detail.as_str();
     let possible = match check.id.as_str() {
+        "firewalld-zone" => {
+            crate::platform::detect_platform_with_env(env).inbound_firewall
+                != crate::model::InboundFirewall::None
+        }
         "kernel-kargs" if detail.starts_with("Staged") => return Some(RESTART.into()),
         "kernel-kargs" => cfg
             .expected_kargs

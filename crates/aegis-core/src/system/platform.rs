@@ -12,6 +12,18 @@ pub(crate) fn turn_off_dumps(env: &dyn SystemEnv) -> Result<()> {
     hardening(env, Request::Coredumps)
 }
 
+/// The same as [`Request::MacOn`] / [`Request::MacOff`], for who is already in the helper.
+pub(crate) fn set_mac_randomization(env: &dyn SystemEnv, enable: bool) -> Result<()> {
+    hardening(
+        env,
+        if enable {
+            Request::MacOn
+        } else {
+            Request::MacOff
+        },
+    )
+}
+
 pub(super) fn hardening(env: &dyn SystemEnv, request: Request) -> Result<()> {
     use Request::*;
     let kernel = matches!(request, Sysctl | Harden | Unharden);
@@ -43,6 +55,13 @@ pub(super) fn hardening(env: &dyn SystemEnv, request: Request) -> Result<()> {
             (!matches!(request, MacOff | Unharden)).then_some(conf.as_str()),
             0o644,
         )?;
+    }
+    if matches!(request, Harden) {
+        for (path, policy) in crate::provisioner::isolation::BROWSER_POLICIES {
+            if !env.path_exists(std::path::Path::new(path)) {
+                plan.set(path, Some(policy), 0o644)?;
+            }
+        }
     }
     let reload = || {
         if env.is_container_mode() {

@@ -58,6 +58,9 @@ pub(crate) struct SetupArgs {
     /// Output raw JSON
     #[arg(long)]
     json: bool,
+    /// Emit one JSON line per protection as soon as it finishes
+    #[arg(long)]
+    stream: bool,
 }
 
 fn chosen(args: &SetupArgs) -> Result<Choices, String> {
@@ -120,7 +123,15 @@ pub(super) fn setup(engine: &AegisEngine, args: &SetupArgs) -> ExitCode {
         {
             pending.save(&RealEnv).map_err(|error| error.to_string())?;
         }
-        setup::apply(choices, &engine.config, args.pkexec).map(|results| (results, left_out, retry))
+        use std::io::Write;
+        let stream = args.stream;
+        setup::apply_with_progress(choices, &engine.config, args.pkexec, &mut |result| {
+            if stream && let Ok(line) = serde_json::to_string(result) {
+                println!("{line}");
+                let _ = std::io::stdout().flush();
+            }
+        })
+        .map(|results| (results, left_out, retry))
     });
     let (results, left_out, retry) = match results {
         Ok(done) => done,
@@ -147,7 +158,9 @@ pub(super) fn setup(engine: &AegisEngine, args: &SetupArgs) -> ExitCode {
             failed = true;
         }
     }
-    if args.json {
+    if args.stream {
+        // Each result was already emitted as a JSON line when it finished.
+    } else if args.json {
         println!("{}", serde_json::to_string_pretty(&results).unwrap());
     } else {
         for result in &results {

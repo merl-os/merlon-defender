@@ -3894,3 +3894,83 @@ msgstr "Termina de configurar la protección"
 msgctxt "@info"
 msgid "These choices could not be applied during installation. Check your connection and try again. Your other settings will stay as they are."
 msgstr "Estas opciones no se pudieron aplicar durante la instalación. Comprueba la conexión y vuelve a intentarlo. Los demás ajustes se conservarán."
+
+msgctxt "@info"
+msgid "Adds the browser privacy policies for Firefox and Chromium so video calls do not leak your IP."
+msgstr "Añade a Firefox y Chromium las políticas de privacidad para que las videollamadas no filtren tu IP."
+
+msgctxt "@info"
+msgid "Clears kernel memory on allocation and separates slab caches (takes effect after restarting)."
+msgstr "Borra la memoria del kernel al asignarla y separa las cachés slab (entra en vigor tras reiniciar)."
+
+msgctxt "@info"
+msgid "Downloads system and Flatpak updates automatically in the background."
+msgstr "Descarga automáticamente en segundo plano las actualizaciones del sistema y de Flatpak."
+
+msgctxt "@info"
+msgid "Ignores unsolicited incoming connections from other devices on the network."
+msgstr "Ignora las conexiones entrantes no solicitadas desde otros equipos de la red."
+
+msgctxt "@info"
+msgid "Keeps crash logs without writing program memory, which can hold passwords, to disk."
+msgstr "Conserva los registros de fallos sin escribir en disco la memoria del programa, que puede contener contraseñas."
+
+msgctxt "@info"
+msgid "Prevents programs from reading the memory of others and restricts unprivileged eBPF and io_uring."
+msgstr "Impide que un programa lea la memoria de otros y restringe eBPF e io_uring sin privilegios."
+
+msgctxt "@info"
+msgid "Synchronizes time using TLS-authenticated NTS servers instead of plain NTP."
+msgstr "Sincroniza la hora usando servidores NTS autenticados con TLS en lugar de NTP sin cifrar."
+
+msgctxt "@info"
+msgid "Uses a different address on each Wi-Fi network so networks cannot track this computer."
+msgstr "Usa una dirección distinta en cada red Wi-Fi para que no puedan rastrear este equipo."
+
+msgctxt "@info status"
+msgid "At restart"
+msgstr "Al reiniciar"
+
+msgctxt "@option:check"
+msgid "Authenticated clock (Chrony NTS)"
+msgstr "Reloj autenticado (Chrony NTS)"
+
+msgctxt "@option:check"
+msgid "Automatic security updates"
+msgstr "Actualizaciones automáticas de seguridad"
+
+msgctxt "@option:check"
+msgid "Boot memory protections"
+msgstr "Protecciones de memoria al arranque"
+
+msgctxt "@option:check"
+msgid "Do not save memory dumps on crash"
+msgstr "No guardar volcados de memoria al fallar"
+
+msgctxt "@option:check"
+msgid "Hide your real address in browsers (WebRTC)"
+msgstr "Ocultar tu dirección real en los navegadores (WebRTC)"
+
+msgctxt "@option:check"
+msgid "Kernel protections (sysctl)"
+msgstr "Protecciones del kernel (sysctl)"
+
+msgctxt "@option:check"
+msgid "Randomize Wi-Fi MAC address"
+msgstr "Aleatorizar la dirección MAC en Wi-Fi"
+
+msgctxt "@option:check"
+msgid "Strict incoming firewall (drop zone)"
+msgstr "Cortafuegos entrante estricto (zona «drop»)"
+
+msgctxt "@title:group"
+msgid "Recommended steps"
+msgstr "Pasos recomendados"
+
+msgctxt "@title:group"
+msgid "System privacy"
+msgstr "Privacidad del sistema"
+
+msgctxt "@title:group"
+msgid "System protections"
+msgstr "Protecciones del sistema"

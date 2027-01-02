@@ -60,6 +60,16 @@ fn every_check_offers_what_can_be_done_about_it() {
         offered("chrony-nts", "cannot reach any NTS time server", &env),
         None
     );
+    env.write_file(Path::new("/usr/bin/firewall-cmd"), "", 0o755)
+        .unwrap();
+    assert_eq!(
+        offered(
+            "firewalld-zone",
+            "Default zone is `FedoraWorkstation` (expected `drop`)",
+            &env
+        ),
+        action(Repair::FirewalldZone)
+    );
     assert_eq!(offered("nvidia-signing", "", &env), None);
 
     // What is changed in the settings of the board has no button, although they could be opened.

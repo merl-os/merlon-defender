@@ -30,6 +30,20 @@ pub enum Protection {
     Blocking,
     /// The rules of auditd.
     Audit,
+    /// Strict inbound firewall zone (drop / deny incoming).
+    InboundFirewall,
+    /// Managed kernel sysctl hardening.
+    SysctlHardening,
+    /// Disabling memory coredumps on disk.
+    CoredumpsDisabled,
+    /// Boot kernel memory-hardening arguments.
+    KernelKargs,
+    /// Chrony NTS authenticated time sync.
+    ChronyNts,
+    /// Browser WebRTC anti-leak policies.
+    WebrtcGuards,
+    /// Automatic OS & Flatpak security updates.
+    AutoUpdates,
 }
 
 const LEFT_OUT: &str = mark("You chose not to use it.");
@@ -78,6 +92,7 @@ fn vpn_unit(cfg: &AegisConfig) -> String {
 fn is_off(protection: Protection, cfg: &AegisConfig, env: &dyn SystemEnv) -> bool {
     let unused =
         |unit: &str| !env.service_is_active(unit, false) && !starts_with_the_computer(unit, env);
+    let platform = || crate::platform::detect_platform_with_env(env);
     match protection {
         Protection::Dns => {
             let state = inspect_dns_state_with_env(cfg, env);
@@ -88,6 +103,30 @@ fn is_off(protection: Protection, cfg: &AegisConfig, env: &dyn SystemEnv) -> boo
         Protection::Blocking => lets_through(env),
         // Only an administrator can look inside of its folder in some distributions.
         Protection::Audit => audit_watches_this_account(env) == Some(false),
+        Protection::InboundFirewall => {
+            !crate::toggles::is_inbound_firewall_strict(cfg, &platform(), env)
+        }
+        Protection::SysctlHardening => !crate::toggles::is_sysctl_hardened(env),
+        Protection::CoredumpsDisabled => crate::coredumps::check(env).status != Severity::Ok,
+        Protection::KernelKargs => {
+            let p = platform();
+            let profile = crate::distro::DistroProfile::for_platform(&p);
+            !crate::toggles::inspect(crate::toggles::Feature::KernelKargs, cfg, &p, &profile, env)
+                .enabled
+        }
+        Protection::ChronyNts => {
+            let p = platform();
+            let profile = crate::distro::DistroProfile::for_platform(&p);
+            !crate::toggles::inspect(crate::toggles::Feature::ChronyNts, cfg, &p, &profile, env)
+                .enabled
+        }
+        Protection::WebrtcGuards => !crate::toggles::is_webrtc_guarded(env),
+        Protection::AutoUpdates => {
+            let p = platform();
+            let profile = crate::distro::DistroProfile::for_platform(&p);
+            !crate::toggles::inspect(crate::toggles::Feature::AutoUpdates, cfg, &p, &profile, env)
+                .enabled
+        }
     }
 }
 
@@ -151,6 +190,13 @@ fn protections_of(check: &str) -> &'static [Protection] {
         "warp-tunnel" => &[Protection::Vpn],
         "opensnitch-daemon" | "opensnitch-warp-excl" => &[Protection::Firewall],
         "opensnitch-policy" => &[Protection::Firewall, Protection::Blocking],
+        "firewalld-zone" => &[Protection::InboundFirewall],
+        "sysctl-hardening" => &[Protection::SysctlHardening],
+        "coredumps-disabled" => &[Protection::CoredumpsDisabled],
+        "kernel-kargs" => &[Protection::KernelKargs],
+        "chrony-nts" => &[Protection::ChronyNts],
+        "webrtc-guards" => &[Protection::WebrtcGuards],
+        "auto-updates" => &[Protection::AutoUpdates],
         _ => &[],
     }
 }

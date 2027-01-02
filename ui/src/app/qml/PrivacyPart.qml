@@ -25,6 +25,25 @@ ScrollColumn {
         method: "clipboard"
         active: part.visible
     }
+    EngineSource {
+        id: toggles
+        method: "toggles"
+        active: part.visible
+    }
+
+    component ToggleRow: SettingRow {
+        id: row
+        required property string feature
+        readonly property var state: toggles.value?.[feature] ?? ({})
+        visible: !toggles.loaded || Boolean(state.available)
+
+        SettingSwitch {
+            enabled: toggles.loaded && !Security.acting
+            on: Boolean(row.state.enabled)
+            label: row.title
+            onSwitched: on => Security.act("set-toggle", {id: row.feature, on: on})
+        }
+    }
 
     SettingRow {
         id: clearing
@@ -54,5 +73,24 @@ ScrollColumn {
             text: i18nc("@action:button", "Clear now")
             onClicked: Security.act("clear-clipboard")
         }
+    }
+
+    SectionTitle {
+        text: i18nc("@title:group", "System privacy")
+    }
+    ToggleRow {
+        feature: "mac-randomization"
+        title: i18nc("@option:check", "Randomize Wi-Fi MAC address")
+        detail: i18nc("@info", "Uses a different address on each Wi-Fi network so networks cannot track this computer.")
+    }
+    ToggleRow {
+        feature: "webrtc-guards"
+        title: i18nc("@option:check", "Hide your real address in browsers (WebRTC)")
+        detail: i18nc("@info", "Adds the browser privacy policies for Firefox and Chromium so video calls do not leak your IP.")
+    }
+    ToggleRow {
+        feature: "coredumps-disabled"
+        title: i18nc("@option:check", "Do not save memory dumps on crash")
+        detail: i18nc("@info", "Keeps crash logs without writing program memory, which can hold passwords, to disk.")
     }
 }

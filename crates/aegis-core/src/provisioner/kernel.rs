@@ -51,7 +51,7 @@ pub(super) fn step_kernel_hardening(
 }
 
 /// Boot kernel hardening parameters ([`KARGS`]) per distro, for the next boot.
-pub(super) fn stage_kargs(
+pub(crate) fn stage_kargs(
     profile: &DistroProfile,
     env: &dyn SystemEnv,
     opts: &ProvisionOptions,
@@ -147,6 +147,103 @@ fn ensure_kargs_in_option_line(content: &str, key: &str, kargs: &[&str]) -> Stri
     }
     if !found {
         lines.push(format!("{key}=\"{}\"", kargs.join(" ")));
+    }
+    format!("{}\n", lines.join("\n"))
+}
+
+/// Removes boot kernel hardening parameters ([`KARGS`]) per distro, for the next boot.
+pub(crate) fn unstage_kargs(
+    profile: &DistroProfile,
+    env: &dyn SystemEnv,
+    opts: &ProvisionOptions,
+    commands: &mut Commands,
+) -> Result<bool> {
+    let mut from_line = |path: &str, key: &str, command: &str, args: &[&str]| -> Result<bool> {
+        let Ok(current) = env.read_file(Path::new(path)) else {
+            return Ok(false);
+        };
+        let updated = remove_kargs_from_option_line(&current, key, &KARGS);
+        if updated == current {
+            return Ok(false);
+        }
+        let changed = write_managed(env, Path::new(path), &updated, 0o644, opts.dry_run)?;
+        if !opts.dry_run {
+            commands.run(command, args);
+        }
+        Ok(changed)
+    };
+    match profile.kind {
+        DistroKind::BluefinClassic | DistroKind::FedoraKinoite => Ok(!opts.dry_run
+            && commands.run(
+                "rpm-ostree",
+                &[
+                    "kargs",
+                    "--delete-if-present=init_on_alloc=1",
+                    "--delete-if-present=slab_nomerge",
+                ],
+            )),
+        DistroKind::FedoraWorkstation => Ok(!opts.dry_run
+            && commands.run(
+                "grubby",
+                &[
+                    "--update-kernel=ALL",
+                    "--remove-args=init_on_alloc=1 slab_nomerge",
+                ],
+            )),
+        DistroKind::Ubuntu => {
+            let path = Path::new("/etc/default/grub.d/99-aegis-hardening.cfg");
+            let existed = env.path_exists(path);
+            if existed && !opts.dry_run {
+                env.remove_path(path)?;
+                commands.run("update-grub", &[]);
+            }
+            Ok(existed)
+        }
+        DistroKind::CachyOs => match detect_method(env) {
+            Some(KargsMethod::Limine) => from_line(
+                "/etc/default/limine",
+                "KERNEL_CMDLINE[default]",
+                "limine-mkinitcpio",
+                &[],
+            ),
+            Some(KargsMethod::GrubDropIn | KargsMethod::GrubDefault) => from_line(
+                "/etc/default/grub",
+                "GRUB_CMDLINE_LINUX_DEFAULT",
+                "grub-mkconfig",
+                &["-o", "/boot/grub/grub.cfg"],
+            ),
+            _ => from_line(
+                "/etc/sdboot-manage.conf",
+                "LINUX_OPTIONS",
+                "sdboot-manage",
+                &["gen"],
+            ),
+        },
+        DistroKind::Bluefin | DistroKind::Unknown => {
+            let path = Path::new("/etc/kernel/cmdline.d/10-aegis-hardening.conf");
+            let existed = env.path_exists(path);
+            if existed && !opts.dry_run {
+                env.remove_path(path)?;
+            }
+            Ok(existed)
+        }
+    }
+}
+
+fn remove_kargs_from_option_line(content: &str, key: &str, kargs: &[&str]) -> String {
+    let mut lines: Vec<String> = content.lines().map(|l| l.to_string()).collect();
+    for line in &mut lines {
+        let t = line.trim();
+        if let Some(rest) = t.strip_prefix(&format!("{key}=")) {
+            let filtered: Vec<&str> = rest
+                .trim()
+                .trim_matches('"')
+                .split_whitespace()
+                .filter(|w| !kargs.contains(w))
+                .collect();
+            *line = format!("{key}=\"{}\"", filtered.join(" "));
+            break;
+        }
     }
     format!("{}\n", lines.join("\n"))
 }

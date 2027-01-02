@@ -20,6 +20,9 @@ pub(crate) fn as_administrator(repair: Repair, env: &dyn SystemEnv) -> Result<()
     let profile = DistroProfile::for_platform(&detect_platform_with_env(env));
     let options = ProvisionOptions::default();
     match repair {
+        Repair::FirewalldZone => {
+            crate::toggles::apply_system(crate::toggles::Feature::InboundFirewall, true, env)
+        }
         Repair::Selinux => enforce_selinux(env),
         Repair::SysctlHardening => crate::system::harden_kernel(env),
         Repair::CoredumpsDisabled => crate::system::turn_off_dumps(env),
@@ -70,7 +73,8 @@ pub(crate) fn as_user(repair: Repair, cfg: &AegisConfig, env: &dyn SystemEnv) ->
         Repair::FlatpakBrowsers => limit(env, &cfg.hardened_browser_flatpaks, true),
         Repair::FlatpakApps => limit(env, &cfg.hardened_app_flatpaks, false),
         Repair::NvidiaFlatpakGl => crate::flatpak_nvidia::install(env),
-        Repair::Selinux
+        Repair::FirewalldZone
+        | Repair::Selinux
         | Repair::SysctlHardening
         | Repair::CoredumpsDisabled
         | Repair::KernelKargs

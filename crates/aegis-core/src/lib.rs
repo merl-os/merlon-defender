@@ -39,6 +39,7 @@ pub mod shields;
 pub mod startup;
 pub mod sys;
 pub mod system;
+pub mod toggles;
 pub mod vault_manager;
 pub mod vault_monitor;
 pub mod vpn_config;

@@ -3,7 +3,7 @@
 
 Name:           aegis
 Version:        0.1.0
-Release:        5%{?dist}
+Release:        6%{?dist}
 Summary:        Security center for the Linux desktop
 # MIT is that of gocryptfs, in aegis-gocryptfs, and BSD-3-Clause and Apache-2.0 those of what it includes.
 License:        GPL-3.0-or-later AND MIT AND BSD-3-Clause AND Apache-2.0
@@ -51,10 +51,10 @@ cp -a %{stage}/. %{buildroot}/
 desktop-file-validate %{buildroot}%{_datadir}/applications/*.desktop %{buildroot}%{_sysconfdir}/xdg/autostart/*.desktop
 
 %post defaults
-systemctl --no-reload --global preset aegis-watchd.service || :
+systemctl --no-reload --global preset aegis-watchd.service flatpak-auto-update.timer || :
 
 %preun defaults
-if [ $1 -eq 0 ]; then systemctl --no-reload --global disable aegis-watchd.service || :; fi
+if [ $1 -eq 0 ]; then systemctl --no-reload --global disable aegis-watchd.service flatpak-auto-update.timer || :; fi
 
 %files -f %{name}-ui.lang
 %license %{_datadir}/licenses/%{name}
@@ -62,6 +62,7 @@ if [ $1 -eq 0 ]; then systemctl --no-reload --global disable aegis-watchd.servic
 %{_bindir}/aegis-ui
 %{_bindir}/aegis-watchd
 %{_bindir}/aegisctl
+%{_bindir}/juego-aislado
 %{_libexecdir}/aegis-gocryptfs
 %{_datadir}/applications/io.aegis.ControlCenter.desktop
 %{_datadir}/icons/hicolor/scalable/apps/merlon-security*.svg
@@ -77,12 +78,21 @@ if [ $1 -eq 0 ]; then systemctl --no-reload --global disable aegis-watchd.servic
 %files defaults
 %license %{_datadir}/licenses/%{name}-defaults
 %config(noreplace) %{_sysconfdir}/xdg/autostart/io.aegis.Setup.desktop
+/usr/lib/systemd/user/flatpak-auto-update.service
+/usr/lib/systemd/user/flatpak-auto-update.timer
 /usr/lib/systemd/user-preset/80-aegis.preset
 %config(noreplace) %{_sysconfdir}/sysctl.d/99-aegis-hardening.conf
 %config(noreplace) %{_sysconfdir}/sysctl.d/99-aegis-coredump.conf
 %dir %{_sysconfdir}/systemd/coredump.conf.d
 %config(noreplace) %{_sysconfdir}/systemd/coredump.conf.d/99-aegis-coredump.conf
 %config(noreplace) %{_sysconfdir}/NetworkManager/conf.d/99-aegis-mac-randomization.conf
+%dir %{_sysconfdir}/chromium
+%dir %{_sysconfdir}/chromium/policies
+%dir %{_sysconfdir}/chromium/policies/managed
+%config(noreplace) %{_sysconfdir}/chromium/policies/managed/10-privacy-webrtc.json
+%dir %{_sysconfdir}/firefox
+%dir %{_sysconfdir}/firefox/policies
+%config(noreplace) %{_sysconfdir}/firefox/policies/policies.json
 %dir %{_sysconfdir}/skel/.config
 %dir %{_sysconfdir}/skel/.config/aegis
 %config(noreplace) %{_sysconfdir}/skel/.config/aegis/privacy.toml

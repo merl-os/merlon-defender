@@ -41,6 +41,12 @@ pub(super) fn apply_system_hardening_step(
     if env.is_container_mode() {
         let s1 = hardening::apply_sysctl_hardening_with_env(opts.prefer_pkexec, env)?;
         let s2 = hardening::set_mac_randomization_with_env(true, opts.prefer_pkexec, env)?;
+        for (path, policy) in crate::provisioner::isolation::BROWSER_POLICIES {
+            let target = std::path::Path::new(path);
+            if !env.path_exists(target) {
+                env.write_file(target, policy, 0o644)?;
+            }
+        }
         return Ok(InstallStepResult {
             id: "system-hardening".into(),
             title: tr("Kernel sysctl hardening + Wi-Fi MAC randomization").into(),

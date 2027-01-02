@@ -104,6 +104,7 @@ impl Wanted {
             Vpn => self.vpn,
             Firewall | Blocking => self.firewall,
             Audit => self.audit,
+            _ => false,
         }
     }
 }

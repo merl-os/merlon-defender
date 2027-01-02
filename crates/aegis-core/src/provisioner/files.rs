@@ -232,7 +232,7 @@ impl Manifest {
     }
 }
 
-pub(super) fn write_managed(
+pub(crate) fn write_managed(
     env: &dyn SystemEnv,
     path: &Path,
     content: &str,
@@ -242,7 +242,7 @@ pub(super) fn write_managed(
     write(env, path, Some((content, mode)), false, dry_run)
 }
 
-pub(super) fn write_if_missing(
+pub(crate) fn write_if_missing(
     env: &dyn SystemEnv,
     path: &Path,
     content: &str,

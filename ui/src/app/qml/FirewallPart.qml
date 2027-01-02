@@ -22,6 +22,13 @@ ScrollColumn {
     readonly property bool waiting: unattended && Boolean(state.waits_for_setup)
     /** The program of OpenSnitch asks in our place while it is open. */
     readonly property bool otherAsks: state.asked_by === "opensnitch"
+    readonly property var inbound: toggles.value?.["inbound-firewall"] ?? ({})
+
+    EngineSource {
+        id: toggles
+        method: "toggles"
+        active: page.visible
+    }
 
     function set(name: string, value: var) {
         Security.act("set-firewall", {[name]: value});
@@ -108,6 +115,19 @@ ScrollColumn {
             on: page.state.enabled_at_boot ?? false
             label: boot.title
             onSwitched: on => Security.act("control-firewall", {verb: on ? "enable" : "disable"})
+        }
+    }
+    SettingRow {
+        id: inboundRow
+        visible: Boolean(page.inbound.available)
+        title: i18nc("@option:check", "Strict incoming firewall (drop zone)")
+        detail: i18nc("@info", "Ignores unsolicited incoming connections from other devices on the network.")
+
+        SettingSwitch {
+            enabled: toggles.loaded && !Security.acting
+            on: Boolean(page.inbound.enabled)
+            label: inboundRow.title
+            onSwitched: on => Security.act("set-toggle", {id: "inbound-firewall", on: on})
         }
     }
 

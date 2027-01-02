@@ -11,7 +11,7 @@ use crate::model::InboundFirewall;
 use anyhow::Result;
 use std::path::Path;
 
-pub(super) fn step_inbound_firewall(
+pub(crate) fn step_inbound_firewall(
     cfg: &AegisConfig,
     profile: &DistroProfile,
     env: &dyn SystemEnv,
@@ -145,13 +145,13 @@ pub(super) fn step_inbound_firewall(
 }
 
 /// Podman opens the port of Blocky with its own rules, which are lost when these change.
-fn after_change(env: &dyn SystemEnv, commands: &mut Commands) {
+pub(crate) fn after_change(env: &dyn SystemEnv, commands: &mut Commands) {
     if env.service_is_active("blocky.service", false) {
         commands.run("systemctl", &["restart", "blocky.service"]);
     }
 }
 
-pub(super) fn physical_interfaces(env: &dyn SystemEnv) -> Vec<String> {
+pub(crate) fn physical_interfaces(env: &dyn SystemEnv) -> Vec<String> {
     let mut out = Vec::new();
     if let Ok(entries) = env.list_dir(Path::new("/sys/class/net")) {
         for p in entries {
