@@ -3601,3 +3601,12 @@ msgstr "A partir de ahora pregunta Seguridad. OpenSnitch no se abrirá solo."
 
 msgid "{path} could not be written, so OpenSnitch would open again at login"
 msgstr "No se ha podido escribir {path}, así que OpenSnitch volvería a abrirse al iniciar sesión"
+
+msgid "Turn a system security feature on or off"
+msgstr "Activar o desactivar una función de seguridad del sistema"
+
+msgid "Changing a system security setting"
+msgstr "Cambiando un ajuste de seguridad del sistema"
+
+msgid "at restart"
+msgstr "al reiniciar"

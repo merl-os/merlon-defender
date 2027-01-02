@@ -138,12 +138,20 @@ pub(super) fn step_isolation_vaults(
     })
 }
 
-pub(super) fn install_game_sandbox(env: &dyn SystemEnv, dry_run: bool) -> Result<bool> {
+pub(crate) fn install_game_sandbox(env: &dyn SystemEnv, dry_run: bool) -> Result<bool> {
     let path = env.home_dir().join(".local/bin/juego-aislado");
-    write_if_missing(env, &path, JUEGO_AISLADO_SCRIPT, 0o755, dry_run)
+    write_game_sandbox_to(&path, env, dry_run)
 }
 
-pub(super) const BROWSER_POLICIES: [(&str, &str); 2] = [
+pub(crate) fn write_game_sandbox_to(
+    path: &Path,
+    env: &dyn SystemEnv,
+    dry_run: bool,
+) -> Result<bool> {
+    write_if_missing(env, path, JUEGO_AISLADO_SCRIPT, 0o755, dry_run)
+}
+
+pub(crate) const BROWSER_POLICIES: [(&str, &str); 2] = [
     (
         "/etc/chromium/policies/managed/10-privacy-webrtc.json",
         CHROMIUM_WEBRTC_POLICY,
@@ -174,7 +182,7 @@ const CHROMIUM_WEBRTC_POLICY: &str = "{\n  \"WebRtcIPHandling\": \"disable_non_p
 
 const FIREFOX_WEBRTC_POLICY: &str = "{\n  \"policies\": {\n    \"DisableTelemetry\": true,\n    \"DisableFirefoxStudies\": true,\n    \"DNSOverHTTPS\": {\"Enabled\": false, \"Locked\": false},\n    \"Preferences\": {\n      \"media.peerconnection.ice.default_address_only\": {\"Value\": true, \"Status\": \"default\"}\n    }\n  }\n}\n";
 
-const JUEGO_AISLADO_SCRIPT: &str = r#"#!/usr/bin/env bash
+pub(crate) const JUEGO_AISLADO_SCRIPT: &str = r#"#!/usr/bin/env bash
 set -euo pipefail
 OFFLINE=0
 if [[ "${1:-}" == "--offline" ]]; then

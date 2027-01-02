@@ -1,13 +1,13 @@
 mod dns;
-mod files;
-mod firewall;
-mod isolation;
-mod kernel;
+pub(crate) mod files;
+pub(crate) mod firewall;
+pub(crate) mod isolation;
+pub(crate) mod kernel;
 mod opensnitch;
 mod packages;
 mod repairs;
-mod time_sync;
-mod updates;
+pub(crate) mod time_sync;
+pub(crate) mod updates;
 mod vpn;
 
 use crate::config::AegisConfig;
@@ -77,13 +77,13 @@ pub struct ExecutedStep {
 
 /// Runs the commands of a step. One that fails does not stop the others, because a computer half
 /// protected is better than one without protection, but it is told.
-struct Commands<'a> {
+pub(crate) struct Commands<'a> {
     env: &'a dyn SystemEnv,
-    failures: Vec<String>,
+    pub(crate) failures: Vec<String>,
 }
 
 impl<'a> Commands<'a> {
-    fn new(env: &'a dyn SystemEnv) -> Self {
+    pub(crate) fn new(env: &'a dyn SystemEnv) -> Self {
         Self {
             env,
             failures: Vec::new(),
@@ -92,7 +92,7 @@ impl<'a> Commands<'a> {
 
     /// Those of the system run in a process that is already the administrator, and those of the
     /// user in one of theirs, so nothing has to be raised here.
-    fn run(&mut self, command: &str, args: &[&str]) -> bool {
+    pub(crate) fn run(&mut self, command: &str, args: &[&str]) -> bool {
         let error = match self.env.run_cmd(command, args) {
             Ok(out) if out.success => return true,
             Ok(out) if out.stderr.trim().is_empty() => trf!("exit code {code}", code = out.code),
@@ -105,7 +105,7 @@ impl<'a> Commands<'a> {
     }
 
     /// For whoever is waiting for only one thing.
-    fn finish(self) -> Result<()> {
+    pub(crate) fn finish(self) -> Result<()> {
         no_failures(&self.failures)
     }
 }
@@ -120,7 +120,7 @@ pub struct ProvisionReport {
 /// A system invocation must never use the target user's home, even with
 /// --container-mode. An unprivileged offline sysroot can simulate both phases.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Phase {
+pub(crate) enum Phase {
     System,
     User,
     Both,
@@ -145,7 +145,7 @@ impl Phase {
     }
 }
 
-fn no_failures(failures: &[String]) -> Result<()> {
+pub(crate) fn no_failures(failures: &[String]) -> Result<()> {
     ensure!(failures.is_empty(), failures.join("\n"));
     Ok(())
 }

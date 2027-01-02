@@ -118,6 +118,19 @@ pub(super) fn install_binaries_step(
         }
     }
 
+    // Bubblewrap game/binary sandbox helper alongside the installed binaries.
+    let sandbox_path = bin_dir.join("juego-aislado");
+    if !opts.dry_run
+        && env.read_file(&sandbox_path).ok().as_deref()
+            != Some(crate::provisioner::isolation::JUEGO_AISLADO_SCRIPT)
+    {
+        env.write_file(
+            &sandbox_path,
+            crate::provisioner::isolation::JUEGO_AISLADO_SCRIPT,
+            0o755,
+        )?;
+    }
+
     // Without the new window, the old ones stay.
     for &legacy in LEGACY_BINARIES.iter().filter(|_| interface) {
         let p = bin_dir.join(legacy);

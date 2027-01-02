@@ -190,6 +190,16 @@ pub fn spawn_reading(program: &str, args: &[&str]) -> Result<Child> {
 }
 
 pub fn run_cmd_with_stdin(program: &str, args: &[&str], stdin_data: &str) -> Result<CmdOutput> {
+    run_cmd_with_stdin_streaming(program, args, stdin_data, &mut |_| {})
+}
+
+pub fn run_cmd_with_stdin_streaming(
+    program: &str,
+    args: &[&str],
+    stdin_data: &str,
+    on_line: &mut dyn FnMut(&str),
+) -> Result<CmdOutput> {
+    use std::io::{BufRead, BufReader};
     let _ = mark_inherited_fds_cloexec();
     let mut child = Command::new(program)
         .args(args)
@@ -203,15 +213,38 @@ pub fn run_cmd_with_stdin(program: &str, args: &[&str], stdin_data: &str) -> Res
         let _ = stdin.write_all(stdin_data.as_bytes());
     }
 
-    let output = child
-        .wait_with_output()
+    let stderr_handle = child.stderr.take().map(|mut pipe| {
+        std::thread::spawn(move || {
+            let mut text = String::new();
+            let _ = pipe.read_to_string(&mut text);
+            text
+        })
+    });
+
+    let mut stdout = String::new();
+    if let Some(pipe) = child.stdout.take() {
+        let mut reader = BufReader::new(pipe);
+        let mut line = String::new();
+        while reader.read_line(&mut line)? > 0 {
+            let trimmed = line.trim_end_matches(['\r', '\n']);
+            on_line(trimmed);
+            stdout.push_str(&line);
+            line.clear();
+        }
+    }
+
+    let status = child
+        .wait()
         .with_context(|| format!("failed waiting for `{program}`"))?;
+    let stderr = stderr_handle
+        .and_then(|h| h.join().ok())
+        .unwrap_or_default();
 
     Ok(CmdOutput {
-        success: output.status.success(),
-        code: output.status.code().unwrap_or(-1),
-        stdout: String::from_utf8_lossy(&output.stdout).to_string(),
-        stderr: String::from_utf8_lossy(&output.stderr).to_string(),
+        success: status.success(),
+        code: status.code().unwrap_or(-1),
+        stdout,
+        stderr,
     })
 }
 

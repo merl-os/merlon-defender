@@ -20,7 +20,7 @@ use crate::{
 };
 use anyhow::{Context, Result, bail, ensure};
 pub(crate) use network::{close_filter_api, dns as apply_dns, switch_firewall};
-pub(crate) use platform::{harden_kernel, turn_off_dumps};
+pub(crate) use platform::{harden_kernel, set_mac_randomization, turn_off_dumps};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 pub(crate) use transaction::Plan;
@@ -64,6 +64,7 @@ operations! {
     Tetragon { enforce:bool, block:Option<String>, token:String } => "tetragon", mark("Set up Tetragon, process blocking and the event bridge");
     Setup { dns:Option<DnsSettings>, vpn:Option<VpnChange>, firewall:Option<bool>, audit:bool, sensor:Option<String> } => "setup", mark("Set up the protections that you have chosen: DNS, VPN, firewall and sensors");
     Repair { checks:Vec<crate::repair::Repair> } => "repair", mark("Fix what the checks of the computer have found");
+    Toggle { feature:crate::toggles::Feature, enable:bool } => "toggle", mark("Turn a system security feature on or off");
     Service { action:ServiceAction, unit:String } => "service", mark("Start or stop a service of the system, or change whether it starts with the computer");
     BrowserShield { before:Shield, after:Shield } => "browser-shield", mark("Change which programs can read the passwords that the browsers keep");
     Bootstrap { skip_packages:bool } => "bootstrap", mark("Provision the system with packages, network, firewall, services and boot settings");
@@ -226,6 +227,15 @@ impl Request {
     }
 
     pub(crate) fn submit(self, prefer_pkexec: bool, env: &dyn SystemEnv) -> Result<CmdOutput> {
+        self.submit_streaming(prefer_pkexec, env, &mut |_| {})
+    }
+
+    pub(crate) fn submit_streaming(
+        self,
+        prefer_pkexec: bool,
+        env: &dyn SystemEnv,
+        on_line: &mut dyn FnMut(&str),
+    ) -> Result<CmdOutput> {
         if env.root() != Path::new("/") {
             let caller = Caller {
                 uid: env.uid(),
@@ -234,6 +244,9 @@ impl Request {
                 name: "tester".into(),
             };
             let stdout = self.execute(env, Some(&caller))?;
+            for line in stdout.lines() {
+                on_line(line);
+            }
             return Ok(CmdOutput {
                 success: true,
                 code: 0,
@@ -246,12 +259,13 @@ impl Request {
         ensure!(body.len() <= LIMIT, tr("Administration request too large"));
         let key = self.key();
         if sys::current_uid() == 0 {
-            sys::run_cmd_with_stdin(HELPER, &[key], &body)
+            sys::run_cmd_with_stdin_streaming(HELPER, &[key], &body, on_line)
         } else if prefer_pkexec || !Path::new("/usr/bin/sudo").exists() {
             let args = ["--disable-internal-agent", HELPER, key];
-            sys::run_cmd_with_stdin("/usr/bin/pkexec", &args, &body).map(told_when_not_authorized)
+            sys::run_cmd_with_stdin_streaming("/usr/bin/pkexec", &args, &body, on_line)
+                .map(told_when_not_authorized)
         } else {
-            sys::run_cmd_with_stdin("/usr/bin/sudo", &["--", HELPER, key], &body)
+            sys::run_cmd_with_stdin_streaming("/usr/bin/sudo", &["--", HELPER, key], &body, on_line)
         }
     }
 
@@ -288,13 +302,39 @@ impl Request {
                 audit,
                 sensor,
             } => {
-                let results = crate::setup::run(env, user()?, dns, vpn, firewall, audit, sensor);
-                return Ok(serde_json::to_string(&results)?);
+                use std::io::Write;
+                let stream_stdout = env.root() == Path::new("/");
+                let mut lines = Vec::new();
+                let _results = crate::setup::run_streaming(
+                    env,
+                    user()?,
+                    dns,
+                    vpn,
+                    firewall,
+                    audit,
+                    sensor,
+                    |result| {
+                        if let Ok(line) = serde_json::to_string(result) {
+                            if stream_stdout {
+                                println!("{line}");
+                                let _ = std::io::stdout().flush();
+                            } else {
+                                lines.push(line);
+                            }
+                        }
+                    },
+                );
+                return Ok(if stream_stdout {
+                    String::new()
+                } else {
+                    lines.join("\n")
+                });
             }
             Repair { checks } => {
                 let failures = crate::repair::run_as_administrator(&checks, env);
                 return Ok(serde_json::to_string(&failures)?);
             }
+            Toggle { feature, enable } => crate::toggles::apply_system(feature, enable, env)?,
             Service { action, unit } => {
                 validate_service_unit(&unit).map_err(anyhow::Error::msg)?;
                 checked(env, "systemctl", &action.systemctl_args(&unit))?;

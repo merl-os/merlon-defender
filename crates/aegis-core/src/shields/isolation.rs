@@ -247,11 +247,20 @@ impl Shield for IsolationShield {
 
         // 4. Game / binary Bubblewrap sandbox helper (`juego-aislado`)
         let sandbox_bin = home.join(".local/bin/juego-aislado");
-        if env.path_exists(&sandbox_bin) {
+        let system_sandbox_bin = Path::new("/usr/bin/juego-aislado");
+        if env.path_exists(&sandbox_bin)
+            || env.path_exists(system_sandbox_bin)
+            || env.command_exists("juego-aislado")
+        {
+            let found = if env.path_exists(&sandbox_bin) {
+                "~/.local/bin/juego-aislado"
+            } else {
+                "/usr/bin/juego-aislado"
+            };
             checks.push(CheckResult::ok(
                 "game-sandbox",
                 "Game / Binary Bubblewrap Sandbox",
-                "Helper `~/.local/bin/juego-aislado` ready (isolated HOME + optional --offline)",
+                format!("Helper `{found}` ready (isolated HOME + optional --offline)"),
                 20,
             ));
         } else {

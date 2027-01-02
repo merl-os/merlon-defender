@@ -105,7 +105,7 @@ impl Machine {
             }
             Vpn => self.set(VPN, active, enabled),
             Firewall => self.set(FIREWALL, active, enabled),
-            Blocking | Audit => unreachable!("they are not services"),
+            _ => unreachable!("they are not services"),
         }
         let interface = Path::new("/sys/class/net/warp");
         if self.service_is_active(VPN, false) {

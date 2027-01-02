@@ -220,7 +220,16 @@ pub fn apply(
     cfg: &AegisConfig,
     prefer_pkexec: bool,
 ) -> Result<Vec<PartResult>, String> {
-    apply_with_env(choices, cfg, prefer_pkexec, &RealEnv)
+    apply_with_env_and_progress(choices, cfg, prefer_pkexec, &RealEnv, &mut |_| {})
+}
+
+pub fn apply_with_progress(
+    choices: Choices,
+    cfg: &AegisConfig,
+    prefer_pkexec: bool,
+    on_part: &mut dyn FnMut(&PartResult),
+) -> Result<Vec<PartResult>, String> {
+    apply_with_env_and_progress(choices, cfg, prefer_pkexec, &RealEnv, on_part)
 }
 
 /// An error means that nothing was done, for example because it was not authorized.
@@ -229,6 +238,17 @@ pub fn apply_with_env(
     cfg: &AegisConfig,
     prefer_pkexec: bool,
     env: &dyn SystemEnv,
+) -> Result<Vec<PartResult>, String> {
+    apply_with_env_and_progress(choices, cfg, prefer_pkexec, env, &mut |_| {})
+}
+
+/// Same as [`apply_with_env`], notifying `on_part` as each protection finishes.
+pub fn apply_with_env_and_progress(
+    choices: Choices,
+    cfg: &AegisConfig,
+    prefer_pkexec: bool,
+    env: &dyn SystemEnv,
+    on_part: &mut dyn FnMut(&PartResult),
 ) -> Result<Vec<PartResult>, String> {
     let Choices {
         dns,
@@ -245,10 +265,12 @@ pub fn apply_with_env(
     // privileged helper. Send the remaining choices in one authorization.
     let mut results = Vec::new();
     let mut failed = |part, error| {
-        results.push(PartResult {
+        let result = PartResult {
             part,
             error: Some(error),
-        })
+        };
+        on_part(&result);
+        results.push(result);
     };
     if warp_terms_accepted {
         vpn = match vpn_config::register_warp(warp_terms_accepted, cfg, env) {
@@ -287,8 +309,17 @@ pub fn apply_with_env(
         audit,
         sensor: token,
     };
+    let mut streamed = Vec::new();
     let out = request
-        .submit(prefer_pkexec, env)
+        .submit_streaming(prefer_pkexec, env, &mut |line| {
+            let trimmed = line.trim();
+            if trimmed.starts_with('{')
+                && let Ok(result) = serde_json::from_str::<PartResult>(trimmed)
+            {
+                on_part(&result);
+                streamed.push(result);
+            }
+        })
         .map_err(|error| crate::trf!("The change could not be authorized. {error}", error))?;
     if !out.success {
         return Err(crate::trf!(
@@ -296,9 +327,15 @@ pub fn apply_with_env(
             error = out.stderr.trim()
         ));
     }
-    let applied: Vec<PartResult> =
-        serde_json::from_str(&out.stdout).map_err(|error| error.to_string())?;
-    results.extend(applied);
+    if streamed.is_empty() && !out.stdout.trim().is_empty() {
+        let applied: Vec<PartResult> =
+            serde_json::from_str(&out.stdout).map_err(|error| error.to_string())?;
+        for result in &applied {
+            on_part(result);
+        }
+        streamed = applied;
+    }
+    results.extend(streamed);
     results.sort_by_key(|result| result.part);
     for result in results.iter().filter(|result| result.error.is_none()) {
         let decide = |protection, wanted| choices::decide(protection, wanted, env);
@@ -351,7 +388,10 @@ pub(crate) struct VpnChange {
 /// In the administration helper. The DNS goes first, for the VPN to know whether to leave it
 /// alone, and Tetragon after it, for its download to go through the VPN. The firewall is the last
 /// one, for it not to ask about what the others download.
-pub(crate) fn run(
+///
+/// Emits each [`PartResult`] via `on_part` as soon as that part finishes.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn run_streaming(
     env: &dyn SystemEnv,
     caller: &Caller,
     dns: Option<DnsSettings>,
@@ -359,11 +399,14 @@ pub(crate) fn run(
     firewall: Option<bool>,
     audit: bool,
     sensor: Option<String>,
+    mut on_part: impl FnMut(&PartResult),
 ) -> Vec<PartResult> {
     let mut results = Vec::new();
     let filter = dns
         .as_ref()
         .is_some_and(|settings| settings.resolution.mode == DnsMode::Blocky);
+    let has_vpn = vpn.is_some();
+    let mut deferred_dns = false;
     if let Some(settings) = dns {
         let cfg = AegisConfig::load_system_report(env).config;
         let applied = crate::system::apply_dns(
@@ -373,32 +416,48 @@ pub(crate) fn run(
             &cfg.blocky_dns_server,
             &cfg.blocky_api_addr,
         );
-        results.push(PartResult::new(Part::Dns, applied));
+        // If Blocky will be restarted after VPN, defer emitting DNS until that restart settles.
+        deferred_dns = applied.is_ok() && filter && has_vpn && env.root() == Path::new("/");
+        let result = PartResult::new(Part::Dns, applied);
+        if !deferred_dns {
+            on_part(&result);
+        }
+        results.push(result);
     }
     if let Some(change) = vpn {
         let connected = vpn_config::install_tunnel(env, caller, change.source, &change.profile);
         // Changing the route cuts the first download of the lists, and until it is tried again,
         // after a minute, nothing would be blocked.
-        if connected.is_ok() && filter && results[0].error.is_none() && env.root() == Path::new("/")
-        {
+        if connected.is_ok() && deferred_dns {
             let restarted =
                 crate::system::checked(env, "systemctl", &["restart", "blocky.service"]);
             results[0] = PartResult::new(Part::Dns, restarted);
+            on_part(&results[0]);
+        } else if deferred_dns {
+            on_part(&results[0]);
         }
-        results.push(PartResult::new(Part::Vpn, connected));
+        let result = PartResult::new(Part::Vpn, connected);
+        on_part(&result);
+        results.push(result);
     }
     if audit {
         let watched = edr::integration::audit(env, caller, true);
-        results.push(PartResult::new(Part::Audit, watched));
+        let result = PartResult::new(Part::Audit, watched);
+        on_part(&result);
+        results.push(result);
     }
     if let Some(token) = sensor {
         let started = edr::integration::tetragon(env, caller, false, None, token)
             .and_then(|()| edr::integration::start_tetragon(env));
-        results.push(PartResult::new(Part::Sensor, started));
+        let result = PartResult::new(Part::Sensor, started);
+        on_part(&result);
+        results.push(result);
     }
     if let Some(on) = firewall {
         let changed = crate::system::switch_firewall(env, on);
-        results.push(PartResult::new(Part::Firewall, changed));
+        let result = PartResult::new(Part::Firewall, changed);
+        on_part(&result);
+        results.push(result);
     }
     results
 }

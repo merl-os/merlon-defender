@@ -7,7 +7,7 @@ use crate::model::DistroKind;
 use anyhow::Result;
 use std::path::Path;
 
-pub(super) fn step_auto_updates(
+pub(crate) fn step_auto_updates(
     profile: &DistroProfile,
     env: &dyn SystemEnv,
     opts: &ProvisionOptions,
@@ -95,20 +95,22 @@ pub(super) fn step_auto_updates(
     }
     if phase.user() {
         let home = env.home_dir();
-        changed |= write_managed(
-            env,
-            &home.join(".config/systemd/user/flatpak-auto-update.service"),
-            FLATPAK_AUTO_UPDATE_SVC,
-            0o644,
-            opts.dry_run,
-        )?;
-        changed |= write_managed(
-            env,
-            &home.join(".config/systemd/user/flatpak-auto-update.timer"),
-            FLATPAK_AUTO_UPDATE_TIMER,
-            0o644,
-            opts.dry_run,
-        )?;
+        if !env.path_exists(Path::new("/usr/lib/systemd/user/flatpak-auto-update.timer")) {
+            changed |= write_managed(
+                env,
+                &home.join(".config/systemd/user/flatpak-auto-update.service"),
+                FLATPAK_AUTO_UPDATE_SVC,
+                0o644,
+                opts.dry_run,
+            )?;
+            changed |= write_managed(
+                env,
+                &home.join(".config/systemd/user/flatpak-auto-update.timer"),
+                FLATPAK_AUTO_UPDATE_TIMER,
+                0o644,
+                opts.dry_run,
+            )?;
+        }
 
         if !opts.dry_run {
             commands.run("systemctl", &["--user", "daemon-reload"]);
@@ -134,6 +136,6 @@ pub(super) fn step_auto_updates(
     })
 }
 
-const FLATPAK_AUTO_UPDATE_SVC: &str = "[Unit]\nDescription=Automatic Flatpak update\nWants=network-online.target\nAfter=network-online.target\n\n[Service]\nType=oneshot\nExecStart=/usr/bin/flatpak update --noninteractive --assumeyes\n";
+pub(crate) const FLATPAK_AUTO_UPDATE_SVC: &str = "[Unit]\nDescription=Automatic Flatpak update\nWants=network-online.target\nAfter=network-online.target\n\n[Service]\nType=oneshot\nExecStart=/usr/bin/flatpak update --noninteractive --assumeyes\n";
 
-const FLATPAK_AUTO_UPDATE_TIMER: &str = "[Unit]\nDescription=Daily timer for Flatpak updates\n\n[Timer]\nOnCalendar=daily\nRandomizedDelaySec=1h\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n";
+pub(crate) const FLATPAK_AUTO_UPDATE_TIMER: &str = "[Unit]\nDescription=Daily timer for Flatpak updates\n\n[Timer]\nOnCalendar=daily\nRandomizedDelaySec=1h\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n";

@@ -16,6 +16,27 @@ ScrollColumn {
         method: "plan"
         active: part.visible
     }
+    EngineSource {
+        id: toggles
+        method: "toggles"
+        active: part.visible
+    }
+
+    component ToggleRow: SettingRow {
+        id: row
+        required property string feature
+        readonly property var state: toggles.value?.[feature] ?? ({})
+        visible: !toggles.loaded || Boolean(state.available)
+        severity: state.staged ? "warning" : ""
+        status: state.staged ? i18nc("@info status", "At restart") : ""
+
+        SettingSwitch {
+            enabled: toggles.loaded && !Security.acting
+            on: Boolean(row.state.enabled)
+            label: row.title
+            onSwitched: on => Security.act("set-toggle", {id: row.feature, on: on})
+        }
+    }
 
     HeroCard {
         busy: !plan.loaded
@@ -28,6 +49,39 @@ ScrollColumn {
             text: i18nc("@action:button", "Choose step by step…")
             onClicked: part.opened("setup")
         }
+    }
+
+    SectionTitle {
+        text: i18nc("@title:group", "System protections")
+    }
+    ToggleRow {
+        feature: "sysctl-hardening"
+        title: i18nc("@option:check", "Kernel protections (sysctl)")
+        detail: i18nc("@info", "Prevents programs from reading the memory of others and restricts unprivileged eBPF and io_uring.")
+    }
+    ToggleRow {
+        feature: "kernel-kargs"
+        title: i18nc("@option:check", "Boot memory protections")
+        detail: i18nc("@info", "Clears kernel memory on allocation and separates slab caches (takes effect after restarting).")
+    }
+    ToggleRow {
+        feature: "chrony-nts"
+        title: i18nc("@option:check", "Authenticated clock (Chrony NTS)")
+        detail: i18nc("@info", "Synchronizes time using TLS-authenticated NTS servers instead of plain NTP.")
+    }
+    ToggleRow {
+        feature: "auto-updates"
+        title: i18nc("@option:check", "Automatic security updates")
+        detail: i18nc("@info", "Downloads system and Flatpak updates automatically in the background.")
+    }
+    ToggleRow {
+        feature: "inbound-firewall"
+        title: i18nc("@option:check", "Strict incoming firewall (drop zone)")
+        detail: i18nc("@info", "Ignores unsolicited incoming connections from other devices on the network.")
+    }
+
+    SectionTitle {
+        text: i18nc("@title:group", "Recommended steps")
     }
     Repeater {
         model: part.steps.length

@@ -63,6 +63,26 @@ pub(super) fn install_watchd_service_step(
         env.write_file(&unit_path, &content, 0o644)?;
     }
 
+    let install_flatpak_timer = env.is_container_mode() || env.command_exists("flatpak");
+    if install_flatpak_timer {
+        let user_dir = env.home_dir().join(".config/systemd/user");
+        for (name, body) in [
+            (
+                "flatpak-auto-update.service",
+                crate::provisioner::updates::FLATPAK_AUTO_UPDATE_SVC,
+            ),
+            (
+                "flatpak-auto-update.timer",
+                crate::provisioner::updates::FLATPAK_AUTO_UPDATE_TIMER,
+            ),
+        ] {
+            let path = user_dir.join(name);
+            if env.read_file(&path).ok().as_deref() != Some(body) {
+                env.write_file(&path, body, 0o644)?;
+            }
+        }
+    }
+
     let mut note = trf!("Unit written to {path}", path = unit_path.display());
     if !env.is_container_mode() && env.command_exists("systemctl") {
         on_event(InstallEvent::Verbose(
@@ -76,6 +96,12 @@ pub(super) fn install_watchd_service_step(
             "systemctl",
             &["--user", "enable", "--now", "aegis-watchd.service"],
         );
+        if install_flatpak_timer {
+            let _ = env.run_cmd(
+                "systemctl",
+                &["--user", "enable", "--now", "flatpak-auto-update.timer"],
+            );
+        }
         on_event(InstallEvent::Verbose(
             "$ systemctl --user restart aegis-watchd.service".into(),
         ));
